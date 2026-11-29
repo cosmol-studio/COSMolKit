@@ -2068,12 +2068,7 @@ fn parse_smiles_stages(
         )
         .map_err(SmilesParseError::ParserStereo)?;
         if let Some(valence) = final_valence {
-            for (index, atom) in record.topology.atoms.iter_mut().enumerate() {
-                atom.set_source_valence_facts(cosmolkit_model::SourceAtomValenceFacts {
-                    explicit_valence: valence.explicit_valence[index] as i8,
-                    implicit_valence: valence.implicit_hydrogens[index] as i8,
-                });
-            }
+            valence.store_on_atoms(&mut record.topology.atoms);
         }
         // Query-only CX atom records are rejected by the existing representation
         // boundary. No fake query completion is performed on concrete atoms.
@@ -2237,12 +2232,7 @@ fn apply_parser_3d_stereo(record: &mut SmilesRecord) -> Result<(), SmilesParseEr
         false,
     )
     .map_err(|error| SmilesParseError::WriterStereo(error.to_string()))?;
-    for (index, atom) in record.topology.atoms.iter_mut().enumerate() {
-        atom.set_source_valence_facts(cosmolkit_model::SourceAtomValenceFacts {
-            explicit_valence: valence.explicit_valence[index] as i8,
-            implicit_valence: valence.implicit_hydrogens[index] as i8,
-        });
-    }
+    valence.store_on_atoms(&mut record.topology.atoms);
     // Native assignChiralTypesFrom3D clears the marker before perception.
     record.properties.clear_prop("_StereochemDone")?;
     let assignment = cosmolkit_core::assign_chiral_tags_from_structure(

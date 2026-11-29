@@ -77,6 +77,8 @@ mod descriptors;
 mod drawing;
 #[cfg(feature = "cap-descriptors")]
 mod estate;
+#[cfg(feature = "cap-descriptors")]
+mod fragment_descriptors;
 #[cfg(feature = "cap-io")]
 pub use cosmolkit_core::{AttachmentExpansionError, BondDirectionStereoError};
 #[cfg(feature = "cap-depict")]
@@ -97,6 +99,9 @@ pub use cosmolkit_depict::{
 pub use cosmolkit_depict::{
     Coordinate2DLayoutError, Coordinate2DTemplateError, DepictError as Coordinate2DError,
 };
+#[cfg(feature = "cap-descriptors")]
+#[doc(hidden)]
+pub use cosmolkit_descriptors::for_each_rdkit_fragment_descriptor;
 #[cfg(feature = "cap-descriptors")]
 pub use cosmolkit_descriptors::{
     CrippenTotals, DescriptorError, DescriptorSearchCause, LabuteAsaContributions,
@@ -221,7 +226,11 @@ mod fragmentation;
 pub use cosmolkit_search::{BricsBondMatch, RBricsBondMatch};
 #[cfg(feature = "cap-search")]
 pub mod search;
-#[cfg(any(feature = "cap-fragmentation", feature = "cap-search"))]
+#[cfg(any(
+    feature = "cap-descriptors",
+    feature = "cap-fragmentation",
+    feature = "cap-search"
+))]
 mod search_target;
 #[cfg(feature = "cap-search")]
 pub use search::{

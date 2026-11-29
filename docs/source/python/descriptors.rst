@@ -97,6 +97,26 @@ spiro and bridgehead atoms, and possible or unspecified atom stereocenters.
 All functions use the shared molecular graph, valence, ring, SMARTS, and stereo
 implementations; there is no descriptor-local chemistry path.
 
+Functional-group counts
+-----------------------
+
+The 85 ``fr_*`` methods count matches to RDKit's named fragment patterns.
+By default, matches covering the same set of target atoms count once.
+Pass ``count_unique=False`` to count distinct mappings, including symmetric
+ones. Both modes return at most 1,000 matches per pattern.
+
+.. code-block:: python
+
+   import cosmolkit as ck
+
+   benzene = ck.Molecule.from_smiles("c1ccccc1")
+   assert benzene.fr_benzene() == 1
+   assert benzene.fr_benzene(count_unique=False) == 12
+
+``fr_ar_n()`` counts aromatic nitrogen atoms (RDKit ``fr_Ar_N``).
+``fr_arn()`` counts nitrogen functional groups attached to aromatic atoms
+(RDKit ``fr_ArN``).
+
 MQN And Molecular Surface
 -------------------------
 

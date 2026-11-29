@@ -3994,6 +3994,16 @@ pub(crate) fn atom_predicate_matches_from_blocks(
     atom_predicate_matches_with_target_context(atom, predicate, &target, &context)
 }
 
+fn stored_valence(
+    valence: Option<&ValenceAssignment>,
+    atom: &Atom,
+) -> cosmolkit_model::SourceAtomValenceFacts {
+    valence.map_or_else(
+        || atom.source_valence_facts(),
+        |v| v.source_atom_facts(atom.id()),
+    )
+}
+
 #[inline]
 fn query_atom_implicit_valence(
     valence: Option<&ValenceAssignment>,
@@ -4020,24 +4030,21 @@ fn query_atom_implicit_valence(
     // RDKit❗✔️:   }
     // RDKit❗✔️: }
     // Local complexity review: RDKit performs one O(1) cached valence-field
-    // read after constant-time state checks; Rust performs one O(1) indexed
-    // read from the already assigned typed valence vector. Neither traverses,
-    // allocates, clones, repeats a lookup, or creates a temporary collection.
+    // read after constant-time state checks. The assigned row, or the atom's
+    // own fields when no assignment is supplied, is also read in O(1).
     if at.no_implicit() {
         return Ok(0);
     }
-    valence
-        .and_then(|v| v.implicit_hydrogens.get(at.id().index()).copied())
-        .map(|value| i32::from(value as i8))
-        .filter(|value| *value >= 0)
-        .ok_or_else(|| {
-            QueryMatchContextError::ValencePrecondition {
-                atom: at.id().index(),
-                field: "implicit_hydrogens",
-                getter: "getValence(IMPLICIT)",
-            }
-            .into()
-        })
+    let implicit = stored_valence(valence, at).implicit_valence;
+    if implicit < 0 {
+        return Err(QueryMatchContextError::ValencePrecondition {
+            atom: at.id().index(),
+            field: "implicit_hydrogens",
+            getter: "getValence(IMPLICIT)",
+        }
+        .into());
+    }
+    Ok(i32::from(implicit))
 }
 
 #[inline]
@@ -4063,21 +4070,17 @@ fn atom_explicit_valence(
     // RDKit❗✔️:   }
     // RDKit❗✔️: }
     // Local complexity review: RDKit performs one O(1) cached explicit-valence
-    // field read after constant-time state checks; Rust performs one O(1)
-    // indexed read from the already assigned typed valence vector. Neither
-    // traverses, allocates, clones, repeats a lookup, or creates a temporary
-    // collection.
-    valence
-        .and_then(|v| v.explicit_valence.get(at.id().index()).copied())
-        .filter(|value| *value >= 0)
-        .ok_or_else(|| {
-            QueryMatchContextError::ValencePrecondition {
-                atom: at.id().index(),
-                field: "explicit_valence",
-                getter: "getValence(EXPLICIT)",
-            }
-            .into()
-        })
+    // field read; the assigned or atom-local field is likewise read in O(1).
+    let explicit = stored_valence(valence, at).explicit_valence;
+    if explicit < 0 {
+        return Err(QueryMatchContextError::ValencePrecondition {
+            atom: at.id().index(),
+            field: "explicit_valence",
+            getter: "getValence(EXPLICIT)",
+        }
+        .into());
+    }
+    Ok(i32::from(explicit))
 }
 
 #[inline]
@@ -4123,10 +4126,7 @@ fn total_hydrogen_count(
     // This gate is O(1), uses the target's actual query identity and never
     // initializes a cache or suppresses an ordinary atom's getter error.
     let implicit = if !atom.no_implicit()
-        && (!has_query
-            || valence
-                .and_then(|cache| cache.implicit_hydrogens.get(atom.id().index()))
-                .is_some_and(|value| (*value as i8) >= 0))
+        && (!has_query || stored_valence(valence, atom).implicit_valence >= 0)
     {
         implicit_hydrogen_count(valence, atom)?
     } else {

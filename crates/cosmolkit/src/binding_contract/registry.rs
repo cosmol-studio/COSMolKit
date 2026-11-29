@@ -6760,6 +6760,773 @@ binding_contract! {
             operation: none,
             signature: fn(&crate::Molecule) -> Result<String, crate::DescriptorReadError>,
         },
+        // Each fragment count has one language entry point. The explicit-argument
+        // Rust convenience is called by that binding, not exported a second time.
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_c_o", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_c_o, python: "fr_c_o", javascript: "frCO",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_c_o_no_coo", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_c_o_no_coo, python: "fr_c_o_no_coo", javascript: "frCONoCoo",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_al_oh", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_al_oh, python: "fr_al_oh", javascript: "frAlOh",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_ar_oh", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_ar_oh, python: "fr_ar_oh", javascript: "frArOh",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_methoxy", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_methoxy, python: "fr_methoxy", javascript: "frMethoxy",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_oxime", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_oxime, python: "fr_oxime", javascript: "frOxime",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_ester", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_ester, python: "fr_ester", javascript: "frEster",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_al_coo", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_al_coo, python: "fr_al_coo", javascript: "frAlCoo",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_ar_coo", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_ar_coo, python: "fr_ar_coo", javascript: "frArCoo",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_coo", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_coo, python: "fr_coo", javascript: "frCoo",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_coo2", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_coo2, python: "fr_coo2", javascript: "frCoo2",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_ketone", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_ketone, python: "fr_ketone", javascript: "frKetone",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_ether", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_ether, python: "fr_ether", javascript: "frEther",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_phenol", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_phenol, python: "fr_phenol", javascript: "frPhenol",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_aldehyde", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_aldehyde, python: "fr_aldehyde", javascript: "frAldehyde",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_quat_n", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_quat_n, python: "fr_quat_n", javascript: "frQuatN",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_nh2", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_nh2, python: "fr_nh2", javascript: "frNh2",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_nh1", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_nh1, python: "fr_nh1", javascript: "frNh1",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_nh0", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_nh0, python: "fr_nh0", javascript: "frNh0",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_ar_n", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_ar_n, python: "fr_ar_n", javascript: "frArN",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_ar_nh", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_ar_nh, python: "fr_ar_nh", javascript: "frArNh",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_aniline", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_aniline, python: "fr_aniline", javascript: "frAniline",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_imine", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_imine, python: "fr_imine", javascript: "frImine",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_nitrile", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_nitrile, python: "fr_nitrile", javascript: "frNitrile",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_hdrzine", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_hdrzine, python: "fr_hdrzine", javascript: "frHdrzine",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_hdrzone", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_hdrzone, python: "fr_hdrzone", javascript: "frHdrzone",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_nitroso", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_nitroso, python: "fr_nitroso", javascript: "frNitroso",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_n_o", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_n_o, python: "fr_n_o", javascript: "frNO",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_nitro", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_nitro, python: "fr_nitro", javascript: "frNitro",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_azo", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_azo, python: "fr_azo", javascript: "frAzo",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_diazo", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_diazo, python: "fr_diazo", javascript: "frDiazo",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_azide", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_azide, python: "fr_azide", javascript: "frAzide",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_amide", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_amide, python: "fr_amide", javascript: "frAmide",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_priamide", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_priamide, python: "fr_priamide", javascript: "frPriamide",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_amidine", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_amidine, python: "fr_amidine", javascript: "frAmidine",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_guanido", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_guanido, python: "fr_guanido", javascript: "frGuanido",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_nh_pyrrole", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_nh_pyrrole, python: "fr_nh_pyrrole", javascript: "frNhPyrrole",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_imide", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_imide, python: "fr_imide", javascript: "frImide",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_isocyan", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_isocyan, python: "fr_isocyan", javascript: "frIsocyan",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_isothiocyan", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_isothiocyan, python: "fr_isothiocyan", javascript: "frIsothiocyan",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_thiocyan", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_thiocyan, python: "fr_thiocyan", javascript: "frThiocyan",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_halogen", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_halogen, python: "fr_halogen", javascript: "frHalogen",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_alkyl_halide", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_alkyl_halide, python: "fr_alkyl_halide", javascript: "frAlkylHalide",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_sulfide", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_sulfide, python: "fr_sulfide", javascript: "frSulfide",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_sh", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_sh, python: "fr_sh", javascript: "frSh",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_c_s", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_c_s, python: "fr_c_s", javascript: "frCS",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_sulfone", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_sulfone, python: "fr_sulfone", javascript: "frSulfone",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_sulfonamd", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_sulfonamd, python: "fr_sulfonamd", javascript: "frSulfonamd",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_prisulfonamd", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_prisulfonamd, python: "fr_prisulfonamd", javascript: "frPrisulfonamd",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_barbitur", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_barbitur, python: "fr_barbitur", javascript: "frBarbitur",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_urea", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_urea, python: "fr_urea", javascript: "frUrea",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_term_acetylene", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_term_acetylene, python: "fr_term_acetylene", javascript: "frTermAcetylene",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_imidazole", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_imidazole, python: "fr_imidazole", javascript: "frImidazole",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_furan", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_furan, python: "fr_furan", javascript: "frFuran",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_thiophene", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_thiophene, python: "fr_thiophene", javascript: "frThiophene",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_thiazole", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_thiazole, python: "fr_thiazole", javascript: "frThiazole",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_oxazole", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_oxazole, python: "fr_oxazole", javascript: "frOxazole",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_pyridine", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_pyridine, python: "fr_pyridine", javascript: "frPyridine",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_piperdine", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_piperdine, python: "fr_piperdine", javascript: "frPiperdine",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_piperzine", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_piperzine, python: "fr_piperzine", javascript: "frPiperzine",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_morpholine", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_morpholine, python: "fr_morpholine", javascript: "frMorpholine",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_lactam", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_lactam, python: "fr_lactam", javascript: "frLactam",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_lactone", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_lactone, python: "fr_lactone", javascript: "frLactone",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_tetrazole", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_tetrazole, python: "fr_tetrazole", javascript: "frTetrazole",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_epoxide", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_epoxide, python: "fr_epoxide", javascript: "frEpoxide",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_unbrch_alkane", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_unbrch_alkane, python: "fr_unbrch_alkane", javascript: "frUnbrchAlkane",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_bicyclic", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_bicyclic, python: "fr_bicyclic", javascript: "frBicyclic",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_benzene", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_benzene, python: "fr_benzene", javascript: "frBenzene",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_phos_acid", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_phos_acid, python: "fr_phos_acid", javascript: "frPhosAcid",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_phos_ester", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_phos_ester, python: "fr_phos_ester", javascript: "frPhosEster",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_nitro_arom", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_nitro_arom, python: "fr_nitro_arom", javascript: "frNitroArom",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_nitro_arom_nonortho", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_nitro_arom_nonortho, python: "fr_nitro_arom_nonortho", javascript: "frNitroAromNonortho",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_dihydropyridine", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_dihydropyridine, python: "fr_dihydropyridine", javascript: "frDihydropyridine",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_phenol_no_ortho_hbond", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_phenol_no_ortho_hbond, python: "fr_phenol_no_ortho_hbond", javascript: "frPhenolNoOrthoHbond",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_al_oh_no_tert", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_al_oh_no_tert, python: "fr_al_oh_no_tert", javascript: "frAlOhNoTert",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_benzodiazepine", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_benzodiazepine, python: "fr_benzodiazepine", javascript: "frBenzodiazepine",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_para_hydroxylation", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_para_hydroxylation, python: "fr_para_hydroxylation", javascript: "frParaHydroxylation",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_allylic_oxid", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_allylic_oxid, python: "fr_allylic_oxid", javascript: "frAllylicOxid",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_aryl_methyl", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_aryl_methyl, python: "fr_aryl_methyl", javascript: "frArylMethyl",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_n_dealkylation_1", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_n_dealkylation_1, python: "fr_n_dealkylation_1", javascript: "frNDealkylation1",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_n_dealkylation_2", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_n_dealkylation_2, python: "fr_n_dealkylation_2", javascript: "frNDealkylation2",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_alkyl_carbamate", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_alkyl_carbamate, python: "fr_alkyl_carbamate", javascript: "frAlkylCarbamate",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_ketone_topliss", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_ketone_topliss, python: "fr_ketone_topliss", javascript: "frKetoneTopliss",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_arn", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_arn, python: "fr_arn", javascript: "frArn",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.fr_hoccn", item: callable, owner: molecule,
+            rust: crate::Molecule::fr_hoccn, python: "fr_hoccn", javascript: "frHoccn",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [],
+            output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>,
+        },
         #[cfg(feature = "cap-descriptors")]
         {
             semantic_id: "types.RotatableBondsOptions", item: type, owner: type_,

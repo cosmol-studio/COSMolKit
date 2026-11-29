@@ -6,8 +6,8 @@
 use std::collections::BTreeSet;
 
 use cosmolkit_model::{
-    Atom, AtomId, Bond, BondId, QueryStateError, QueryStateRef, TopologyBlock,
-    TopologyValidationError,
+    Atom, AtomId, Bond, BondId, QueryStateError, QueryStateRef, SourceAtomValenceFacts,
+    TopologyBlock, TopologyValidationError,
 };
 use cosmolkit_types::{BondOrder, Hybridization};
 
@@ -2485,7 +2485,7 @@ fn set_mmff_aromaticity(
             if topology.atoms[atom_id.index()].atomic_number() == 6 {
                 continue;
             }
-            let implicit = crate::calculate_implicit_valence_for_topology(
+            let mut implicit = crate::calculate_implicit_valence_for_topology(
                 topology,
                 atom_id,
                 pre_aromaticity_explicit_valence[atom_id.index()],
@@ -2504,7 +2504,7 @@ fn set_mmff_aromaticity(
                         value: implicit,
                     })?;
                 topology.atoms[atom_id.index()].set_explicit_hydrogens(explicit_hydrogens);
-                let _ = crate::calculate_implicit_valence_for_topology(
+                implicit = crate::calculate_implicit_valence_for_topology(
                     topology,
                     atom_id,
                     pre_aromaticity_explicit_valence[atom_id.index()],
@@ -2512,6 +2512,10 @@ fn set_mmff_aromaticity(
                     false,
                 )?;
             }
+            topology.atoms[atom_id.index()].set_source_valence_facts(SourceAtomValenceFacts {
+                explicit_valence: pre_aromaticity_explicit_valence[atom_id.index()] as i8,
+                implicit_valence: implicit as i8,
+            });
         }
     }
     Ok(())
@@ -2556,7 +2560,7 @@ fn mmff94_aromaticity_helper_with_query_state(
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:     }
     // RDKit✔️✔️:     if (isAromaticSet) {
-    // RDKit✔️✔️:       MolOps::Kekulize(mol, true);
+    // RDKit❗❌:       MolOps::Kekulize(mol, true);
     // RDKit✔️✔️:     }
     // RDKit✔️✔️:     mol.setProp(common_properties::_MMFFSanitized, 1, true);
     // RDKit✔️✔️:   }
@@ -2582,15 +2586,37 @@ fn mmff94_aromaticity_helper_with_query_state(
     // RDKit✔️✔️: }
     // END RDKIT CPP FUNCTION mmff94AromaticityHelper
     validate_inputs(topology, rings)?;
-    let mut working = topology.clone();
-    if !mmff_sanitized && working.atoms.iter().any(Atom::is_aromatic) {
-        working = crate::kekulize::kekulize_with_query_state(
-            &working,
+    let mut working = if !mmff_sanitized && topology.atoms.iter().any(Atom::is_aromatic) {
+        // RDKit updates atom fields in place. Passing their signed values to
+        // the detached Kekulize owner costs O(V) extra space and preserves its writes.
+        let (explicit_valence, implicit_hydrogens) = topology
+            .atoms
+            .iter()
+            .map(|atom| {
+                let facts = atom.source_valence_facts();
+                (
+                    i32::from(facts.explicit_valence),
+                    i32::from(facts.implicit_valence),
+                )
+            })
+            .unzip();
+        let mut kekule = crate::kekulize::kekulize_with_query_state_and_ring_info(
+            topology,
             &crate::KekulizeParams::default(),
             query_state,
-        )?
-        .topology;
-    }
+            Some(rings),
+            Some(&ValenceAssignment {
+                explicit_valence,
+                implicit_hydrogens,
+            }),
+        )?;
+        if let Some(valence) = kekule.final_valence {
+            valence.store_on_atoms(&mut kekule.topology.atoms);
+        }
+        kekule.topology
+    } else {
+        topology.clone()
+    };
     // The source's private `_MMFFSanitized` cache flag has no detached-model
     // meaning. Each call owns a fresh working topology, so the source's guarded
     // initialization is completed locally without manufacturing a public prop.

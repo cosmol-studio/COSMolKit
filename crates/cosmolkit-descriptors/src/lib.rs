@@ -11,6 +11,7 @@ mod connectivity;
 pub mod counts;
 mod crippen;
 mod estate;
+pub mod fragments;
 mod gasteiger;
 mod ipc;
 mod labute;
