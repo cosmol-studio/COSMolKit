@@ -1,0 +1,16 @@
+# Positive witnesses for RDKit fragment patterns not matched in smiles_small.
+OCCN1CCCC1
+CNC(=O)OC
+O=C1CC(=O)NC(=O)N1
+O=C1CN=Cc2ccccc2N1
+N#[N+]c1ccccc1
+N1C=CCC=C1
+CN=C=O
+CN=C=S
+O=[N+]([O-])c1ccccc1
+CN=O
+c1ocnc1
+OP(=O)(O)O
+COP(=O)(O)O
+c1nnn[nH]1
+CSC#N

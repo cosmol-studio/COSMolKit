@@ -114,6 +114,8 @@ mod forcefield_execution_errors;
 mod forcefield_kernel_errors;
 #[cfg(feature = "cap-forcefields")]
 mod forcefield_params;
+#[cfg(feature = "cap-descriptors")]
+mod fragment_descriptors;
 mod fragment_errors;
 mod fragments;
 mod graph_queries;

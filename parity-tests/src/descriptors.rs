@@ -4,6 +4,7 @@ use cosmolkit::{Molecule, RotatableBondsOptions};
 use serde_json::{Value as Json, json};
 
 pub const TASKS: &[(&str, &str)] = &[
+    ("fragment_counts", "descriptors"),
     ("gasteiger_charges", "descriptors"),
     ("partial_charge_extrema", "descriptors"),
     ("peoe_vsa", "descriptors"),
@@ -79,6 +80,9 @@ pub const TASKS: &[(&str, &str)] = &[
 
 pub fn profiles(task: &str) -> Result<Vec<Json>> {
     let profiles: Vec<Json> = match task {
+        "fragment_counts" => [true, false]
+            .map(|unique| json!({"count_unique": unique}))
+            .into(),
         "gasteiger_charges" => vec![
             json!({"iterations":12,"strict":false}),
             json!({"iterations":12,"strict":true}),
@@ -234,6 +238,23 @@ fn floats(values: impl IntoIterator<Item = f64>) -> Value {
 
 pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
     match task {
+        "fragment_counts" => {
+            let unique = flag(p, "count_unique")?;
+            macro_rules! counts {
+                ($($name:ident, $configured:ident, $js:ident, $upstream:literal, $pattern:literal, $doc:literal;)+) => {
+                    vec![$(($upstream, m.$configured(unique)?)),+]
+                };
+            }
+            let mut rows = cosmolkit::for_each_rdkit_fragment_descriptor!(counts);
+            rows.sort_unstable_by_key(|&(name, _)| name);
+            return Ok(Value::List(
+                rows.into_iter()
+                    .map(|(name, count)| {
+                        Value::List(vec![Value::Text(name.into()), Value::Int(i64::from(count))])
+                    })
+                    .collect(),
+            ));
+        }
         "gasteiger_charges" => {
             let params = cosmolkit::GasteigerChargeParams::new(
                 p["iterations"].as_i64().ok_or("invalid iterations")?,

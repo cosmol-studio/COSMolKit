@@ -85,6 +85,12 @@ retain an empty molecule. The bundled `testdata/corpora/descriptor_foundations.j
 retains the descriptor boundary inputs. Select the ordinary descriptor tasks
 with the same prepare and Cargo comparison commands as other molecular inputs.
 
+Use `--task fragment_counts` with `--corpus smiles_small` and then with
+`--corpus fragment_descriptors`. The latter contains 15 hand-written SMILES
+for patterns with no positive example in the small corpus. Together they
+exercise all 85 RDKit fragment descriptors in both uniqueness modes. The
+reference calls the named functions in `rdkit.Chem.Fragments`.
+
 BIO and the special groups use their complete bundled JSONL construction
 recipes under `testdata/bio/` and `testdata/special/`. They run independently of
 the selected SMILES range. For a custom fixed-input selection, use exactly one

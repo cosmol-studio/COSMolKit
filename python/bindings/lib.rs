@@ -89,6 +89,7 @@ mod fingerprint_providers;
 mod fingerprint_values;
 mod forcefield_calls;
 mod forcefield_execution_errors;
+mod fragment_descriptors;
 mod fragment_errors;
 mod group_values;
 mod hydrogen_errors;

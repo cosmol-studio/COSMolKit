@@ -1,6 +1,7 @@
 """Direct pinned RDKit descriptor calls; all floating bits remain intact."""
 from rdkit.Chem import rdMolDescriptors as D, QED, Descriptors, GraphDescriptors, rdPartialCharges
 from rdkit.Chem.EState import EState, EState_VSA
+from rdkit.Chem import Fragments
 
 COUNTS = {
     "num_heavy_atoms": D.CalcNumHeavyAtoms, "total_atom_count": D.CalcNumAtoms,
@@ -26,6 +27,11 @@ SCALARS = {"chi_0":D.CalcChi0n, "chi_1":D.CalcChi1n,
            "qed":QED.qed}
 
 def descriptor(mol, task, p):
+    if task == "fragment_counts":
+        return [
+            [name, count(mol, countUnique=p["count_unique"])]
+            for name, count in sorted(Fragments.fns, key=lambda row: row[0])
+        ]
     if task == "gasteiger_charges":
         rdPartialCharges.ComputeGasteigerCharges(mol, nIter=p["iterations"],
                                                 throwOnParamFailure=p["strict"])

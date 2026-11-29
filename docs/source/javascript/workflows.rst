@@ -118,6 +118,10 @@ fingerprints together.
      mol.free();
    }
 
+Use ``frArN()`` (RDKit ``fr_Ar_N``) to count aromatic nitrogen atoms, as in
+pyridine. The similarly named ``frArn()`` (RDKit ``fr_ArN``) counts nitrogen
+functional groups attached to aromatic atoms, as in aniline.
+
 ``gasteigerCharges()`` and ``estateIndices()`` return results in atom order.
 For ethanol, index 2 is the oxygen. The charge row separates the oxygen's own
 charge from the charge on its attached hydrogen:

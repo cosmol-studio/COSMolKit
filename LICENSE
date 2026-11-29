@@ -226,6 +226,8 @@ GasteigerCharges.cpp: Copyright (C) 2003-2011 Greg Landrum and Rational Discover
 GasteigerParams.cpp: Copyright (C) 2003-2006 Rational Discovery LLC.
 MolSurf.cpp: Copyright (C) 2007-2023 Greg Landrum.
 EState.cpp and MiscDescriptors.cpp: Copyright (C) 2026 Glysade LLC and contributors.
+FragmentDescriptors.csv: Copyright (C) 2002 Rational Discovery LLC.
+Fragments.py: Copyright (C) 2002-2010 Greg Landrum and Rational Discovery LLC.
 
 BSD 3-Clause License
 
