@@ -184,6 +184,8 @@ mod morgan_reusable;
 mod notation;
 mod operation_errors;
 mod operation_metadata;
+#[cfg(feature = "cap-search")]
+mod pains;
 #[cfg(feature = "cap-fingerprints")]
 mod pair_torsion;
 mod parameters;

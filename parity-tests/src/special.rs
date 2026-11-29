@@ -6,6 +6,7 @@ use serde_json::{Value as Json, json};
 
 pub const TASKS: &[(&str, &str)] = &[
     ("tetrahedral_geometry", "special"),
+    ("pains_upstream", "special"),
     ("structure_tags", "special"),
     ("forcefield_optimizers", "special"),
     ("molalign_focused", "special"),
@@ -21,6 +22,7 @@ pub const TASKS: &[(&str, &str)] = &[
 ];
 pub fn input(task: &str) -> Option<&'static str> {
     match task {
+        "pains_upstream" => Some("testdata/special/pains_upstream.jsonl"),
         "tetrahedral_geometry" => Some("testdata/special/tetrahedral_geometry.jsonl"),
         "structure_tags" => Some("testdata/special/structure_tags.jsonl"),
         "forcefield_optimizers" => Some("testdata/special/forcefield_optimizers.jsonl"),
@@ -287,6 +289,15 @@ fn cif(row: &Json) -> Result<Value> {
     ))
 }
 fn observe(task: &str, row: &Json) -> Result<Vec<u8>> {
+    if task == "pains_upstream" {
+        let m = match molecule(row) {
+            Ok(m) => m,
+            Err(error) => return Ok(tasks::failed_error(error.as_ref())),
+        };
+        return crate::chemistry::pains(&m, &row["params"])
+            .map(tasks::success)
+            .or_else(|error| Ok(tasks::failed_error(error.as_ref())));
+    }
     if task == "structure_tags" {
         return crate::structure_tags::observe(row);
     }

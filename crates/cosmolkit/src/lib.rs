@@ -222,8 +222,13 @@ mod sdf_batch;
 pub use sdf_batch::{BatchExportParams, SdfBatchIterator, SdfReaderBatchIterator};
 #[cfg(feature = "cap-fragmentation")]
 mod fragmentation;
+#[cfg(feature = "cap-search")]
+#[doc(hidden)]
+pub use cosmolkit_search::__ck_configuration_PainsParams;
 #[cfg(feature = "cap-fragmentation")]
 pub use cosmolkit_search::{BricsBondMatch, RBricsBondMatch};
+#[cfg(feature = "cap-search")]
+pub use cosmolkit_search::{PainsError, PainsFamily, PainsMatch, PainsParams};
 #[cfg(feature = "cap-search")]
 pub mod search;
 #[cfg(any(

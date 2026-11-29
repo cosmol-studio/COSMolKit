@@ -7,7 +7,7 @@ from rdkit.Chem import AllChem, rdFMCS
 import bio
 import search_tautomer
 
-TASKS = {"tetrahedral_geometry", "structure_tags", "tautomer_focused", "tautomer_long_conjugated", "mmff_builtin",
+TASKS = {"pains_upstream", "tetrahedral_geometry", "structure_tags", "tautomer_focused", "tautomer_long_conjugated", "mmff_builtin",
          "forcefield_properties", "mcs_upstream", "mcs_jnk1", "bio_mmcif_switches", "conformer_fixed19", "conformer_library", "molalign_focused", "forcefield_optimizers"}
 
 
@@ -268,6 +268,15 @@ def cif(row):
 
 def observe(task, text):
     row = json.loads(text)
+    if task == "pains_upstream":
+        from chemistry import pains
+        options = Chem.SmilesParserParams()
+        options.sanitize = row["sanitize"]
+        options.removeHs = row["remove_hs"]
+        mol = Chem.MolFromSmiles(row["text"], options)
+        if mol is None:
+            return None
+        return pains(mol, row["params"])
     if task == "tetrahedral_geometry":
         mol = Chem.MolFromSmiles(row["smiles"])
         if mol is None:

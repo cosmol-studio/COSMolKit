@@ -2,9 +2,41 @@
 from rdkit import Chem
 from rdkit.Chem import rdMolHash
 
-TASKS = {"smiles_read","sanitize","kekulize","add_hs","remove_hs","potential_stereo",
+TASKS = {"pains","smiles_read","sanitize","kekulize","add_hs","remove_hs","potential_stereo",
          "distance_matrix","with_bonds_cut","fragments","fragments_with_atom_mapping","largest_fragment","murcko_scaffold","net_scaffold","murcko_decompose",
          "find_brics_bonds","brics_fragment_occurrences","decompose_brics","decompose_recap","find_r_brics_bonds","decompose_r_brics","r_brics_cut_graph"}
+
+# The independent oracle uses RDKit's actual catalog and entry matchers.
+# Keep native catalogs alive beside their entry wrappers and share them per worker.
+from functools import lru_cache
+
+@lru_cache(maxsize=None)
+def _pains_entries(families):
+    from rdkit.Chem import FilterCatalog
+    options = FilterCatalog.FilterCatalogParams()
+    for family in families:
+        options.AddCatalog(getattr(FilterCatalog.FilterCatalogParams.FilterCatalogs, "PAINS_" + family))
+    catalog = FilterCatalog.FilterCatalog(options)
+    return catalog, tuple(catalog.GetEntryWithIdx(index) for index in range(catalog.GetNumEntries()))
+
+def pains(mol, profile):
+    if profile["add_hs"]:
+        mol = Chem.AddHs(mol)
+    _, entries = _pains_entries(tuple(profile["families"]))
+    result = []
+    for entry in entries:
+        found = entry.GetFilterMatches(mol)
+        if not found:
+            continue
+        if len(found) != 1:
+            raise ValueError("PAINS entry must return its first mapping only")
+        mapping = [None] * len(found[0].atomPairs)
+        for query, target in found[0].atomPairs:
+            mapping[query] = target
+        if any(atom is None for atom in mapping):
+            raise ValueError("incomplete PAINS query-to-target mapping")
+        result.append([entry.GetProp("FilterSet").removeprefix("PAINS_"), entry.GetDescription(), mapping])
+    return result
 
 def state(mol):
     return [[[a.GetAtomicNum(),a.GetFormalCharge(),a.GetIsotope(),a.GetNumExplicitHs(),
@@ -23,7 +55,8 @@ def parse(text,task,p):
     return Chem.MolFromSmiles(text,options)
 
 def chemistry(mol,task,p):
-    m=Chem.Mol(mol)  # Every profile receives an independent mutable native value.
+    if task=="pains": return pains(mol, p)  # FilterCatalog is readonly.
+    m=Chem.Mol(mol)  # Every mutating profile receives an independent native value.
     if task=="smiles_read": return state(m)
     if task=="sanitize":
         Chem.SanitizeMol(m)

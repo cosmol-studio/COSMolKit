@@ -7,12 +7,19 @@ mod generic_groups;
 mod matcher;
 #[cfg(feature = "mcs")]
 mod mcs;
+mod pains;
 mod query_behavior;
 mod query_fragments;
 mod query_graph_behavior;
 mod smarts_parse;
 mod smarts_write;
 mod target;
+
+#[doc(hidden)]
+pub use pains::__configuration_PainsParams;
+pub use pains::{
+    PainsError, PainsFamily, PainsMatch, PainsParams, first_pains_match, has_pains, pains_matches,
+};
 
 pub use brics::{
     BricsBondMatch, RBricsBondMatch, brics_reaction_smarts, find_brics_bonds, find_r_brics_bonds,

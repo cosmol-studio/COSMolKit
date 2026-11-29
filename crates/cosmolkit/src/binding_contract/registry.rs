@@ -1135,6 +1135,27 @@ binding_contract! {
             ], role: parameter,
         },
         #[cfg(feature = "cap-search")]
+        { semantic_id: "types.PainsFamily", item: type, owner: type_, rust: crate::PainsFamily, python: "PainsFamily", javascript: "PainsFamily", feature: "cap-search", status: experimental, role: parameter_selector, },
+        #[cfg(feature = "cap-search")]
+        { semantic_id: "types.PainsMatch", item: type, owner: type_, rust: crate::PainsMatch, python: "PainsMatch", javascript: "PainsMatch", feature: "cap-search", status: experimental, role: result, },
+        #[cfg(feature = "cap-search")]
+        { semantic_id: "types.PainsError", item: type, owner: type_, rust: crate::PainsError, python: "PainsError", javascript: "PainsError", feature: "cap-search", status: experimental, role: error, },
+        #[cfg(feature = "cap-search")]
+        { semantic_id: "types.PainsParams", item: type, owner: type_, rust: crate::PainsParams, python: "PainsParams", javascript: "PainsParams", feature: "cap-search", status: experimental, exhaustive_configuration: true,
+          python_configuration: [{ name: families, python_type: "typing.Optional[typing.Sequence[PainsFamily | builtins.str]]", default: "None" }], role: parameter, },
+        #[cfg(feature = "cap-search")]
+        { semantic_id: "Molecule.has_pains", item: callable, owner: molecule, rust: crate::Molecule::has_pains, python: "has_pains", javascript: "hasPains", feature: "cap-search", status: experimental, kind: instance, parameters: [], output: bool, error: crate::PainsError, state: read_only, operation: none, signature: fn(&crate::Molecule) -> Result<bool, crate::PainsError>, },
+        #[cfg(feature = "cap-search")]
+        { semantic_id: "Molecule.first_pains_match", item: callable, owner: molecule, rust: crate::Molecule::first_pains_match, python: "first_pains_match", javascript: "firstPainsMatch", feature: "cap-search", status: experimental, kind: instance, parameters: [], output: Option<crate::PainsMatch>, error: crate::PainsError, state: read_only, operation: none, signature: fn(&crate::Molecule) -> Result<Option<crate::PainsMatch>, crate::PainsError>, },
+        #[cfg(feature = "cap-search")]
+        { semantic_id: "Molecule.pains_matches", item: callable, owner: molecule, rust: crate::Molecule::pains_matches, python: "pains_matches", javascript: "painsMatches", feature: "cap-search", status: experimental, kind: instance, parameters: [], output: Vec<crate::PainsMatch>, error: crate::PainsError, state: read_only, operation: none, signature: fn(&crate::Molecule) -> Result<Vec<crate::PainsMatch>, crate::PainsError>, },
+        #[cfg(feature = "cap-search")]
+        { semantic_id: "PainsMatch.family", item: callable, owner: type_, rust: crate::PainsMatch::family, python: "family", python_property: getter, javascript: "family", javascript_property: getter, feature: "cap-search", status: experimental, kind: instance, parameters: [], output: crate::PainsFamily, error: none, state: read_only, operation: none, signature: fn(&crate::PainsMatch) -> crate::PainsFamily, },
+        #[cfg(feature = "cap-search")]
+        { semantic_id: "PainsMatch.name", item: callable, owner: type_, rust: crate::PainsMatch::name, python: "name", python_property: getter, javascript: "name", javascript_property: getter, feature: "cap-search", status: experimental, kind: instance, parameters: [], output: &'static str, error: none, state: read_only, operation: none, signature: fn(&crate::PainsMatch) -> &'static str, },
+        #[cfg(feature = "cap-search")]
+        { semantic_id: "PainsMatch.atom_mapping", item: callable, owner: type_, rust: crate::PainsMatch::atom_mapping, python: "atom_mapping", python_property: getter, javascript: "atomMapping", javascript_property: getter, feature: "cap-search", status: experimental, kind: instance, parameters: [], output: &[usize], error: none, state: read_only, operation: none, signature: for<'a> fn(&'a crate::PainsMatch) -> &'a [usize], },
+        #[cfg(feature = "cap-search")]
         {
             semantic_id: "types.SmartsParseError", item: type, owner: type_,
             rust: crate::SmartsParseError, python: "SmartsParseError", javascript: "SmartsParseError",

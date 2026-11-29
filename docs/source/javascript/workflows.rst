@@ -563,3 +563,21 @@ reference for exact overloads, configuration types and which operations mutate
 their receiver; do not infer that a Python signature is a JavaScript signature.
 
 See :doc:`api` for complete generated signatures.
+
+PAINS screening
+---------------
+
+.. code-block:: javascript
+
+   console.log(mol.hasPains()); // All 480 RDKit 2026.09.2 rules.
+   const hits = mol.painsMatches({families: [ck.PainsFamily.A, ck.PainsFamily.B]});
+   for (const hit of hits) {
+       console.log(hit.family, hit.name, hit.atomMapping);
+       hit.free();
+   }
+
+``firstPainsMatch()`` returns the first rule or ``undefined``. Pass a reusable
+``PainsParams`` or an options object. Family order and repetitions are preserved;
+an empty family list searches no rules. Each rule returns its first mapping in
+merged-query atom order. Screening neither sanitizes nor adds hydrogens; failures
+retain the rule and concrete cause in ``PainsError``. Alerts are not quality scores.

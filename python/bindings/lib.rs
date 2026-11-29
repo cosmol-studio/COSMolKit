@@ -54,6 +54,7 @@ mod indexed_graph_errors;
 mod ipc;
 mod mapped_fragments;
 mod molecule_transfer;
+mod pains;
 mod protein_transfer;
 #[cfg(test)]
 pub use configuration::fixture::{
@@ -432,6 +433,8 @@ pub mod native {
     use super::ordered_results::{
         AtomPairAtomCodeResult, LayeredFingerprintResult, LigandRef, MatchResult, TetrahedralStereo,
     };
+    #[pymodule_export]
+    use super::pains::{PainsError, PainsErrorKind, PainsFamily, PainsMatch, PainsParams};
     #[pymodule_export]
     use super::parser_errors::{ParserCarrierError, ParserCarrierErrorKind};
     #[pymodule_export]

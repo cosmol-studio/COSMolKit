@@ -6,6 +6,7 @@ use serde_json::{Value as Json, json};
 
 pub const TASKS: &[(&str, &str)] = &[
     ("smiles_read", "core"),
+    ("pains", "search"),
     ("sanitize", "core"),
     ("kekulize", "core"),
     ("add_hs", "core"),
@@ -30,6 +31,13 @@ pub const TASKS: &[(&str, &str)] = &[
 
 pub fn profiles(task: &str) -> Result<Vec<Json>> {
     Ok(match task {
+        "pains" => [
+            json!({"families":["A","B","C"],"add_hs":false,"result":"ordered_rule_first_mapping_v1"}),
+            json!({"families":["A","B","C"],"add_hs":true,"result":"ordered_rule_first_mapping_v1"}),
+            json!({"families":[],"add_hs":false,"result":"ordered_rule_first_mapping_v1"}),
+            json!({"families":["C","B","A"],"add_hs":false,"result":"ordered_rule_first_mapping_v1"}),
+            json!({"families":["B","A","B"],"add_hs":false,"result":"ordered_rule_first_mapping_v1"}),
+        ].into(),
         "smiles_read" => [false,true].into_iter().flat_map(|sanitize|[false,true].map(move|remove_hs|json!({"sanitize":sanitize,"remove_hs":remove_hs}))).collect(),
         "kekulize"=>[false,true].map(|clear|json!({"clear_aromatic_flags":clear})).into(),
         "add_hs"=>[false,true].into_iter().flat_map(|explicit|[false,true].map(move|first|json!({"explicit_only":explicit,"first_atom_only":first}))).collect(),
@@ -43,6 +51,10 @@ pub fn profiles(task: &str) -> Result<Vec<Json>> {
     })
 }
 pub fn normalize(task: &str, p: Json) -> Result<Json> {
+    if task == "pains" {
+        pains_profile(&p)?;
+        return Ok(p);
+    }
     let defaults = profiles(task)?;
     let fields = p.as_object().ok_or("core parameters must be an object")?;
     let expected = defaults[0].as_object().ok_or("invalid core defaults")?;
@@ -143,8 +155,71 @@ pub fn state(m: &Molecule) -> Value {
     ])
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PainsProfile {
+    families: Vec<String>,
+    add_hs: bool,
+    result: String,
+}
+fn pains_profile(p: &Json) -> Result<(cosmolkit::PainsParams, bool)> {
+    let profile: PainsProfile = serde_json::from_value(p.clone())?;
+    if profile.result != "ordered_rule_first_mapping_v1" {
+        return Err("unknown PAINS result schema".into());
+    }
+    let families = profile
+        .families
+        .iter()
+        .map(|family| match family.as_str() {
+            "A" => Ok(cosmolkit::PainsFamily::A),
+            "B" => Ok(cosmolkit::PainsFamily::B),
+            "C" => Ok(cosmolkit::PainsFamily::C),
+            _ => Err(format!("unknown PAINS family {family}").into()),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok((cosmolkit::PainsParams { families }, profile.add_hs))
+}
+
+pub(crate) fn pains(m: &Molecule, profile: &Json) -> Result<Value> {
+    let (params, add_hs) = pains_profile(profile)?;
+    let hydrogenated;
+    let target = if add_hs {
+        hydrogenated = m.with_hydrogens()?;
+        &hydrogenated
+    } else {
+        m
+    };
+    Ok(Value::List(
+        target
+            .pains_matches_with_params(&params)?
+            .into_iter()
+            .map(|found| {
+                Value::List(vec![
+                    Value::Text(
+                        match found.family() {
+                            cosmolkit::PainsFamily::A => "A",
+                            cosmolkit::PainsFamily::B => "B",
+                            cosmolkit::PainsFamily::C => "C",
+                        }
+                        .into(),
+                    ),
+                    Value::Text(found.name().into()),
+                    Value::List(
+                        found
+                            .atom_mapping()
+                            .iter()
+                            .map(|&atom| Value::Int(atom as i64))
+                            .collect(),
+                    ),
+                ])
+            })
+            .collect(),
+    ))
+}
+
 pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
     Ok(match task {
+        "pains" => pains(m, p)?,
         "smiles_read" => state(m),
         "sanitize" => state(&m.sanitize()?),
         "kekulize" => state(&m.with_kekulized_bonds_with_params(&kekulize_params(p)?)?),

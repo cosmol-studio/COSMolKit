@@ -97,6 +97,21 @@ Fingerprints, search and descriptors
    query = ck.parse_smarts("[#6]-O")
    print(phenol.has_substruct_match(query))
 
+PAINS screening uses all 480 RDKit 2026.09.2 rules by default:
+
+.. code-block:: python
+
+   print(phenol.has_pains())
+   for hit in phenol.pains_matches(families=[ck.PainsFamily.A, ck.PainsFamily.B]):
+       print(hit.family, hit.name, hit.atom_mapping)
+
+``first_pains_match()`` returns the first rule or ``None``. ``PainsParams`` can
+hold a reusable selection; family order and repetitions are preserved, and
+``families=[]`` searches no rules. Each hit contains the first target mapping
+in merged-query atom order. Screening does not sanitize or add hydrogens, and
+a matching failure raises ``PainsError`` with the failed rule and actual cause.
+A matching rule is an alert, not a medicinal quality score.
+
 See :doc:`molecule` for stereochemistry and search callbacks,
 :doc:`fingerprints` for fingerprint families, and :doc:`descriptors` for
 molecular properties.

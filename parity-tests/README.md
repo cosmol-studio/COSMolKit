@@ -91,6 +91,12 @@ for patterns with no positive example in the small corpus. Together they
 exercise all 85 RDKit fragment descriptors in both uniqueness modes. The
 reference calls the named functions in `rdkit.Chem.Fragments`.
 
+`--task pains --corpus smiles_5000` compares all 480 PAINS rules, their exact
+family/name/order and first atom mappings, with ordinary/explicit hydrogen inputs
+and empty, reversed and repeated family selections. `--task pains_upstream` uses
+[930 upstream witness recipes](testdata/special/pains_upstream.md) through the same
+prepare/Cargo flow. Reference generation uses RDKit Python's FilterCatalog.
+
 BIO and the special groups use their complete bundled JSONL construction
 recipes under `testdata/bio/` and `testdata/special/`. They run independently of
 the selected SMILES range. For a custom fixed-input selection, use exactly one

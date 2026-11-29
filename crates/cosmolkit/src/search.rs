@@ -78,6 +78,45 @@ pub fn write_cx_smarts(
 }
 
 impl Molecule {
+    /// Whether any rule in the complete PAINS A/B/C catalog matches.
+    pub fn has_pains(&self) -> Result<bool, crate::PainsError> {
+        self.has_pains_with_params(&crate::PainsParams::default())
+    }
+
+    /// Whether a rule in the ordered selected catalogs matches, without changing state.
+    pub fn has_pains_with_params(
+        &self,
+        params: &crate::PainsParams,
+    ) -> Result<bool, crate::PainsError> {
+        cosmolkit_search::has_pains(&self.detached_search_target(), params)
+    }
+
+    /// First matching PAINS rule, in catalog order, with its first atom mapping.
+    pub fn first_pains_match(&self) -> Result<Option<crate::PainsMatch>, crate::PainsError> {
+        self.first_pains_match_with_params(&crate::PainsParams::default())
+    }
+
+    /// First matching rule in the supplied ordered catalog selection.
+    pub fn first_pains_match_with_params(
+        &self,
+        params: &crate::PainsParams,
+    ) -> Result<Option<crate::PainsMatch>, crate::PainsError> {
+        cosmolkit_search::first_pains_match(&self.detached_search_target(), params)
+    }
+
+    /// Every matching PAINS rule, once per selected catalog occurrence.
+    pub fn pains_matches(&self) -> Result<Vec<crate::PainsMatch>, crate::PainsError> {
+        self.pains_matches_with_params(&crate::PainsParams::default())
+    }
+
+    /// Matching rules in selected catalog/entry order; no implicit chemistry repair.
+    pub fn pains_matches_with_params(
+        &self,
+        params: &crate::PainsParams,
+    ) -> Result<Vec<crate::PainsMatch>, crate::PainsError> {
+        cosmolkit_search::pains_matches(&self.detached_search_target(), params)
+    }
+
     /// Serialize concrete rows without changing live molecule state.
     pub fn to_smarts(&self) -> Result<crate::PropertyText, crate::SmartsWriteError> {
         self.to_smarts_with_params(&crate::SmartsWriteParams::default())
