@@ -7,7 +7,7 @@ use crate::{AromaticityParams, DerivedState, PreservationProof};
 
 #[mol_op_body(with_assigned_aromaticity, parts)]
 pub(crate) fn assign_aromaticity_impl(params: &AromaticityParams) -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
+    let mut topology = parts.checkout_topology()?;
     // Inspect the write-owned derived-cache working value for the source
     // ring guard below.
     let mut cache = parts.checkout_derived_cache()?;
@@ -44,6 +44,11 @@ pub(crate) fn assign_aromaticity_impl(params: &AromaticityParams) -> Result<(), 
             acquired.insert(rings)
         }
     };
+    // Seed the source atom fields before assignment: most models retain them,
+    // while MMFF94 can write new values during Kekulization and H assignment.
+    if let Some(valence) = cache.valence_assignment() {
+        valence.store_on_atoms(&mut topology.atoms);
+    }
     let assignment = match cosmolkit_core::assign_aromaticity(&topology, rings, params) {
         Ok(assignment) => assignment,
         Err(error) => {
@@ -107,7 +112,7 @@ pub(crate) fn assign_aromaticity_impl(params: &AromaticityParams) -> Result<(), 
     parts.mark_cache_updated(DerivedState::AROMATICITY)?;
     parts.prove_preserved(
         DerivedState::RING_FAMILIES.union(DerivedState::COORDINATES),
-        PreservationProof::AromaticityAssignment,
+        PreservationProof::AromaticityAssignment(params.model),
     )?;
     parts.apply_cip_policy()
 }

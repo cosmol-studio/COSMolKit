@@ -44,6 +44,24 @@ pub struct ValenceAssignment {
     pub implicit_hydrogens: Vec<i32>,
 }
 
+impl ValenceAssignment {
+    /// Project one row into RDKit's two independent signed atom-cache fields.
+    pub fn source_atom_facts(&self, atom: AtomId) -> SourceAtomValenceFacts {
+        let index = atom.index();
+        SourceAtomValenceFacts {
+            explicit_valence: self.explicit_valence.get(index).map_or(-1, |&v| v as i8),
+            implicit_valence: self.implicit_hydrogens.get(index).map_or(-1, |&v| v as i8),
+        }
+    }
+
+    /// Copy the signed fields to the atoms without recalculating valence.
+    pub fn store_on_atoms(&self, atoms: &mut [Atom]) {
+        for atom in atoms {
+            atom.set_source_valence_facts(self.source_atom_facts(atom.id()));
+        }
+    }
+}
+
 // Closed borrowed atom getter projection: both source Atom and QueryAtom
 // inherit the same nonvirtual Atom cache algorithms. No query/identity coercion.
 trait SourceValenceAtom {

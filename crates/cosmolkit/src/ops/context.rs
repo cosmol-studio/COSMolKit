@@ -196,7 +196,8 @@ pub(crate) enum PreservationProof {
     LeafAtomAppend,
     RadicalElectronAssignment,
     KekulizeBondAssignment,
-    AromaticityAssignment,
+    #[cfg(feature = "cap-aromaticity")]
+    AromaticityAssignment(crate::AromaticityModel),
     #[cfg(feature = "cap-forcefields")]
     MmffPreparedOptimization,
     SanitizeTopologyState,
@@ -2630,9 +2631,13 @@ impl<'a, Access> OpParts<'a, Access> {
                     ));
                 }
             }
-            PreservationProof::AromaticityAssignment => {
+            #[cfg(feature = "cap-aromaticity")]
+            PreservationProof::AromaticityAssignment(model) => {
                 let candidate = self.current_topology_candidate()?;
                 let source = self.before_topology();
+                let source_valence = self.source.derived_cache_runtime().valence_assignment();
+                let mmff = model == crate::AromaticityModel::Mmff94;
+                let kekulizes = mmff && source.atoms.iter().any(cosmolkit_model::Atom::is_aromatic);
                 let atoms_only_change_aromaticity_fields = candidate.atoms.len()
                     == source.atoms.len()
                     && candidate.atoms.iter().zip(&source.atoms).all(
@@ -2640,6 +2645,30 @@ impl<'a, Access> OpParts<'a, Access> {
                             let mut expected = source_atom.clone();
                             expected.set_aromatic(candidate_atom.is_aromatic());
                             expected.set_explicit_hydrogens(candidate_atom.explicit_hydrogens());
+                            if kekulizes
+                                && source_atom.is_aromatic()
+                                && matches!(source_atom.atomic_number(), 7 | 15)
+                                && source_atom.formal_charge() == 0
+                                && source_atom.explicit_hydrogens() == 1
+                                && !candidate_atom.no_implicit()
+                            {
+                                expected.set_no_implicit(false);
+                            }
+                            // Kekulize writes selected atom valences; setMMFFAromaticity
+                            // then refreshes the heteroatoms in the rings it aromatizes.
+                            if kekulizes
+                                || (mmff
+                                    && candidate_atom.is_aromatic()
+                                    && candidate_atom.atomic_number() != 6)
+                            {
+                                expected.set_source_valence_facts(
+                                    candidate_atom.source_valence_facts(),
+                                );
+                            } else if let Some(valence) = source_valence {
+                                expected.set_source_valence_facts(
+                                    valence.source_atom_facts(source_atom.id()),
+                                );
+                            }
                             &expected == candidate_atom
                         },
                     );
@@ -2724,6 +2753,9 @@ impl<'a, Access> OpParts<'a, Access> {
                         let mut expected = old.clone();
                         expected.set_aromatic(row.is_aromatic());
                         expected.set_explicit_hydrogens(row.explicit_hydrogens());
+                        if row.is_aromatic() && row.atomic_number() != 6 {
+                            expected.set_source_valence_facts(row.source_valence_facts());
+                        }
                         &expected == row
                     });
                 let bond_rows = candidate.bonds.len() == source.bonds.len()
