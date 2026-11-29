@@ -1,4 +1,4 @@
-//! Arithmetic kernels for the pinned single-threaded SkylakeX LAPACK path.
+//! Arithmetic kernels for the pinned single-threaded Haswell LAPACK path.
 //! Matrices are column-major; vector slices start at their logical first element.
 //! Explicit lane reductions and fused operations reproduce the reference binary.
 
@@ -79,190 +79,187 @@ fn reduce4(a: [f64; 4]) -> f64 {
 }
 
 pub(super) fn dot(n: usize, x: &[f64], incx: usize, y: &[f64], incy: usize) -> f64 {
-    // Source: kernel/x86_64/ddot.c + ddot_microk_skylakex-2.c.
-    // OpenBLAS✔️❌: 	BLASLONG ix=0,iy=0;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	FLOAT  dot = 0.0 ;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	if ( n <= 0 )  return(dot);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	if ( (inc_x == 1) && (inc_y == 1) )
-    // OpenBLAS✔️❌: 	{
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		BLASLONG n1 = n & -16;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		if ( n1 )
-    // OpenBLAS✔️❌: 			ddot_kernel_8(n1, x, y , &dot );
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		i = n1;
-    // OpenBLAS✔️❌: 		while(i < n)
-    // OpenBLAS✔️❌: 		{
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			dot += y[i] * x[i] ;
-    // OpenBLAS✔️❌: 			i++ ;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		}
-    // OpenBLAS✔️❌: 		return(dot);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	FLOAT temp1 = 0.0;
-    // OpenBLAS✔️❌: 	FLOAT temp2 = 0.0;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:         BLASLONG n1 = n & -4;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	while(i < n1)
-    // OpenBLAS✔️❌: 	{
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		FLOAT m1 = y[iy]       * x[ix] ;
-    // OpenBLAS✔️❌: 		FLOAT m2 = y[iy+inc_y] * x[ix+inc_x] ;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		FLOAT m3 = y[iy+2*inc_y] * x[ix+2*inc_x] ;
-    // OpenBLAS✔️❌: 		FLOAT m4 = y[iy+3*inc_y] * x[ix+3*inc_x] ;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		ix  += inc_x*4 ;
-    // OpenBLAS✔️❌: 		iy  += inc_y*4 ;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		temp1 += m1+m3;
-    // OpenBLAS✔️❌: 		temp2 += m2+m4;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		i+=4 ;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	while(i < n)
-    // OpenBLAS✔️❌: 	{
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		temp1 += y[iy] * x[ix] ;
-    // OpenBLAS✔️❌: 		ix  += inc_x ;
-    // OpenBLAS✔️❌: 		iy  += inc_y ;
-    // OpenBLAS✔️❌: 		i++ ;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	}
-    // OpenBLAS✔️❌: 	dot = temp1 + temp2;
-    // OpenBLAS✔️❌: 	return(dot);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: }
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: #if defined(SMP)
-    // OpenBLAS✔️❌: static int dot_thread_function(BLASLONG n, BLASLONG dummy0,
-    // OpenBLAS✔️❌:         BLASLONG dummy1, FLOAT dummy2, FLOAT *x, BLASLONG inc_x, FLOAT *y,
-    // OpenBLAS✔️❌:         BLASLONG inc_y, RETURN_TYPE *result, BLASLONG dummy3)
-    // OpenBLAS✔️❌: {
-    // OpenBLAS✔️❌:         *(RETURN_TYPE *)result = dot_compute(n, x, inc_x, y, inc_y);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:         return 0;
-    // OpenBLAS✔️❌: }
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: extern int blas_level1_thread_with_return_value(int mode, BLASLONG m, BLASLONG n,
-    // OpenBLAS✔️❌:         BLASLONG k, void *alpha, void *a, BLASLONG lda, void *b, BLASLONG ldb,
-    // OpenBLAS✔️❌:         void *c, BLASLONG ldc, int (*function)(void), int nthreads);
-    // OpenBLAS✔️❌: #endif
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: FLOAT CNAME(BLASLONG n, FLOAT *x, BLASLONG inc_x, FLOAT *y, BLASLONG inc_y)
-    // OpenBLAS✔️❌: {
-    // OpenBLAS✔️❌: 	accum_3 = _mm256_setzero_pd();
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: #ifdef __AVX512CD__
-    // OpenBLAS✔️❌: 	__m512d accum_05, accum_15, accum_25, accum_35;
-    // OpenBLAS✔️❌: 	int n32;
-    // OpenBLAS✔️❌: 	n32 = n & (~31);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	accum_05 = _mm512_setzero_pd();
-    // OpenBLAS✔️❌: 	accum_15 = _mm512_setzero_pd();
-    // OpenBLAS✔️❌: 	accum_25 = _mm512_setzero_pd();
-    // OpenBLAS✔️❌: 	accum_35 = _mm512_setzero_pd();
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	for (; i < n32; i += 32) {
-    // OpenBLAS✔️❌: 		accum_05 += _mm512_loadu_pd(&x[i+ 0]) * _mm512_loadu_pd(&y[i+ 0]);
-    // OpenBLAS✔️❌: 		accum_15 += _mm512_loadu_pd(&x[i+ 8]) * _mm512_loadu_pd(&y[i+ 8]);
-    // OpenBLAS✔️❌: 		accum_25 += _mm512_loadu_pd(&x[i+16]) * _mm512_loadu_pd(&y[i+16]);
-    // OpenBLAS✔️❌: 		accum_35 += _mm512_loadu_pd(&x[i+24]) * _mm512_loadu_pd(&y[i+24]);
-    // OpenBLAS✔️❌: 	}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/*
-    // OpenBLAS✔️❌: 	 * we need to fold our 512 bit wide accumulator vectors into 256 bit wide vectors so that the AVX2 code
-    // OpenBLAS✔️❌: 	 * below can continue using the intermediate results in its loop
-    // OpenBLAS✔️❌: 	 */
-    // OpenBLAS✔️❌: 	accum_0 = _mm512_extractf64x4_pd(accum_05, 0) + _mm512_extractf64x4_pd(accum_05, 1);
-    // OpenBLAS✔️❌: 	accum_1 = _mm512_extractf64x4_pd(accum_15, 0) + _mm512_extractf64x4_pd(accum_15, 1);
-    // OpenBLAS✔️❌: 	accum_2 = _mm512_extractf64x4_pd(accum_25, 0) + _mm512_extractf64x4_pd(accum_25, 1);
-    // OpenBLAS✔️❌: 	accum_3 = _mm512_extractf64x4_pd(accum_35, 0) + _mm512_extractf64x4_pd(accum_35, 1);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: #endif
-    // OpenBLAS✔️❌: 	for (; i < n; i += 16) {
-    // OpenBLAS✔️❌: 		accum_0 += _mm256_loadu_pd(&x[i+ 0]) * _mm256_loadu_pd(&y[i+ 0]);
-    // OpenBLAS✔️❌: 		accum_1 += _mm256_loadu_pd(&x[i+ 4]) * _mm256_loadu_pd(&y[i+ 4]);
-    // OpenBLAS✔️❌: 		accum_2 += _mm256_loadu_pd(&x[i+ 8]) * _mm256_loadu_pd(&y[i+ 8]);
-    // OpenBLAS✔️❌: 		accum_3 += _mm256_loadu_pd(&x[i+12]) * _mm256_loadu_pd(&y[i+12]);
-    // OpenBLAS✔️❌: 	}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/* we now have the partial sums of the dot product in the 4 accumulation vectors, time to consolidate */
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	accum_0 = accum_0 + accum_1 + accum_2 + accum_3;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	__m128d half_accum0;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/* Add upper half to lower half of each of the 256 bit vector to get a 128 bit vector */
-    // OpenBLAS✔️❌: 	half_accum0 = _mm_add_pd(_mm256_extractf128_pd(accum_0, 0), _mm256_extractf128_pd(accum_0, 1));
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/* in 128 bit land there is a hadd operation to do the rest of the element-wise sum in one go */
-    // OpenBLAS✔️❌: 	half_accum0 = _mm_hadd_pd(half_accum0, half_accum0);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	*dot = half_accum0[0];
-    // OpenBLAS✔️❌: }
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: #else
-    // OpenBLAS✔️❌: #include "ddot_microk_haswell-2.c"
-    // OpenBLAS✔️❌: #endif
+    #[cfg(target_arch = "x86_64")]
+    if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+        // SAFETY: detected CPU/OS support; the shared body uses checked slices.
+        return unsafe { dot_native(n, x, incx, y, incy) };
+    }
+    dot_impl(n, x, incx, y, incy)
+}
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn dot_native(n: usize, x: &[f64], incx: usize, y: &[f64], incy: usize) -> f64 {
+    dot_impl(n, x, incx, y, incy)
+}
+#[inline(always)]
+fn dot_impl(n: usize, x: &[f64], incx: usize, y: &[f64], incy: usize) -> f64 {
+    // Source: ddot.c and ddot_microk_haswell-2.c, frozen OpenBLAS446c436e.
+    // OpenBLAS✔️✔️: static FLOAT dot_compute(BLASLONG n, FLOAT *x, BLASLONG inc_x, FLOAT *y, BLASLONG inc_y)
+    // OpenBLAS✔️✔️: {
+    // OpenBLAS✔️✔️: 	BLASLONG i=0;
+    // OpenBLAS✔️✔️: 	BLASLONG ix=0,iy=0;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	FLOAT  dot = 0.0 ;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	if ( n <= 0 )  return(dot);
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	if ( (inc_x == 1) && (inc_y == 1) )
+    // OpenBLAS✔️✔️: 	{
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		BLASLONG n1 = n & -16;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		if ( n1 )
+    // OpenBLAS✔️✔️: 			ddot_kernel_8(n1, x, y , &dot );
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		i = n1;
+    // OpenBLAS✔️✔️: 		while(i < n)
+    // OpenBLAS✔️✔️: 		{
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			dot += y[i] * x[i] ;
+    // OpenBLAS✔️✔️: 			i++ ;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		}
+    // OpenBLAS✔️✔️: 		return(dot);
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	FLOAT temp1 = 0.0;
+    // OpenBLAS✔️✔️: 	FLOAT temp2 = 0.0;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:         BLASLONG n1 = n & -4;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	while(i < n1)
+    // OpenBLAS✔️✔️: 	{
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		FLOAT m1 = y[iy]       * x[ix] ;
+    // OpenBLAS✔️✔️: 		FLOAT m2 = y[iy+inc_y] * x[ix+inc_x] ;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		FLOAT m3 = y[iy+2*inc_y] * x[ix+2*inc_x] ;
+    // OpenBLAS✔️✔️: 		FLOAT m4 = y[iy+3*inc_y] * x[ix+3*inc_x] ;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		ix  += inc_x*4 ;
+    // OpenBLAS✔️✔️: 		iy  += inc_y*4 ;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		temp1 += m1+m3;
+    // OpenBLAS✔️✔️: 		temp2 += m2+m4;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		i+=4 ;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	while(i < n)
+    // OpenBLAS✔️✔️: 	{
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		temp1 += y[iy] * x[ix] ;
+    // OpenBLAS✔️✔️: 		ix  += inc_x ;
+    // OpenBLAS✔️✔️: 		iy  += inc_y ;
+    // OpenBLAS✔️✔️: 		i++ ;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	}
+    // OpenBLAS✔️✔️: 	dot = temp1 + temp2;
+    // OpenBLAS✔️✔️: 	return(dot);
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: }
+    // OpenBLAS✔️✔️: static void ddot_kernel_8( BLASLONG n, FLOAT *x, FLOAT *y, FLOAT *dot)
+    // OpenBLAS✔️✔️: {
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	BLASLONG register i = 0;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	__asm__  __volatile__
+    // OpenBLAS✔️✔️: 	(
+    // OpenBLAS✔️✔️: 	"vxorpd		%%ymm4, %%ymm4, %%ymm4	             \n\t"
+    // OpenBLAS✔️✔️: 	"vxorpd		%%ymm5, %%ymm5, %%ymm5	             \n\t"
+    // OpenBLAS✔️✔️: 	"vxorpd		%%ymm6, %%ymm6, %%ymm6	             \n\t"
+    // OpenBLAS✔️✔️: 	"vxorpd		%%ymm7, %%ymm7, %%ymm7	             \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	".p2align 4				             \n\t"
+    // OpenBLAS✔️✔️: 	"1:				             \n\t"
+    // OpenBLAS✔️✔️:         "vmovups                  (%2,%0,8), %%ymm12         \n\t"  // 2 * x
+    // OpenBLAS✔️✔️:         "vmovups                32(%2,%0,8), %%ymm13         \n\t"  // 2 * x
+    // OpenBLAS✔️✔️:         "vmovups                64(%2,%0,8), %%ymm14         \n\t"  // 2 * x
+    // OpenBLAS✔️✔️:         "vmovups                96(%2,%0,8), %%ymm15         \n\t"  // 2 * x
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vfmadd231pd      (%3,%0,8), %%ymm12, %%ymm4 \n\t"  // 2 * y
+    // OpenBLAS✔️✔️: 	"vfmadd231pd    32(%3,%0,8), %%ymm13, %%ymm5 \n\t"  // 2 * y
+    // OpenBLAS✔️✔️: 	"vfmadd231pd    64(%3,%0,8), %%ymm14, %%ymm6 \n\t"  // 2 * y
+    // OpenBLAS✔️✔️: 	"vfmadd231pd    96(%3,%0,8), %%ymm15, %%ymm7 \n\t"  // 2 * y
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"addq		$16 , %0	  	     \n\t"
+    // OpenBLAS✔️✔️: 	"subq	        $16 , %1		     \n\t"
+    // OpenBLAS✔️✔️: 	"jnz		1b		             \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vextractf128	$1 , %%ymm4 , %%xmm12	     \n\t"
+    // OpenBLAS✔️✔️: 	"vextractf128	$1 , %%ymm5 , %%xmm13	     \n\t"
+    // OpenBLAS✔️✔️: 	"vextractf128	$1 , %%ymm6 , %%xmm14	     \n\t"
+    // OpenBLAS✔️✔️: 	"vextractf128	$1 , %%ymm7 , %%xmm15	     \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vaddpd        %%xmm4, %%xmm12, %%xmm4	\n\t"
+    // OpenBLAS✔️✔️: 	"vaddpd        %%xmm5, %%xmm13, %%xmm5	\n\t"
+    // OpenBLAS✔️✔️: 	"vaddpd        %%xmm6, %%xmm14, %%xmm6	\n\t"
+    // OpenBLAS✔️✔️: 	"vaddpd        %%xmm7, %%xmm15, %%xmm7	\n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vaddpd        %%xmm4, %%xmm5, %%xmm4	\n\t"
+    // OpenBLAS✔️✔️: 	"vaddpd        %%xmm6, %%xmm7, %%xmm6	\n\t"
+    // OpenBLAS✔️✔️: 	"vaddpd        %%xmm4, %%xmm6, %%xmm4	\n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vhaddpd        %%xmm4, %%xmm4, %%xmm4	\n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovsd		%%xmm4,    (%4)		\n\t"
+    // OpenBLAS✔️✔️: 	"vzeroupper				\n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	:
+    // OpenBLAS✔️✔️:           "+r" (i),	// 0
+    // OpenBLAS✔️✔️: 	  "+r" (n)  	// 1
+    // OpenBLAS✔️✔️:         :
+    // OpenBLAS✔️✔️:           "r" (x),      // 2
+    // OpenBLAS✔️✔️:           "r" (y),      // 3
+    // OpenBLAS✔️✔️:           "r" (dot)     // 4
+    // OpenBLAS✔️✔️: 	: "cc",
+    // OpenBLAS✔️✔️: 	  "%xmm0", "%xmm1", "%xmm2", "%xmm3",
+    // OpenBLAS✔️✔️: 	  "%xmm4", "%xmm5", "%xmm6", "%xmm7",
+    // OpenBLAS✔️✔️: 	  "%xmm8", "%xmm9", "%xmm10", "%xmm11",
+    // OpenBLAS✔️✔️: 	  "%xmm12", "%xmm13", "%xmm14", "%xmm15",
+    // OpenBLAS✔️✔️: 	  "memory"
+    // OpenBLAS✔️✔️: 	);
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: }
 
-    // Scalar lanes preserve the AVX512/AVX2 dependency graph on every target.
+    // Four AVX2 accumulators. Fold each register before combining register
+    // pairs, exactly as the Haswell assembly; do not use SkylakeX AVX512 lanes.
     let mut result = 0.0;
     if incx == 1 && incy == 1 {
-        let n16 = n & !15;
-        let n32 = n16 & !31;
-        let mut wide = [[0.0_f64; 8]; 4];
-        for i in (0..n32).step_by(32) {
-            for block in 0..4 {
-                for lane in 0..8 {
-                    let j = i + block * 8 + lane;
-                    wide[block][lane] = x[j].mul_add(y[j], wide[block][lane]);
+        let bulk = n & !15;
+        if bulk != 0 {
+            let mut lanes = [[0.0_f64; 4]; 4];
+            for i in (0..bulk).step_by(16) {
+                for block in 0..4 {
+                    for lane in 0..4 {
+                        let j = i + block * 4 + lane;
+                        lanes[block][lane] = x[j].mul_add(y[j], lanes[block][lane]);
+                    }
                 }
             }
+            let halves: [[f64; 2]; 4] =
+                core::array::from_fn(|b| [lanes[b][0] + lanes[b][2], lanes[b][1] + lanes[b][3]]);
+            let sums: [f64; 2] = core::array::from_fn(|l| {
+                (halves[0][l] + halves[1][l]) + (halves[2][l] + halves[3][l])
+            });
+            result = sums[0] + sums[1];
         }
-        let mut narrow = [[0.0_f64; 4]; 4];
-        for block in 0..4 {
-            for lane in 0..4 {
-                narrow[block][lane] = wide[block][lane] + wide[block][lane + 4];
-            }
-        }
-        for i in (n32..n16).step_by(16) {
-            for block in 0..4 {
-                for lane in 0..4 {
-                    let j = i + block * 4 + lane;
-                    narrow[block][lane] = x[j].mul_add(y[j], narrow[block][lane]);
-                }
-            }
-        }
-        if n16 != 0 {
-            result = reduce4(core::array::from_fn(|lane| {
-                ((narrow[0][lane] + narrow[1][lane]) + narrow[2][lane]) + narrow[3][lane]
-            }));
-        }
-        for i in n16..n {
-            result = x[i].mul_add(y[i], result);
+        for i in bulk..n {
+            result += x[i] * y[i];
         }
     } else {
         let mut second = 0.0;
-        let n4 = n & !3;
-        for i in (0..n4).step_by(4) {
-            result += x[i * incx].mul_add(y[i * incy], x[(i + 2) * incx] * y[(i + 2) * incy]);
-            second +=
-                x[(i + 1) * incx].mul_add(y[(i + 1) * incy], x[(i + 3) * incx] * y[(i + 3) * incy]);
+        let bulk = n & !3;
+        for i in (0..bulk).step_by(4) {
+            result += x[i * incx] * y[i * incy] + x[(i + 2) * incx] * y[(i + 2) * incy];
+            second += x[(i + 1) * incx] * y[(i + 1) * incy] + x[(i + 3) * incx] * y[(i + 3) * incy];
         }
-        for i in n4..n {
-            result = x[i * incx].mul_add(y[i * incy], result);
+        for i in bulk..n {
+            result += x[i * incx] * y[i * incy];
         }
         result += second;
     }
@@ -1060,7 +1057,7 @@ fn scale_output(n: usize, beta: f64, y: &mut [f64], incy: usize) {
 }
 
 pub(super) fn axpy(n: usize, alpha: f64, x: &[f64], incx: usize, y: &mut [f64], incy: usize) {
-    // Source: kernel/x86_64/daxpy.c + daxpy_microk_skylakex-2.c.
+    // Source: kernel/x86_64/daxpy.c + daxpy_microk_haswell-2.c.
     // OpenBLAS✔️✔️: 	BLASLONG ix=0,iy=0;
     // OpenBLAS✔️✔️:
     // OpenBLAS✔️✔️: 	if ( n <= 0 )  return(0);
@@ -1156,9 +1153,63 @@ unsafe fn axpy_kernel_native(
 
 #[inline(always)]
 fn axpy_kernel_impl(n: usize, alpha: f64, x: &[f64], incx: usize, y: &mut [f64], incy: usize) {
-    // Internal AXPYU_K calls do not apply the public zero-alpha early return.
-    for i in 0..n {
-        y[i * incy] = alpha.mul_add(x[i * incx], y[i * incy]);
+    // Haswell daxpy.c uses explicit FMA assembly only on complete16-element
+    // contiguous blocks; its C tail and every strided path round multiply/add
+    // separately. Internal AXPYU_K calls retain zero-alpha/NaN behavior.
+    // OpenBLAS✔️✔️: static void daxpy_kernel_8( BLASLONG n, FLOAT *x, FLOAT *y, FLOAT *alpha)
+    // OpenBLAS✔️✔️: {
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	BLASLONG register i = 0;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	__asm__  __volatile__
+    // OpenBLAS✔️✔️: 	(
+    // OpenBLAS✔️✔️: 	"vbroadcastsd		(%4), %%ymm0		    \n\t"  // alpha
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	".p2align 4				            \n\t"
+    // OpenBLAS✔️✔️: 	"1:				            \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:         "vmovups                  (%3,%0,8), %%ymm12         \n\t"  // 4 * y
+    // OpenBLAS✔️✔️:         "vmovups                32(%3,%0,8), %%ymm13         \n\t"  // 4 * y
+    // OpenBLAS✔️✔️:         "vmovups                64(%3,%0,8), %%ymm14         \n\t"  // 4 * y
+    // OpenBLAS✔️✔️:         "vmovups                96(%3,%0,8), %%ymm15         \n\t"  // 4 * y
+    // OpenBLAS✔️✔️: 	"vfmadd231pd       (%2,%0,8), %%ymm0  , %%ymm12  	     \n\t"   // y += alpha * x
+    // OpenBLAS✔️✔️: 	"vfmadd231pd     32(%2,%0,8), %%ymm0  , %%ymm13  	     \n\t"   // y += alpha * x
+    // OpenBLAS✔️✔️: 	"vfmadd231pd     64(%2,%0,8), %%ymm0  , %%ymm14  	     \n\t"   // y += alpha * x
+    // OpenBLAS✔️✔️: 	"vfmadd231pd     96(%2,%0,8), %%ymm0  , %%ymm15  	     \n\t"   // y += alpha * x
+    // OpenBLAS✔️✔️: 	"vmovups	%%ymm12,   (%3,%0,8)		     \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	%%ymm13, 32(%3,%0,8)		     \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	%%ymm14, 64(%3,%0,8)		     \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	%%ymm15, 96(%3,%0,8)		     \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"addq		$16, %0	  	 	             \n\t"
+    // OpenBLAS✔️✔️: 	"subq	        $16, %1			             \n\t"
+    // OpenBLAS✔️✔️: 	"jnz		1b		             \n\t"
+    // OpenBLAS✔️✔️: 	"vzeroupper				     \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	:
+    // OpenBLAS✔️✔️:           "+r" (i),	// 0
+    // OpenBLAS✔️✔️: 	  "+r" (n)  	// 1
+    // OpenBLAS✔️✔️:         :
+    // OpenBLAS✔️✔️:           "r" (x),      // 2
+    // OpenBLAS✔️✔️:           "r" (y),      // 3
+    // OpenBLAS✔️✔️:           "r" (alpha)   // 4
+    // OpenBLAS✔️✔️: 	: "cc",
+    // OpenBLAS✔️✔️: 	  "%xmm0", "%xmm1", "%xmm2", "%xmm3",
+    // OpenBLAS✔️✔️: 	  "%xmm4", "%xmm5", "%xmm6", "%xmm7",
+    // OpenBLAS✔️✔️: 	  "%xmm8", "%xmm9", "%xmm10", "%xmm11",
+    // OpenBLAS✔️✔️: 	  "%xmm12", "%xmm13", "%xmm14", "%xmm15",
+    // OpenBLAS✔️✔️: 	  "memory"
+    // OpenBLAS✔️✔️: 	);
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: }
+
+    let bulk = if incx == 1 && incy == 1 { n & !15 } else { 0 };
+    for i in 0..bulk {
+        y[i] = alpha.mul_add(x[i], y[i]);
+    }
+    for i in bulk..n {
+        y[i * incy] += alpha * x[i * incx];
     }
 }
 
@@ -1167,8 +1218,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pinned_skylakex_arithmetic_and_extended_norm() {
-        // OpenBLAS 446c436e, single-threaded SkylakeX DNRM2: exercise
+    fn pinned_haswell_arithmetic_and_extended_norm() {
+        // OpenBLAS 446c436e, single-threaded Haswell DNRM2: exercise
         // extended overflow/underflow range, the four-lane tail and RN-even.
         let cases: &[(&[f64], u64)] = &[
             (&[3.0, 4.0], 0x4014000000000000),
@@ -1193,6 +1244,16 @@ mod tests {
         assert!(nrm2(2, &[f64::INFINITY, f64::NAN], 1).is_nan());
         assert_eq!(nrm2(2, &[f64::MAX, f64::MAX], 1), f64::INFINITY);
         assert_eq!(dot(3, &[1., 2., 3.], 1, &[4., 5., 6.], 1), 32.0);
+        let values = |offset| {
+            (0..33)
+                .map(|i| (((i + offset) * 37 % 101) as f64 - 50.) / 13.)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            dot(33, &values(0), 1, &values(5), 1).to_bits(),
+            4625859699207315018
+        );
+
         let mut y = [1., 2., 3.];
         axpy(3, 2., &[4., 5., 6.], 1, &mut y, 1);
         assert_eq!(y, [9., 12., 15.]);
@@ -1276,329 +1337,305 @@ fn symv_lower_impl(
     y: &mut [f64],
     incy: usize,
 ) {
-    // Source: kernel/x86_64/dsymv_L.c + dsymv_L_microk_skylakex-2.c.
-    // OpenBLAS✔️❌: int CNAME(BLASLONG m, BLASLONG offset, FLOAT alpha, FLOAT *a, BLASLONG lda, FLOAT *x, BLASLONG inc_x, FLOAT *y, BLASLONG inc_y, FLOAT *buffer)
-    // OpenBLAS✔️❌: {
-    // OpenBLAS✔️❌: 	BLASLONG i;
-    // OpenBLAS✔️❌: 	BLASLONG ix,iy;
-    // OpenBLAS✔️❌: 	BLASLONG jx,jy;
-    // OpenBLAS✔️❌: 	BLASLONG j;
-    // OpenBLAS✔️❌: 	FLOAT temp1;
-    // OpenBLAS✔️❌: 	FLOAT temp2;
-    // OpenBLAS✔️❌: 	FLOAT tmp1[4];
-    // OpenBLAS✔️❌: 	FLOAT tmp2[4];
-    // OpenBLAS✔️❌: 	FLOAT *ap[4];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: #if 0
-    // OpenBLAS✔️❌: 	if ( m != offset )
-    // OpenBLAS✔️❌: 		printf("Symv_L: m=%d offset=%d\n",m,offset);
-    // OpenBLAS✔️❌: #endif
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	if ( (inc_x != 1) || (inc_y != 1) )
-    // OpenBLAS✔️❌: 	{
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		jx = 0;
-    // OpenBLAS✔️❌: 		jy = 0;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		for (j=0; j<offset; j++)
-    // OpenBLAS✔️❌: 		{
-    // OpenBLAS✔️❌: 			temp1 = alpha * x[jx];
-    // OpenBLAS✔️❌: 			temp2 = 0.0;
-    // OpenBLAS✔️❌: 			y[jy] += temp1 * a[j*lda+j];
-    // OpenBLAS✔️❌: 			iy = jy;
-    // OpenBLAS✔️❌: 			ix = jx;
-    // OpenBLAS✔️❌: 			for (i=j+1; i<m; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				ix += inc_x;
-    // OpenBLAS✔️❌: 				iy += inc_y;
-    // OpenBLAS✔️❌: 				y[iy] += temp1 * a[j*lda+i];
-    // OpenBLAS✔️❌: 				temp2 += a[j*lda+i] * x[ix];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌: 			y[jy] += alpha * temp2;
-    // OpenBLAS✔️❌: 			jx    += inc_x;
-    // OpenBLAS✔️❌: 			jy    += inc_y;
-    // OpenBLAS✔️❌: 		}
-    // OpenBLAS✔️❌: 		return(0);
-    // OpenBLAS✔️❌: 	}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	BLASLONG offset1 = (offset/4)*4;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	for (j=0; j<offset1; j+=4)
-    // OpenBLAS✔️❌: 	{
-    // OpenBLAS✔️❌: 		tmp1[0] = alpha * x[j];
-    // OpenBLAS✔️❌: 		tmp1[1] = alpha * x[j+1];
-    // OpenBLAS✔️❌: 		tmp1[2] = alpha * x[j+2];
-    // OpenBLAS✔️❌: 		tmp1[3] = alpha * x[j+3];
-    // OpenBLAS✔️❌: 		tmp2[0] = 0.0;
-    // OpenBLAS✔️❌: 		tmp2[1] = 0.0;
-    // OpenBLAS✔️❌: 		tmp2[2] = 0.0;
-    // OpenBLAS✔️❌: 		tmp2[3] = 0.0;
-    // OpenBLAS✔️❌: 		ap[0]   = &a[j*lda];
-    // OpenBLAS✔️❌: 		ap[1]   = ap[0] + lda;
-    // OpenBLAS✔️❌: 		ap[2]   = ap[1] + lda;
-    // OpenBLAS✔️❌: 		ap[3]   = ap[2] + lda;
-    // OpenBLAS✔️❌: 		y[j]   += tmp1[0] * ap[0][j];
-    // OpenBLAS✔️❌: 		y[j+1] += tmp1[1] * ap[1][j+1];
-    // OpenBLAS✔️❌: 		y[j+2] += tmp1[2] * ap[2][j+2];
-    // OpenBLAS✔️❌: 		y[j+3] += tmp1[3] * ap[3][j+3];
-    // OpenBLAS✔️❌: 		BLASLONG from = j+1;
-    // OpenBLAS✔️❌: 		if ( m - from >=12 )
-    // OpenBLAS✔️❌: 		{
-    // OpenBLAS✔️❌: 			BLASLONG m2 = (m/4)*4;
-    // OpenBLAS✔️❌: 			for (i=j+1; i<j+4; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += tmp1[0] * ap[0][i];
-    // OpenBLAS✔️❌: 				tmp2[0] += ap[0][i] * x[i];
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			for (i=j+2; i<j+4; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += tmp1[1] * ap[1][i];
-    // OpenBLAS✔️❌: 				tmp2[1] += ap[1][i] * x[i];
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			for (i=j+3; i<j+4; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += tmp1[2] * ap[2][i];
-    // OpenBLAS✔️❌: 				tmp2[2] += ap[2][i] * x[i];
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			if ( m2 > j+4 )
-    // OpenBLAS✔️❌: 				dsymv_kernel_4x4(j+4,m2,ap,x,y,tmp1,tmp2);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			for (i=m2; i<m; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += tmp1[0] * ap[0][i];
-    // OpenBLAS✔️❌: 				tmp2[0] += ap[0][i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 				y[i] += tmp1[1] * ap[1][i];
-    // OpenBLAS✔️❌: 				tmp2[1] += ap[1][i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 				y[i] += tmp1[2] * ap[2][i];
-    // OpenBLAS✔️❌: 				tmp2[2] += ap[2][i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 				y[i] += tmp1[3] * ap[3][i];
-    // OpenBLAS✔️❌: 				tmp2[3] += ap[3][i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		}
-    // OpenBLAS✔️❌: 		else
-    // OpenBLAS✔️❌: 		{
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			for (i=j+1; i<j+4; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += tmp1[0] * ap[0][i];
-    // OpenBLAS✔️❌: 				tmp2[0] += ap[0][i] * x[i];
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			for (i=j+2; i<j+4; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += tmp1[1] * ap[1][i];
-    // OpenBLAS✔️❌: 				tmp2[1] += ap[1][i] * x[i];
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			for (i=j+3; i<j+4; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += tmp1[2] * ap[2][i];
-    // OpenBLAS✔️❌: 				tmp2[2] += ap[2][i] * x[i];
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			for (i=j+4; i<m; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += tmp1[0] * ap[0][i];
-    // OpenBLAS✔️❌: 				tmp2[0] += ap[0][i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 				y[i] += tmp1[1] * ap[1][i];
-    // OpenBLAS✔️❌: 				tmp2[1] += ap[1][i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 				y[i] += tmp1[2] * ap[2][i];
-    // OpenBLAS✔️❌: 				tmp2[2] += ap[2][i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 				y[i] += tmp1[3] * ap[3][i];
-    // OpenBLAS✔️❌: 				tmp2[3] += ap[3][i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		}
-    // OpenBLAS✔️❌: 		y[j]   += alpha * tmp2[0];
-    // OpenBLAS✔️❌: 		y[j+1] += alpha * tmp2[1];
-    // OpenBLAS✔️❌: 		y[j+2] += alpha * tmp2[2];
-    // OpenBLAS✔️❌: 		y[j+3] += alpha * tmp2[3];
-    // OpenBLAS✔️❌: 	}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	for (j=offset1; j<offset; j++)
-    // OpenBLAS✔️❌: 	{
-    // OpenBLAS✔️❌: 		temp1 = alpha * x[j];
-    // OpenBLAS✔️❌: 		temp2 = 0.0;
-    // OpenBLAS✔️❌: 		y[j] += temp1 * a[j*lda+j];
-    // OpenBLAS✔️❌: 		BLASLONG from = j+1;
-    // OpenBLAS✔️❌: 		if ( m - from >=8 )
-    // OpenBLAS✔️❌: 		{
-    // OpenBLAS✔️❌: 			BLASLONG j1 = ((from + 4)/4)*4;
-    // OpenBLAS✔️❌: 			BLASLONG j2 = (m/4)*4;
-    // OpenBLAS✔️❌: 			for (i=from; i<j1; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += temp1 * a[j*lda+i];
-    // OpenBLAS✔️❌: 				temp2 += a[j*lda+i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			for (i=j1; i<j2; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += temp1 * a[j*lda+i];
-    // OpenBLAS✔️❌: 				temp2 += a[j*lda+i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			for (i=j2; i<m; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += temp1 * a[j*lda+i];
-    // OpenBLAS✔️❌: 				temp2 += a[j*lda+i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		}
-    // OpenBLAS✔️❌: 		else
-    // OpenBLAS✔️❌: 		{
-    // OpenBLAS✔️❌: 			for (i=from; i<m; i++)
-    // OpenBLAS✔️❌: 			{
-    // OpenBLAS✔️❌: 				y[i] += temp1 * a[j*lda+i];
-    // OpenBLAS✔️❌: 				temp2 += a[j*lda+i] * x[i];
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 			}
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		}
-    // OpenBLAS✔️❌: 		y[j] += alpha * temp2;
-    // OpenBLAS✔️❌: 	}
-    // OpenBLAS✔️❌: 	return(0);
-    // OpenBLAS✔️❌: }
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	__m256d accum_0, accum_1, accum_2, accum_3;
-    // OpenBLAS✔️❌: 	__m256d temp1_0, temp1_1, temp1_2, temp1_3;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/* the 256 bit wide acculmulator vectors start out as zero */
-    // OpenBLAS✔️❌: 	accum_0 = _mm256_setzero_pd();
-    // OpenBLAS✔️❌: 	accum_1 = _mm256_setzero_pd();
-    // OpenBLAS✔️❌: 	accum_2 = _mm256_setzero_pd();
-    // OpenBLAS✔️❌: 	accum_3 = _mm256_setzero_pd();
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	temp1_0 = _mm256_broadcastsd_pd(_mm_load_sd(&temp1[0]));
-    // OpenBLAS✔️❌: 	temp1_1 = _mm256_broadcastsd_pd(_mm_load_sd(&temp1[1]));
-    // OpenBLAS✔️❌: 	temp1_2 = _mm256_broadcastsd_pd(_mm_load_sd(&temp1[2]));
-    // OpenBLAS✔️❌: 	temp1_3 = _mm256_broadcastsd_pd(_mm_load_sd(&temp1[3]));
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: #ifdef __AVX512CD__
-    // OpenBLAS✔️❌: 	__m512d accum_05, accum_15, accum_25, accum_35;
-    // OpenBLAS✔️❌: 	__m512d temp1_05, temp1_15, temp1_25, temp1_35;
-    // OpenBLAS✔️❌: 	BLASLONG to2;
-    // OpenBLAS✔️❌: 	int delta;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/* the 512 bit wide accumulator vectors start out as zero */
-    // OpenBLAS✔️❌: 	accum_05 = _mm512_setzero_pd();
-    // OpenBLAS✔️❌: 	accum_15 = _mm512_setzero_pd();
-    // OpenBLAS✔️❌: 	accum_25 = _mm512_setzero_pd();
-    // OpenBLAS✔️❌: 	accum_35 = _mm512_setzero_pd();
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	temp1_05 = _mm512_broadcastsd_pd(_mm_load_sd(&temp1[0]));
-    // OpenBLAS✔️❌: 	temp1_15 = _mm512_broadcastsd_pd(_mm_load_sd(&temp1[1]));
-    // OpenBLAS✔️❌: 	temp1_25 = _mm512_broadcastsd_pd(_mm_load_sd(&temp1[2]));
-    // OpenBLAS✔️❌: 	temp1_35 = _mm512_broadcastsd_pd(_mm_load_sd(&temp1[3]));
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	delta = (to - from) & ~7;
-    // OpenBLAS✔️❌: 	to2 = from + delta;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	for (; from < to2; from += 8) {
-    // OpenBLAS✔️❌: 		__m512d _x, _y;
-    // OpenBLAS✔️❌: 		__m512d a0, a1, a2, a3;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		_y = _mm512_loadu_pd(&y[from]);
-    // OpenBLAS✔️❌: 		_x = _mm512_loadu_pd(&x[from]);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		a0 = _mm512_loadu_pd(&a[0][from]);
-    // OpenBLAS✔️❌: 		a1 = _mm512_loadu_pd(&a[1][from]);
-    // OpenBLAS✔️❌: 		a2 = _mm512_loadu_pd(&a[2][from]);
-    // OpenBLAS✔️❌: 		a3 = _mm512_loadu_pd(&a[3][from]);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		_y += temp1_05 * a0 + temp1_15 * a1 + temp1_25 * a2 + temp1_35 * a3;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		accum_05 += _x * a0;
-    // OpenBLAS✔️❌: 		accum_15 += _x * a1;
-    // OpenBLAS✔️❌: 		accum_25 += _x * a2;
-    // OpenBLAS✔️❌: 		accum_35 += _x * a3;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		_mm512_storeu_pd(&y[from], _y);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	};
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/*
-    // OpenBLAS✔️❌: 	 * we need to fold our 512 bit wide accumulator vectors into 256 bit wide vectors so that the AVX2 code
-    // OpenBLAS✔️❌: 	 * below can continue using the intermediate results in its loop
-    // OpenBLAS✔️❌: 	 */
-    // OpenBLAS✔️❌: 	accum_0 = _mm256_add_pd(_mm512_extractf64x4_pd(accum_05, 0), _mm512_extractf64x4_pd(accum_05, 1));
-    // OpenBLAS✔️❌: 	accum_1 = _mm256_add_pd(_mm512_extractf64x4_pd(accum_15, 0), _mm512_extractf64x4_pd(accum_15, 1));
-    // OpenBLAS✔️❌: 	accum_2 = _mm256_add_pd(_mm512_extractf64x4_pd(accum_25, 0), _mm512_extractf64x4_pd(accum_25, 1));
-    // OpenBLAS✔️❌: 	accum_3 = _mm256_add_pd(_mm512_extractf64x4_pd(accum_35, 0), _mm512_extractf64x4_pd(accum_35, 1));
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: #endif
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	for (; from != to; from += 4) {
-    // OpenBLAS✔️❌: 		__m256d _x, _y;
-    // OpenBLAS✔️❌: 		__m256d a0, a1, a2, a3;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		_y = _mm256_loadu_pd(&y[from]);
-    // OpenBLAS✔️❌: 		_x = _mm256_loadu_pd(&x[from]);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		/* load 4 rows of matrix data */
-    // OpenBLAS✔️❌: 		a0 = _mm256_loadu_pd(&a[0][from]);
-    // OpenBLAS✔️❌: 		a1 = _mm256_loadu_pd(&a[1][from]);
-    // OpenBLAS✔️❌: 		a2 = _mm256_loadu_pd(&a[2][from]);
-    // OpenBLAS✔️❌: 		a3 = _mm256_loadu_pd(&a[3][from]);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		_y += temp1_0 * a0 + temp1_1 * a1 + temp1_2 * a2 + temp1_3 * a3;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		accum_0 += _x * a0;
-    // OpenBLAS✔️❌: 		accum_1 += _x * a1;
-    // OpenBLAS✔️❌: 		accum_2 += _x * a2;
-    // OpenBLAS✔️❌: 		accum_3 += _x * a3;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 		_mm256_storeu_pd(&y[from], _y);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	};
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/*
-    // OpenBLAS✔️❌: 	 * we now have 4 accumulator vectors. Each vector needs to be summed up element wise and stored in the temp2
-    // OpenBLAS✔️❌: 	 * output array. There is no direct instruction for this in 256 bit space, only in 128 space.
-    // OpenBLAS✔️❌: 	 */
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	__m128d half_accum0, half_accum1, half_accum2, half_accum3;
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/* Add upper half to lower half of each of the four 256 bit vectors to get to four 128 bit vectors */
-    // OpenBLAS✔️❌: 	half_accum0 = _mm_add_pd(_mm256_extractf128_pd(accum_0, 0), _mm256_extractf128_pd(accum_0, 1));
-    // OpenBLAS✔️❌: 	half_accum1 = _mm_add_pd(_mm256_extractf128_pd(accum_1, 0), _mm256_extractf128_pd(accum_1, 1));
-    // OpenBLAS✔️❌: 	half_accum2 = _mm_add_pd(_mm256_extractf128_pd(accum_2, 0), _mm256_extractf128_pd(accum_2, 1));
-    // OpenBLAS✔️❌: 	half_accum3 = _mm_add_pd(_mm256_extractf128_pd(accum_3, 0), _mm256_extractf128_pd(accum_3, 1));
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/* in 128 bit land there is a hadd operation to do the rest of the element-wise sum in one go */
-    // OpenBLAS✔️❌: 	half_accum0 = _mm_hadd_pd(half_accum0, half_accum0);
-    // OpenBLAS✔️❌: 	half_accum1 = _mm_hadd_pd(half_accum1, half_accum1);
-    // OpenBLAS✔️❌: 	half_accum2 = _mm_hadd_pd(half_accum2, half_accum2);
-    // OpenBLAS✔️❌: 	half_accum3 = _mm_hadd_pd(half_accum3, half_accum3);
-    // OpenBLAS✔️❌:
-    // OpenBLAS✔️❌: 	/* and store the lowest double value from each of these vectors in the temp2 output */
-    // OpenBLAS✔️❌: 	temp2[0] += half_accum0[0];
-    // OpenBLAS✔️❌: 	temp2[1] += half_accum1[0];
-    // OpenBLAS✔️❌: 	temp2[2] += half_accum2[0];
+    // Source: dsymv_L.c and dsymv_L_microk_haswell-2.c.
+    // OpenBLAS✔️✔️: int CNAME(BLASLONG m, BLASLONG offset, FLOAT alpha, FLOAT *a, BLASLONG lda, FLOAT *x, BLASLONG inc_x, FLOAT *y, BLASLONG inc_y, FLOAT *buffer)
+    // OpenBLAS✔️✔️: {
+    // OpenBLAS✔️✔️: 	BLASLONG i;
+    // OpenBLAS✔️✔️: 	BLASLONG ix,iy;
+    // OpenBLAS✔️✔️: 	BLASLONG jx,jy;
+    // OpenBLAS✔️✔️: 	BLASLONG j;
+    // OpenBLAS✔️✔️: 	FLOAT temp1;
+    // OpenBLAS✔️✔️: 	FLOAT temp2;
+    // OpenBLAS✔️✔️: 	FLOAT tmp1[4];
+    // OpenBLAS✔️✔️: 	FLOAT tmp2[4];
+    // OpenBLAS✔️✔️: 	FLOAT *ap[4];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: #if 0
+    // OpenBLAS✔️✔️: 	if ( m != offset )
+    // OpenBLAS✔️✔️: 		printf("Symv_L: m=%d offset=%d\n",m,offset);
+    // OpenBLAS✔️✔️: #endif
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	if ( (inc_x != 1) || (inc_y != 1) )
+    // OpenBLAS✔️✔️: 	{
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		jx = 0;
+    // OpenBLAS✔️✔️: 		jy = 0;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		for (j=0; j<offset; j++)
+    // OpenBLAS✔️✔️: 		{
+    // OpenBLAS✔️✔️: 			temp1 = alpha * x[jx];
+    // OpenBLAS✔️✔️: 			temp2 = 0.0;
+    // OpenBLAS✔️✔️: 			y[jy] += temp1 * a[j*lda+j];
+    // OpenBLAS✔️✔️: 			iy = jy;
+    // OpenBLAS✔️✔️: 			ix = jx;
+    // OpenBLAS✔️✔️: 			for (i=j+1; i<m; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				ix += inc_x;
+    // OpenBLAS✔️✔️: 				iy += inc_y;
+    // OpenBLAS✔️✔️: 				y[iy] += temp1 * a[j*lda+i];
+    // OpenBLAS✔️✔️: 				temp2 += a[j*lda+i] * x[ix];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️: 			y[jy] += alpha * temp2;
+    // OpenBLAS✔️✔️: 			jx    += inc_x;
+    // OpenBLAS✔️✔️: 			jy    += inc_y;
+    // OpenBLAS✔️✔️: 		}
+    // OpenBLAS✔️✔️: 		return(0);
+    // OpenBLAS✔️✔️: 	}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	BLASLONG offset1 = (offset/4)*4;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	for (j=0; j<offset1; j+=4)
+    // OpenBLAS✔️✔️: 	{
+    // OpenBLAS✔️✔️: 		tmp1[0] = alpha * x[j];
+    // OpenBLAS✔️✔️: 		tmp1[1] = alpha * x[j+1];
+    // OpenBLAS✔️✔️: 		tmp1[2] = alpha * x[j+2];
+    // OpenBLAS✔️✔️: 		tmp1[3] = alpha * x[j+3];
+    // OpenBLAS✔️✔️: 		tmp2[0] = 0.0;
+    // OpenBLAS✔️✔️: 		tmp2[1] = 0.0;
+    // OpenBLAS✔️✔️: 		tmp2[2] = 0.0;
+    // OpenBLAS✔️✔️: 		tmp2[3] = 0.0;
+    // OpenBLAS✔️✔️: 		ap[0]   = &a[j*lda];
+    // OpenBLAS✔️✔️: 		ap[1]   = ap[0] + lda;
+    // OpenBLAS✔️✔️: 		ap[2]   = ap[1] + lda;
+    // OpenBLAS✔️✔️: 		ap[3]   = ap[2] + lda;
+    // OpenBLAS✔️✔️: 		y[j]   += tmp1[0] * ap[0][j];
+    // OpenBLAS✔️✔️: 		y[j+1] += tmp1[1] * ap[1][j+1];
+    // OpenBLAS✔️✔️: 		y[j+2] += tmp1[2] * ap[2][j+2];
+    // OpenBLAS✔️✔️: 		y[j+3] += tmp1[3] * ap[3][j+3];
+    // OpenBLAS✔️✔️: 		BLASLONG from = j+1;
+    // OpenBLAS✔️✔️: 		if ( m - from >=12 )
+    // OpenBLAS✔️✔️: 		{
+    // OpenBLAS✔️✔️: 			BLASLONG m2 = (m/4)*4;
+    // OpenBLAS✔️✔️: 			for (i=j+1; i<j+4; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[0] * ap[0][i];
+    // OpenBLAS✔️✔️: 				tmp2[0] += ap[0][i] * x[i];
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			for (i=j+2; i<j+4; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[1] * ap[1][i];
+    // OpenBLAS✔️✔️: 				tmp2[1] += ap[1][i] * x[i];
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			for (i=j+3; i<j+4; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[2] * ap[2][i];
+    // OpenBLAS✔️✔️: 				tmp2[2] += ap[2][i] * x[i];
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			if ( m2 > j+4 )
+    // OpenBLAS✔️✔️: 				dsymv_kernel_4x4(j+4,m2,ap,x,y,tmp1,tmp2);
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			for (i=m2; i<m; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[0] * ap[0][i];
+    // OpenBLAS✔️✔️: 				tmp2[0] += ap[0][i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[1] * ap[1][i];
+    // OpenBLAS✔️✔️: 				tmp2[1] += ap[1][i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[2] * ap[2][i];
+    // OpenBLAS✔️✔️: 				tmp2[2] += ap[2][i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[3] * ap[3][i];
+    // OpenBLAS✔️✔️: 				tmp2[3] += ap[3][i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		}
+    // OpenBLAS✔️✔️: 		else
+    // OpenBLAS✔️✔️: 		{
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			for (i=j+1; i<j+4; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[0] * ap[0][i];
+    // OpenBLAS✔️✔️: 				tmp2[0] += ap[0][i] * x[i];
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			for (i=j+2; i<j+4; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[1] * ap[1][i];
+    // OpenBLAS✔️✔️: 				tmp2[1] += ap[1][i] * x[i];
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			for (i=j+3; i<j+4; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[2] * ap[2][i];
+    // OpenBLAS✔️✔️: 				tmp2[2] += ap[2][i] * x[i];
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			for (i=j+4; i<m; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[0] * ap[0][i];
+    // OpenBLAS✔️✔️: 				tmp2[0] += ap[0][i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[1] * ap[1][i];
+    // OpenBLAS✔️✔️: 				tmp2[1] += ap[1][i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[2] * ap[2][i];
+    // OpenBLAS✔️✔️: 				tmp2[2] += ap[2][i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 				y[i] += tmp1[3] * ap[3][i];
+    // OpenBLAS✔️✔️: 				tmp2[3] += ap[3][i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		}
+    // OpenBLAS✔️✔️: 		y[j]   += alpha * tmp2[0];
+    // OpenBLAS✔️✔️: 		y[j+1] += alpha * tmp2[1];
+    // OpenBLAS✔️✔️: 		y[j+2] += alpha * tmp2[2];
+    // OpenBLAS✔️✔️: 		y[j+3] += alpha * tmp2[3];
+    // OpenBLAS✔️✔️: 	}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	for (j=offset1; j<offset; j++)
+    // OpenBLAS✔️✔️: 	{
+    // OpenBLAS✔️✔️: 		temp1 = alpha * x[j];
+    // OpenBLAS✔️✔️: 		temp2 = 0.0;
+    // OpenBLAS✔️✔️: 		y[j] += temp1 * a[j*lda+j];
+    // OpenBLAS✔️✔️: 		BLASLONG from = j+1;
+    // OpenBLAS✔️✔️: 		if ( m - from >=8 )
+    // OpenBLAS✔️✔️: 		{
+    // OpenBLAS✔️✔️: 			BLASLONG j1 = ((from + 4)/4)*4;
+    // OpenBLAS✔️✔️: 			BLASLONG j2 = (m/4)*4;
+    // OpenBLAS✔️✔️: 			for (i=from; i<j1; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += temp1 * a[j*lda+i];
+    // OpenBLAS✔️✔️: 				temp2 += a[j*lda+i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			for (i=j1; i<j2; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += temp1 * a[j*lda+i];
+    // OpenBLAS✔️✔️: 				temp2 += a[j*lda+i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			for (i=j2; i<m; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += temp1 * a[j*lda+i];
+    // OpenBLAS✔️✔️: 				temp2 += a[j*lda+i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		}
+    // OpenBLAS✔️✔️: 		else
+    // OpenBLAS✔️✔️: 		{
+    // OpenBLAS✔️✔️: 			for (i=from; i<m; i++)
+    // OpenBLAS✔️✔️: 			{
+    // OpenBLAS✔️✔️: 				y[i] += temp1 * a[j*lda+i];
+    // OpenBLAS✔️✔️: 				temp2 += a[j*lda+i] * x[i];
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 			}
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 		}
+    // OpenBLAS✔️✔️: 		y[j] += alpha * temp2;
+    // OpenBLAS✔️✔️: 	}
+    // OpenBLAS✔️✔️: 	return(0);
+    // OpenBLAS✔️✔️: }
+    // OpenBLAS✔️✔️: static void dsymv_kernel_4x4(BLASLONG from, BLASLONG to, FLOAT **a, FLOAT *x, FLOAT *y, FLOAT *temp1, FLOAT *temp2)
+    // OpenBLAS✔️✔️: {
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	__asm__  __volatile__
+    // OpenBLAS✔️✔️: 	(
+    // OpenBLAS✔️✔️: 	"vzeroupper				     \n\t"
+    // OpenBLAS✔️✔️: 	"vxorpd		%%ymm0 , %%ymm0 , %%ymm0     \n\t"	// temp2[0]
+    // OpenBLAS✔️✔️: 	"vxorpd		%%ymm1 , %%ymm1 , %%ymm1     \n\t"	// temp2[1]
+    // OpenBLAS✔️✔️: 	"vxorpd		%%ymm2 , %%ymm2 , %%ymm2     \n\t"	// temp2[2]
+    // OpenBLAS✔️✔️: 	"vxorpd		%%ymm3 , %%ymm3 , %%ymm3     \n\t"	// temp2[3]
+    // OpenBLAS✔️✔️: 	"vbroadcastsd   (%8),    %%ymm4	             \n\t"	// temp1[0]
+    // OpenBLAS✔️✔️: 	"vbroadcastsd  8(%8),    %%ymm5	             \n\t"	// temp1[1]
+    // OpenBLAS✔️✔️: 	"vbroadcastsd 16(%8),    %%ymm6	             \n\t"	// temp1[1]
+    // OpenBLAS✔️✔️: 	"vbroadcastsd 24(%8),    %%ymm7	             \n\t"	// temp1[1]
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	".p2align 4				     \n\t"
+    // OpenBLAS✔️✔️: 	"1:				     \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups	(%3,%0,8), %%ymm9	           \n\t"  // 2 * y
+    // OpenBLAS✔️✔️: 	"vmovups	(%2,%0,8), %%ymm8	           \n\t"  // 2 * x
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups	(%4,%0,8), %%ymm12	           \n\t"  // 2 * a
+    // OpenBLAS✔️✔️: 	"vmovups	(%5,%0,8), %%ymm13	           \n\t"  // 2 * a
+    // OpenBLAS✔️✔️: 	"vmovups	(%6,%0,8), %%ymm14	           \n\t"  // 2 * a
+    // OpenBLAS✔️✔️: 	"vmovups	(%7,%0,8), %%ymm15	           \n\t"  // 2 * a
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vfmadd231pd	%%ymm4, %%ymm12 , %%ymm9  \n\t"  // y     += temp1 * a
+    // OpenBLAS✔️✔️: 	"vfmadd231pd	%%ymm8, %%ymm12 , %%ymm0  \n\t"  // temp2 += x * a
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vfmadd231pd	%%ymm5, %%ymm13 , %%ymm9  \n\t"  // y     += temp1 * a
+    // OpenBLAS✔️✔️: 	"vfmadd231pd	%%ymm8, %%ymm13 , %%ymm1  \n\t"  // temp2 += x * a
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vfmadd231pd	%%ymm6, %%ymm14 , %%ymm9  \n\t"  // y     += temp1 * a
+    // OpenBLAS✔️✔️: 	"vfmadd231pd	%%ymm8, %%ymm14 , %%ymm2  \n\t"  // temp2 += x * a
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vfmadd231pd	%%ymm7, %%ymm15 , %%ymm9  \n\t"  // y     += temp1 * a
+    // OpenBLAS✔️✔️: 	"vfmadd231pd	%%ymm8, %%ymm15 , %%ymm3  \n\t"  // temp2 += x * a
+    // OpenBLAS✔️✔️: 	"addq		$4 , %0	  	 	      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups	%%ymm9 ,  -32(%3,%0,8)		   \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"cmpq		%0 , %1			      \n\t"
+    // OpenBLAS✔️✔️: 	"jnz		1b		      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovsd		  (%9), %%xmm4		      \n\t"
+    // OpenBLAS✔️✔️: 	"vmovsd		 8(%9), %%xmm5		      \n\t"
+    // OpenBLAS✔️✔️: 	"vmovsd		16(%9), %%xmm6		      \n\t"
+    // OpenBLAS✔️✔️: 	"vmovsd		24(%9), %%xmm7		      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vextractf128 $0x01, %%ymm0 , %%xmm12	      \n\t"
+    // OpenBLAS✔️✔️: 	"vextractf128 $0x01, %%ymm1 , %%xmm13	      \n\t"
+    // OpenBLAS✔️✔️: 	"vextractf128 $0x01, %%ymm2 , %%xmm14	      \n\t"
+    // OpenBLAS✔️✔️: 	"vextractf128 $0x01, %%ymm3 , %%xmm15	      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vaddpd	        %%xmm0, %%xmm12, %%xmm0	      \n\t"
+    // OpenBLAS✔️✔️: 	"vaddpd	        %%xmm1, %%xmm13, %%xmm1	      \n\t"
+    // OpenBLAS✔️✔️: 	"vaddpd	        %%xmm2, %%xmm14, %%xmm2	      \n\t"
+    // OpenBLAS✔️✔️: 	"vaddpd	        %%xmm3, %%xmm15, %%xmm3	      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vhaddpd        %%xmm0, %%xmm0, %%xmm0  \n\t"
+    // OpenBLAS✔️✔️: 	"vhaddpd        %%xmm1, %%xmm1, %%xmm1  \n\t"
+    // OpenBLAS✔️✔️: 	"vhaddpd        %%xmm2, %%xmm2, %%xmm2  \n\t"
+    // OpenBLAS✔️✔️: 	"vhaddpd        %%xmm3, %%xmm3, %%xmm3  \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vaddsd		%%xmm4, %%xmm0, %%xmm0  \n\t"
+    // OpenBLAS✔️✔️: 	"vaddsd		%%xmm5, %%xmm1, %%xmm1  \n\t"
+    // OpenBLAS✔️✔️: 	"vaddsd		%%xmm6, %%xmm2, %%xmm2  \n\t"
+    // OpenBLAS✔️✔️: 	"vaddsd		%%xmm7, %%xmm3, %%xmm3  \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovsd         %%xmm0 ,  (%9)		\n\t"	// save temp2
+    // OpenBLAS✔️✔️: 	"vmovsd         %%xmm1 , 8(%9)		\n\t"	// save temp2
+    // OpenBLAS✔️✔️: 	"vmovsd         %%xmm2 ,16(%9)		\n\t"	// save temp2
+    // OpenBLAS✔️✔️: 	"vmovsd         %%xmm3 ,24(%9)		\n\t"	// save temp2
+    // OpenBLAS✔️✔️: 	"vzeroupper				     \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	:
+    // OpenBLAS✔️✔️:           "+r" (from)	// 0
+    // OpenBLAS✔️✔️:         :
+    // OpenBLAS✔️✔️: 	  "r" (to),  	// 1
+    // OpenBLAS✔️✔️:           "r" (x),      // 2
+    // OpenBLAS✔️✔️:           "r" (y),      // 3
+    // OpenBLAS✔️✔️:           "r" (a[0]),	// 4
+    // OpenBLAS✔️✔️:           "r" (a[1]),	// 5
+    // OpenBLAS✔️✔️:           "r" (a[2]),	// 6
+    // OpenBLAS✔️✔️:           "r" (a[3]),	// 8
+    // OpenBLAS✔️✔️:           "r" (temp1),  // 8
+    // OpenBLAS✔️✔️:           "r" (temp2)   // 9
+    // OpenBLAS✔️✔️: 	: "cc",
+    // OpenBLAS✔️✔️: 	  "%xmm0", "%xmm1", "%xmm2", "%xmm3",
+    // OpenBLAS✔️✔️: 	  "%xmm4", "%xmm5", "%xmm6", "%xmm7",
+    // OpenBLAS✔️✔️: 	  "%xmm8", "%xmm9", "%xmm10", "%xmm11",
+    // OpenBLAS✔️✔️: 	  "%xmm12", "%xmm13", "%xmm14", "%xmm15",
+    // OpenBLAS✔️✔️: 	  "memory"
+    // OpenBLAS✔️✔️: 	);
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: }
 
     if n == 0 {
         return;
@@ -1610,87 +1647,69 @@ fn symv_lower_impl(
     if incx != 1 || incy != 1 {
         for j in 0..n {
             let t = alpha * x[j * incx];
-            let mut dot = 0.0;
-            y[j * incy] = t.mul_add(a[j * lda + j], y[j * incy]);
+            let mut sum = 0.0;
+            y[j * incy] += t * a[j * lda + j];
             for i in j + 1..n {
-                y[i * incy] = t.mul_add(a[j * lda + i], y[i * incy]);
-                dot = a[j * lda + i].mul_add(x[i * incx], dot);
+                y[i * incy] += t * a[j * lda + i];
+                sum += a[j * lda + i] * x[i * incx];
             }
-            y[j * incy] = alpha.mul_add(dot, y[j * incy]);
+            y[j * incy] += alpha * sum;
         }
         return;
     }
-    let n4 = n & !3;
-    for j in (0..n4).step_by(4) {
+    let bulk = n & !3;
+    for j in (0..bulk).step_by(4) {
         let t: [f64; 4] = core::array::from_fn(|c| alpha * x[j + c]);
         let mut sums = [0.0_f64; 4];
         for c in 0..4 {
-            y[j + c] = t[c].mul_add(a[(j + c) * lda + j + c], y[j + c]);
+            y[j + c] += t[c] * a[(j + c) * lda + j + c];
         }
         for c in 0..3 {
             for i in j + c + 1..j + 4 {
                 let v = a[(j + c) * lda + i];
-                y[i] = t[c].mul_add(v, y[i]);
-                sums[c] = v.mul_add(x[i], sums[c]);
+                y[i] += t[c] * v;
+                sums[c] += v * x[i];
             }
         }
         let mut i = j + 4;
         if n - (j + 1) >= 12 {
-            let to = n & !3;
-            let to8 = i + ((to - i) & !7);
-            let mut wide = [[0.0_f64; 8]; 4];
-            while i < to8 {
-                for lane in 0..8 {
-                    let row = i + lane;
-                    let v: [f64; 4] = core::array::from_fn(|c| a[(j + c) * lda + row]);
-                    let total =
-                        t[3].mul_add(v[3], t[2].mul_add(v[2], t[0].mul_add(v[0], t[1] * v[1])));
-                    y[row] += total;
+            let mut lanes = [[0.0_f64; 4]; 4];
+            while i < bulk {
+                for l in 0..4 {
+                    let row = i + l;
                     for c in 0..4 {
-                        wide[c][lane] = v[c].mul_add(x[row], wide[c][lane]);
-                    }
-                }
-                i += 8;
-            }
-            let mut narrow: [[f64; 4]; 4] =
-                core::array::from_fn(|c| core::array::from_fn(|l| wide[c][l] + wide[c][l + 4]));
-            while i < to {
-                for lane in 0..4 {
-                    let row = i + lane;
-                    let v: [f64; 4] = core::array::from_fn(|c| a[(j + c) * lda + row]);
-                    y[row] +=
-                        t[3].mul_add(v[3], t[2].mul_add(v[2], t[0].mul_add(v[0], t[1] * v[1])));
-                    for c in 0..4 {
-                        narrow[c][lane] = v[c].mul_add(x[row], narrow[c][lane]);
+                        let v = a[(j + c) * lda + row];
+                        y[row] = t[c].mul_add(v, y[row]);
+                        lanes[c][l] = v.mul_add(x[row], lanes[c][l]);
                     }
                 }
                 i += 4;
             }
             for c in 0..4 {
-                sums[c] += reduce4(narrow[c]);
+                sums[c] += reduce4(lanes[c]);
             }
         }
         for row in i..n {
             for c in 0..4 {
                 let v = a[(j + c) * lda + row];
-                y[row] = t[c].mul_add(v, y[row]);
-                sums[c] = v.mul_add(x[row], sums[c]);
+                y[row] += t[c] * v;
+                sums[c] += v * x[row];
             }
         }
         for c in 0..4 {
-            y[j + c] = alpha.mul_add(sums[c], y[j + c]);
+            y[j + c] += alpha * sums[c];
         }
     }
-    for j in n4..n {
+    for j in bulk..n {
         let t = alpha * x[j];
         let mut sum = 0.0;
-        y[j] = t.mul_add(a[j * lda + j], y[j]);
+        y[j] += t * a[j * lda + j];
         for i in j + 1..n {
             let v = a[j * lda + i];
-            y[i] = t.mul_add(v, y[i]);
-            sum = v.mul_add(x[i], sum);
+            y[i] += t * v;
+            sum += v * x[i];
         }
-        y[j] = alpha.mul_add(sum, y[j]);
+        y[j] += alpha * sum;
     }
 }
 
@@ -1889,59 +1908,6 @@ pub(super) fn gemv_shared(
 // The source microkernels below replace only SIMD arithmetic inside the common
 // driver. They retain its 2048-row blocks, source tails and shared-buffer rules.
 #[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx512f,avx2,fma")]
-unsafe fn gemv_n_wide(n: usize, a: *const f64, lda: usize, x: [f64; 4], alpha: f64, y: *mut f64) {
-    // OpenBLAS❗❗: 	n5 = n & ~7;
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 	x05 = _mm512_broadcastsd_pd(_mm_load_sd(&x[0]));
-    // OpenBLAS❗❗: 	x15 = _mm512_broadcastsd_pd(_mm_load_sd(&x[1]));
-    // OpenBLAS❗❗: 	x25 = _mm512_broadcastsd_pd(_mm_load_sd(&x[2]));
-    // OpenBLAS❗❗: 	x35 = _mm512_broadcastsd_pd(_mm_load_sd(&x[3]));
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 	__alpha5 = _mm512_broadcastsd_pd(_mm_load_sd(alpha));
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 	for (; i < n5; i+= 8) {
-    // OpenBLAS❗❗: 		__m512d tempY;
-    // OpenBLAS❗❗: 		__m512d sum;
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 		sum = _mm512_loadu_pd(&ap[0][i]) * x05 +
-    // OpenBLAS❗❗: 		      _mm512_loadu_pd(&ap[1][i]) * x15 +
-    // OpenBLAS❗❗: 		      _mm512_loadu_pd(&ap[2][i]) * x25 +
-    // OpenBLAS❗❗: 		      _mm512_loadu_pd(&ap[3][i]) * x35;
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 		tempY = _mm512_loadu_pd(&y[i]);
-    // OpenBLAS❗❗: 		tempY += sum *  __alpha5;
-    // OpenBLAS❗❗: 		_mm512_storeu_pd(&y[i], tempY);
-    // OpenBLAS❗❗: 	}
-    use core::arch::x86_64::*;
-    // SAFETY: caller validates all four column extents and n output rows,
-    // n is a multiple of eight, and AVX512F is runtime guarded. Each lane
-    // evaluates the same expression; loads/stores never form Rust references.
-    unsafe {
-        let x0 = _mm512_set1_pd(x[0]);
-        let x1 = _mm512_set1_pd(x[1]);
-        let x2 = _mm512_set1_pd(x[2]);
-        let x3 = _mm512_set1_pd(x[3]);
-        let alpha = _mm512_set1_pd(alpha);
-        for i in (0..n).step_by(8) {
-            let v0 = _mm512_loadu_pd(a.add(i));
-            let v1 = _mm512_loadu_pd(a.add(lda + i));
-            let v2 = _mm512_loadu_pd(a.add(2 * lda + i));
-            let v3 = _mm512_loadu_pd(a.add(3 * lda + i));
-            let sum = _mm512_fmadd_pd(
-                x3,
-                v3,
-                _mm512_fmadd_pd(x2, v2, _mm512_fmadd_pd(x0, v0, _mm512_mul_pd(x1, v1))),
-            );
-            _mm512_storeu_pd(
-                y.add(i),
-                _mm512_fmadd_pd(alpha, sum, _mm512_loadu_pd(y.add(i))),
-            );
-        }
-    }
-}
-
-#[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2,fma")]
 unsafe fn gemv_n_micro<const W: usize>(
     n: usize,
@@ -1952,142 +1918,191 @@ unsafe fn gemv_n_micro<const W: usize>(
     alpha: f64,
     y: *mut f64,
 ) {
-    // OpenBLAS❗❗: 	for (; i < n; i+= 4) {
-    // OpenBLAS❗❗: 		__m256d tempY;
-    // OpenBLAS❗❗: 		__m256d sum;
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 		sum = _mm256_loadu_pd(&ap[0][i]) * x0 +
-    // OpenBLAS❗❗: 		      _mm256_loadu_pd(&ap[1][i]) * x1 +
-    // OpenBLAS❗❗: 		      _mm256_loadu_pd(&ap[2][i]) * x2 +
-    // OpenBLAS❗❗: 		      _mm256_loadu_pd(&ap[3][i]) * x3;
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 		tempY = _mm256_loadu_pd(&y[i]);
-    // OpenBLAS❗❗: 		tempY += sum *  __alpha;
-    // OpenBLAS❗❗: 		_mm256_storeu_pd(&y[i], tempY);
-    // OpenBLAS❗❗: 	}
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: }
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: #define HAVE_KERNEL_4x2
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: static void dgemv_kernel_4x2( BLASLONG n, FLOAT **ap, FLOAT *x, FLOAT *y, FLOAT *alpha)
-    // OpenBLAS❗❗: {
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 	int i = 0;
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 	__m256d x0, x1;
-    // OpenBLAS❗❗: 	__m256d __alpha;
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 	x0 = _mm256_broadcastsd_pd(_mm_load_sd(&x[0]));
-    // OpenBLAS❗❗: 	x1 = _mm256_broadcastsd_pd(_mm_load_sd(&x[1]));
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 	__alpha = _mm256_broadcastsd_pd(_mm_load_sd(alpha));
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 	for (i = 0; i < n; i+= 4) {
-    // OpenBLAS❗❗: 		__m256d tempY;
-    // OpenBLAS❗❗: 		__m256d sum;
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 		sum = _mm256_loadu_pd(&ap[0][i]) * x0 + _mm256_loadu_pd(&ap[1][i]) * x1;
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 		tempY = _mm256_loadu_pd(&y[i]);
-    // OpenBLAS❗❗: 		tempY +=  sum *  __alpha;
-    // OpenBLAS❗❗: 		_mm256_storeu_pd(&y[i], tempY);
-    // OpenBLAS❗❗: 	}
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: }
-    // The W=1 source remainder is kernel/x86_64/dgemv_n_4.c:
-    // OpenBLAS❗❗: static void dgemv_kernel_4x1(BLASLONG n, FLOAT *ap, FLOAT *x, FLOAT *y, FLOAT *alpha)
-    // OpenBLAS❗❗: {
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗:         BLASLONG register i = 0;
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗:         __asm__  __volatile__
-    // OpenBLAS❗❗:         (
-    // OpenBLAS❗❗:         "movsd          (%2), %%xmm12            \n\t"  // x0
-    // OpenBLAS❗❗:         "mulsd          (%5), %%xmm12            \n\t"  // alpha
-    // OpenBLAS❗❗:         "shufpd $0,  %%xmm12, %%xmm12            \n\t"
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 	//        ".align 16                               \n\t"
-    // OpenBLAS❗❗:         "1:                             \n\t"
-    // OpenBLAS❗❗:         "movups       (%4,%0,8), %%xmm8          \n\t"  // 2 * a
-    // OpenBLAS❗❗:         "movups     16(%4,%0,8), %%xmm9          \n\t"  // 2 * a
-    // OpenBLAS❗❗:         "movups       (%3,%0,8), %%xmm4          \n\t"  // 2 * y
-    // OpenBLAS❗❗:         "movups     16(%3,%0,8), %%xmm5          \n\t"  // 2 * y
-    // OpenBLAS❗❗: 	"mulpd          %%xmm12, %%xmm8          \n\t"
-    // OpenBLAS❗❗: 	"mulpd          %%xmm12, %%xmm9          \n\t"
-    // OpenBLAS❗❗:         "addpd          %%xmm8 , %%xmm4          \n\t"
-    // OpenBLAS❗❗:         "addpd          %%xmm9 , %%xmm5          \n\t"
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: 	"movups  %%xmm4 ,    (%3,%0,8)           \n\t"    // 2 * y
-    // OpenBLAS❗❗: 	"movups  %%xmm5 ,  16(%3,%0,8)           \n\t"    // 2 * y
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗:         "addq           $4 , %0                  \n\t"
-    // OpenBLAS❗❗:         "subq           $4 , %1                  \n\t"
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗:         "jnz            1b               \n\t"
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗:         :
-    // OpenBLAS❗❗:           "+r" (i),     // 0
-    // OpenBLAS❗❗:           "+r" (n)      // 1
-    // OpenBLAS❗❗:         :
-    // OpenBLAS❗❗:           "r" (x),      // 2
-    // OpenBLAS❗❗:           "r" (y),      // 3
-    // OpenBLAS❗❗:           "r" (ap),     // 4
-    // OpenBLAS❗❗:           "r" (alpha)   // 5
-    // OpenBLAS❗❗:         : "cc",
-    // OpenBLAS❗❗:           "%xmm4", "%xmm5",
-    // OpenBLAS❗❗:           "%xmm6", "%xmm7",
-    // OpenBLAS❗❗:           "%xmm8", "%xmm9", "%xmm10", "%xmm11",
-    // OpenBLAS❗❗:           "%xmm12", "%xmm13", "%xmm14", "%xmm15",
-    // OpenBLAS❗❗:           "memory"
-    // OpenBLAS❗❗:         );
-    // OpenBLAS❗❗:
-    // OpenBLAS❗❗: }
+    // OpenBLAS✔️✔️: static void dgemv_kernel_4x4( BLASLONG n, FLOAT **ap, FLOAT *x, FLOAT *y, FLOAT *alpha)
+    // OpenBLAS✔️✔️: {
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	BLASLONG register i = 0;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	__asm__  __volatile__
+    // OpenBLAS✔️✔️: 	(
+    // OpenBLAS✔️✔️: 	"vbroadcastsd    (%2), %%ymm12	 \n\t"	// x0
+    // OpenBLAS✔️✔️: 	"vbroadcastsd   8(%2), %%ymm13	 \n\t"	// x1
+    // OpenBLAS✔️✔️: 	"vbroadcastsd  16(%2), %%ymm14	 \n\t"	// x2
+    // OpenBLAS✔️✔️: 	"vbroadcastsd  24(%2), %%ymm15	 \n\t"	// x3
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups	(%4,%0,8), %%ymm0	 \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	(%5,%0,8), %%ymm1	 \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	(%6,%0,8), %%ymm2	 \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	(%7,%0,8), %%ymm3	 \n\t"
+    // OpenBLAS✔️✔️: 	"vbroadcastsd    (%8), %%ymm6 	 \n\t"	// alpha
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:         "addq		$4 , %0	  	 	      \n\t"
+    // OpenBLAS✔️✔️: 	"subq	        $4 , %1			      \n\t"
+    // OpenBLAS✔️✔️: 	"jz		2f		      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	//		".align 16				 \n\t"
+    // OpenBLAS✔️✔️: 	"1:				 \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmulpd        %%ymm0 , %%ymm12, %%ymm4      \n\t"
+    // OpenBLAS✔️✔️: 	"vmulpd        %%ymm1 , %%ymm13, %%ymm5      \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	(%4,%0,8), %%ymm0	 \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	(%5,%0,8), %%ymm1	 \n\t"
+    // OpenBLAS✔️✔️: 	"vfmadd231pd   %%ymm2 , %%ymm14, %%ymm4	     \n\t"
+    // OpenBLAS✔️✔️: 	"vfmadd231pd   %%ymm3 , %%ymm15, %%ymm5	     \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	(%6,%0,8), %%ymm2	 \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	(%7,%0,8), %%ymm3	 \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups	-32(%3,%0,8), %%ymm8	       \n\t"	// 4 * y
+    // OpenBLAS✔️✔️: 	"vaddpd		 %%ymm4 , %%ymm5 , %%ymm4      \n\t"
+    // OpenBLAS✔️✔️: 	"vfmadd231pd     %%ymm6 , %%ymm4 , %%ymm8      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups         %%ymm8,   -32(%3,%0,8)	      \n\t"	// 4 * y
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:         "addq		$4 , %0	  	 	      \n\t"
+    // OpenBLAS✔️✔️: 	"subq	        $4 , %1			      \n\t"
+    // OpenBLAS✔️✔️: 	"jnz		1b		      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"2:				 \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmulpd        %%ymm0 , %%ymm12, %%ymm4      \n\t"
+    // OpenBLAS✔️✔️: 	"vmulpd        %%ymm1 , %%ymm13, %%ymm5      \n\t"
+    // OpenBLAS✔️✔️: 	"vfmadd231pd   %%ymm2 , %%ymm14, %%ymm4	     \n\t"
+    // OpenBLAS✔️✔️: 	"vfmadd231pd   %%ymm3 , %%ymm15, %%ymm5	     \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups	-32(%3,%0,8), %%ymm8	       \n\t"	// 4 * y
+    // OpenBLAS✔️✔️: 	"vaddpd		 %%ymm4 , %%ymm5 , %%ymm4      \n\t"
+    // OpenBLAS✔️✔️: 	"vfmadd231pd     %%ymm6 , %%ymm4 , %%ymm8      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups  %%ymm8,   -32(%3,%0,8)	      \n\t"	// 4 * y
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vzeroupper			              \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	:
+    // OpenBLAS✔️✔️:           "+r" (i),	// 0
+    // OpenBLAS✔️✔️: 	  "+r" (n)  	// 1
+    // OpenBLAS✔️✔️: 	:
+    // OpenBLAS✔️✔️:           "r" (x),      // 2
+    // OpenBLAS✔️✔️:           "r" (y),      // 3
+    // OpenBLAS✔️✔️:           "r" (ap[0]),  // 4
+    // OpenBLAS✔️✔️:           "r" (ap[1]),  // 5
+    // OpenBLAS✔️✔️:           "r" (ap[2]),  // 6
+    // OpenBLAS✔️✔️:           "r" (ap[3]),  // 7
+    // OpenBLAS✔️✔️:           "r" (alpha)   // 8
+    // OpenBLAS✔️✔️: 	: "cc",
+    // OpenBLAS✔️✔️: 	  "%xmm0", "%xmm1", "%xmm2", "%xmm3",
+    // OpenBLAS✔️✔️: 	  "%xmm4", "%xmm5", "%xmm6", "%xmm7",
+    // OpenBLAS✔️✔️: 	  "%xmm8", "%xmm9", "%xmm10", "%xmm11",
+    // OpenBLAS✔️✔️: 	  "%xmm12", "%xmm13", "%xmm14", "%xmm15",
+    // OpenBLAS✔️✔️: 	  "memory"
+    // OpenBLAS✔️✔️: 	);
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: }
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: #define HAVE_KERNEL_4x2
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: static void dgemv_kernel_4x2( BLASLONG n, FLOAT **ap, FLOAT *x, FLOAT *y, FLOAT *alpha) __attribute__ ((noinline));
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: static void dgemv_kernel_4x2( BLASLONG n, FLOAT **ap, FLOAT *x, FLOAT *y, FLOAT *alpha)
+    // OpenBLAS✔️✔️: {
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	BLASLONG register i = 0;
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	__asm__  __volatile__
+    // OpenBLAS✔️✔️: 	(
+    // OpenBLAS✔️✔️: 	"vbroadcastsd    (%2), %%ymm12	 \n\t"	// x0
+    // OpenBLAS✔️✔️: 	"vbroadcastsd   8(%2), %%ymm13	 \n\t"	// x1
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups	(%4,%0,8), %%ymm0	 \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	(%5,%0,8), %%ymm1	 \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vbroadcastsd    (%6), %%ymm6 	 \n\t"	// alpha
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:         "addq		$4 , %0	  	 	      \n\t"
+    // OpenBLAS✔️✔️: 	"subq	        $4 , %1			      \n\t"
+    // OpenBLAS✔️✔️: 	"jz		2f		      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"1:				 \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmulpd        %%ymm0 , %%ymm12, %%ymm4      \n\t"
+    // OpenBLAS✔️✔️: 	"vmulpd        %%ymm1 , %%ymm13, %%ymm5      \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	(%4,%0,8), %%ymm0	 \n\t"
+    // OpenBLAS✔️✔️: 	"vmovups	(%5,%0,8), %%ymm1	 \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups	-32(%3,%0,8), %%ymm8	       \n\t"	// 4 * y
+    // OpenBLAS✔️✔️: 	"vaddpd		 %%ymm4 , %%ymm5 , %%ymm4      \n\t"
+    // OpenBLAS✔️✔️: 	"vfmadd231pd     %%ymm6 , %%ymm4 , %%ymm8      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups         %%ymm8,   -32(%3,%0,8)	      \n\t"	// 4 * y
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:         "addq		$4 , %0	  	 	      \n\t"
+    // OpenBLAS✔️✔️: 	"subq	        $4 , %1			      \n\t"
+    // OpenBLAS✔️✔️: 	"jnz		1b		      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"2:				 \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmulpd        %%ymm0 , %%ymm12, %%ymm4      \n\t"
+    // OpenBLAS✔️✔️: 	"vmulpd        %%ymm1 , %%ymm13, %%ymm5      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups	-32(%3,%0,8), %%ymm8	       \n\t"	// 4 * y
+    // OpenBLAS✔️✔️: 	"vaddpd		 %%ymm4 , %%ymm5 , %%ymm4      \n\t"
+    // OpenBLAS✔️✔️: 	"vfmadd231pd     %%ymm6 , %%ymm4 , %%ymm8      \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vmovups  %%ymm8,   -32(%3,%0,8)	      \n\t"	// 4 * y
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	"vzeroupper			              \n\t"
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️:
+    // OpenBLAS✔️✔️: 	:
+    // OpenBLAS✔️✔️:           "+r" (i),	// 0
+    // OpenBLAS✔️✔️: 	  "+r" (n)  	// 1
+    // OpenBLAS✔️✔️: 	:
+    // OpenBLAS✔️✔️:           "r" (x),      // 2
+    // OpenBLAS✔️✔️:           "r" (y),      // 3
+    // OpenBLAS✔️✔️:           "r" (ap[0]),  // 4
+    // OpenBLAS✔️✔️:           "r" (ap[1]),  // 5
+    // OpenBLAS✔️✔️:           "r" (alpha)   // 6
+    // OpenBLAS✔️✔️: 	: "cc",
+    // OpenBLAS✔️✔️: 	  "%xmm0", "%xmm1", "%xmm2", "%xmm3",
+    // OpenBLAS✔️✔️: 	  "%xmm4", "%xmm5", "%xmm6", "%xmm7",
+    // OpenBLAS✔️✔️: 	  "%xmm8", "%xmm9", "%xmm10", "%xmm11",
+    // OpenBLAS✔️✔️: 	  "%xmm12", "%xmm13", "%xmm14", "%xmm15",
+    // OpenBLAS✔️✔️: 	  "memory"
+    // OpenBLAS✔️✔️: 	);
+    // OpenBLAS✔️✔️: }
     use core::arch::x86_64::*;
-    // SAFETY: driver validates n multiple-of-four rows and W input columns;
-    // W is instantiated only as 1,2,4. AVX2/FMA guard is paired with entry.
+    // SAFETY: the caller checks active extents and disjoint storage and guards
+    // AVX2/FMA. W=1,2,4 and n is a multiple of4 from the source NBMAX driver.
     unsafe {
-        let xx = [
-            *x,
-            if W > 1 { *x.add(incx) } else { 0. },
-            if W > 2 { *x.add(2 * incx) } else { 0. },
-            if W > 3 { *x.add(3 * incx) } else { 0. },
-        ];
-        let mut i = 0;
-        if W == 4 && std::is_x86_feature_detected!("avx512f") {
-            let bulk = n & !7;
-            gemv_n_wide(bulk, a, lda, xx, alpha, y);
-            i = bulk;
-        }
-        let x0 = _mm256_set1_pd(xx[0]);
-        let x1 = _mm256_set1_pd(xx[1]);
-        let x2 = _mm256_set1_pd(xx[2]);
-        let x3 = _mm256_set1_pd(xx[3]);
+        let x0 = _mm256_set1_pd(*x);
+        let x1 = _mm256_set1_pd(if W > 1 { *x.add(incx) } else { 0. });
+        let x2 = _mm256_set1_pd(if W > 2 { *x.add(2 * incx) } else { 0. });
+        let x3 = _mm256_set1_pd(if W > 3 { *x.add(3 * incx) } else { 0. });
         let aa = _mm256_set1_pd(alpha);
-        let single = _mm256_set1_pd(alpha * xx[0]);
-        while i < n {
+        let single = _mm256_set1_pd(alpha * *x);
+        for i in (0..n).step_by(4) {
             let previous = _mm256_loadu_pd(y.add(i));
             let result = if W == 4 {
-                let sum = _mm256_fmadd_pd(
+                let first = _mm256_fmadd_pd(
+                    x2,
+                    _mm256_loadu_pd(a.add(2 * lda + i)),
+                    _mm256_mul_pd(x0, _mm256_loadu_pd(a.add(i))),
+                );
+                let second = _mm256_fmadd_pd(
                     x3,
                     _mm256_loadu_pd(a.add(3 * lda + i)),
-                    _mm256_fmadd_pd(
-                        x2,
-                        _mm256_loadu_pd(a.add(2 * lda + i)),
-                        _mm256_fmadd_pd(
-                            x0,
-                            _mm256_loadu_pd(a.add(i)),
-                            _mm256_mul_pd(x1, _mm256_loadu_pd(a.add(lda + i))),
-                        ),
-                    ),
+                    _mm256_mul_pd(x1, _mm256_loadu_pd(a.add(lda + i))),
                 );
-                _mm256_fmadd_pd(aa, sum, previous)
+                _mm256_fmadd_pd(aa, _mm256_add_pd(first, second), previous)
             } else if W == 2 {
-                let sum = _mm256_fmadd_pd(
-                    x0,
-                    _mm256_loadu_pd(a.add(i)),
+                let sum = _mm256_add_pd(
+                    _mm256_mul_pd(x0, _mm256_loadu_pd(a.add(i))),
                     _mm256_mul_pd(x1, _mm256_loadu_pd(a.add(lda + i))),
                 );
                 _mm256_fmadd_pd(aa, sum, previous)
@@ -2095,7 +2110,6 @@ unsafe fn gemv_n_micro<const W: usize>(
                 _mm256_add_pd(previous, _mm256_mul_pd(_mm256_loadu_pd(a.add(i)), single))
             };
             _mm256_storeu_pd(y.add(i), result);
-            i += 4;
         }
     }
 }
@@ -2479,7 +2493,7 @@ fn gemv_n_impl<const NATIVE: bool>(
     incx: usize,
     storage: &mut GemvStorage<'_, '_>,
 ) {
-    // Source: kernel/x86_64/dgemv_n_4.c + dgemv_n_microk_skylakex-4.c.
+    // Source: kernel/x86_64/dgemv_n_4.c + dgemv_n_microk_haswell-4.c.
     // OpenBLAS✔️❌: 	FLOAT *a_ptr;
     // OpenBLAS✔️❌: 	FLOAT *x_ptr;
     // OpenBLAS✔️❌: 	FLOAT *y_ptr;
@@ -2933,15 +2947,12 @@ fn gemv_n_impl<const NATIVE: bool>(
             }
             for i in 0..count {
                 let r = row + i;
-                let total = storage.input((col + 3) * incx).mul_add(
+                let total = storage.input((col + 2) * incx).mul_add(
+                    storage.matrix((col + 2) * lda + r),
+                    storage.input(col * incx) * storage.matrix(col * lda + r),
+                ) + storage.input((col + 3) * incx).mul_add(
                     storage.matrix((col + 3) * lda + r),
-                    storage.input((col + 2) * incx).mul_add(
-                        storage.matrix((col + 2) * lda + r),
-                        storage.input(col * incx).mul_add(
-                            storage.matrix(col * lda + r),
-                            storage.input((col + 1) * incx) * storage.matrix((col + 1) * lda + r),
-                        ),
-                    ),
+                    storage.input((col + 1) * incx) * storage.matrix((col + 1) * lda + r),
                 );
                 let result = alpha.mul_add(total, storage.block_read(row, i, scratch));
                 storage.block_store(row, i, scratch, result);
@@ -2977,10 +2988,8 @@ fn gemv_n_impl<const NATIVE: bool>(
             if !handled {
                 for i in 0..count {
                     let r = row + i;
-                    let total = storage.input(col).mul_add(
-                        storage.matrix(col * lda + r),
-                        storage.input(col + 1) * storage.matrix((col + 1) * lda + r),
-                    );
+                    let total = storage.input(col) * storage.matrix(col * lda + r)
+                        + storage.input(col + 1) * storage.matrix((col + 1) * lda + r);
                     let result = alpha.mul_add(total, storage.block_read(row, i, scratch));
                     storage.block_store(row, i, scratch, result);
                 }
@@ -3042,35 +3051,23 @@ fn gemv_n_impl<const NATIVE: bool>(
         if incx == 1 && lda == rem {
             for c in (0..n & !3).step_by(4) {
                 if rem == 1 {
-                    sum += storage.input(c + 3).mul_add(
-                        storage.matrix((c + 3) * lda + row),
-                        storage.input(c + 2).mul_add(
-                            storage.matrix((c + 2) * lda + row),
-                            storage.input(c).mul_add(
-                                storage.matrix(c * lda + row),
-                                storage.input(c + 1) * storage.matrix((c + 1) * lda + row),
-                            ),
-                        ),
-                    );
+                    sum += ((storage.input(c) * storage.matrix(c * lda + row)
+                        + storage.input(c + 1) * storage.matrix((c + 1) * lda + row))
+                        + storage.input(c + 2) * storage.matrix((c + 2) * lda + row))
+                        + storage.input(c + 3) * storage.matrix((c + 3) * lda + row);
                 } else {
-                    sum += storage.input(c).mul_add(
-                        storage.matrix(c * lda + row),
-                        storage.input(c + 1) * storage.matrix((c + 1) * lda + row),
-                    );
-                    sum += storage.input(c + 2).mul_add(
-                        storage.matrix((c + 2) * lda + row),
-                        storage.input(c + 3) * storage.matrix((c + 3) * lda + row),
-                    );
+                    sum += storage.input(c) * storage.matrix(c * lda + row)
+                        + storage.input(c + 1) * storage.matrix((c + 1) * lda + row);
+                    sum += storage.input(c + 2) * storage.matrix((c + 2) * lda + row)
+                        + storage.input(c + 3) * storage.matrix((c + 3) * lda + row);
                 }
                 col = c + 4;
             }
         }
         for c in col..n {
-            sum = storage
-                .input(c * incx)
-                .mul_add(storage.matrix(c * lda + row), sum);
+            sum += storage.input(c * incx) * storage.matrix(c * lda + row);
         }
-        storage.store(row, alpha.mul_add(sum, storage.output(row)));
+        storage.store(row, alpha * sum + storage.output(row));
     }
 }
 
@@ -3976,11 +3973,16 @@ pub(super) fn ger(
     if m == 0 || n == 0 || alpha == 0.0 {
         return;
     }
+    let packed;
+    let xx = if incx == 1 {
+        x
+    } else {
+        packed = (0..m).map(|i| x[i * incx]).collect::<Vec<_>>();
+        &packed
+    };
     for col in 0..n {
         let scale = alpha * y[col * incy];
-        for row in 0..m {
-            a[col * lda + row] = scale.mul_add(x[row * incx], a[col * lda + row]);
-        }
+        axpy_kernel(m, scale, xx, 1, &mut a[col * lda..], 1);
     }
 }
 

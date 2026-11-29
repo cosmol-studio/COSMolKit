@@ -5,6 +5,15 @@ repository root with the development `.venv` installed (RDKit **2026.09.2**
 and Gemmi **0.7.5** for BIO). All descriptor references come from this same
 RDKit Python environment.
 
+All reference generation uses the NumPy/OpenBLAS binary identity recorded in
+[`testdata/reference/rdkit.json`](../testdata/reference/rdkit.json): Haswell,
+one numerical thread, and NumPy `X86_V3` dispatch (AVX-512 paths disabled).
+Preparation verifies the loaded implementation in the parent and workers;
+a different backend or incompatible host fails explicitly. Generation needs
+the locked reference wheel and an AVX2/FMA-capable host. No extra CLI flags
+are required. Old generations remain historical; their identities do not
+match this fixed backend.
+
 ```bash
 cargo run -p cosmolkit-parity-tests --profile dev-test --features cosmolkit/op-contracts-strict -- prepare --corpus smiles_small --threads 32
 cargo test -p cosmolkit-parity-tests --profile dev-test --features cosmolkit/op-contracts-strict --test corpus -- --corpus smiles_small --threads 32
@@ -143,7 +152,8 @@ APIs run inside the selected Rayon pool. Numerical calls avoid multiplying the
 outer width with uncontrolled inner pools. The 77 environment-sensitive stereo
 recipes isolate each Rust call in the already-built executable; no nested Cargo.
 
-The cache key contains the pinned reference version, task, complete parameter
+The cache key contains the pinned reference version and numerical backend,
+task, complete parameter
 profiles and a checksum/count of the actual selected inputs. BIO profiles also
 include Gemmi's version. It does not hash unrelated source files or depend on
 thread count, timestamps or environment variables. An incompatible adapter

@@ -3,12 +3,30 @@ import struct
 import unittest
 import zlib
 import tempfile
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import patch
 import prepare
 
 
 class FrameTests(unittest.TestCase):
+    def test_reference_backend_is_selected_before_import_and_loaded_backend_is_checked(self):
+        env = dict(os.environ, OPENBLAS_CORETYPE="Sandybridge", OPENBLAS_NUM_THREADS="8")
+        script = "import json,prepare; print(json.dumps(prepare.verify_numerical_backend()))"
+        selected = subprocess.run([sys.executable, "-c", script],
+                                  cwd=Path(prepare.__file__).parent, env=env,
+                                  capture_output=True, text=True)
+        self.assertEqual(selected.returncode, 0, selected.stderr)
+        self.assertEqual(json.loads(selected.stdout), prepare.NUMERICAL_BACKEND)
+        already_loaded = subprocess.run([sys.executable, "-c", "import numpy; " + script],
+                                       cwd=Path(prepare.__file__).parent, env=env,
+                                       capture_output=True, text=True)
+        self.assertNotEqual(already_loaded.returncode, 0)
+        self.assertIn("reference numerical backend mismatch", already_loaded.stderr)
+
     def test_inchi_rejection_requires_confirmed_engine_status(self):
         for code in (-1, 0, 1, 2, 3, 4, 5):
             with self.subTest(code=code), patch.object(prepare.inchi, "MolToInchi", return_value=""), patch.object(prepare.rdinchi, "MolToInchi", return_value=("", code, "diagnostic", "", "")):

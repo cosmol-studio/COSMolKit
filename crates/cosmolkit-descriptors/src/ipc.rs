@@ -493,15 +493,15 @@ mod tests {
     #[test]
     fn coefficients_follow_the_released_eigenvalue_expansion() {
         // RDKit 2026.09.2 Graphs.py / NumPy 2.5.3, fixed single-thread
-        // OpenBLAS 446c436e: eigenvalue expansion retains rounding residues.
+        // OpenBLAS 446c436e/Haswell: eigenvalue expansion retains rounding residues.
         let triangle = characteristic_polynomial(&graph(3, &[(0, 1), (1, 2), (0, 2)])).unwrap();
         assert_eq!(
             triangle.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
             [
                 4607182418800017408,
-                4377498837804122112,
-                13837309855095848958,
-                13835058055282163710
+                4379750637617807360,
+                13837309855095848959,
+                13835058055282163713
             ]
         );
         assert_eq!(

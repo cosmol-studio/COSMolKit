@@ -6,5 +6,25 @@
     "version": "3.13.12"
   },
   "source_revision": "f86b7dc9b31e2531200bbd1f54589bcbd968bb05",
-  "version": "2026.09.2"
+  "version": "2026.09.2",
+  "numerical_backend": {
+    "numpy": "2.5.3",
+    "openblas": "0.3.34.106.0",
+    "core": "Haswell",
+    "threads": 1,
+    "library_sha256": "432e1c1739731468ba305771af96773939e43016643e2d630f58cb45b6670e96",
+    "numpy_dispatch": {
+      "baseline": [
+        "X86_V2"
+      ],
+      "enabled": [
+        "X86_V3"
+      ],
+      "disabled": [
+        "X86_V4",
+        "AVX512_ICL",
+        "AVX512_SPR"
+      ]
+    }
+  }
 }

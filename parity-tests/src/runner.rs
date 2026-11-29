@@ -30,6 +30,17 @@ pub fn main() -> Result<()> {
     let started = Instant::now();
     let selected = select(&available, &options)?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let reference_manifest: serde_json::Value = serde_json::from_reader(File::open(
+        root.parent().unwrap().join("testdata/reference/rdkit.json"),
+    )?)?;
+    if reference_manifest["version"] != tasks::RDKIT {
+        return Err("reference manifest does not match the pinned RDKit version".into());
+    }
+    let numerical_backend = reference_manifest
+        .get("numerical_backend")
+        .filter(|value| value.is_object())
+        .ok_or("reference numerical backend is not configured")?;
+    let numerical_contract = format!("numerical:{}", serde_json::to_string(numerical_backend)?);
     let overrides: serde_json::Value = if let Some(path) = &options.profiles {
         serde_json::from_reader(File::open(profile_path(root, path))?)?
     } else {
@@ -74,20 +85,24 @@ pub fn main() -> Result<()> {
             options.random_profiles,
             options.seed,
         )?);
+        let task_contract: Option<String> = if matches!(
+            task,
+            "decompose_r_brics" | "find_r_brics_bonds" | "r_brics_cut_graph"
+        ) {
+            Some("BiomedSciAI/r-BRICS@03938c2fd0f16abfcb7c197d4544a23c86a4b530".into())
+        } else if task == "decompose_recap" {
+            Some("recap-direct-relations-indexed-v1".into())
+        } else {
+            crate::inchi::TASKS
+                .iter()
+                .any(|(name, _)| *name == task)
+                .then(|| "inchi-generation-status-v1".into())
+        };
         let identity = Identity {
-            reference_contract: if matches!(
-                task,
-                "decompose_r_brics" | "find_r_brics_bonds" | "r_brics_cut_graph"
-            ) {
-                Some("BiomedSciAI/r-BRICS@03938c2fd0f16abfcb7c197d4544a23c86a4b530".into())
-            } else if task == "decompose_recap" {
-                Some("recap-direct-relations-indexed-v1".into())
-            } else {
-                crate::inchi::TASKS
-                    .iter()
-                    .any(|(name, _)| *name == task)
-                    .then(|| "inchi-generation-status-v1".into())
-            },
+            reference_contract: Some(match task_contract {
+                Some(contract) => format!("{contract};{numerical_contract}"),
+                None => numerical_contract.clone(),
+            }),
             rdkit: tasks::RDKIT.into(),
             input_format: (corpus.format == crate::corpus::InputFormat::Jsonl
                 && tasks::fixed_input(task).is_none())
@@ -120,6 +135,7 @@ pub fn main() -> Result<()> {
                 .stdin(Stdio::piped())
                 .spawn()?;
             let request = json!({"rdkit": tasks::RDKIT, "threads": options.threads,
+                "numerical_backend": numerical_backend,
                 "tasks": missing});
             serde_json::to_writer(
                 process.stdin.take().ok_or("reference stdin unavailable")?,
@@ -222,20 +238,26 @@ pub fn main() -> Result<()> {
             } else {
                 &inputs
             };
-            let actual = if identity.task == "tetrahedral_geometry" {
-                crate::tetrahedral_geometry::evaluate(&inputs, &expected_rows, &pool)?
-            } else if let Some(prepared) = &prepared_search {
-                prepared.evaluate(task_inputs, &pool)
-            } else {
-                tasks::evaluate(
-                    &identity.task,
-                    &profiles,
-                    task_inputs,
-                    completed,
-                    options.threads,
-                    &pool,
-                )?
-            };
+            let actual = evaluate_available_references(&expected_rows, profiles.len(), |range| {
+                if identity.task == "tetrahedral_geometry" {
+                    crate::tetrahedral_geometry::evaluate(
+                        &inputs[range.clone()],
+                        &expected_rows[range],
+                        &pool,
+                    )
+                } else if let Some(prepared) = &prepared_search {
+                    Ok(prepared.evaluate(&task_inputs[range], &pool))
+                } else {
+                    tasks::evaluate(
+                        &identity.task,
+                        &profiles,
+                        &task_inputs[range.clone()],
+                        completed + range.start,
+                        options.threads,
+                        &pool,
+                    )
+                }
+            })?;
             if actual.len() != expected_rows.len()
                 || actual.iter().any(|row| row.len() != profiles.len())
             {
@@ -352,6 +374,51 @@ pub fn main() -> Result<()> {
     Ok(())
 }
 
+fn evaluate_available_references(
+    rows: &[Vec<u8>],
+    profiles: usize,
+    mut evaluate: impl FnMut(std::ops::Range<usize>) -> Result<Vec<Vec<Vec<u8>>>>,
+) -> Result<Vec<Vec<Vec<u8>>>> {
+    // An undefined/crashed/timed-out oracle supplies no chemical result to
+    // compare. Do not repeat its potentially unbounded computation in CK.
+    // Source errors (1/5) remain executable, and mixed-profile rows are kept.
+    let available = rows
+        .iter()
+        .map(|row| {
+            Ok(tasks::unpack_row(row, profiles)?
+                .iter()
+                .any(|cell| !matches!(cell.first(), Some(2 | 3 | 4))))
+        })
+        .collect::<Result<Vec<bool>>>()?;
+    if available.iter().all(|value| *value) {
+        return evaluate(0..rows.len());
+    }
+    let unavailable = tasks::outcome(
+        2,
+        value::Value::Text("CK not evaluated: reference result unavailable".into()),
+    );
+    let mut actual = vec![vec![unavailable; profiles]; rows.len()];
+    let mut cursor = 0;
+    while cursor < rows.len() {
+        if !available[cursor] {
+            cursor += 1;
+            continue;
+        }
+        let start = cursor;
+        while cursor < rows.len() && available[cursor] {
+            cursor += 1;
+        }
+        let values = evaluate(start..cursor)?;
+        if values.len() != cursor - start || values.iter().any(|row| row.len() != profiles) {
+            return Err("actual result dimensions do not match selected inputs/profiles".into());
+        }
+        for (slot, row) in actual[start..cursor].iter_mut().zip(values) {
+            *slot = row;
+        }
+    }
+    Ok(actual)
+}
+
 fn timeout_flags(task: &str, expected: &[u8], actual: &[u8]) -> (bool, bool) {
     let timed_out = |bytes: &[u8]| {
         bytes.first() == Some(&3) || (task == "embedding" && embedding_timed_out(bytes))
@@ -424,6 +491,37 @@ mod tests {
             timeout_flags("smiles_write", &native_limit, &other_failure),
             (true, false)
         );
+        let cells =
+            [0, 3, 4, 2, 1, 5].map(|status| tasks::outcome(status, Value::Text("boundary".into())));
+        let rows: Vec<_> = cells
+            .iter()
+            .map(|cell| tasks::pack_row(std::slice::from_ref(cell)))
+            .collect();
+        let mut calls = Vec::new();
+        let actual = evaluate_available_references(&rows, 1, |range| {
+            calls.push(range.clone());
+            Ok(range.map(|index| vec![cells[index].clone()]).collect())
+        })
+        .unwrap();
+        assert_eq!(calls, [0..1, 4..6]);
+        for index in [1, 2, 3] {
+            assert_eq!(actual[index][0][0], 2);
+        }
+        assert_eq!(actual[0][0], cells[0]);
+        assert_eq!(actual[4][0], cells[4]);
+        assert_eq!(actual[5][0], cells[5]);
+        assert_eq!(
+            timeout_flags("smiles_write", &cells[1], &actual[1][0]),
+            (true, false)
+        );
+        let mixed = [tasks::pack_row(&[cells[1].clone(), cells[0].clone()])];
+        let mut mixed_called = false;
+        evaluate_available_references(&mixed, 2, |_| {
+            mixed_called = true;
+            Ok(vec![vec![cells[0].clone(); 2]])
+        })
+        .unwrap();
+        assert!(mixed_called);
         assert!(!embedding_timed_out(&timeout[..timeout.len() - 1]));
     }
 

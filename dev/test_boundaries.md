@@ -63,6 +63,10 @@ runner, not to Cargo/libtest. Both commands default to `full`.
 
 Preparation runs pinned reference adapters, supports configurable worker
 counts, and saves ordered inputs, parameters, reference outputs and identities.
+All references use the fixed Haswell numerical backend declared in
+`testdata/reference/rdkit.json`, including NumPy CPU dispatch and one numerical
+thread. Preparation verifies the loaded implementation; its identity is part
+of the existing cache contract.
 Tests read validated snapshots and never generate or overwrite expectations.
 Validate the input identities and every selected reference header before the first CK call;
 preflight is read-only and cannot start reference generation.

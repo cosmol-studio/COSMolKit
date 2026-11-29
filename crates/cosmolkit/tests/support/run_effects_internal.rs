@@ -1795,3 +1795,91 @@ fn stereoisomer_source_transition_rejects_other_runtime_shapes() {
         );
     }
 }
+
+#[test]
+#[cfg(feature = "op-contracts")]
+fn stereo_cleanup_proof_allows_only_exact_ring_partner_deletion() {
+    let operation = spec(
+        "stereo_cleanup_proof",
+        MoleculeOpOutput::Single,
+        all_effect_access(),
+        BlockSet::TOPOLOGY,
+        effects(
+            DerivedState::NONE,
+            DerivedState::RINGS,
+            DerivedState::NONE,
+            DerivedState::NONE,
+        ),
+        CipStatePolicy::Preserve,
+    );
+    for change in 0..=5 {
+        let mut topology = molecule().topology().clone();
+        topology.atoms[0]
+            .set_computed_prop(
+                "_ringStereoAtoms",
+                cosmolkit_model::PropertyValue::IntVector(vec![2]),
+            )
+            .unwrap();
+        topology.atoms[0]
+            .set_computed_prop("unowned", "retain")
+            .unwrap();
+        let source = Molecule::from_parts(
+            topology,
+            CoordinateBlock::default(),
+            MoleculeProperties::default(),
+        )
+        .unwrap();
+        let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
+        let mut candidate = parts.checkout_topology_runtime().unwrap();
+        match change {
+            0 => {
+                candidate.atoms[0].clear_prop("_ringStereoAtoms").unwrap();
+            }
+            1 => {
+                candidate.atoms[0]
+                    .set_prop(
+                        "_ringStereoAtoms",
+                        cosmolkit_model::PropertyValue::IntVector(vec![1]),
+                    )
+                    .unwrap();
+            }
+            2 => {
+                candidate.atoms[1]
+                    .set_prop(
+                        "_ringStereoAtoms",
+                        cosmolkit_model::PropertyValue::IntVector(vec![1]),
+                    )
+                    .unwrap();
+            }
+            3 => {
+                candidate.atoms[0].clear_prop("_ringStereoAtoms").unwrap();
+                candidate.atoms[0].clear_prop("unowned").unwrap();
+            }
+            4 => {
+                candidate.atoms[0].clear_prop("_ringStereoAtoms").unwrap();
+                candidate.atoms[0]
+                    .set_prop(
+                        "__computedProps",
+                        cosmolkit_model::PropertyValue::StringVector(vec![]),
+                    )
+                    .unwrap();
+            }
+            5 => {
+                candidate.atoms[0].clear_prop("_ringStereoAtoms").unwrap();
+                candidate.atoms[0].set_formal_charge(1);
+            }
+            _ => unreachable!(),
+        }
+        parts.install_topology_runtime(candidate).unwrap();
+        let result =
+            parts.prove_preserved_runtime(DerivedState::RINGS, PreservationProof::StereoCleanup);
+        if change == 0 {
+            result.unwrap();
+        } else {
+            assert!(
+                matches!(result, Err(OperationError::DerivedEffectContract { .. })),
+                "change={change}: {result:?}"
+            );
+        }
+    }
+}

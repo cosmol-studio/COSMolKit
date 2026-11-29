@@ -514,3 +514,54 @@ fn repeated_calls_are_deterministic_and_no_inplace_or_multi_output_surface_exist
             .all(|row| row.callable.unwrap().state_model != StateModel::InPlace)
     );
 }
+
+#[test]
+fn partial_ring_cleanup_commits_source_defined_partner_deletions() {
+    // RDKit2026.09.2 FindStereo.cpp runCleanup -> Chirality.cpp
+    // findChiralAtomSpecialCases(..., allowPartialGroups=false) clears the
+    // cached partners on16/23 because their coupled ring group is incomplete.
+    let source = Molecule::from_smiles(
+        "O=C(NC[C@]12C[C@H]3C[C@H](C[C@H](C3)C1)C2)[C@@H]1C[C@H]2c3ccccc3[C@@H]1c1ccccc12",
+    )
+    .unwrap();
+    for (index, partner) in [(16, -24), (23, -17)] {
+        assert_eq!(
+            source.topology().atoms[index].prop("_ringStereoAtoms"),
+            Some(&cosmolkit::PropertyValue::IntVector(vec![partner]))
+        );
+    }
+    for flag_possible in [false, true] {
+        for allow_nontetrahedral in [false, true] {
+            let params = PotentialStereoParams {
+                clean: true,
+                flag_possible,
+                allow_nontetrahedral,
+            };
+            let detached = detached_result(source.topology(), &params);
+            let mut expected = source.topology().clone();
+            for index in [16, 23] {
+                expected.atoms[index]
+                    .clear_prop("_ringStereoAtoms")
+                    .unwrap();
+            }
+            assert_eq!(detached.cleaned_topology.as_ref(), Some(&expected));
+            let result = source.potential_stereo_with_params(&params).unwrap();
+            assert_eq!(result.stereo, detached.stereo);
+            assert_eq!(
+                result.atom_ranks,
+                [
+                    0, 22, 17, 5, 29, 6, 23, 2, 25, 2, 23, 1, 6, 8, 28, 4, 26, 18, 13, 9, 11, 15,
+                    20, 27, 20, 15, 11, 9, 13, 18
+                ]
+            );
+            let cleaned = result.cleaned_molecule.unwrap();
+            for atom in &mut expected.atoms {
+                atom.clear_computed_props().unwrap();
+            }
+            for bond in &mut expected.bonds {
+                bond.clear_computed_props().unwrap();
+            }
+            assert_eq!(cleaned.topology(), &expected);
+        }
+    }
+}

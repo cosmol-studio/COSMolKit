@@ -4,6 +4,68 @@ This document is the single record of measured validation coverage. Each
 section names the tested COSMolKit and reference versions; counts apply to
 that section, independently of the version shown by the current API docs.
 
+## RDKit 2026.09.2 fixed numerical reference baseline
+
+On 2026-11-29 the maintainer selected Haswell for all reference generation.
+The pinned NumPy/OpenBLAS binary, single-thread setting and NumPy `X86_V3`
+dispatch are recorded in `testdata/reference/rdkit.json` and verified in the
+parent and native workers. The existing reference cache contract includes
+this backend, so earlier host-native generations are not reused as Haswell
+evidence. Preparation of both IPC tasks on the 152-record small corpus passed;
+39 Rust runner regressions and 17 native-tool regressions passed.
+
+The Rust default IPC numerical paths now follow the same Haswell/X86_V3
+baseline. They reproduce its BLAS reductions, mixed fused/separate operations,
+packed4x8 matrix kernels, block parameters and four-lane argsort partition
+order. The obsolete SkylakeX small-matrix implementation was removed;
+ExactPolynomial and the public API remain unchanged.
+
+CI run46149795154 found94 IPC,92 AvgIPC and8 potential-stereo differences.
+After source-backed corrections, replay of its three task/profile selections
+on152 `smiles_small` inputs matched1,400values and120source-defined errors,
+with zero mismatches, timeouts, crashes or undefined results. Report:
+`parity-tests/reports/run-I53lz5/` (existing release test executable).
+The ordinary release Cargo IPC/AvgIPC comparison on5k also completed with
+5,000matching values per task and zero errors, mismatches or unavailable
+outcomes: `parity-tests/reports/run-SaWUyu/`. This is the two affected tasks,
+not a new full default-suite5k pass. Earlier full5k/million results used the
+host-native SkylakeX path and remain historical evidence only.
+
+Owner IPC tests passed17/17. Source-level arithmetic checks matched317 BLAS
+calls,41 BLAS3 cases,48 symmetric matrices,17 general-matrix runs (16unique),
+420 argsort cases and369 NumPy factor/magnitude calls, all bit-for-bit.
+The final ordinary workspace check exited0: 10,591passed,0failed,
+84existing ignored tests. Runtime strict and the prescribed parity-package
+exclusion were retained; Python-bearing Rust tests used the repository venv
+and its site-packages. The existing41-case BLAS3 regression also passed at
+the updated Haswell block boundaries. Strict facade compilation and formatting
+passed. Historical results below retain their versions/conditions.
+
+### Potential-stereo cleanup preservation
+
+On 2026-11-29 source-bisection of the cage counterexample confirmed that
+RDKit and CK both delete invalid `_ringStereoAtoms` partners at atoms16/23
+through `findChiralAtomSpecialCases(..., allowPartialGroups=false)`. Stereo
+rows and ranks agree. The runtime preservation proof omitted this source
+transition; it now permits only exact deletion of that key, including computed
+membership/order, while retaining comparison of every other field. No
+chemical algorithm, reference expectation or comparison rule changed.
+
+Strict `cargo check -p cosmolkit` passed. Strict facade tests passed1,181
+with zero failures/ignored tests, including the public counterexample and a
+runtime table rejecting property additions/value changes, unrelated deletion,
+incorrect computed membership and charge changes. Release comparison of
+`potential_stereo` on152 `smiles_small` records with eight profiles matched
+1,120 values and96 source-defined errors, with zero mismatches, crashes,
+undefined outcomes or timeouts. Report: `parity-tests/reports/run-v3EKtk/`.
+The final ordinary Rust workspace command (parity package excluded as required,
+runtime strict enabled, unoptimized debug0) exited0: 10,591passed,
+zero failed and 84ignored. Python-bearing Rust tests used the repository
+venv interpreter and its site-packages; earlier missing-system-libpython and
+embedded-import failures were retained and resolved through test environment
+selection, without code/dependency changes or additional exclusions.
+This closes the eight stereo failures in CI run46149795154; IPC/AvgIPC Haswell results are recorded above.
+
 ## Gasteiger, EState, BCUT2D and Ipc
 
 The ten added descriptor tasks use the ordinary `descriptors` suite and pinned

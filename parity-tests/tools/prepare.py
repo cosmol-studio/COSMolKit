@@ -1,6 +1,7 @@
 """Bounded native preparation. Rust owns task/profile selection and cache keys."""
 import concurrent.futures as futures
 from collections import deque
+import ctypes
 import hashlib
 import itertools
 import json
@@ -13,9 +14,16 @@ import tempfile
 import time
 import zlib
 
+# One reference identity owns the backend selection; set it before NumPy loads.
+REFERENCE_MANIFEST = json.loads(
+    (Path(__file__).resolve().parents[2] / "testdata/reference/rdkit.json").read_text()
+)
+NUMERICAL_BACKEND = REFERENCE_MANIFEST["numerical_backend"]
+os.environ["OPENBLAS_CORETYPE"] = NUMERICAL_BACKEND["core"]
+os.environ["NPY_DISABLE_CPU_FEATURES"] = ",".join(NUMERICAL_BACKEND["numpy_dispatch"]["disabled"])
 # Prevent native numerical libraries from multiplying the chosen process count.
 for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-    os.environ[name] = "1"
+    os.environ[name] = str(NUMERICAL_BACKEND["threads"])
 from rdkit import Chem, RDLogger, rdBase
 from rdkit.Chem import rdCIPLabeler
 from rdkit.Chem import inchi, rdinchi
@@ -31,6 +39,38 @@ import special
 RDLogger.DisableLog("rdApp.*")
 MAX_FRAME = 128 * 1024 * 1024
 MAX_RECORD = MAX_FRAME - 4
+
+
+def verify_numerical_backend():
+    """Reject a different loaded backend, including NumPy imported too early."""
+    import numpy
+
+    features = numpy._core._multiarray_umath.__cpu_features__
+    if not features.get("AVX2") or not features.get("FMA3"):
+        raise RuntimeError("Haswell reference generation requires AVX2 and FMA")
+    libraries = list((Path(numpy.__file__).parent.parent / "numpy.libs").glob("*openblas*"))
+    if len(libraries) != 1:
+        raise RuntimeError("need the locked NumPy wheel with one bundled OpenBLAS library")
+    library = ctypes.CDLL(str(libraries[0]))
+    def read(name, result_type):
+        function = getattr(library, f"scipy_openblas_get_{name}64_")
+        function.restype = result_type
+        return function()
+    actual = {
+        "numpy": numpy.__version__,
+        "numpy_dispatch": {
+            "baseline": numpy._core._multiarray_umath.__cpu_baseline__,
+            "enabled": [name for name in numpy._core._multiarray_umath.__cpu_dispatch__ if features[name]],
+            "disabled": [name for name in numpy._core._multiarray_umath.__cpu_dispatch__ if not features[name]],
+        },
+        "openblas": read("config", ctypes.c_char_p).decode().split()[1],
+        "core": read("corename", ctypes.c_char_p).decode(),
+        "threads": read("num_threads", ctypes.c_int),
+        "library_sha256": hashlib.sha256(libraries[0].read_bytes()).hexdigest(),
+    }
+    if actual != NUMERICAL_BACKEND:
+        raise RuntimeError(f"reference numerical backend mismatch: expected {NUMERICAL_BACKEND}, loaded {actual}")
+    return actual
 
 
 def encode(value):
@@ -191,7 +231,8 @@ def compress_frame(raw, count):
 
 def calculate(job: tuple[str, list[dict], list[str], str]) -> tuple[int, str]:
     task, profiles, smiles, folder = job
-    if task in ("fingerprint_layered", "inchi_write", "inchi_key", "inchi_roundtrip"):
+    if task in ("fingerprint_layered", "inchi_write", "inchi_key", "inchi_roundtrip",
+                "decompose_r_brics", "decompose_brics"):
         outcomes = isolated(evaluate_rows, task, profiles, smiles)
     else:
         outcomes = iter_outcomes(task, profiles, smiles)
@@ -235,6 +276,9 @@ def generate(pool, request, task):
     name, profiles = identity["task"], identity["profiles"]
     if identity["rdkit"] != request["rdkit"]:
         raise ValueError("reference identity does not match the pinned RDKit Python version")
+    numerical_contract = "numerical:" + json.dumps(NUMERICAL_BACKEND, sort_keys=True, separators=(",", ":"))
+    if not (identity.get("reference_contract") or "").endswith(numerical_contract):
+        raise ValueError("reference identity does not include the pinned numerical backend")
     input_format = task["input_format"]
     if input_format not in ("smiles_token", "jsonl"):
         raise ValueError(f"unknown corpus format: {input_format}")
@@ -312,8 +356,13 @@ def main():
     request = json.load(sys.stdin)
     if rdBase.rdkitVersion != request["rdkit"]:
         raise RuntimeError(f"need RDKit {request['rdkit']}, found {rdBase.rdkitVersion}")
+    if request.get("numerical_backend") != NUMERICAL_BACKEND:
+        raise RuntimeError("preparation request does not match the pinned numerical backend")
+    actual = verify_numerical_backend()
+    print(f"Reference numerical backend: {json.dumps(actual, sort_keys=True)}", file=sys.stderr, flush=True)
     context = multiprocessing.get_context("fork" if sys.platform.startswith("linux") else "spawn")
-    with futures.ProcessPoolExecutor(max_workers=request["threads"], mp_context=context) as pool:
+    with futures.ProcessPoolExecutor(max_workers=request["threads"], mp_context=context,
+                                    initializer=verify_numerical_backend) as pool:
         for index, task in enumerate(request["tasks"], 1):
             print(f"Task {index}/{len(request['tasks'])}: {task['identity']['task']} ({request['threads']} processes)", file=sys.stderr, flush=True)
             generate(pool, request, task)

@@ -2121,12 +2121,28 @@ impl<'a, Access> OpParts<'a, Access> {
                 let candidate = self.current_topology_candidate()?;
                 let source = self.before_topology();
                 let mut normalized = candidate.clone();
+                let mut expected = std::borrow::Cow::Borrowed(source);
                 let stable_shape = normalized.atoms.len() == source.atoms.len()
                     && normalized.bonds.len() == source.bonds.len();
                 if stable_shape {
-                    for (atom, source_atom) in normalized.atoms.iter_mut().zip(&source.atoms) {
+                    for (index, (atom, source_atom)) in
+                        normalized.atoms.iter_mut().zip(&source.atoms).enumerate()
+                    {
                         atom.set_chiral_tag(source_atom.chiral_tag());
                         atom.set_chiral_permutation(source_atom.chiral_permutation());
+                        // FindStereo.cpp runCleanup calls findChiralAtomSpecialCases
+                        // with allowPartialGroups=false. Chirality.cpp removes only
+                        // invalid cached ring partners; replay that exact deletion
+                        // on the source, including computed-name membership/order.
+                        // No additions or value changes are authorized by this
+                        // cleanup proof; all other topology fields compare exactly.
+                        if source_atom.prop("_ringStereoAtoms").is_some()
+                            && atom.prop("_ringStereoAtoms").is_none()
+                        {
+                            expected.to_mut().atoms[index]
+                                .clear_prop("_ringStereoAtoms")
+                                .map_err(OperationError::AtomProperty)?;
+                        }
                     }
                     for (bond, source_bond) in normalized.bonds.iter_mut().zip(&source.bonds) {
                         bond.set_direction(source_bond.direction());
@@ -2141,7 +2157,7 @@ impl<'a, Access> OpParts<'a, Access> {
                         }
                     }
                 }
-                let only_stereo_changed = stable_shape && normalized == *source;
+                let only_stereo_changed = stable_shape && normalized == *expected;
                 let preserved_blocks_are_unchanged = self.current_coordinates_candidate()?
                     == self.before_coordinates()
                     && self.current_properties_candidate()? == self.before_properties()

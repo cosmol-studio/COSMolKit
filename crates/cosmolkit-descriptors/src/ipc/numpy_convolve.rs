@@ -1,4 +1,4 @@
-//! NumPy2.5.3 polynomial-factor convolution and X86_V4 complex magnitude.
+//! NumPy2.5.3 polynomial-factor convolution and X86_V3 complex magnitude.
 //! NumPy/OpenBLAS source notices are retained in LICENSE.
 //! Only contiguous owned coefficient buffers and the [1,-root] kernel enter
 //! these helpers, exactly as in the pinned Graphs.CharacteristicPolynomial.
@@ -308,7 +308,7 @@ pub(super) fn complex_factor(
     out
 }
 
-/// One lane of the actual non-overlapping X86_V4 complex absolute ufunc.
+/// One lane of the actual non-overlapping X86_V3 complex absolute ufunc.
 pub(super) fn complex_absolute(value: [f64; 2]) -> f64 {
     // NumPy❗✔️: simd_cabsolute_@sfx@(npyv_@sfx@ re, npyv_@sfx@ im)
     // NumPy❗✔️: {

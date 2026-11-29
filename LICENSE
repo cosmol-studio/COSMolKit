@@ -784,7 +784,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-OpenBLAS SkylakeX arithmetic order in cosmolkit-descriptors/src/ipc.rs
+OpenBLAS Haswell arithmetic order in cosmolkit-descriptors/src/ipc.rs
 
 Copyright (c) 2021, The OpenBLAS Project
 All rights reserved.
@@ -902,6 +902,7 @@ OpenBLAS source-derived arithmetic in cosmolkit-descriptors/src/ipc/
 Source: 446c436e10450c348169808f1a6b3fae0925c9f7.
 
 Copyright (c) 2011-2014, The OpenBLAS Project
+Copyright (c) 2015, The OpenBLAS Project
 All rights reserved.
 
 Redistribution and use in source and binary forms, with or without

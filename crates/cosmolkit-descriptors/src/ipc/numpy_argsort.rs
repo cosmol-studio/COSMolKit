@@ -1,10 +1,10 @@
-//! NumPy2.5.3 float64 ArgQSort, fixed X86_V4/AVX512 eight-lane order.
+//! NumPy2.5.3 float64 ArgQSort, fixed X86_V3/AVX2 four-lane order.
 //! Intel x86-simd-sort fa944efbea1a33426b3f8a9a21e23794ab8aa300 (BSD-3-Clause).
 //! Copyright (C) 2022 Intel Corporation; source notice retained in LICENSE.
 //! Scalar lane storage preserves the named reference's equivalent-key ordering
 //! on native and WASM; this is not a Rust stable/unstable-sort substitution.
 //! Scalar register copies/comparisons preserve the SIMD dependency graph but
-//! have known extra constant cost relative to the reference AVX512 kernels.
+//! have known extra constant cost relative to the reference AVX2 kernels.
 
 #[derive(Clone, Copy)]
 struct Lane {
@@ -15,11 +15,13 @@ const EMPTY: Lane = Lane {
     key: f64::INFINITY,
     index: usize::MAX,
 };
-type Register = [Lane; 8];
+const LANES: usize = 4;
+const BLOCK: usize = 4 * LANES;
+type Register = [Lane; LANES];
 
 fn compare_merge(values: &mut Register, other: Register, mask: u8) {
     // Scalar lane emulation keeps source order and allocation/complexity bounds,
-    // but costs more scalar operations/register copies than source AVX512.
+    // but costs more scalar operations/register copies than source AVX2.
 
     // NumPy✔️❌: template <typename vtype1,
     // NumPy✔️❌:           typename vtype2,
@@ -40,7 +42,7 @@ fn compare_merge(values: &mut Register, other: Register, mask: u8) {
     // NumPy✔️❌:     return tmp_keys; // 0 -> min, 1 -> max
     // NumPy✔️❌: }
     let first = *values;
-    for i in 0..8 {
+    for i in 0..LANES {
         let key = if mask & (1 << i) == 0 {
             if other[i].key < first[i].key {
                 other[i].key
@@ -69,121 +71,75 @@ fn permutation(values: Register, width: usize, reverse: bool) -> Register {
     std::array::from_fn(|i| values[i ^ xor])
 }
 fn sort_register(values: &mut Register) {
-    // Scalar lane emulation keeps source order and allocation/complexity bounds,
-    // but costs more scalar operations/register copies than source AVX512.
-
-    // NumPy✔️❌: template <typename vtype1,
-    // NumPy✔️❌:           typename vtype2,
-    // NumPy✔️❌:           typename reg_t = typename vtype1::reg_t,
-    // NumPy✔️❌:           typename index_type = typename vtype2::reg_t>
-    // NumPy✔️❌: X86_SIMD_SORT_INLINE reg_t sort_reg_8lanes(reg_t key_reg, index_type &index_reg)
+    // NumPy✔️❌: X86_SIMD_SORT_INLINE reg_t sort_reg_4lanes(reg_t key_reg, index_type &index_reg)
     // NumPy✔️❌: {
     // NumPy✔️❌:     using key_swizzle = typename vtype1::swizzle_ops;
     // NumPy✔️❌:     using index_swizzle = typename vtype2::swizzle_ops;
     // NumPy✔️❌:
-    // NumPy✔️❌:     const auto oxAA = convert_int_to_mask<vtype1>(0xAA);
-    // NumPy✔️❌:     const auto oxCC = convert_int_to_mask<vtype1>(0xCC);
-    // NumPy✔️❌:     const auto oxF0 = convert_int_to_mask<vtype1>(0xF0);
+    // NumPy✔️❌:     const typename vtype1::opmask_t oxA = convert_int_to_mask<vtype1>(0xA);
+    // NumPy✔️❌:     const typename vtype1::opmask_t oxC = convert_int_to_mask<vtype1>(0xC);
     // NumPy✔️❌:
     // NumPy✔️❌:     key_reg = cmp_merge<vtype1, vtype2>(
     // NumPy✔️❌:             key_reg,
     // NumPy✔️❌:             key_swizzle::template reverse_n<vtype1, 2>(key_reg),
     // NumPy✔️❌:             index_reg,
     // NumPy✔️❌:             index_swizzle::template reverse_n<vtype2, 2>(index_reg),
-    // NumPy✔️❌:             oxAA);
+    // NumPy✔️❌:             oxA);
     // NumPy✔️❌:     key_reg = cmp_merge<vtype1, vtype2>(
     // NumPy✔️❌:             key_reg,
     // NumPy✔️❌:             key_swizzle::template reverse_n<vtype1, 4>(key_reg),
     // NumPy✔️❌:             index_reg,
     // NumPy✔️❌:             index_swizzle::template reverse_n<vtype2, 4>(index_reg),
-    // NumPy✔️❌:             oxCC);
+    // NumPy✔️❌:             oxC);
     // NumPy✔️❌:     key_reg = cmp_merge<vtype1, vtype2>(
     // NumPy✔️❌:             key_reg,
     // NumPy✔️❌:             key_swizzle::template swap_n<vtype1, 2>(key_reg),
     // NumPy✔️❌:             index_reg,
     // NumPy✔️❌:             index_swizzle::template swap_n<vtype2, 2>(index_reg),
-    // NumPy✔️❌:             oxAA);
-    // NumPy✔️❌:     key_reg = cmp_merge<vtype1, vtype2>(
-    // NumPy✔️❌:             key_reg,
-    // NumPy✔️❌:             key_swizzle::template reverse_n<vtype1, 8>(key_reg),
-    // NumPy✔️❌:             index_reg,
-    // NumPy✔️❌:             index_swizzle::template reverse_n<vtype2, 8>(index_reg),
-    // NumPy✔️❌:             oxF0);
-    // NumPy✔️❌:     key_reg = cmp_merge<vtype1, vtype2>(
-    // NumPy✔️❌:             key_reg,
-    // NumPy✔️❌:             key_swizzle::template swap_n<vtype1, 4>(key_reg),
-    // NumPy✔️❌:             index_reg,
-    // NumPy✔️❌:             index_swizzle::template swap_n<vtype2, 4>(index_reg),
-    // NumPy✔️❌:             oxCC);
-    // NumPy✔️❌:     key_reg = cmp_merge<vtype1, vtype2>(
-    // NumPy✔️❌:             key_reg,
-    // NumPy✔️❌:             key_swizzle::template swap_n<vtype1, 2>(key_reg),
-    // NumPy✔️❌:             index_reg,
-    // NumPy✔️❌:             index_swizzle::template swap_n<vtype2, 2>(index_reg),
-    // NumPy✔️❌:             oxAA);
+    // NumPy✔️❌:             oxA);
     // NumPy✔️❌:     return key_reg;
     // NumPy✔️❌: }
-    for (width, reverse, mask) in [
-        (2, true, 0xAA),
-        (4, true, 0xCC),
-        (2, false, 0xAA),
-        (8, true, 0xF0),
-        (4, false, 0xCC),
-        (2, false, 0xAA),
-    ] {
+
+    for (width, reverse, mask) in [(2, true, 0xA), (4, true, 0xC), (2, false, 0xA)] {
         let other = permutation(*values, width, reverse);
         compare_merge(values, other, mask);
     }
 }
 fn merge_register(values: &mut Register) {
-    // Scalar lane emulation keeps source order and allocation/complexity bounds,
-    // but costs more scalar operations/register copies than source AVX512.
-
-    // NumPy✔️❌: template <typename vtype1,
-    // NumPy✔️❌:           typename vtype2,
-    // NumPy✔️❌:           typename reg_t = typename vtype1::reg_t,
-    // NumPy✔️❌:           typename index_type = typename vtype2::reg_t>
-    // NumPy✔️❌: X86_SIMD_SORT_INLINE reg_t bitonic_merge_reg_8lanes(reg_t key_reg,
+    // NumPy✔️❌: X86_SIMD_SORT_INLINE reg_t bitonic_merge_reg_4lanes(reg_t key_reg,
     // NumPy✔️❌:                                                     index_type &index_reg)
     // NumPy✔️❌: {
     // NumPy✔️❌:     using key_swizzle = typename vtype1::swizzle_ops;
     // NumPy✔️❌:     using index_swizzle = typename vtype2::swizzle_ops;
     // NumPy✔️❌:
-    // NumPy✔️❌:     const auto oxAA = convert_int_to_mask<vtype1>(0xAA);
-    // NumPy✔️❌:     const auto oxCC = convert_int_to_mask<vtype1>(0xCC);
-    // NumPy✔️❌:     const auto oxF0 = convert_int_to_mask<vtype1>(0xF0);
+    // NumPy✔️❌:     const typename vtype1::opmask_t oxA = convert_int_to_mask<vtype1>(0xA);
+    // NumPy✔️❌:     const typename vtype1::opmask_t oxC = convert_int_to_mask<vtype1>(0xC);
     // NumPy✔️❌:
-    // NumPy✔️❌:     // 1) half_cleaner[8]: compare 0-4, 1-5, 2-6, 3-7
-    // NumPy✔️❌:     key_reg = cmp_merge<vtype1, vtype2>(
-    // NumPy✔️❌:             key_reg,
-    // NumPy✔️❌:             key_swizzle::template swap_n<vtype1, 8>(key_reg),
-    // NumPy✔️❌:             index_reg,
-    // NumPy✔️❌:             index_swizzle::template swap_n<vtype2, 8>(index_reg),
-    // NumPy✔️❌:             oxF0);
     // NumPy✔️❌:     // 2) half_cleaner[4]
     // NumPy✔️❌:     key_reg = cmp_merge<vtype1, vtype2>(
     // NumPy✔️❌:             key_reg,
     // NumPy✔️❌:             key_swizzle::template swap_n<vtype1, 4>(key_reg),
     // NumPy✔️❌:             index_reg,
     // NumPy✔️❌:             index_swizzle::template swap_n<vtype2, 4>(index_reg),
-    // NumPy✔️❌:             oxCC);
+    // NumPy✔️❌:             oxC);
     // NumPy✔️❌:     // 3) half_cleaner[1]
     // NumPy✔️❌:     key_reg = cmp_merge<vtype1, vtype2>(
     // NumPy✔️❌:             key_reg,
     // NumPy✔️❌:             key_swizzle::template swap_n<vtype1, 2>(key_reg),
     // NumPy✔️❌:             index_reg,
     // NumPy✔️❌:             index_swizzle::template swap_n<vtype2, 2>(index_reg),
-    // NumPy✔️❌:             oxAA);
+    // NumPy✔️❌:             oxA);
     // NumPy✔️❌:     return key_reg;
     // NumPy✔️❌: }
-    for (width, mask) in [(8, 0xF0), (4, 0xCC), (2, 0xAA)] {
+
+    for (width, mask) in [(4, 0xC), (2, 0xA)] {
         let other = permutation(*values, width, false);
         compare_merge(values, other, mask);
     }
 }
 fn compare_exchange(values: &mut [Register], left: usize, right: usize) {
     // Scalar lane emulation keeps source order and allocation/complexity bounds,
-    // but costs more scalar operations/register copies than source AVX512.
+    // but costs more scalar operations/register copies than source AVX2.
 
     // NumPy✔️❌: template <typename vtype1,
     // NumPy✔️❌:           typename vtype2,
@@ -207,7 +163,7 @@ fn compare_exchange(values: &mut [Register], left: usize, right: usize) {
     // NumPy✔️❌: }
     let a = values[left];
     let b = values[right];
-    for i in 0..8 {
+    for i in 0..LANES {
         if b[i].key < a[i].key {
             values[left][i] = b[i];
             values[right][i] = a[i];
@@ -216,7 +172,7 @@ fn compare_exchange(values: &mut [Register], left: usize, right: usize) {
 }
 fn merge_vectors(values: &mut [Register]) {
     // Scalar lane emulation keeps source order and allocation/complexity bounds,
-    // but costs more scalar operations/register copies than source AVX512.
+    // but costs more scalar operations/register copies than source AVX2.
 
     // NumPy✔️❌: template <typename keyType, typename valueType, int numVecs>
     // NumPy✔️❌: X86_SIMD_SORT_INLINE void bitonic_merge_n_vec(typename keyType::reg_t *keys,
@@ -280,7 +236,7 @@ fn merge_vectors(values: &mut [Register]) {
 }
 fn network(keys: &[f64], indices: &mut [usize]) {
     // Scalar lane emulation keeps source order and allocation/complexity bounds,
-    // but costs more scalar operations/register copies than source AVX512.
+    // but costs more scalar operations/register copies than source AVX2.
 
     // NumPy✔️❌: template <typename keyType, typename indexType, int numVecs>
     // NumPy✔️❌: X86_SIMD_SORT_INLINE void
@@ -355,10 +311,10 @@ fn network(keys: &[f64], indices: &mut [usize]) {
     // NumPy✔️❌:                 indexVecs[i]);
     // NumPy✔️❌:     }
     // NumPy✔️❌: }
-    let count = indices.len().div_ceil(8).next_power_of_two();
-    let mut values = [[EMPTY; 8]; 32];
+    let count = indices.len().div_ceil(LANES).next_power_of_two();
+    let mut values = [[EMPTY; LANES]; 256 / LANES];
     for (i, &index) in indices.iter().enumerate() {
-        values[i / 8][i % 8] = Lane {
+        values[i / LANES][i % LANES] = Lane {
             key: keys[index],
             index,
         };
@@ -374,7 +330,7 @@ fn network(keys: &[f64], indices: &mut [usize]) {
         width *= 2;
     }
     for (i, index) in indices.iter_mut().enumerate() {
-        *index = values[i / 8][i % 8].index;
+        *index = values[i / LANES][i % LANES].index;
     }
 }
 fn store_partition(
@@ -382,42 +338,43 @@ fn store_partition(
     indices: &mut [usize],
     left: usize,
     right: usize,
-    values: [usize; 8],
+    values: [usize; LANES],
     pivot: f64,
     smallest: &mut f64,
     biggest: &mut f64,
 ) -> usize {
-    // Scalar lane emulation keeps source order and allocation/complexity bounds,
-    // but costs more scalar operations/register copies than source AVX512.
-
-    // NumPy✔️❌: template <typename vtype,
-    // NumPy✔️❌:           typename argtype,
-    // NumPy✔️❌:           typename type_t,
-    // NumPy✔️❌:           typename reg_t,
-    // NumPy✔️❌:           typename argreg_t>
-    // NumPy✔️❌: X86_SIMD_SORT_INLINE int32_t partition_vec_avx512(type_t *arg,
-    // NumPy✔️❌:                                                   arrsize_t left,
-    // NumPy✔️❌:                                                   arrsize_t right,
-    // NumPy✔️❌:                                                   const argreg_t arg_vec,
-    // NumPy✔️❌:                                                   const reg_t curr_vec,
-    // NumPy✔️❌:                                                   const reg_t pivot_vec,
-    // NumPy✔️❌:                                                   reg_t *smallest_vec,
-    // NumPy✔️❌:                                                   reg_t *biggest_vec)
-    // NumPy✔️❌: {
-    // NumPy✔️❌:     /* which elements are larger than the pivot */
-    // NumPy✔️❌:     typename vtype::opmask_t gt_mask = vtype::ge(curr_vec, pivot_vec);
-    // NumPy✔️❌:     int32_t amount_gt_pivot = _mm_popcnt_u32((int32_t)gt_mask);
-    // NumPy✔️❌:     argtype::mask_compressstoreu(
-    // NumPy✔️❌:             arg + left, vtype::knot_opmask(gt_mask), arg_vec);
-    // NumPy✔️❌:     argtype::mask_compressstoreu(
-    // NumPy✔️❌:             arg + right - amount_gt_pivot, gt_mask, arg_vec);
-    // NumPy✔️❌:     *smallest_vec = vtype::min(curr_vec, *smallest_vec);
-    // NumPy✔️❌:     *biggest_vec = vtype::max(curr_vec, *biggest_vec);
-    // NumPy✔️❌:     return amount_gt_pivot;
-    // NumPy✔️❌: }
+    // AVX2 double_compressstore reverses the greater half; AVX512's
+    // mask_compressstore preserves it. Keep this source-defined tie order.
+    // NumPy✔️❌: constexpr auto avx2_compressstore_lut64_gen = [] {
+    // NumPy✔️❌:     std::array<std::array<int32_t, 8>, 16> permLut {};
+    // NumPy✔️❌:     std::array<std::array<int64_t, 4>, 16> leftLut {};
+    // NumPy✔️❌:     for (int64_t i = 0; i <= 0xF; i++) {
+    // NumPy✔️❌:         std::array<int32_t, 8> indices {};
+    // NumPy✔️❌:         std::array<int64_t, 4> leftEntry = {0, 0, 0, 0};
+    // NumPy✔️❌:         int right = 7;
+    // NumPy✔️❌:         int left = 0;
+    // NumPy✔️❌:         for (int j = 0; j < 4; j++) {
+    // NumPy✔️❌:             bool ge = (i >> j) & 1;
+    // NumPy✔️❌:             if (ge) {
+    // NumPy✔️❌:                 indices[right] = 2 * j + 1;
+    // NumPy✔️❌:                 indices[right - 1] = 2 * j;
+    // NumPy✔️❌:                 right -= 2;
+    // NumPy✔️❌:             }
+    // NumPy✔️❌:             else {
+    // NumPy✔️❌:                 indices[left + 1] = 2 * j + 1;
+    // NumPy✔️❌:                 indices[left] = 2 * j;
+    // NumPy✔️❌:                 leftEntry[left / 2] = 0xFFFFFFFFFFFFFFFF;
+    // NumPy✔️❌:                 left += 2;
+    // NumPy✔️❌:             }
+    // NumPy✔️❌:         }
+    // NumPy✔️❌:         permLut[i] = indices;
+    // NumPy✔️❌:         leftLut[i] = leftEntry;
+    // NumPy✔️❌:     }
+    // NumPy✔️❌:     return std::make_pair(permLut, leftLut);
+    // NumPy✔️❌: }();
     let greater = values.iter().filter(|&&i| keys[i] >= pivot).count();
     let mut lo = left;
-    let mut hi = right - greater;
+    let mut hi = right;
     for index in values {
         let value = keys[index];
         if value < *smallest {
@@ -427,8 +384,8 @@ fn store_partition(
             *biggest = value;
         }
         if value >= pivot {
+            hi -= 1;
             indices[hi] = index;
-            hi += 1;
         } else {
             indices[lo] = index;
             lo += 1;
@@ -444,7 +401,7 @@ fn partition(
     pivot: f64,
 ) -> (usize, f64, f64) {
     // Scalar lane emulation keeps source order and allocation/complexity bounds,
-    // but costs more scalar operations/register copies than source AVX512.
+    // but costs more scalar operations/register copies than source AVX2.
 
     // NumPy✔️❌: template <typename vtype,
     // NumPy✔️❌:           typename argtype,
@@ -583,7 +540,7 @@ fn partition(
     // its source <=256 argpartition branch is unreachable after network dispatch.
     let mut smallest = f64::INFINITY;
     let mut biggest = f64::NEG_INFINITY;
-    for _ in 0..(right - left) % 32 {
+    for _ in 0..(right - left) % BLOCK {
         let value = keys[indices[left]];
         if value < smallest {
             smallest = value;
@@ -601,49 +558,49 @@ fn partition(
     if left == right {
         return (left, smallest, biggest);
     }
-    let first: [[usize; 8]; 4] = std::array::from_fn(|i| {
-        indices[left + i * 8..left + (i + 1) * 8]
+    let first: [[usize; LANES]; 4] = std::array::from_fn(|i| {
+        indices[left + i * LANES..left + (i + 1) * LANES]
             .try_into()
             .unwrap()
     });
-    let last: [[usize; 8]; 4] = std::array::from_fn(|i| {
-        indices[right - 32 + i * 8..right - 24 + i * 8]
+    let last: [[usize; LANES]; 4] = std::array::from_fn(|i| {
+        indices[right - BLOCK + i * LANES..right - (BLOCK - LANES) + i * LANES]
             .try_into()
             .unwrap()
     });
     let mut l_store = left;
-    let mut r_store = right as isize - 8;
-    left += 32;
-    right -= 32;
+    let mut r_store = right as isize - LANES as isize;
+    left += BLOCK;
+    right -= BLOCK;
     while right != left {
-        let values: [[usize; 8]; 4];
-        if (r_store + 8) - (right as isize) < (left as isize) - (l_store as isize) {
-            right -= 32;
+        let values: [[usize; LANES]; 4];
+        if (r_store + LANES as isize) - (right as isize) < (left as isize) - (l_store as isize) {
+            right -= BLOCK;
             values = std::array::from_fn(|i| {
-                indices[right + i * 8..right + (i + 1) * 8]
+                indices[right + i * LANES..right + (i + 1) * LANES]
                     .try_into()
                     .unwrap()
             });
         } else {
             values = std::array::from_fn(|i| {
-                indices[left + i * 8..left + (i + 1) * 8]
+                indices[left + i * LANES..left + (i + 1) * LANES]
                     .try_into()
                     .unwrap()
             });
-            left += 32;
+            left += BLOCK;
         }
         for value in values {
             let greater = store_partition(
                 keys,
                 indices,
                 l_store,
-                (r_store + 8) as usize,
+                (r_store + LANES as isize) as usize,
                 value,
                 pivot,
                 &mut smallest,
                 &mut biggest,
             );
-            l_store += 8 - greater;
+            l_store += LANES - greater;
             r_store -= greater as isize;
         }
     }
@@ -653,13 +610,13 @@ fn partition(
                 keys,
                 indices,
                 l_store,
-                (r_store + 8) as usize,
+                (r_store + LANES as isize) as usize,
                 value,
                 pivot,
                 &mut smallest,
                 &mut biggest,
             );
-            l_store += 8 - greater;
+            l_store += LANES - greater;
             r_store -= greater as isize;
         }
     }
@@ -667,7 +624,7 @@ fn partition(
 }
 fn pivot(keys: &[f64], indices: &[usize]) -> f64 {
     // Scalar lane emulation keeps source order and allocation/complexity bounds,
-    // but costs more scalar operations/register copies than source AVX512.
+    // but costs more scalar operations/register copies than source AVX2.
 
     // NumPy✔️❌: template <typename vtype, typename type_t>
     // NumPy✔️❌: X86_SIMD_SORT_INLINE type_t get_pivot_64bit(const type_t *arr,
@@ -714,14 +671,14 @@ fn pivot(keys: &[f64], indices: &[usize]) -> f64 {
     // NumPy✔️❌:         }
     // NumPy✔️❌:     }
     // NumPy✔️❌: }
-    let step = (indices.len() - 1) / 8;
+    let step = (indices.len() - 1) / LANES;
     // vtype::set lists high lane first. Pivot key, not its index, is observed.
     let mut values = std::array::from_fn(|i| Lane {
-        key: keys[indices[(8 - i) * step]],
+        key: keys[indices[(LANES - i) * step]],
         index: 0,
     });
     sort_register(&mut values);
-    values[4].key
+    values[LANES / 2].key
 }
 fn recurse(keys: &[f64], indices: &mut [usize], depth: usize) {
     // NumPy✔️❌: template <typename vtype, typename argtype, typename type_t>
@@ -935,8 +892,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn numpy_avx512_argsort_keeps_source_ties_and_partition_order() {
-        // Fixed NumPy 2.5.3/X86_V4 reference results, including unstable ties.
+    fn numpy_avx2_argsort_keeps_source_ties_and_partition_order() {
+        // Fixed NumPy 2.5.3/X86_V3 reference results, including unstable ties.
         assert_eq!(
             argsort(&[1., 0., 1., 0., 1., 0., 1., 0.]),
             [1, 3, 7, 5, 2, 0, 4, 6]
@@ -962,6 +919,14 @@ mod tests {
         assert_eq!(argsort(&equal), (0..equal.len()).collect::<Vec<_>>());
         let ordered: Vec<_> = (0..257).map(|i| (i / 5) as f64).collect();
         assert_eq!(argsort(&ordered), (0..ordered.len()).collect::<Vec<_>>());
+        // AVX2 reverses the greater half of each partition register.
+        let reversed: Vec<_> = (0..257).rev().map(|i| (i / 5) as f64).collect();
+        let hash = argsort(&reversed)
+            .into_iter()
+            .fold(0xcbf29ce484222325_u64, |h, index| {
+                (h ^ index as u64).wrapping_mul(0x100000001b3)
+            });
+        assert_eq!(hash, 14977458752121328497);
         assert!(argsort(&[]).is_empty());
         assert_eq!(argsort(&[0.]), [0]);
     }
