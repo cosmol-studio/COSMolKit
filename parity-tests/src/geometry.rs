@@ -6,6 +6,7 @@ use serde_json::{Value as Json, json};
 
 pub const TASKS: &[(&str, &str)] = &[
     ("coordinates_2d", "depiction"),
+    ("coordgen_2d", "depiction"),
     ("svg", "depiction"),
     ("bounds_matrix", "conformer"),
     ("embedding", "conformer"),
@@ -23,6 +24,7 @@ pub const TASKS: &[(&str, &str)] = &[
 pub fn profiles(task: &str) -> Result<Vec<Json>> {
     let mut rows:Vec<Json>=match task {
         "coordinates_2d" => [false,true].map(|canonical|json!({"canonical":canonical,"samples":0,"flips":0,"seed":0,"permute":false,"ring_templates":false})).into(),
+        "coordgen_2d" => coordgen_profiles(),
         "svg" => vec![json!({"width":300,"height":300,"no_freetype":true})],
         "bounds_matrix" => vec![json!({"add_hs":false}),json!({"add_hs":true})],
         "embedding" => ["dg","etdg","etkdg","etkdg_v2","etkdg_v3"].into_iter().flat_map(|method|[1,2].map(move|count|json!({"method":method,"count":count,"seed":20260306,"add_hs":true,"random_coords":false,"max_iterations":100,"prune_rms":-1.0,"timeout":10}))).collect(),
@@ -61,8 +63,53 @@ pub fn profiles(task: &str) -> Result<Vec<Json>> {
     }
     Ok(rows)
 }
+/// Complete domain profiles; row-specific maps/templates use the existing pool.
+fn coordgen_profiles() -> Vec<Json> {
+    let base = json!({"minimizer_precision":0.01,"coordinate_scaling":50.0,"constrained":true,"fixed":false,"metal_zero_order":false,"coordinate_map":"empty","template":"none","result":"indexed_xy_v1"});
+    let mut profiles = vec![base.clone()];
+    for precision in [0.2, 1.0, 3.0] {
+        let mut p = base.clone();
+        p["minimizer_precision"] = json!(precision);
+        profiles.push(p);
+    }
+    for (key, value) in [
+        ("coordinate_scaling", json!(25.0)),
+        ("metal_zero_order", json!(true)),
+        ("coordinate_map", json!("extra_only")),
+    ] {
+        let mut p = base.clone();
+        p[key] = value;
+        profiles.push(p);
+    }
+    for (constrained, fixed) in [(true, true), (true, false), (false, false)] {
+        let mut p = base.clone();
+        p["coordinate_map"] = json!("first_two");
+        p["constrained"] = json!(constrained);
+        p["fixed"] = json!(fixed);
+        profiles.push(p);
+    }
+    for (constrained, fixed) in [(true, true), (true, false), (false, false)] {
+        let mut p = base.clone();
+        p["template"] = json!("self_shared");
+        p["constrained"] = json!(constrained);
+        p["fixed"] = json!(fixed);
+        profiles.push(p);
+    }
+    profiles
+}
+
 pub fn normalize(task: &str, p: Json) -> Result<Json> {
     let defaults = profiles(task)?;
+    if task == "coordgen_2d"
+        && (!matches!(
+            p["coordinate_map"].as_str(),
+            Some("empty" | "first_two" | "extra_only")
+        ) || !matches!(p["template"].as_str(), Some("none" | "self_shared"))
+            || p["result"] != "indexed_xy_v1")
+    {
+        return Err("invalid CoordGen profile recipe".into());
+    }
+
     if task == "svg" && p["no_freetype"] != true {
         return Err("CK's SVG backend uses builtin fonts (no_freetype=true)".into());
     }
@@ -200,7 +247,65 @@ fn two_d_params(p: &Json) -> Coordinate2DParams {
         ..Default::default()
     }
 }
-fn two_d_value(m: &Molecule) -> Result<Value> {
+fn coordgen_setup(m: &Molecule, p: &Json) -> Result<(Coordinate2DParams, Value)> {
+    let mut params = Coordinate2DParams {
+        backend: Coordinate2DBackend::CoordGen,
+        coordgen: CoordGenParams {
+            minimizer_precision: number(p, "minimizer_precision") as f32,
+            coordinate_scaling: number(p, "coordinate_scaling"),
+            constrained: boolean(p, "constrained"),
+            fixed: boolean(p, "fixed"),
+            treat_nonterminal_bonds_to_metal_as_zero_order: boolean(p, "metal_zero_order"),
+            template: None,
+        },
+        ..Default::default()
+    };
+    match p["coordinate_map"]
+        .as_str()
+        .ok_or("missing coordinate-map recipe")?
+    {
+        "empty" => {}
+        "first_two" => {
+            for i in 0..2 {
+                params.coordinate_map.insert(i, [10.0 + i as f64, 10.0]);
+            }
+        }
+        "extra_only" => {
+            params
+                .coordinate_map
+                .insert(m.num_atoms() + 7, [10.0, 10.0]);
+        }
+        _ => return Err("unknown CoordGen map recipe".into()),
+    }
+    let mut template_facts = Value::Null;
+    match p["template"].as_str().ok_or("missing template recipe")? {
+        "none" => {}
+        "self_shared" => {
+            let template = with_coordinates(m, 17, 1)?;
+            template_facts = Value::List(vec![
+                crate::chemistry::state(&template),
+                coordinates(&template),
+            ]);
+            params.coordgen.template =
+                Some(template.coordgen_template(CoordGenTemplateSelection::ThreeD { id: 0 })?);
+        }
+        _ => return Err("unknown CoordGen template recipe".into()),
+    }
+    let map_facts = Value::List(
+        params
+            .coordinate_map
+            .iter()
+            .map(|(&i, &xy)| Value::List(vec![Value::Int(i as i64), points(&[xy])]))
+            .collect(),
+    );
+    Ok((params, Value::List(vec![map_facts, template_facts])))
+}
+
+pub(crate) fn coordgen_params(m: &Molecule, p: &Json) -> Result<Coordinate2DParams> {
+    Ok(coordgen_setup(m, p)?.0)
+}
+
+pub(crate) fn two_d_value(m: &Molecule) -> Result<Value> {
     Ok(Value::List(vec![
         crate::chemistry::state(m),
         points(
@@ -508,6 +613,13 @@ fn forcefield(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
 }
 fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
     Ok(match task {
+        "coordgen_2d" => {
+            let (params, facts) = coordgen_setup(m, p)?;
+            Value::List(vec![
+                facts,
+                two_d_value(&m.with_2d_coordinates_with_params(&params)?)?,
+            ])
+        }
         "coordinates_2d" => two_d_value(&m.with_2d_coordinates_with_params(&two_d_params(p))?)?,
         "svg" => Value::Bytes(
             namespace(m.to_svg(integer(p, "width") as u32, integer(p, "height") as u32)?)

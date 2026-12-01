@@ -66,6 +66,55 @@ embedded-import failures were retained and resolved through test environment
 selection, without code/dependency changes or additional exclusions.
 This closes the eight stereo failures in CI run46149795154; IPC/AvgIPC Haswell results are recorded above.
 
+### Expanded million-record audit in progress (2026-12-01)
+
+The frozen `8dfaf35` build uses RDKit Python 2026.09.2 with the Haswell
+reference above. The original ten 100,000-record batches cover 93 registered
+tasks: descriptors, rings, fingerprints, molecular state/stereo, SMILES and
+InChI. This is not the full 136-task suite.
+
+At this snapshot, all 930 task/batch references are prepared and
+927/930 comparisons have completed: 1,175,531,327 matching values,
+1,368,645 matching source errors and 28 mismatches. All 28 mismatches
+are in `potential_stereo`; they remain failures. CK/native timeouts, native
+crashes and undefined results are zero in the completed comparisons.
+Avalon is running; MACCS and Fuzzy remain queued. This is not a million-record
+pass. Successful reference payloads were deleted on the maintainer's request
+after comparison; manifests, comparison reports and cleanup receipts remain.
+
+## CoordGen 3.0.2 — incomplete numerical acceptance
+
+The COSMolKit 0.6.4 working tree was compared with the CoordGen 3.0.2 backend
+bundled in the pinned RDKit Python 2026.09.2 wheel. All results below use
+indexed coordinates and exact IEEE-bit comparison, without geometric alignment
+or tolerance. Each cell is one input/profile call.
+
+| Completed scope | Cells | Matching values | Mismatches |
+|---|---:|---:|---:|
+| Full 5k corpus, 13 profiles | 65,000 | 63,369 | 1,631 |
+| Pinned upstream special recipes | 28 | 28 | 0 |
+| First original 100k batch, 13 profiles | 1,300,000 | 1,268,650 | 31,350 |
+
+These completed runs have zero matching errors, timeouts, crashes, undefined
+results or unfinished cells. Reports are `run-OC8fKj` and `run-2n554r` under
+`parity-tests/reports/`. The remaining nine 100k batches are unfinished; the
+second batch is preparing its reference. No full-million result is claimed.
+
+A separate maintainer-requested diagnostic excluded 2,220 cells whose actual
+native execution encountered equal-angle keys. The remaining 62,780 cells
+still had 10 mismatches (62,770 exact matches). This diagnostic does not change
+the full-corpus result or establish an accepted exclusion rule.
+Source tracing established one additional divergence from native address-order
+iteration and accumulated force rounding; other counterexamples remain
+unresolved. The original mismatches remain failures, not an accepted error rate.
+
+Completed ordinary checks passed 214 owner tests and 174 strict facade tests
+for the depiction feature selection. The existing Python/WASM registry,
+runtime-protocol and type checks also passed against fresh binding builds.
+These scoped checks do not establish numerical parity or a final full-workspace
+pre-commit pass. Full pre-commit validation was not rerun for this checkpoint;
+the corpus jobs above continue independently.
+
 ## Gasteiger, EState, BCUT2D and Ipc
 
 The ten added descriptor tasks use the ordinary `descriptors` suite and pinned

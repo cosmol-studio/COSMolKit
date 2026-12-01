@@ -7,6 +7,7 @@ use crate::model_edit_errors::QueryAtomConversionError;
 use crate::model_errors::{CoordinateValidationError, TopologyValidationError};
 use crate::path_errors::PathError;
 use crate::property_numeric_errors::PropertyUIntReadError;
+use crate::query_model_errors::QueryGraphError;
 use crate::retained_error::RetainedError;
 use crate::ring_errors::RingFindingError;
 use crate::smarts_errors::SmartsParseError;
@@ -47,7 +48,8 @@ fn project(node: ErrorRef) -> PyErr {
         PathError,
         MatrixError,
         SubstructMatchError,
-        PropertyUIntReadError
+        PropertyUIntReadError,
+        QueryGraphError
     );
     unreachable!("unmodeled concrete native 2D error source")
 }
@@ -132,7 +134,7 @@ ck::Coordinate2DLayoutError::NonTetrahedralNoLigand { centre, .. }|ck::Coordinat
 ck::Coordinate2DLayoutError::CisTransBondInvalid { bond, .. }|ck::Coordinate2DLayoutError::CollisionBondInvalid { bond, .. } => Some(*bond), _=>None,
 }}
 });
-pub(crate) type CoordinateSource = Source<
+pub(crate) type ExistingCoordinateSource = Source<
     Source<
         crate::error_framework::ErrorObject<TopologyValidationError>,
         Source<
@@ -151,10 +153,21 @@ pub(crate) type CoordinateSource = Source<
         >,
     >,
 >;
+pub(crate) type CoordinateSource = Source<
+    ExistingCoordinateSource,
+    Source<
+        crate::error_framework::ErrorObject<QueryGraphError>,
+        crate::error_framework::ErrorObject<SubstructMatchError>,
+    >,
+>;
 error_projection!(retained Coordinate2DError,Coordinate2DErrorKind,ck::Coordinate2DError,"depict",{
     InvalidTopology(_),PropertyCache(_),RingFinding(_),StereoAssignment(_),
     TemplateLoading(_),Fragment(_),CoordinateValidation(_),
     ConformerIdOverflow {max_id:usize},CoordGenUnavailable,
+    CoordGenTemplateCoordinatesMissing,
+    CoordGenTemplateCoordinatesAmbiguous {two_d:usize,three_d:usize},
+    CoordGenTemplateSelectionMissing {selection:crate::coordgen::CoordGenTemplateSelection => |value:&ck::CoordGenTemplateSelection|crate::coordgen::CoordGenTemplateSelection{inner:*value}},
+    CoordGenTemplateInput(_),CoordGenTemplateMatch(_),
 },cause=|inner:&RetainedError<ck::Coordinate2DError>|inner.node().source().map(project),source=Option<CoordinateSource>);
 
 #[cfg(test)]

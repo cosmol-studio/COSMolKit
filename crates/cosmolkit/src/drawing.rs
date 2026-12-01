@@ -160,6 +160,20 @@ mod storage_tests {
 }
 
 impl Molecule {
+    /// Capture one explicitly selected coordinate set and matching graph for CoordGen.
+    /// Auto requires exactly one set across both dimensions; a 3D template
+    /// supplies x/y as the upstream adapter's algorithm input.
+    pub fn coordgen_template(
+        &self,
+        selection: crate::CoordGenTemplateSelection,
+    ) -> Result<crate::CoordGenTemplate, crate::Coordinate2DError> {
+        cosmolkit_depict::extract_coordgen_template(
+            self.topology(),
+            self.coordinate_block_runtime(),
+            selection,
+        )
+    }
+
     fn drawing_input(&self) -> DrawingInput<'_> {
         #[cfg(any(
             feature = "cap-valence",

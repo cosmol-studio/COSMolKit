@@ -63,6 +63,7 @@ pub use configuration::fixture::{
 mod conformer_execution;
 mod conformer_queries;
 mod construction_values;
+mod coordgen;
 mod coordinate_2d_errors;
 mod coordinate_calls;
 mod coordinate_input;
@@ -2444,12 +2445,14 @@ pub mod native {
             .map_err(super::operation_errors::OperationError::from_rust)
         }
 
-        #[pyo3(signature=(params=crate::arguments::Argument::Missing, *, coordinate_map=crate::arguments::Argument::Missing,canonical_orientation=crate::arguments::Argument::Missing,clear_existing_2d=crate::arguments::Argument::Missing,flips_per_sample=crate::arguments::Argument::Missing,samples=crate::arguments::Argument::Missing,sample_seed=crate::arguments::Argument::Missing,permute_degree_four=crate::arguments::Argument::Missing,force_rdkit=crate::arguments::Argument::Missing,use_ring_templates=crate::arguments::Argument::Missing,use_path_angle_expansion=crate::arguments::Argument::Missing))]
+        #[pyo3(signature=(params=crate::arguments::Argument::Missing, *, backend=crate::arguments::Argument::Missing,coordgen=crate::arguments::Argument::Missing,coordinate_map=crate::arguments::Argument::Missing,canonical_orientation=crate::arguments::Argument::Missing,clear_existing_2d=crate::arguments::Argument::Missing,flips_per_sample=crate::arguments::Argument::Missing,samples=crate::arguments::Argument::Missing,sample_seed=crate::arguments::Argument::Missing,permute_degree_four=crate::arguments::Argument::Missing,force_rdkit=crate::arguments::Argument::Missing,use_ring_templates=crate::arguments::Argument::Missing,use_path_angle_expansion=crate::arguments::Argument::Missing))]
         /// Generate a 2D depiction layout in a new molecule. Supply Coordinate2DParams or keyword layout options, not both; the source is unchanged.
         fn with_2d_coordinates(
             &self,
             py: Python<'_>,
             params: crate::arguments::Argument<Option<PyRef<'_, Coordinate2DParams>>>,
+            backend: crate::arguments::Argument<Option<Coordinate2DBackend>>,
+            coordgen: crate::arguments::Argument<Option<PyRef<'_, CoordGenParams>>>,
             coordinate_map: crate::arguments::Argument<
                 Option<std::collections::BTreeMap<usize, [f64; 2]>>,
             >,
@@ -2463,7 +2466,9 @@ pub mod native {
             use_ring_templates: crate::arguments::Argument<Option<bool>>,
             use_path_angle_expansion: crate::arguments::Argument<Option<bool>>,
         ) -> PyResult<Molecule> {
-            let keyword_form = coordinate_map.is_supplied()
+            let keyword_form = backend.is_supplied()
+                || coordgen.is_supplied()
+                || coordinate_map.is_supplied()
                 || canonical_orientation.is_supplied()
                 || clear_existing_2d.is_supplied()
                 || flips_per_sample.is_supplied()
@@ -2473,11 +2478,13 @@ pub mod native {
                 || force_rdkit.is_supplied()
                 || use_ring_templates.is_supplied()
                 || use_path_angle_expansion.is_supplied();
-            crate::arguments::configuration_arguments!(params; coordinate_map, canonical_orientation, clear_existing_2d, flips_per_sample, samples, sample_seed, permute_degree_four, force_rdkit, use_ring_templates, use_path_angle_expansion);
+            crate::arguments::configuration_arguments!(params; backend, coordgen, coordinate_map, canonical_orientation, clear_existing_2d, flips_per_sample, samples, sample_seed, permute_degree_four, force_rdkit, use_ring_templates, use_path_angle_expansion);
             let params = params.as_deref();
             if keyword_form {
                 self._with_2d_coordinates_keywords(
                     py,
+                    backend,
+                    coordgen.as_deref(),
                     coordinate_map,
                     canonical_orientation,
                     clear_existing_2d,
@@ -2504,10 +2511,12 @@ pub mod native {
             super::coordinate_calls::with_layout(self, py, params.as_ref())
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_2d_coordinates"}"#]
-        #[pyo3(signature=(*, coordinate_map=None,canonical_orientation=None,clear_existing_2d=None,flips_per_sample=None,samples=None,sample_seed=None,permute_degree_four=None,force_rdkit=None,use_ring_templates=None,use_path_angle_expansion=None))]
+        #[pyo3(signature=(*, backend=None,coordgen=None,coordinate_map=None,canonical_orientation=None,clear_existing_2d=None,flips_per_sample=None,samples=None,sample_seed=None,permute_degree_four=None,force_rdkit=None,use_ring_templates=None,use_path_angle_expansion=None))]
         fn _with_2d_coordinates_keywords(
             &self,
             py: Python<'_>,
+            backend: Option<Coordinate2DBackend>,
+            coordgen: Option<&CoordGenParams>,
             coordinate_map: Option<std::collections::BTreeMap<usize, [f64; 2]>>,
             canonical_orientation: Option<bool>,
             clear_existing_2d: Option<bool>,
@@ -2520,6 +2529,8 @@ pub mod native {
             use_path_angle_expansion: Option<bool>,
         ) -> PyResult<Molecule> {
             let params = super::coordinate_calls::layout(
+                backend.map(Into::into),
+                coordgen.map(|p| p.to_rust(py)).transpose()?,
                 coordinate_map,
                 canonical_orientation,
                 clear_existing_2d,
@@ -2542,12 +2553,14 @@ pub mod native {
             self._with_2d_coordinates_params(py, Some(params))
         }
 
-        #[pyo3(signature=(params=crate::arguments::Argument::Missing, *, coordinate_map=crate::arguments::Argument::Missing,canonical_orientation=crate::arguments::Argument::Missing,clear_existing_2d=crate::arguments::Argument::Missing,flips_per_sample=crate::arguments::Argument::Missing,samples=crate::arguments::Argument::Missing,sample_seed=crate::arguments::Argument::Missing,permute_degree_four=crate::arguments::Argument::Missing,force_rdkit=crate::arguments::Argument::Missing,use_ring_templates=crate::arguments::Argument::Missing,use_path_angle_expansion=crate::arguments::Argument::Missing))]
+        #[pyo3(signature=(params=crate::arguments::Argument::Missing, *, backend=crate::arguments::Argument::Missing,coordgen=crate::arguments::Argument::Missing,coordinate_map=crate::arguments::Argument::Missing,canonical_orientation=crate::arguments::Argument::Missing,clear_existing_2d=crate::arguments::Argument::Missing,flips_per_sample=crate::arguments::Argument::Missing,samples=crate::arguments::Argument::Missing,sample_seed=crate::arguments::Argument::Missing,permute_degree_four=crate::arguments::Argument::Missing,force_rdkit=crate::arguments::Argument::Missing,use_ring_templates=crate::arguments::Argument::Missing,use_path_angle_expansion=crate::arguments::Argument::Missing))]
         /// Generate and install a 2D depiction layout in place. Supply Coordinate2DParams or keyword layout options, not both.
         fn add_2d_coordinates_(
             &mut self,
             py: Python<'_>,
             params: crate::arguments::Argument<Option<PyRef<'_, Coordinate2DParams>>>,
+            backend: crate::arguments::Argument<Option<Coordinate2DBackend>>,
+            coordgen: crate::arguments::Argument<Option<PyRef<'_, CoordGenParams>>>,
             coordinate_map: crate::arguments::Argument<
                 Option<std::collections::BTreeMap<usize, [f64; 2]>>,
             >,
@@ -2561,7 +2574,9 @@ pub mod native {
             use_ring_templates: crate::arguments::Argument<Option<bool>>,
             use_path_angle_expansion: crate::arguments::Argument<Option<bool>>,
         ) -> PyResult<()> {
-            let keyword_form = coordinate_map.is_supplied()
+            let keyword_form = backend.is_supplied()
+                || coordgen.is_supplied()
+                || coordinate_map.is_supplied()
                 || canonical_orientation.is_supplied()
                 || clear_existing_2d.is_supplied()
                 || flips_per_sample.is_supplied()
@@ -2571,11 +2586,13 @@ pub mod native {
                 || force_rdkit.is_supplied()
                 || use_ring_templates.is_supplied()
                 || use_path_angle_expansion.is_supplied();
-            crate::arguments::configuration_arguments!(params; coordinate_map, canonical_orientation, clear_existing_2d, flips_per_sample, samples, sample_seed, permute_degree_four, force_rdkit, use_ring_templates, use_path_angle_expansion);
+            crate::arguments::configuration_arguments!(params; backend, coordgen, coordinate_map, canonical_orientation, clear_existing_2d, flips_per_sample, samples, sample_seed, permute_degree_four, force_rdkit, use_ring_templates, use_path_angle_expansion);
             let params = params.as_deref();
             if keyword_form {
                 self._add_2d_coordinates_keywords(
                     py,
+                    backend,
+                    coordgen.as_deref(),
                     coordinate_map,
                     canonical_orientation,
                     clear_existing_2d,
@@ -2602,10 +2619,12 @@ pub mod native {
             super::coordinate_calls::add_layout(self, py, params.as_ref())
         }
         #[doc = r#"{"role":"overload","target":"Molecule.add_2d_coordinates_"}"#]
-        #[pyo3(signature=(*, coordinate_map=None,canonical_orientation=None,clear_existing_2d=None,flips_per_sample=None,samples=None,sample_seed=None,permute_degree_four=None,force_rdkit=None,use_ring_templates=None,use_path_angle_expansion=None))]
+        #[pyo3(signature=(*, backend=None,coordgen=None,coordinate_map=None,canonical_orientation=None,clear_existing_2d=None,flips_per_sample=None,samples=None,sample_seed=None,permute_degree_four=None,force_rdkit=None,use_ring_templates=None,use_path_angle_expansion=None))]
         fn _add_2d_coordinates_keywords(
             &mut self,
             py: Python<'_>,
+            backend: Option<Coordinate2DBackend>,
+            coordgen: Option<&CoordGenParams>,
             coordinate_map: Option<std::collections::BTreeMap<usize, [f64; 2]>>,
             canonical_orientation: Option<bool>,
             clear_existing_2d: Option<bool>,
@@ -2618,6 +2637,8 @@ pub mod native {
             use_path_angle_expansion: Option<bool>,
         ) -> PyResult<()> {
             let params = super::coordinate_calls::layout(
+                backend.map(Into::into),
+                coordgen.map(|p| p.to_rust(py)).transpose()?,
                 coordinate_map,
                 canonical_orientation,
                 clear_existing_2d,
@@ -16239,6 +16260,10 @@ pub mod native {
         mol_from_mol2, mol_from_pdb, mol_from_xyz_block,
     };
 
+    #[pymodule_export]
+    use super::coordgen::{
+        CoordGenParams, CoordGenTemplate, CoordGenTemplateSelection, Coordinate2DBackend,
+    };
     #[pymodule_export]
     use super::extension::{MoleculeBatch, SmilesParseParams, mol_from_smiles};
 

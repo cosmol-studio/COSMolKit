@@ -4,7 +4,7 @@ from rdkit.Chem import AllChem, rdDepictor, rdDistGeom, rdMolAlign, rdForceField
 from rdkit.Chem.Draw import rdMolDraw2D
 from chemistry import state
 
-TASKS = {"coordinates_2d", "svg", "bounds_matrix", "embedding", "alignment",
+TASKS = {"coordgen_2d", "coordinates_2d", "svg", "bounds_matrix", "embedding", "alignment",
          "uff_available", "mmff_available", "uff_optimize", "mmff_optimize",
          "uff_optimize_conformers", "mmff_optimize_conformers", "uff_force_field", "mmff_force_field"}
 
@@ -164,12 +164,39 @@ def forcefield(mol, task, p):
         outcomes.append([result, conformers(mol)])
     return [True, outcomes, original, conformers(mol)]
 
+def coordgen_apply(mol, p, template=None, coordinate_map=None):
+    from rdkit import Geometry
+    from rdkit.Chem import rdCoordGen
+    ps = rdCoordGen.CoordGenParams()
+    ps.minimizerPrecision = p["minimizer_precision"]
+    ps.coordgenScaling = p["coordinate_scaling"]
+    ps.dbg_useConstrained = p["constrained"]
+    ps.dbg_useFixed = p["fixed"]
+    ps.treatNonterminalBondsToMetalAsZOBs = p["metal_zero_order"]
+    if coordinate_map is None:
+        mode=p["coordinate_map"]
+        coordinate_map = {} if mode=="empty" else ({i:(10.0+i,10.0) for i in range(2)} if mode=="first_two" else {mol.GetNumAtoms()+7:(10.0,10.0)})
+    ps.SetCoordMap({int(i):Geometry.Point2D(*xy) for i,xy in coordinate_map.items()})
+    if template is None and p["template"]=="self_shared":
+        template=with_coordinates(mol,17,1)
+    if template is not None:
+        ps.SetTemplateMol(template)
+    facts=[[[int(i),[list(xy)]] for i,xy in sorted(coordinate_map.items())], [state(template),conformers(template)] if template is not None else None]
+    rdCoordGen.AddCoords(mol,ps)
+    return facts
+
+def coordgen_value(mol):
+    return [state(mol), [[float(mol.GetConformer().GetAtomPosition(i)[j]) for j in (0,1)] for i in range(mol.GetNumAtoms())]]
+
 def geometry(mol, task, p):
     if task in ("alignment",):
         return alignment(mol, p)
     if task.startswith(("uff_", "mmff_")):
         return forcefield(mol, task, p)
     mol = Chem.Mol(mol)
+    if task == "coordgen_2d":
+        facts=coordgen_apply(mol,p)
+        return [facts,coordgen_value(mol)]
     if task == "coordinates_2d":
         rdDepictor.Compute2DCoords(mol, canonOrient=p["canonical"], nFlipsPerSample=p["flips"],
                                   nSample=p["samples"], sampleSeed=p["seed"], permuteDeg4Nodes=p["permute"],

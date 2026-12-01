@@ -157,6 +157,13 @@ pub fn sample(task: &str, count: usize, seed: u64) -> Result<Vec<Value>> {
                 p["max_tautomers"] = json!([1, 10, 1000][next() as usize % 3]);
                 p["max_transforms"] = json!([1, 10, 1000][next() as usize % 3]);
             }
+            "coordgen_2d" => {
+                p["minimizer_precision"] = json!([0.01, 0.2, 1.0, 3.0][next() as usize % 4]);
+                p["coordinate_scaling"] = json!([25.0, 50.0, 100.0][next() as usize % 3]);
+                for flag in ["constrained", "fixed", "metal_zero_order"] {
+                    p[flag] = json!(next() % 2 != 0);
+                }
+            }
             "coordinates_2d" => {
                 p["canonical"] = json!(next() % 2 != 0);
                 p["samples"] = json!(4);

@@ -23,6 +23,13 @@ use crate::geometry::{GeometryError, PointMap, atom_depict_rank};
 use crate::nontetrahedral::embed_nontetrahedral_stereo;
 use crate::templates::{CoordinateTemplates, TemplateError};
 
+mod coordgen;
+mod coordgen_values;
+#[doc(hidden)]
+pub use coordgen_values::{__configuration_CoordGenParams, extract_coordgen_template};
+pub use coordgen_values::{
+    CoordGenParams, CoordGenTemplate, CoordGenTemplateSelection, Coordinate2DBackend,
+};
 mod draw;
 mod draw_prepare;
 mod embedded_frag;
@@ -46,8 +53,20 @@ pub enum DepictError {
     TemplateLoading(Coordinate2DTemplateError),
     Fragment(Coordinate2DLayoutError),
     CoordinateValidation(CoordinateValidationError),
-    ConformerIdOverflow { max_id: usize },
+    ConformerIdOverflow {
+        max_id: usize,
+    },
     CoordGenUnavailable,
+    CoordGenTemplateCoordinatesMissing,
+    CoordGenTemplateCoordinatesAmbiguous {
+        two_d: usize,
+        three_d: usize,
+    },
+    CoordGenTemplateSelectionMissing {
+        selection: CoordGenTemplateSelection,
+    },
+    CoordGenTemplateInput(cosmolkit_model::QueryGraphError),
+    CoordGenTemplateMatch(cosmolkit_search::SubstructMatchError),
 }
 
 impl fmt::Display for DepictError {
@@ -70,6 +89,24 @@ impl fmt::Display for DepictError {
                 formatter,
                 "cannot append a 2D conformer after the maximum identifier {max_id}"
             ),
+            Self::CoordGenTemplateCoordinatesMissing => {
+                formatter.write_str("CoordGen template has no coordinate set")
+            }
+            Self::CoordGenTemplateCoordinatesAmbiguous { two_d, three_d } => write!(
+                formatter,
+                "CoordGen template coordinate selection is ambiguous ({two_d} 2D, {three_d} 3D sets)"
+            ),
+            Self::CoordGenTemplateSelectionMissing { selection } => write!(
+                formatter,
+                "CoordGen template coordinate selection {selection:?} is missing"
+            ),
+            Self::CoordGenTemplateInput(source) => write!(
+                formatter,
+                "invalid CoordGen template matching input: {source}"
+            ),
+            Self::CoordGenTemplateMatch(source) => {
+                write!(formatter, "CoordGen template matching failed: {source}")
+            }
             Self::CoordGenUnavailable => formatter.write_str(
                 "CoordGen is not available; request the RDKit depiction route explicitly",
             ),
@@ -87,7 +124,13 @@ impl Error for DepictError {
             Self::TemplateLoading(source) => Some(source),
             Self::Fragment(source) => Some(source),
             Self::CoordinateValidation(source) => Some(source),
-            Self::ConformerIdOverflow { .. } | Self::CoordGenUnavailable => None,
+            Self::CoordGenTemplateInput(source) => Some(source),
+            Self::CoordGenTemplateMatch(source) => Some(source),
+            Self::ConformerIdOverflow { .. }
+            | Self::CoordGenUnavailable
+            | Self::CoordGenTemplateCoordinatesMissing
+            | Self::CoordGenTemplateCoordinatesAmbiguous { .. }
+            | Self::CoordGenTemplateSelectionMissing { .. } => None,
         }
     }
 }
@@ -591,6 +634,12 @@ impl From<TemplateError> for DepictError {
 /// result is installed. It deliberately does not affect independent 3D rows.
 #[derive(Debug, Clone, PartialEq, cosmolkit_macros::Configuration)]
 pub struct Compute2DCoordinatesParams {
+    /// Explicit layout algorithm; the default remains RDKit.
+    #[configuration(none_default)]
+    pub backend: Coordinate2DBackend,
+    /// In-memory CoordGen adapter options used when that backend is selected.
+    #[configuration(none_default)]
+    pub coordgen: CoordGenParams,
     #[configuration(none_default)]
     /// Fixed atom positions keyed by zero-based atom index.
     pub coordinate_map: BTreeMap<usize, [f64; 2]>,
@@ -619,6 +668,8 @@ impl Default for Compute2DCoordinatesParams {
         // RDKit✔️✔️: (python::arg("mol"), python::arg("canonOrient") = true,
         // GraphMol/Depictor/Wrap/rdDepictor.cpp: Compute2DCoords defaults.
         Self {
+            backend: Coordinate2DBackend::Rdkit,
+            coordgen: CoordGenParams::default(),
             coordinate_map: BTreeMap::new(),
             canonical_orientation: true,
             clear_existing_2d: true,
@@ -854,6 +905,52 @@ pub fn compute_2d_coordinates(
     properties: &MoleculeProperties,
     params: &Compute2DCoordinatesParams,
 ) -> Result<Conformer2D, DepictError> {
+    compute_2d_coordinates_with_cached_state(topology, properties, params, None, None)
+}
+
+/// Existing detached matcher facts, borrowed without calculation or publication.
+#[doc(hidden)]
+pub fn compute_2d_coordinates_with_cached_state(
+    topology: &TopologyBlock,
+    properties: &MoleculeProperties,
+    params: &Compute2DCoordinatesParams,
+    ring_info: Option<&cosmolkit_core::RingInfo>,
+    valence: Option<&cosmolkit_core::ValenceAssignment>,
+) -> Result<Conformer2D, DepictError> {
+    // RDKit✔️✔️:   if (!params.forceRDKit && preferCoordGen) {
+    // RDKit✔️✔️:     RDKit::CoordGen::CoordGenParams coordgen_params;
+    // RDKit✔️✔️:     if (params.coordMap) {
+    // RDKit✔️✔️:       coordgen_params.coordMap = *params.coordMap;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     auto cid = RDKit::CoordGen::addCoords(mol, &coordgen_params);
+    // RDKit✔️✔️:     return cid;
+    // RDKit✔️✔️:   };
+    // Approved explicit backend replaces the process-global preference; Rdkit
+    // remains default and force_rdkit always wins. Detached owner receives the
+    // only outer map; ordinary low-level input has no cached target facts.
+    // Cost: constant dispatch, actual source-sized adapter output allocation.
+    if params.backend == Coordinate2DBackend::CoordGen && !params.force_rdkit {
+        let output = coordgen::adapter::generate(coordgen::adapter::Input {
+            topology,
+            properties,
+            coordinate_map: &params.coordinate_map,
+            template: params.coordgen.template.as_ref(),
+            params: &params.coordgen,
+            ring_info,
+            valence,
+        })
+        .map_err(|error| match error {
+            coordgen::adapter::AdapterError::TemplateMatch(source) => {
+                DepictError::CoordGenTemplateMatch(source)
+            }
+        })?;
+        let _clean_pose = output.clean_pose; // RDKit wrapper deliberately ignores false
+        let conformer = Conformer2D::new(0, output.coordinates);
+        conformer
+            .validate_for_atom_count(topology.atoms.len())
+            .map_err(DepictError::CoordinateValidation)?;
+        return Ok(conformer);
+    }
     // BEGIN RECOVERY DEP-04 SOURCE compute_2d_coordinates
     // RDKit❗❌: unsigned int compute2DCoords(RDKit::ROMol &mol,
     // RDKit❗❌:                              const Compute2DCoordParameters &params) {
@@ -932,8 +1029,8 @@ pub fn compute_2d_coordinates(
     // END RECOVERY DEP-04 SOURCE compute_2d_coordinates
 
     // Behavior review: CK fixes `preferCoordGen=false`, the pinned upstream
-    // default; no silent alternate algorithm is selected. `force_rdkit` is
-    // consequently accepted but does not change this fixed route. Runtime
+    // default. Explicit CoordGen dispatch above respects force_rdkit; this
+    // source RDKit body and its preparation remain unchanged. Runtime
     // alone applies dimension-separated clear/append semantics.
     // Complexity review: one temporary topology clone and final coordinate
     // allocation match source clone/copy shape; helper costs are unchanged.

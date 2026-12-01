@@ -7,7 +7,7 @@ from rdkit.Chem import AllChem, rdFMCS
 import bio
 import search_tautomer
 
-TASKS = {"pains_upstream", "tetrahedral_geometry", "structure_tags", "tautomer_focused", "tautomer_long_conjugated", "mmff_builtin",
+TASKS = {"coordgen_upstream", "pains_upstream", "tetrahedral_geometry", "structure_tags", "tautomer_focused", "tautomer_long_conjugated", "mmff_builtin",
          "forcefield_properties", "mcs_upstream", "mcs_jnk1", "bio_mmcif_switches", "conformer_fixed19", "conformer_library", "molalign_focused", "forcefield_optimizers"}
 
 
@@ -266,8 +266,35 @@ def cif(row):
     return values
 
 
+def coordgen(row):
+    from geometry import coordgen_apply,coordgen_value
+    from rdkit.Chem import rdCoordGen
+    def read(r):
+        if r["format"]=="mol":
+            return Chem.MolFromMolBlock(r["text"],sanitize=r["sanitize"],removeHs=r["remove_hs"])
+        p=Chem.SmilesParserParams();p.sanitize=r["sanitize"];p.removeHs=r["remove_hs"]
+        return Chem.MolFromSmiles(r["text"],p)
+    c=row["case"];mol=read(c["input"])
+    if mol is None: raise ValueError("CoordGen fixed input rejected")
+    core=read(c["core"]) if c.get("core") is not None else None
+    if core is not None: rdCoordGen.AddCoords(core)
+    values=[]
+    for call in c["calls"]:
+        template=core if call.get("use_core",False) else None
+        if call.get("copy_template",False): template=Chem.Mol(template)
+        if call.get("query_template") is not None: template=Chem.MolFromSmarts(call["query_template"])
+        coordinate_map={int(i):xy for i,xy in call["map"]} if "map" in call else None
+        if call.get("map_from_core",False):
+            match=mol.GetSubstructMatch(core)
+            if not match: raise ValueError("upstream core has no match")
+            coordinate_map={target:tuple(core.GetConformer().GetAtomPosition(q))[:2] for q,target in enumerate(match)}
+        coordgen_apply(mol,call["params"],template,coordinate_map)
+        values.append(coordgen_value(mol))
+    return [coordgen_value(core) if core is not None else None,values]
+
 def observe(task, text):
     row = json.loads(text)
+    if task == "coordgen_upstream": return coordgen(row)
     if task == "pains_upstream":
         from chemistry import pains
         options = Chem.SmilesParserParams()

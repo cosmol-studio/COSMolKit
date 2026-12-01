@@ -19,6 +19,8 @@ pub(crate) fn input_2d(
 }
 
 pub(crate) fn layout(
+    backend: Option<ck::Coordinate2DBackend>,
+    coordgen: Option<ck::CoordGenParams>,
     coordinate_map: Option<BTreeMap<usize, [f64; 2]>>,
     canonical_orientation: Option<bool>,
     clear_existing_2d: Option<bool>,
@@ -32,6 +34,8 @@ pub(crate) fn layout(
 ) -> ck::Coordinate2DParams {
     let defaults = ck::Coordinate2DParams::default();
     ck::Coordinate2DParams {
+        backend: backend.unwrap_or(defaults.backend),
+        coordgen: coordgen.unwrap_or(defaults.coordgen),
         coordinate_map: coordinate_map.unwrap_or(defaults.coordinate_map),
         canonical_orientation: canonical_orientation.unwrap_or(defaults.canonical_orientation),
         clear_existing_2d: clear_existing_2d.unwrap_or(defaults.clear_existing_2d),
@@ -98,7 +102,7 @@ mod tests {
                 expected.set_item(format!("{name}_default"),default.unwrap().to_binary().unwrap())?;
                 expected.set_item(name,configured.unwrap().to_binary().unwrap())?;
             }
-            let options=ck::Coordinate2DParams {canonical_orientation:false,clear_existing_2d:false,flips_per_sample:1,samples:2,sample_seed:7,permute_degree_four:true,force_rdkit:true,use_ring_templates:false,use_path_angle_expansion:false,coordinate_map:std::collections::BTreeMap::from([(0,[0.,0.])])};
+            let options=ck::Coordinate2DParams {canonical_orientation:false,clear_existing_2d:false,flips_per_sample:1,samples:2,sample_seed:7,permute_degree_four:true,force_rdkit:true,use_ring_templates:false,use_path_angle_expansion:false,coordinate_map:std::collections::BTreeMap::from([(0,[0.,0.])]),..Default::default()};
             let layout=molecule.with_2d_coordinates_with_params(&options).unwrap();
             let positions=molecule.with_atom_position_with_params(ck::AtomId::new(1),[2.,3.,4.],&ck::AtomPositionParams {conformer_id:Some(0)}).unwrap();
             let module=PyModule::new(py,"coordinate_family_test")?;

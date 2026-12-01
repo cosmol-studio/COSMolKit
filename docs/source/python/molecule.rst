@@ -324,6 +324,37 @@ missing 2D coordinates are generated for drawing without changing the molecule.
    mol.write_svg("phenol.svg", width=400, height=300)
    mol.write_png("phenol.png", width=400, height=300)
 
+Coordinate generation defaults to the RDKit layout. Select CoordGen explicitly
+with the same value-returning or in-place coordinate operation:
+
+.. code-block:: python
+
+   options = ck.Coordinate2DParams(
+       backend=ck.Coordinate2DBackend.CoordGen,
+       coordgen=ck.CoordGenParams(minimizer_precision=0.01),
+   )
+   drawn = mol.with_2d_coordinates(options)
+
+``force_rdkit=True`` takes priority over the selected backend. Atom constraints
+use the existing outer ``coordinate_map``; CoordGen options do not contain a
+second map. Existing 3D conformers are preserved.
+
+Capture an immutable in-memory template from a molecule with stored coordinates:
+
+.. code-block:: python
+
+   reference = ck.mol_from_smiles("c1ccccc1").with_2d_coordinates()
+   template = reference.coordgen_template()
+   options.coordgen.template = template
+
+Automatic template selection requires exactly one coordinate set across both
+dimensions. Use ``ck.CoordGenTemplateSelection.TwoD(id)`` or
+``ck.CoordGenTemplateSelection.ThreeD(id)`` to select an existing conformer ID.
+A 3D template supplies x/y to the CoordGen adapter. Template extraction is
+read-only and does not generate coordinates. For a query graph with stored
+coordinates, ``ck.CoordGenTemplate.from_query_graph(query, selection)`` preserves
+its explicit atom and bond predicates.
+
 Stereo
 ------
 

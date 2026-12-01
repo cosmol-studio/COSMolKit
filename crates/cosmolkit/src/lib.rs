@@ -92,12 +92,13 @@ pub use cosmolkit_core::{
 };
 #[cfg(feature = "cap-depict")]
 pub use cosmolkit_depict::{
-    Compute2DCoordinatesParams as Coordinate2DParams, DrawingError, SvgParseError, XmlParseError,
-    XmlTextPos,
+    Compute2DCoordinatesParams as Coordinate2DParams, CoordGenParams, CoordGenTemplate,
+    Coordinate2DBackend, DrawingError, SvgParseError, XmlParseError, XmlTextPos,
 };
 #[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
 pub use cosmolkit_depict::{
-    Coordinate2DLayoutError, Coordinate2DTemplateError, DepictError as Coordinate2DError,
+    CoordGenTemplateSelection, Coordinate2DLayoutError, Coordinate2DTemplateError,
+    DepictError as Coordinate2DError,
 };
 #[cfg(feature = "cap-descriptors")]
 #[doc(hidden)]
@@ -914,6 +915,9 @@ pub use cosmolkit_core::__ck_configuration_AddHsParams;
 #[cfg(feature = "cap-depict")]
 #[doc(hidden)]
 pub use cosmolkit_depict::__ck_configuration_Compute2DCoordinatesParams as __ck_configuration_Coordinate2DParams;
+#[cfg(feature = "cap-depict")]
+#[doc(hidden)]
+pub use cosmolkit_depict::{__ck_configuration_CoordGenParams, __configuration_CoordGenParams};
 #[cfg(feature = "cap-fingerprints")]
 #[doc(hidden)]
 pub use cosmolkit_fingerprints::__ck_configuration_AtomPairGeneratorParams;

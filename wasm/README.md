@@ -21,5 +21,30 @@ Importing the package initializes WASM automatically in browsers and Node.js.
 Native objects retain Rust ownership and copy-on-write behavior.
 Params accept typed options or parameter instances; invalid inputs throw typed errors.
 
+Choose CoordGen explicitly for a stored 2D layout; the default remains RDKit:
+
+```typescript
+import { molFromSmiles, Coordinate2DBackend, Coordinate2DParams, CoordGenParams } from "@cosmol-studio/cosmolkit";
+
+const source = molFromSmiles("CCO");
+const coordgen = new CoordGenParams();
+const options = new Coordinate2DParams({
+  backend: Coordinate2DBackend.CoordGen,
+  coordgen,
+});
+const drawn = source.with2dCoordinates(options);
+drawn.free();
+options.free();
+coordgen.free();
+source.free();
+```
+
+`forceRdkit` takes priority over backend selection. `coordgenTemplate()` captures
+an immutable template from exactly one stored coordinate set; use
+`CoordGenTemplateSelection.twoD(id)` or `.threeD(id)` for an explicit dimension
+and conformer ID. Three-dimensional templates supply x/y to this adapter.
+`CoordGenTemplate.fromQueryGraph(query, selection)` captures an existing query
+graph with stored coordinates, retaining its atom and bond predicates.
+
 [API and examples](https://kit.cosmol.org/javascript/api) ·
 [Build and development](https://github.com/cosmol-studio/COSMolKit/blob/main/wasm/dev.md) · [Binding contract](https://github.com/cosmol-studio/COSMolKit/blob/main/wasm/BINDING_CONTRACT.md)

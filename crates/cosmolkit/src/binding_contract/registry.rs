@@ -5059,6 +5059,30 @@ binding_contract! {
         // topology edit or mapping. The generated operation declaration owns
         // their shared function status as well as this execution contract.
         #[cfg(feature = "cap-depict")]
+        { semantic_id: "types.Coordinate2DBackend", item: type, owner: type_, rust: crate::Coordinate2DBackend, python: "Coordinate2DBackend", javascript: "Coordinate2DBackend", feature: "cap-depict", status: experimental, role: parameter_selector, },
+        #[cfg(feature = "cap-depict")]
+        { semantic_id: "types.CoordGenTemplateSelection", item: type, owner: type_, rust: crate::CoordGenTemplateSelection, python: "CoordGenTemplateSelection", javascript: "CoordGenTemplateSelection", feature: "cap-depict", status: experimental, role: parameter_selector, },
+        #[cfg(feature = "cap-depict")]
+        { semantic_id: "types.CoordGenTemplate", item: type, owner: type_, rust: crate::CoordGenTemplate, python: "CoordGenTemplate", javascript: "CoordGenTemplate", feature: "cap-depict", status: experimental, role: value, },
+        #[cfg(feature = "cap-depict")]
+        { semantic_id: "types.CoordGenParams", item: type, owner: type_, rust: crate::CoordGenParams, python: "CoordGenParams", javascript: "CoordGenParams", feature: "cap-depict", status: experimental,
+          python_configuration: [
+            {name:minimizer_precision,python_type:"builtins.float",default:"0.01"},
+            {name:coordinate_scaling,python_type:"builtins.float",default:"50.0"},
+            {name:constrained,python_type:"builtins.bool",default:"True"},
+            {name:fixed,python_type:"builtins.bool",default:"False"},
+            {name:treat_nonterminal_bonds_to_metal_as_zero_order,python_type:"builtins.bool",default:"False"},
+            {name:template,python_type:"typing.Optional[CoordGenTemplate]",default:"None"},
+          ],role:parameter,
+        },
+        #[cfg(feature = "cap-depict")]
+        { semantic_id:"CoordGenTemplate.from_query_graph",item:callable,owner:type_,rust:crate::CoordGenTemplate::from_query_graph,python:"from_query_graph",javascript:"fromQueryGraph",feature:"cap-depict",status:experimental,kind:static_,parameters:[{name:query,type:&'a crate::QueryGraph,default:required},{name:selection,type:crate::CoordGenTemplateSelection,default:CoordGenTemplateSelection::Auto}],output:crate::CoordGenTemplate,error:crate::Coordinate2DError,state:value_returning,operation:none,signature:for<'a> fn(&'a crate::QueryGraph,crate::CoordGenTemplateSelection)->Result<crate::CoordGenTemplate,crate::Coordinate2DError>,},
+        #[cfg(feature = "cap-depict")]
+        { semantic_id: "Molecule.coordgen_template", item: callable, owner: molecule, rust: crate::Molecule::coordgen_template, python: "coordgen_template", javascript: "coordgenTemplate", feature: "cap-depict", status: experimental, kind: instance, receiver: shared,
+          parameters:[{name:selection,type:crate::CoordGenTemplateSelection,default:CoordGenTemplateSelection::Auto}], output: crate::CoordGenTemplate, error: crate::Coordinate2DError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule,crate::CoordGenTemplateSelection)->Result<crate::CoordGenTemplate,crate::Coordinate2DError>,
+        },
+        #[cfg(feature = "cap-depict")]
         {
             semantic_id: "types.Coordinate2DParams",
             item: type,
@@ -5069,6 +5093,8 @@ binding_contract! {
             feature: "cap-depict", status: experimental,
 
             python_configuration: [
+                { name: backend, python_type: "typing.Optional[Coordinate2DBackend]", default: "None" },
+                { name: coordgen, python_type: "typing.Optional[CoordGenParams]", default: "None" },
                 { name: coordinate_map, python_type: "typing.Optional[typing.Mapping[builtins.int, typing.Sequence[builtins.float]]]", default: "None" },
                 { name: canonical_orientation, python_type: "builtins.bool", default: "True" },
                 { name: clear_existing_2d, python_type: "builtins.bool", default: "True" },

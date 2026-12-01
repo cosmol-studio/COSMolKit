@@ -133,6 +133,18 @@ for explicitly paired native diagnostics and concrete Rust error kinds.
 Declared representation projections (such as MACCS's unused zero bit and
 typed property slots) are explicit in adapters/profiles, not chemical fitting.
 
+`--task coordgen_2d` selects the explicit CoordGen backend with 13 complete
+native precision/scaling/map/template/fixed/constrained/metal profiles. Inputs
+and outputs retain atom order and exact IEEE bits. Literal first-two maps retain
+both keys even for zero/one atoms; the adapter applies its own source rules.
+Self-templates use the shared deterministic coordinate recipe (seed 17), and
+actual template/map facts are encoded before the result. Row-specific template
+inputs run through the existing outer pool. `--task coordgen_upstream` compares
+28 pinned C++/Python construction recipes (41 target calls and 9 generated cores),
+including template/query inputs, repeated calls, macrocycles and source boundary
+outcomes. Its core coordinates are compared before dependent calls. Upstream
+alignment/tolerance assertions do not replace indexed coordinate-bit comparison.
+
 The `inchi` suite compares exact InChI strings and both molecule-to-key and
 identifier-to-key calls with default, `/FixedH` and `/SNon` options. Its
 roundtrip task compares the generated identifier and every atom/bond field

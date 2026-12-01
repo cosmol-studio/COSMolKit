@@ -84,6 +84,8 @@ mod conformer_errors;
 mod construction_values;
 mod coordinate_input;
 mod coordinates;
+#[cfg(any(feature = "cap-depict",feature = "cap-fingerprints"))]
+mod coordgen;
 #[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
 mod depict_errors;
 #[cfg(feature = "cap-descriptors")]

@@ -38,10 +38,119 @@ fn next_2d_conformer_id(
 
 #[mol_op_body(with_2d_coordinates, parts)]
 pub(crate) fn with_2d_coordinates_impl(params: &Coordinate2DParams) -> Result<(), OperationError> {
-    let topology = parts.topology()?;
-    let properties = parts.properties()?;
-    let conformer = cosmolkit_depict::compute_2d_coordinates(topology, properties, params)
-        .map_err(OperationError::Coordinate2D)?;
+    let conformer = if params.backend == crate::Coordinate2DBackend::CoordGen
+        && !params.force_rdkit
+        && params.coordgen.template.is_some()
+    {
+        let cache = parts.checkout_derived_cache()?;
+        let result = (|| {
+            let topology = parts.topology()?;
+            let properties = parts.properties()?;
+            #[cfg(any(
+                feature = "cap-inchi",
+                feature = "cap-transforms",
+                feature = "cap-rings",
+                feature = "cap-stereo",
+                feature = "cap-descriptors",
+                feature = "cap-smiles",
+                feature = "cap-io",
+                feature = "cap-stereoisomers",
+                feature = "cap-sanitize",
+                feature = "cap-hydrogens",
+                feature = "cap-kekulize",
+                feature = "cap-aromaticity",
+                feature = "cap-forcefields",
+                feature = "cap-fingerprints",
+                feature = "cap-tautomer",
+                feature = "cap-reaction",
+                feature = "cap-hashing",
+                feature = "cap-serialization",
+                feature = "cap-io",
+                feature = "cap-reaction"
+            ))]
+            let ring_info = cache.valid_ring_info();
+            #[cfg(not(any(
+                feature = "cap-inchi",
+                feature = "cap-transforms",
+                feature = "cap-rings",
+                feature = "cap-stereo",
+                feature = "cap-descriptors",
+                feature = "cap-smiles",
+                feature = "cap-io",
+                feature = "cap-stereoisomers",
+                feature = "cap-sanitize",
+                feature = "cap-hydrogens",
+                feature = "cap-kekulize",
+                feature = "cap-aromaticity",
+                feature = "cap-forcefields",
+                feature = "cap-fingerprints",
+                feature = "cap-tautomer",
+                feature = "cap-reaction",
+                feature = "cap-hashing",
+                feature = "cap-serialization",
+                feature = "cap-io",
+                feature = "cap-reaction"
+            )))]
+            let ring_info = None;
+            #[cfg(any(
+                feature = "cap-inchi",
+                feature = "cap-transforms",
+                feature = "cap-valence",
+                feature = "cap-aromaticity",
+                feature = "cap-kekulize",
+                feature = "cap-stereo",
+                feature = "cap-fingerprints",
+                feature = "cap-hydrogens",
+                feature = "cap-smiles",
+                feature = "cap-io",
+                feature = "cap-stereoisomers",
+                feature = "cap-sanitize",
+                feature = "cap-descriptors",
+                feature = "cap-forcefields",
+                feature = "cap-tautomer",
+                feature = "cap-reaction",
+                feature = "cap-hashing",
+                feature = "cap-serialization",
+                feature = "cap-io",
+                feature = "cap-reaction"
+            ))]
+            let valence = cache.valence_assignment();
+            #[cfg(not(any(
+                feature = "cap-inchi",
+                feature = "cap-transforms",
+                feature = "cap-valence",
+                feature = "cap-aromaticity",
+                feature = "cap-kekulize",
+                feature = "cap-stereo",
+                feature = "cap-fingerprints",
+                feature = "cap-hydrogens",
+                feature = "cap-smiles",
+                feature = "cap-io",
+                feature = "cap-stereoisomers",
+                feature = "cap-sanitize",
+                feature = "cap-descriptors",
+                feature = "cap-forcefields",
+                feature = "cap-tautomer",
+                feature = "cap-reaction",
+                feature = "cap-hashing",
+                feature = "cap-serialization",
+                feature = "cap-io",
+                feature = "cap-reaction"
+            )))]
+            let valence = None;
+            cosmolkit_depict::compute_2d_coordinates_with_cached_state(
+                topology, properties, params, ring_info, valence,
+            )
+            .map_err(OperationError::Coordinate2D)
+        })();
+        // Return the unchanged, write-owned source facts before propagating
+        // the algorithm or input-borrow failure. No new cache preparation.
+        parts.install_derived_cache(cache)?;
+        result?
+    } else {
+        cosmolkit_depict::compute_2d_coordinates(parts.topology()?, parts.properties()?, params)
+            .map_err(OperationError::Coordinate2D)?
+    };
 
     // RDKit❗✔️: unsigned int copyCoordinate(RDKit::ROMol &mol,
     // RDKit❗✔️:                             const std::list<EmbeddedFrag> &efrags,
@@ -306,5 +415,62 @@ mod prepared_property_tests {
             ))
         ));
         println!("D2-PREPARED typed_error_controls=2 preservation=2/2");
+    }
+}
+
+#[cfg(all(test, feature = "cap-smiles"))]
+mod coordgen_cached_target_tests {
+    use crate::{
+        AtomId, Bond, BondId, BondOrder, BondQueryPredicate, BondSpec, Conformer2D, CoordGenParams,
+        CoordGenTemplateSelection, Coordinate2DBackend, Coordinate2DParams, CoordinateBlock,
+        Molecule, MoleculeProperties, QueryNode, TopologyBlock,
+    };
+    #[test]
+    fn coordgen_template_matching_borrows_existing_target_ring_facts() {
+        let target = Molecule::from_smiles("C1CC1").unwrap();
+        let atoms = target.topology().atoms[..2].to_vec();
+        let bond = Bond::from_spec(
+            BondId::new(0),
+            BondSpec::new(AtomId::new(0), AtomId::new(1), BondOrder::Single)
+                .with_query(QueryNode::predicate(BondQueryPredicate::IsInRing(true))),
+        );
+        let topology =
+            TopologyBlock::try_from_parts(atoms, vec![bond], Vec::new(), Vec::new()).unwrap();
+        let mut coordinates = CoordinateBlock::default();
+        coordinates
+            .conformers_2d
+            .push(Conformer2D::new(17, vec![[2.0, 3.0], [3.0, 3.0]]));
+        let source =
+            Molecule::from_parts(topology, coordinates, MoleculeProperties::default()).unwrap();
+        let template = source
+            .coordgen_template(CoordGenTemplateSelection::TwoD { id: 17 })
+            .unwrap();
+        let params = Coordinate2DParams {
+            backend: Coordinate2DBackend::CoordGen,
+            coordgen: CoordGenParams {
+                fixed: true,
+                template: Some(template),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let missing = Molecule::from_parts(
+            target.topology().clone(),
+            CoordinateBlock::default(),
+            MoleculeProperties::default(),
+        )
+        .unwrap();
+        assert!(matches!(
+            missing.with_2d_coordinates_with_params(&params),
+            Err(crate::OperationError::Coordinate2D(
+                crate::Coordinate2DError::CoordGenTemplateMatch(_)
+            ))
+        ));
+        assert!(
+            target
+                .with_2d_coordinates_with_params(&params)
+                .unwrap()
+                .has_2d_coordinates()
+        );
     }
 }

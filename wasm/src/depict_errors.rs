@@ -16,7 +16,7 @@ extern "C" {
     #[derive(Clone)]
     pub type Coordinate2DLayoutCause;
     #[wasm_bindgen(
-        typescript_type = "TopologyValidationError | ValenceError | RingFindingError | LegacyStereoError | Coordinate2DTemplateError | Coordinate2DLayoutError | CoordinateValidationError"
+        typescript_type = "TopologyValidationError | ValenceError | RingFindingError | LegacyStereoError | Coordinate2DTemplateError | Coordinate2DLayoutError | CoordinateValidationError | QueryGraphError | SubstructMatchError"
     )]
     #[derive(Clone)]
     pub type Coordinate2DCause;
@@ -104,6 +104,8 @@ fn depict_source(e: &ck::Coordinate2DError) -> Option<Coordinate2DCause> {
             E::StereoAssignment(v) => {
                 crate::legacy_stereo_errors::LegacyStereoError::from_rust(v.clone())
             }
+            E::CoordGenTemplateInput(v)=>crate::query_model_errors::QueryGraphError::from_rust(v.clone()),
+            E::CoordGenTemplateMatch(v)=>crate::match_errors::SubstructMatchError::from_rust(v.clone()),
             E::TemplateLoading(v) => Coordinate2DTemplateError::from_rust(v.clone()),
             E::Fragment(v) => Coordinate2DLayoutError::from_rust(v.clone()),
             E::CoordinateValidation(v) => {
@@ -116,8 +118,16 @@ fn depict_source(e: &ck::Coordinate2DError) -> Option<Coordinate2DCause> {
 }
 enum_error!(Coordinate2DError,Coordinate2DErrorKind,ck::Coordinate2DError,{
     InvalidTopology=>ck::Coordinate2DError::InvalidTopology(_),PropertyCache=>ck::Coordinate2DError::PropertyCache(_),RingFinding=>ck::Coordinate2DError::RingFinding(_),StereoAssignment=>ck::Coordinate2DError::StereoAssignment(_),TemplateLoading=>ck::Coordinate2DError::TemplateLoading(_),Fragment=>ck::Coordinate2DError::Fragment(_),CoordinateValidation=>ck::Coordinate2DError::CoordinateValidation(_),ConformerIdOverflow=>ck::Coordinate2DError::ConformerIdOverflow{..},CoordGenUnavailable=>ck::Coordinate2DError::CoordGenUnavailable,
+    CoordGenTemplateCoordinatesMissing=>ck::Coordinate2DError::CoordGenTemplateCoordinatesMissing,
+    CoordGenTemplateCoordinatesAmbiguous=>ck::Coordinate2DError::CoordGenTemplateCoordinatesAmbiguous{..},
+    CoordGenTemplateSelectionMissing=>ck::Coordinate2DError::CoordGenTemplateSelectionMissing{..},
+    CoordGenTemplateInput=>ck::Coordinate2DError::CoordGenTemplateInput(_),
+    CoordGenTemplateMatch=>ck::Coordinate2DError::CoordGenTemplateMatch(_),
 },{
     #[wasm_bindgen(getter)] pub fn source(&self)->Option<Coordinate2DCause>{depict_source(&self.inner)}
+    #[wasm_bindgen(getter,js_name=twoD)] pub fn two_d(&self)->Option<usize>{match self.inner.as_ref(){ck::Coordinate2DError::CoordGenTemplateCoordinatesAmbiguous{two_d,..}=>Some(*two_d),_=>None}}
+    #[wasm_bindgen(getter,js_name=threeD)] pub fn three_d(&self)->Option<usize>{match self.inner.as_ref(){ck::Coordinate2DError::CoordGenTemplateCoordinatesAmbiguous{three_d,..}=>Some(*three_d),_=>None}}
+    #[wasm_bindgen(getter)] pub fn selection(&self)->Option<crate::coordgen::CoordGenTemplateSelection>{match self.inner.as_ref(){ck::Coordinate2DError::CoordGenTemplateSelectionMissing{selection}=>Some(crate::coordgen::CoordGenTemplateSelection(*selection)),_=>None}}
     #[wasm_bindgen(getter,js_name=maxId)] pub fn max_id(&self)->Option<usize>{match self.inner.as_ref(){ck::Coordinate2DError::ConformerIdOverflow{max_id}=>Some(*max_id),_=>None}}
 },source=Coordinate2DCause,cause=depict_source);
 pub(crate) fn cause(e: &ck::Coordinate2DError) -> Option<Coordinate2DCause> {

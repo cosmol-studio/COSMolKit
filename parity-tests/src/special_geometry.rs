@@ -153,6 +153,7 @@ fn embedding(task: &str, row: &Json) -> Result<Vec<u8>> {
 }
 pub fn observe(task: &str, row: &Json) -> Result<Vec<u8>> {
     match task {
+        "coordgen_upstream" => Ok(tasks::success(coordgen(row)?)),
         "conformer_fixed19" | "conformer_library" => embedding(task, row),
         "molalign_focused" => Ok(tasks::success(focused_alignment(&row["case"])?)),
         "forcefield_optimizers" => Ok(tasks::success(optimizer(row)?)),
@@ -528,4 +529,104 @@ mod tests {
         }
         assert!(embed_params(&json!({"preset_name":"DG","attrs":{"bogus":1}})).is_err());
     }
+}
+
+// Carrier conversion for the upstream core->coordinate-map query. This uses
+// the same public plain-carrier construction and matcher as template snapshots.
+fn coordgen_carrier_query(m: &Molecule) -> Result<QueryGraph> {
+    let t = m.topology();
+    Ok(QueryGraph::from_parts(
+        t.atoms
+            .iter()
+            .map(|a| {
+                QueryAtom::from_carrier_parts(
+                    a.clone(),
+                    QueryNode::predicate(AtomQueryPredicate::AtomicNumber(a.atomic_number())),
+                )
+            })
+            .collect(),
+        t.bonds
+            .iter()
+            .map(|b| {
+                QueryBond::from_carrier_parts(
+                    b.clone(),
+                    QueryNode::predicate(BondQueryPredicate::Order(b.order())),
+                )
+            })
+            .collect(),
+        std::iter::empty(),
+        Vec::new(),
+        Vec::new(),
+        t.stereo_groups.clone(),
+    )?)
+}
+fn coordgen(row: &Json) -> Result<Value> {
+    let c = &row["case"];
+    let mut m = crate::special::molecule(&c["input"])?;
+    let core = if c.get("core").is_some_and(|v| !v.is_null()) {
+        Some(
+            crate::special::molecule(&c["core"])?.with_2d_coordinates_with_params(
+                &Coordinate2DParams {
+                    backend: Coordinate2DBackend::CoordGen,
+                    ..Default::default()
+                },
+            )?,
+        )
+    } else {
+        None
+    };
+    let core_value = core
+        .as_ref()
+        .map(crate::geometry::two_d_value)
+        .transpose()?
+        .unwrap_or(Value::Null);
+    let mut values = Vec::new();
+    for call in c["calls"].as_array().ok_or("missing CoordGen calls")? {
+        let mut p = crate::geometry::coordgen_params(&m, &call["params"])?;
+        if let Some(map) = call.get("map") {
+            for pair in map.as_array().ok_or("invalid explicit CoordGen map")? {
+                p.coordinate_map.insert(
+                    pair[0].as_u64().ok_or("invalid map atom")? as usize,
+                    serde_json::from_value(pair[1].clone())?,
+                );
+            }
+        }
+        if call["map_from_core"] == true {
+            let core = core.as_ref().ok_or("missing map core")?;
+            let query = coordgen_carrier_query(core)?;
+            let matched = m
+                .substruct_match_with_params(
+                    &query,
+                    &SubstructMatchParams {
+                        max_matches: 1,
+                        ..Default::default()
+                    },
+                )?
+                .ok_or("upstream core has no match")?;
+            let xy = core.coordinates_2d().ok_or("missing core coordinates")?;
+            for (q, target) in matched.atom_mapping.into_iter().enumerate() {
+                p.coordinate_map.insert(target, xy[q]);
+            }
+        }
+        if call["use_core"] == true {
+            let source = core.as_ref().ok_or("missing template core")?;
+            p.coordgen.template = Some(if call["copy_template"] == true {
+                source
+                    .clone()
+                    .coordgen_template(CoordGenTemplateSelection::Auto)?
+            } else {
+                source.coordgen_template(CoordGenTemplateSelection::Auto)?
+            });
+        }
+        if let Some(text) = call["query_template"].as_str() {
+            let q = cosmolkit::search::parse_smarts(text)?;
+            p.coordgen.template = Some(CoordGenTemplate::from_query_graph(
+                &q,
+                CoordGenTemplateSelection::Auto,
+            )?);
+        }
+        m = m.with_2d_coordinates_with_params(&p)?;
+        values.push(crate::geometry::two_d_value(&m)?);
+    }
+    Ok(Value::List(vec![core_value, Value::List(values)]))
 }

@@ -75,7 +75,7 @@ cap-bio = ["dep:cosmolkit-bio", "dep:cosmolkit-io", "cosmolkit-io/bio"]
 cap-conformer = ["dep:cosmolkit-conformer", "cap-forcefields", "cap-alignment", "cap-io"]
 cap-hydrogens = ["dep:cosmolkit-core"]
 cap-confseq = ["dep:cosmolkit-conformer", "cap-conformer"]
-cap-depict = ["dep:cosmolkit-search", "dep:cosmolkit-depict", "cosmolkit-io?/depict"]
+cap-depict = ["dep:cosmolkit-search", "dep:cosmolkit-depict", "dep:cosmolkit-core", "cosmolkit-io?/depict"]
 cap-descriptors = ["dep:cosmolkit-search", "dep:cosmolkit-descriptors", "dep:cosmolkit-core"]
 # Avalon uses stereo MOL conversion, including writer-local coordinates.
 # This internal dependency does not select the public cap-depict APIs.

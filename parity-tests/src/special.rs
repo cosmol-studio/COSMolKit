@@ -5,6 +5,7 @@ use rayon::prelude::*;
 use serde_json::{Value as Json, json};
 
 pub const TASKS: &[(&str, &str)] = &[
+    ("coordgen_upstream", "special"),
     ("tetrahedral_geometry", "special"),
     ("pains_upstream", "special"),
     ("structure_tags", "special"),
@@ -22,6 +23,7 @@ pub const TASKS: &[(&str, &str)] = &[
 ];
 pub fn input(task: &str) -> Option<&'static str> {
     match task {
+        "coordgen_upstream" => Some("testdata/special/coordgen_upstream.jsonl"),
         "pains_upstream" => Some("testdata/special/pains_upstream.jsonl"),
         "tetrahedral_geometry" => Some("testdata/special/tetrahedral_geometry.jsonl"),
         "structure_tags" => Some("testdata/special/structure_tags.jsonl"),
@@ -303,7 +305,11 @@ fn observe(task: &str, row: &Json) -> Result<Vec<u8>> {
     }
     if matches!(
         task,
-        "conformer_fixed19" | "conformer_library" | "molalign_focused" | "forcefield_optimizers"
+        "coordgen_upstream"
+            | "conformer_fixed19"
+            | "conformer_library"
+            | "molalign_focused"
+            | "forcefield_optimizers"
     ) {
         return crate::special_geometry::observe(task, row);
     }
