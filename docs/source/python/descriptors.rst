@@ -38,7 +38,58 @@ The basic property functions are:
 * :meth:`cosmolkit.Molecule.tpsa`
 * :meth:`cosmolkit.Molecule.num_aromatic_rings`
 * :meth:`cosmolkit.Molecule.num_rotatable_bonds`
-* :meth:`cosmolkit.Molecule.qed`
+
+Drug-likeness and synthetic accessibility
+------------------------------------------
+
+:meth:`cosmolkit.Molecule.qed` calculates the quantitative estimate of
+drug-likeness (QED) with RDKit's mean weights. Use
+:meth:`cosmolkit.Molecule.qed_properties` to calculate the eight properties
+once, inspect their desirabilities, or score them with other weights.
+The saved properties do not change if you edit the molecule.
+
+.. code-block:: python
+
+   import cosmolkit as ck
+
+   aspirin = ck.Molecule.from_smiles("CC(=O)Oc1ccccc1C(=O)O")
+   properties = aspirin.qed_properties()
+   assert properties.score(ck.QedWeights.mean()) == aspirin.qed()
+   print(properties.desirabilities().alogp)
+   print(properties.score(ck.QedWeights.max()))
+
+The properties follow QED's own definitions. For example, use
+``properties.hba`` for the QED input and ``aspirin.num_hba()`` for the
+general hydrogen-bond acceptor count.
+
+The ``QedWeights.mean()``, ``max()`` and ``unit()`` presets correspond to
+RDKit's ``WEIGHT_MEAN``, ``WEIGHT_MAX`` and ``WEIGHT_NONE``. For custom
+weights, pass all eight QED fields as keyword arguments to ``QedWeights``.
+
+All eight properties can be available even when a desirability calculation
+overflows. In that case, ``desirabilities()`` and ``score()`` raise
+``QedScoreError``. The error's ``field`` names the component, for example
+``ALOGP``. Scoring that molecule with ``Molecule.qed()`` raises
+``DescriptorReadError``. Its ``__cause__`` is a ``DescriptorError`` with
+variant ``DescriptorErrorKind.MathOverflow`` and the same ``field``. With
+custom weights, ``score()`` can also report ``ZeroWeightSum`` (with
+``field=None``) or overflow in the final exponential (with ``field="QED"``).
+
+For synthetic accessibility, choose the method that matches the reference
+used by your workflow:
+
+* :meth:`cosmolkit.Molecule.sa_score_legacy` follows RDKit 2026.09.2's
+  Contrib ``sascorer.calculateScore()`` with legacy stereo perception
+  enabled. It returns ``None`` for an empty molecule.
+* :meth:`cosmolkit.Molecule.sa_score_core` follows the native C++ score
+  added after RDKit 2026.09.2 (revision ``9fe653b8``). The 2026.09.2
+  wheel does not expose that score. This method raises
+  ``SaScoreReadError`` for an empty molecule.
+
+The two methods can give different scores for the same molecule: they differ
+in stereocenter handling, fragment-score precision and the transformation at
+the high end of the scale. Use one method consistently when comparing
+molecules.
 
 Gasteiger Partial Charges
 -------------------------
