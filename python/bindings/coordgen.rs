@@ -25,6 +25,7 @@ impl CoordGenTemplateSelection {
             inner: ck::CoordGenTemplateSelection::Auto,
         }
     }
+    /// Select the stored 2D conformer with this ID for the template snapshot.
     #[staticmethod]
     #[pyo3(name = "TwoD")]
     fn two_d(id: usize) -> Self {
@@ -32,6 +33,7 @@ impl CoordGenTemplateSelection {
             inner: ck::CoordGenTemplateSelection::TwoD { id },
         }
     }
+    /// Select the stored 3D conformer with this ID for the template snapshot.
     #[staticmethod]
     #[pyo3(name = "ThreeD")]
     fn three_d(id: usize) -> Self {
@@ -39,6 +41,7 @@ impl CoordGenTemplateSelection {
             inner: ck::CoordGenTemplateSelection::ThreeD { id },
         }
     }
+    /// Selected conformer ID, or None for automatic selection.
     #[getter]
     fn id(&self) -> Option<usize> {
         match self.inner {

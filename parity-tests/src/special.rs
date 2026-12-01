@@ -4,8 +4,9 @@ use cosmolkit::*;
 use rayon::prelude::*;
 use serde_json::{Value as Json, json};
 
+pub const COORDGEN_TASK: (&str, &str) = ("coordgen_upstream", "special");
 pub const TASKS: &[(&str, &str)] = &[
-    ("coordgen_upstream", "special"),
+    COORDGEN_TASK,
     ("tetrahedral_geometry", "special"),
     ("pains_upstream", "special"),
     ("structure_tags", "special"),

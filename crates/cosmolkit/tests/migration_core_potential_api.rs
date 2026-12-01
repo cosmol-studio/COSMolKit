@@ -19,6 +19,44 @@ use cosmolkit_core::{
     symmetrized_sssr,
 };
 
+#[test]
+fn unclassified_bond_candidates_preserve_potential_center_ranking() {
+    // RDKit 2026.09.2 FindPotentialStereo: the two unclassified N=N candidates
+    // participate in ranking but are not returned as stereo bonds.
+    let source = Molecule::from_smiles("OP(=O)(ON=[N+]=[N-])ON=[N+]=[N-]").unwrap();
+    for clean in [false, true] {
+        for allow_nontetrahedral in [false, true] {
+            for flag_possible in [false, true] {
+                let result = source
+                    .potential_stereo_with_params(&PotentialStereoParams {
+                        clean,
+                        flag_possible,
+                        allow_nontetrahedral,
+                    })
+                    .unwrap();
+                assert_eq!(result.stereo.len(), usize::from(flag_possible));
+                if flag_possible {
+                    let info = &result.stereo[0];
+                    assert_eq!(
+                        info.centered_on,
+                        PotentialStereoCenter::Atom(AtomId::new(1))
+                    );
+                    assert_eq!(
+                        info.stereo_type,
+                        cosmolkit::PotentialStereoType::AtomTetrahedral
+                    );
+                    assert_eq!(info.specified, PotentialStereoSpecified::Unspecified);
+                    assert_eq!(info.descriptor, cosmolkit::PotentialStereoDescriptor::None);
+                    assert_eq!(
+                        info.controlling_atoms,
+                        [0, 2, 3, 7].map(|i| Some(AtomId::new(i)))
+                    );
+                }
+            }
+        }
+    }
+}
+
 fn atom(index: usize, element: Element) -> Atom {
     Atom::from_spec(AtomId::new(index), AtomSpec::new(element))
 }

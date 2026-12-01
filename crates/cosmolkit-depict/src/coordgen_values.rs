@@ -32,11 +32,17 @@ pub struct CoordGenTemplate {
 /// Parameters of RDKit's in-memory CoordGen adapter.
 #[derive(Debug, Clone, PartialEq, cosmolkit_macros::Configuration)]
 pub struct CoordGenParams {
+    /// CoordGen search precision; defaults to the upstream coarse setting (0.01).
     pub minimizer_precision: f32,
+    /// Scale used to convert template and output coordinates; defaults to 50.0.
     pub coordinate_scaling: f64,
+    /// Constrain mapped or template atoms during layout; defaults to true.
     pub constrained: bool,
+    /// Keep mapped or template atoms fixed during layout; defaults to false.
     pub fixed: bool,
+    /// Treat nonterminal bonds to metal atoms as zero-order bonds for layout.
     pub treat_nonterminal_bonds_to_metal_as_zero_order: bool,
+    /// Optional detached template for substructure-matched layout; defaults to None.
     pub template: Option<CoordGenTemplate>,
 }
 impl Default for CoordGenParams {

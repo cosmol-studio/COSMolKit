@@ -80,6 +80,7 @@ error_projection!(DescriptorError, DescriptorErrorKind, ck::DescriptorError, "de
     MissingCrippenDefaultPattern { row: u32 },
     Hydrogens { function, source },
     CountOverflow { function, field },
+    MathOverflow { function, field },
     Valence { function, source },
     InvalidValenceRows { function, field, actual, expected },
     Unsupported { function, detail: String },
@@ -115,6 +116,7 @@ error_projection!(DescriptorError, DescriptorErrorKind, ck::DescriptorError, "de
     | ck::DescriptorError::InvalidCrippenOptionalRows { .. }
     | ck::DescriptorError::MissingCrippenDefaultPattern { .. }
     | ck::DescriptorError::CountOverflow { .. }
+    | ck::DescriptorError::MathOverflow { .. }
     | ck::DescriptorError::BcutDiagonalRows { .. }
     | ck::DescriptorError::UnsupportedBcutBond { .. }
     | ck::DescriptorError::BcutMatrixAllocation { .. }
@@ -129,7 +131,7 @@ error_projection!(DescriptorError, DescriptorErrorKind, ck::DescriptorError, "de
     /// Working atom count for a BCUT allocation or convergence failure.
     fn dimension(&self) -> Option<usize> { match self.inner { ck::DescriptorError::BcutMatrixAllocation { dimension } | ck::DescriptorError::BcutNonConvergence { dimension } => Some(dimension), _ => None } }
     #[getter]
-    #[doc = "Descriptor function reporting the failure. Present for `DescriptorError.TopologyEdit`, `DescriptorError.InvalidConnectivityPath`, `DescriptorError.InvalidTopology`, `DescriptorError.Path`, `DescriptorError.MissingComputedScalar`, `DescriptorError.MissingLabuteHydrogens`, `DescriptorError.MissingLabuteAsa`, `DescriptorError.MissingCrippenMrContributions`, `DescriptorError.MissingCrippenMr`, `DescriptorError.Hydrogens`, `DescriptorError.CountOverflow`, `DescriptorError.Valence`, `DescriptorError.InvalidValenceRows`, `DescriptorError.Unsupported`, `DescriptorError.Ring`, `DescriptorError.Search`, `DescriptorError.Stereo`; None when unavailable."] fn function(&self) -> Option<&'static str> { match self.inner {
+    #[doc = "Descriptor function reporting the failure. Present for `DescriptorError.TopologyEdit`, `DescriptorError.InvalidConnectivityPath`, `DescriptorError.InvalidTopology`, `DescriptorError.Path`, `DescriptorError.MissingComputedScalar`, `DescriptorError.MissingLabuteHydrogens`, `DescriptorError.MissingLabuteAsa`, `DescriptorError.MissingCrippenMrContributions`, `DescriptorError.MissingCrippenMr`, `DescriptorError.Hydrogens`, `DescriptorError.CountOverflow`, `DescriptorError.MathOverflow`, `DescriptorError.Valence`, `DescriptorError.InvalidValenceRows`, `DescriptorError.Unsupported`, `DescriptorError.Ring`, `DescriptorError.Search`, `DescriptorError.Stereo`; None when unavailable."] fn function(&self) -> Option<&'static str> { match self.inner {
         ck::DescriptorError::TopologyEdit { function, .. }
         | ck::DescriptorError::InvalidConnectivityPath { function, .. }
         | ck::DescriptorError::InvalidTopology { function, .. }
@@ -141,6 +143,7 @@ error_projection!(DescriptorError, DescriptorErrorKind, ck::DescriptorError, "de
         | ck::DescriptorError::MissingCrippenMr { function, .. }
         | ck::DescriptorError::Hydrogens { function, .. }
         | ck::DescriptorError::CountOverflow { function, .. }
+        | ck::DescriptorError::MathOverflow { function, .. }
         | ck::DescriptorError::Valence { function, .. }
         | ck::DescriptorError::InvalidValenceRows { function, .. }
         | ck::DescriptorError::Unsupported { function, .. }
@@ -149,12 +152,13 @@ error_projection!(DescriptorError, DescriptorErrorKind, ck::DescriptorError, "de
         | ck::DescriptorError::Stereo { function, .. } => Some(function), _ => None,
     } }
     #[getter]
-    #[doc = "Input field associated with the failure. Present for `DescriptorError.MissingFinalHydrogenState`, `DescriptorError.CrippenParamNumeric`, `DescriptorError.InvalidCrippenOptionalRows`, `DescriptorError.CountOverflow`, `DescriptorError.InvalidValenceRows`, `DescriptorError.BcutDiagonalRows`; None when unavailable."] fn field(&self) -> Option<&'static str> { match self.inner {
+    #[doc = "Input field associated with the failure. Present for `DescriptorError.MissingFinalHydrogenState`, `DescriptorError.CrippenParamNumeric`, `DescriptorError.InvalidCrippenOptionalRows`, `DescriptorError.CountOverflow`, `DescriptorError.MathOverflow`, `DescriptorError.InvalidValenceRows`, `DescriptorError.BcutDiagonalRows`; None when unavailable."] fn field(&self) -> Option<&'static str> { match self.inner {
         ck::DescriptorError::MissingFinalHydrogenState { field, .. }
         | ck::DescriptorError::BcutDiagonalRows { field, .. }
         | ck::DescriptorError::CrippenParamNumeric { field, .. }
         | ck::DescriptorError::InvalidCrippenOptionalRows { field, .. }
         | ck::DescriptorError::CountOverflow { field, .. }
+        | ck::DescriptorError::MathOverflow { field, .. }
         | ck::DescriptorError::InvalidValenceRows { field, .. } => Some(field), _ => None,
     } }
     #[getter]

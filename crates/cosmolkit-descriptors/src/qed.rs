@@ -278,18 +278,37 @@ const RDKIT_QED_ADS_PARAMETERS: [QedAdsParameter; 8] = [
     },
 ];
 
-fn rdkit_qed_ads(x: f64, p: QedAdsParameter) -> f64 {
+fn rdkit_qed_exp(x: f64, field: &'static str) -> DescriptorResult<f64> {
+    // CPython 3.13.12 Modules/mathmodule.c, math_1 (math.exp: can_overflow=1).
+    // CPython✔️✔️: r = (*func)(x);
+    let result = x.exp();
+    // CPython✔️✔️: if (Py_IS_INFINITY(r) && Py_IS_FINITE(x)) {
+    // CPython✔️✔️:     if (can_overflow)
+    // CPython✔️✔️:         PyErr_SetString(PyExc_OverflowError,
+    // CPython✔️✔️:                         "math range error"); /* overflow */
+    // exp has no real-domain singularity: NaN and infinite inputs remain valid;
+    // underflow returns zero. One exp and constant-time checks, no allocation.
+    if result.is_infinite() && x.is_finite() {
+        return Err(DescriptorError::MathOverflow {
+            function: "qed",
+            field,
+        });
+    }
+    Ok(result)
+}
+
+fn rdkit_qed_ads(x: f64, p: QedAdsParameter, field: &'static str) -> DescriptorResult<f64> {
     // RDKit✔️✔️: def ads(x, adsParameter):
     // RDKit✔️✔️:   """ ADS function """
     // RDKit✔️✔️:   p = adsParameter
     // RDKit✔️✔️:   exp1 = 1 + math.exp(-1 * (x - p.C + p.D / 2) / p.E)
-    let exp1 = 1.0 + (-1.0 * (x - p.c + p.d / 2.0) / p.e).exp();
+    let exp1 = 1.0 + rdkit_qed_exp(-1.0 * (x - p.c + p.d / 2.0) / p.e, field)?;
     // RDKit✔️✔️:   exp2 = 1 + math.exp(-1 * (x - p.C - p.D / 2) / p.F)
-    let exp2 = 1.0 + (-1.0 * (x - p.c - p.d / 2.0) / p.f).exp();
+    let exp2 = 1.0 + rdkit_qed_exp(-1.0 * (x - p.c - p.d / 2.0) / p.f, field)?;
     // RDKit✔️✔️:   dx = p.A + p.B / exp1 * (1 - 1 / exp2)
     let dx = p.a + p.b / exp1 * (1.0 - 1.0 / exp2);
     // RDKit✔️✔️:   return dx / p.DMAX
-    dx / p.dmax
+    Ok(dx / p.dmax)
 }
 
 fn rdkit_qed_python313_sum(values: impl IntoIterator<Item = f64>) -> f64 {
@@ -536,8 +555,9 @@ pub fn qed(input: &DescriptorInput<'_>) -> DescriptorResult<f64> {
     let d = values
         .into_iter()
         .zip(RDKIT_QED_ADS_PARAMETERS)
-        .map(|(pi, parameter)| rdkit_qed_ads(pi, parameter))
-        .collect::<Vec<_>>();
+        .zip(["MW", "ALOGP", "HBA", "HBD", "PSA", "ROTB", "AROM", "ALERTS"])
+        .map(|((pi, parameter), field)| rdkit_qed_ads(pi, parameter, field))
+        .collect::<DescriptorResult<Vec<_>>>()?;
     // RDKit✔️✔️:   t = sum(wi * math.log(di) for wi, di in zip(w, d))
     let weights = RDKIT_QED_WEIGHT_MEAN.values_in_rdkit_order();
     let t = rdkit_qed_python313_sum(
@@ -548,13 +568,41 @@ pub fn qed(input: &DescriptorInput<'_>) -> DescriptorResult<f64> {
             .map(|(wi, di)| wi * di.ln()),
     );
     // RDKit✔️✔️:   return math.exp(t / sum(w))
-    Ok((t / rdkit_qed_python313_sum(weights)).exp())
+    rdkit_qed_exp(t / rdkit_qed_python313_sum(weights), "QED")
 }
 
 #[cfg(test)]
 mod original_condition_tests {
     use super::*;
     use crate::original_condition_fixture::{Fixture, assert_f64_bits, assert_slice_bits};
+    #[test]
+    fn qed_exp_preserves_cpython_overflow_and_nonfinite_input_rules() {
+        assert_eq!(rdkit_qed_exp(0.0, "ALOGP").unwrap(), 1.0);
+        assert_eq!(rdkit_qed_exp(-1000.0, "ALOGP").unwrap(), 0.0);
+        assert_eq!(rdkit_qed_exp(f64::NEG_INFINITY, "ALOGP").unwrap(), 0.0);
+        assert_eq!(
+            rdkit_qed_exp(f64::INFINITY, "ALOGP").unwrap(),
+            f64::INFINITY
+        );
+        assert!(rdkit_qed_exp(f64::NAN, "ALOGP").unwrap().is_nan());
+        for x in [710.0, 784.3035647647276, f64::MAX] {
+            assert_eq!(
+                rdkit_qed_exp(x, "ALOGP"),
+                Err(DescriptorError::MathOverflow {
+                    function: "qed",
+                    field: "ALOGP",
+                })
+            );
+        }
+        assert!(rdkit_qed_exp(709.0, "ALOGP").unwrap().is_finite());
+        assert_eq!(
+            rdkit_qed_ads(-447.16499999999553, RDKIT_QED_ADS_PARAMETERS[1], "ALOGP"),
+            Err(DescriptorError::MathOverflow {
+                function: "qed",
+                field: "ALOGP"
+            })
+        );
+    }
     #[test]
     fn qed_sum_matches_pinned_cpython_313_compensated_float_sum() {
         let actual = rdkit_qed_python313_sum([1.0e16, 1.0, -1.0e16]);

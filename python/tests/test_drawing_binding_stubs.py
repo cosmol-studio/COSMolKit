@@ -81,31 +81,8 @@ def test_selected_stub_classes_and_methods():
     assert ast.unparse(required_expression(configured.args.args[0].annotation)) == "Coordinate2DParams"
 
 
-def test_parameter_properties_types_and_defaults():
-    cls = declarations()["Coordinate2DParams"]
-    methods = {n.name: n for n in cls.body if isinstance(n, ast.FunctionDef)
-               and not any(isinstance(d, ast.Attribute) and d.attr == "setter" for d in n.decorator_list)}
-    defaults = {"coordinate_map": {}, "canonical_orientation": True, "clear_existing_2d": True,
-                "flips_per_sample": 0, "samples": 0, "sample_seed": 0,
-                "permute_degree_four": False, "force_rdkit": False, "use_ring_templates": False,
-                "use_path_angle_expansion": True}
-    assert set(methods) == {"__repr__", "__new__", *defaults}
-    runtime = inspect.signature(cosmolkit.Coordinate2DParams)
-    assert {name: cast(object, parameter.default) for name, parameter in runtime.parameters.items()} == dict.fromkeys(defaults, Ellipsis)
-    params = cosmolkit.Coordinate2DParams()
-    assert {name: getattr(params, name) for name in defaults} == defaults
-    constructor = methods["__new__"].args
-    assert [a.arg for a in constructor.posonlyargs] == ["cls"]
-    assert [a.arg for a in constructor.kwonlyargs] == list(defaults)
-    assert all(ast.literal_eval(required_expression(v)) is Ellipsis for v in constructor.kw_defaults)
-    for name in defaults:
-        setters = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == name
-                   and [ast.unparse(d) for d in n.decorator_list] == [name + ".setter"]]
-        assert len(setters) == 1
-        field = methods[name]
-        assert [ast.unparse(d) for d in field.decorator_list] == ["builtins.property"]
-        expected_type = "Mapping[int, tuple[float, ...]]" if name == "coordinate_map" else ("bool" if type(defaults[name]) is bool else "int")
-        assert ast.unparse(required_expression(field.returns)) == expected_type
+# Configuration fields, constructors and writable stub properties are checked
+# against the canonical schema by registry_check.py; no second field inventory.
 
 
 def test_generated_exception_and_profile_declarations():

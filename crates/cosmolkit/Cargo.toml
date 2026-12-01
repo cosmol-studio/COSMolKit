@@ -147,6 +147,10 @@ name = "draw_png"
 required-features = ["cap-smiles", "cap-depict"]
 
 [[example]]
+name = "draw_coordgen"
+required-features = ["cap-smiles", "cap-depict"]
+
+[[example]]
 name = "draw_svg"
 required-features = ["cap-smiles", "cap-depict"]
 

@@ -10,6 +10,18 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 pub const RDKIT: &str = "2026.09.2";
+// Maintainer-approved exemption; see dev/source_provenance/coordgen_3_0_2_known_differences.md.
+const COORDGEN_EXEMPTION: &str = "CoordGen layout depends on upstream atom-address ordering; see dev/source_provenance/coordgen_3_0_2_known_differences.md";
+
+pub fn comparison_exemption(task: &str) -> Option<&'static str> {
+    [
+        crate::geometry::COORDGEN_TASK.0,
+        crate::special::COORDGEN_TASK.0,
+    ]
+    .contains(&task)
+    .then_some(COORDGEN_EXEMPTION)
+}
+
 pub const TASKS: &[(&str, &str)] = &[
     ("smiles_write", "smiles"),
     ("cip", "cip"),
@@ -225,6 +237,18 @@ pub(crate) fn failed_error(error: &(dyn std::error::Error + 'static)) -> Vec<u8>
     let mut cause = Some(error);
     let mut optimizer_domain = false;
     while let Some(inner) = cause {
+        if let Some(cosmolkit::DescriptorError::MathOverflow { function, field }) =
+            inner.downcast_ref()
+        {
+            return outcome(
+                1,
+                Value::List(vec![
+                    Value::Text("DescriptorMathOverflow".into()),
+                    Value::Text((*function).into()),
+                    Value::Text((*field).into()),
+                ]),
+            );
+        }
         if let Some(cosmolkit::GasteigerChargeError::MissingParameters { element, mode }) =
             inner.downcast_ref()
         {
@@ -429,6 +453,12 @@ pub fn matching_error(task: &str, expected: &[u8], actual: &[u8]) -> bool {
         return false;
     };
     match task {
+        "qed" => {
+            native == "OverflowError: math range error"
+                && matches!(ck.as_slice(), [Value::Text(kind), Value::Text(function), Value::Text(field)]
+                    if kind == "DescriptorMathOverflow" && function == "qed"
+                    && matches!(field.as_str(), "MW" | "ALOGP" | "HBA" | "HBD" | "PSA" | "ROTB" | "AROM" | "ALERTS" | "QED"))
+        }
         "estate_extrema" => {
             native == "ValueError: min() iterable argument is empty"
                 && matches!(ck.as_slice(), [Value::Text(kind)] if kind == "EmptyEStateIndices")
@@ -942,6 +972,31 @@ pub fn unpack_row(mut row: &[u8], profiles: usize) -> Result<Vec<&[u8]>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn qed_overflow_requires_the_exact_source_exception_and_typed_cause() {
+        use super::*;
+        let error = cosmolkit::DescriptorReadError::Algorithm {
+            source: cosmolkit::DescriptorError::MathOverflow {
+                function: "qed",
+                field: "ALOGP",
+            },
+        };
+        let actual = failed_error(&error);
+        let native = failure("OverflowError: math range error");
+        assert!(matching_error("qed", &native, &actual));
+        assert!(!matching_error("bcut2d", &native, &actual));
+        assert!(!matching_error(
+            "qed",
+            &failure("ValueError: math domain error"),
+            &actual
+        ));
+        assert!(!matching_error(
+            "qed",
+            &native,
+            &failure("math range error")
+        ));
+    }
+
     #[test]
     fn bfgs_direction_errors_require_the_real_domain_and_exact_native_invariant() {
         use super::*;

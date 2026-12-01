@@ -3281,6 +3281,12 @@ pub enum DescriptorError {
         function: &'static str,
         field: &'static str,
     },
+    /// A Python-source mathematical operation overflowed on a finite input.
+    #[error("descriptor `{function}`: math range error in {field}")]
+    MathOverflow {
+        function: &'static str,
+        field: &'static str,
+    },
     #[error("descriptor `{function}`: {source}")]
     Valence {
         function: &'static str,

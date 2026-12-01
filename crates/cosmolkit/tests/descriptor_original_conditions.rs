@@ -8,6 +8,23 @@ use cosmolkit::{
     AtomSpec, BondOrder, BondSpec, DescriptorReadError, Element, LabuteAsaContributions, Molecule,
     MoleculeBuilder,
 };
+
+#[test]
+fn qed_reports_source_math_overflow_instead_of_a_finite_score() {
+    let smiles = std::iter::repeat_n("NC(=[NH2+])N", 150)
+        .collect::<Vec<_>>()
+        .join(".");
+    let molecule = Molecule::from_smiles(&smiles).unwrap();
+    assert!(matches!(
+        molecule.qed(),
+        Err(DescriptorReadError::Algorithm {
+            source: cosmolkit::DescriptorError::MathOverflow {
+                function: "qed",
+                field: "ALOGP"
+            }
+        })
+    ));
+}
 fn bits(values: &[f64]) -> Vec<u64> {
     values.iter().map(|x| x.to_bits()).collect()
 }

@@ -4,9 +4,10 @@ use cosmolkit::*;
 use rayon::prelude::*;
 use serde_json::{Value as Json, json};
 
+pub const COORDGEN_TASK: (&str, &str) = ("coordgen_2d", "depiction");
 pub const TASKS: &[(&str, &str)] = &[
     ("coordinates_2d", "depiction"),
-    ("coordgen_2d", "depiction"),
+    COORDGEN_TASK,
     ("svg", "depiction"),
     ("bounds_matrix", "conformer"),
     ("embedding", "conformer"),

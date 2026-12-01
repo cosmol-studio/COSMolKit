@@ -1195,10 +1195,22 @@ fn initialize_bonds(
             )?
         };
         if candidate {
-            let Some(info) = bond_info(topology, valence, BondId::new(index))? else {
-                continue;
+            // RDKit✔️✔️: auto sinfo = detail::getStereoInfo(bond);
+            // RDKit✔️✔️: switch (sinfo.specified) {
+            // Chirality.h defaults survive getStereoInfo's Unspecified-type return:
+            // RDKit✔️✔️: StereoSpecified specified = StereoSpecified::Unspecified;
+            // RDKit✔️✔️: StereoDescriptor descriptor = StereoDescriptor::None;
+            // None represents that unclassified record, not a rejected candidate.
+            // Preserve its ranking participation; update_bonds still omits it
+            // from output. Constant-size projection, without extra graph reads.
+            let (specified, descriptor) = match bond_info(topology, valence, BondId::new(index))? {
+                Some(info) => (info.specified, info.descriptor),
+                None => (
+                    PotentialStereoSpecified::Unspecified,
+                    PotentialStereoDescriptor::None,
+                ),
             };
-            match info.specified {
+            match specified {
                 PotentialStereoSpecified::Unknown => {
                     known[index] = true;
                     symbols[index].push('_');
@@ -1206,7 +1218,7 @@ fn initialize_bonds(
                 }
                 PotentialStereoSpecified::Specified => {
                     known[index] = true;
-                    symbols[index].push_str(match info.descriptor {
+                    symbols[index].push_str(match descriptor {
                         PotentialStereoDescriptor::BondCis => "_cis",
                         PotentialStereoDescriptor::BondTrans => "_trans",
                         _ => "_STEREO",
@@ -2429,6 +2441,40 @@ mod port_cost_round2_tests {
                 crate::assign_valence_for_topology(&topology, crate::ValenceModel::RdkitLike)
                     .unwrap();
             let rings = crate::symmetrized_sssr(&topology, &Default::default()).unwrap();
+            // initBondInfo retains unclassified cumulene candidates for ranking,
+            // while updateBonds omits their records from the public result.
+            for clean in [false, true] {
+                for flag_possible in [false, true] {
+                    let mut working = topology.clone();
+                    let mut known = vec![false; topology.bonds.len()];
+                    let mut possible = known.clone();
+                    let mut symbols = vec![String::new(); topology.bonds.len()];
+                    initialize_bonds(
+                        &mut working,
+                        &valence,
+                        &rings,
+                        &PotentialStereoParams {
+                            clean,
+                            flag_possible,
+                            allow_nontetrahedral: false,
+                        },
+                        &mut known,
+                        &mut possible,
+                        &mut symbols,
+                    )
+                    .unwrap();
+                    assert!(known.iter().all(|known| !known));
+                    for index in 0..topology.bonds.len() {
+                        let candidate = (1..=double_count).contains(&index);
+                        assert_eq!(possible[index], candidate && flag_possible);
+                        let mut symbol = if candidate { "=" } else { "-" }.to_owned();
+                        if candidate && flag_possible && !clean {
+                            symbol.push_str(&format!("_{index}"));
+                        }
+                        assert_eq!(symbols[index], symbol);
+                    }
+                }
+            }
             let result = potential_stereo(
                 &topology,
                 &valence,

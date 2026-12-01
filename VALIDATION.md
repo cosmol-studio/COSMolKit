@@ -4,6 +4,14 @@ This document is the single record of measured validation coverage. Each
 section names the tested COSMolKit and reference versions; counts apply to
 that section, independently of the version shown by the current API docs.
 
+## CoordGen comparison exemption — 2026-12-01
+
+The maintainer approved exempting `coordgen_2d` and `coordgen_upstream` from
+reference preparation and comparison because upstream address ordering can
+change layout results. New runs report `exempt`, not matched or passed.
+Historical failures remain unchanged, and ordinary Rust regressions continue.
+[Source evidence and scope](dev/source_provenance/coordgen_3_0_2_known_differences.md).
+
 ## RDKit 2026.09.2 fixed numerical reference baseline
 
 On 2026-11-29 the maintainer selected Haswell for all reference generation.

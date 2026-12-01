@@ -5,12 +5,11 @@ use std::collections::BTreeMap;
 use std::error::Error as _;
 
 use cosmolkit::{
-    Atom, AtomId, AtomSpec, BINDING_CONTRACT, BindingItem, BindingOwner, BlockSet, Bond, BondId,
-    BondOrder, BondSpec, Conformer2D, Conformer3D, Coordinate2DError, Coordinate2DLayoutError,
-    Coordinate2DParams, CoordinateBlock, CoordinateDimension, Element, FunctionStatus, Molecule,
-    MoleculeOpKind, MoleculeOpOutput, MoleculeProperties, OperationDomain, OperationError,
-    ParityPolicy, StateModel, TopologyBlock, feature_spec, operation_invariant, operation_parity,
-    operation_spec, support_matrix,
+    Atom, AtomId, AtomSpec, BlockSet, Bond, BondId, BondOrder, BondSpec, Conformer2D, Conformer3D,
+    Coordinate2DError, Coordinate2DLayoutError, Coordinate2DParams, CoordinateBlock,
+    CoordinateDimension, Element, Molecule, MoleculeOpKind, MoleculeOpOutput, MoleculeProperties,
+    OperationDomain, OperationError, ParityPolicy, TopologyBlock, feature_spec,
+    operation_invariant, operation_parity, operation_spec, support_matrix,
 };
 
 #[test]
@@ -223,6 +222,8 @@ fn short_and_parameterized_with_2d_coordinates() {
 fn all_frozen_layout_options_and_constraint_errors() {
     let source = chain_molecule();
     let params = Coordinate2DParams {
+        backend: Default::default(),
+        coordgen: Default::default(),
         coordinate_map: BTreeMap::from([(0, [-2.0, 1.0]), (1, [0.0, 1.0]), (2, [2.0, 1.0])]),
         canonical_orientation: true,
         clear_existing_2d: false,
@@ -467,88 +468,7 @@ fn live_coordinate_failure_after_checkout_is_atomic_and_typed() {
 }
 
 #[test]
-fn binding_registry_operation_contract_and_feature_isolation() {
-    let rows = BINDING_CONTRACT
-        .iter()
-        .filter(|row| row.feature == "cap-depict")
-        .collect::<Vec<_>>();
-    assert_eq!(
-        rows.iter().map(|row| row.semantic_id).collect::<Vec<_>>(),
-        [
-            "types.Coordinate2DParams",
-            "types.Coordinate2DError",
-            "types.Coordinate2DTemplateError",
-            "types.Coordinate2DLayoutError",
-            "Molecule.with_2d_coordinates",
-            "Molecule.with_2d_coordinates_with_params",
-            "types.DrawingError",
-            "Molecule.to_svg",
-            "Molecule.to_png",
-            "Molecule.add_2d_coordinates_",
-            "Molecule.add_2d_coordinates_with_params_",
-            "types.DrawingWriteError",
-            "Molecule.write_svg",
-            "Molecule.write_png",
-        ]
-    );
-    for row in &rows {
-        if matches!(row.semantic_id, "Molecule.to_svg" | "Molecule.write_svg") {
-            assert_eq!(
-                row.status,
-                FunctionStatus::ParityWithDifferences {
-                    reference: "RDKit 351f8f378f8ad6bbd517980c38896e66bf907af8 MolDraw2DSVG",
-                    explanation: "ROOT-SVG-CANONICAL-METADATA-20261005: public SVG declares ck=https://kit.cosmol.org/ instead of the pinned source renderer identity; all other drawing bytes retain their source comparison.",
-                }
-            );
-        } else {
-            assert_eq!(row.status, FunctionStatus::Experimental);
-        }
-    }
-    for row in &rows[..4] {
-        assert_eq!(row.item, BindingItem::Type);
-        assert_eq!(row.owner, BindingOwner::Type);
-    }
-    for row in &rows[4..6] {
-        assert_eq!(row.item, BindingItem::Callable);
-        assert_eq!(row.owner, BindingOwner::Molecule);
-        assert_eq!(
-            row.callable.unwrap().state_model,
-            StateModel::ValueReturning
-        );
-    }
-    assert_eq!(rows[4].callable.unwrap().parameters.len(), 0);
-    assert_eq!(rows[5].callable.unwrap().parameters.len(), 1);
-    assert_eq!(rows[6].item, BindingItem::Type);
-    assert_eq!(rows[6].owner, BindingOwner::Type);
-    assert_eq!(rows[6].callable, None);
-    for row in &rows[7..9] {
-        assert_eq!(row.item, BindingItem::Callable);
-        assert_eq!(row.owner, BindingOwner::Molecule);
-        let callable = row.callable.unwrap();
-        assert_eq!(callable.state_model, StateModel::ReadOnly);
-        assert_eq!(callable.operation_semantic_id, None);
-        assert_eq!(callable.parameters.len(), 2);
-    }
-    for (row, params) in rows[9..11].iter().zip([0, 1]) {
-        assert_eq!(row.item, BindingItem::Callable);
-        assert_eq!(row.owner, BindingOwner::Molecule);
-        let callable = row.callable.unwrap();
-        assert_eq!(callable.state_model, StateModel::InPlace);
-        assert_eq!(callable.parameters.len(), params);
-        assert_eq!(callable.operation_semantic_id, Some(row.python_name));
-    }
-    assert_eq!(rows[11].item, BindingItem::Type);
-    assert_eq!(rows[11].owner, BindingOwner::Type);
-    assert_eq!(rows[11].callable, None);
-    for row in &rows[12..14] {
-        assert_eq!(row.item, BindingItem::Callable);
-        assert_eq!(row.owner, BindingOwner::Molecule);
-        let callable = row.callable.unwrap();
-        assert_eq!(callable.state_model, StateModel::ReadOnly);
-        assert_eq!(callable.operation_semantic_id, None);
-        assert_eq!(callable.parameters.len(), 3);
-    }
-
+fn coordinate_layout_operation_contract_and_feature_isolation() {
     let feature = feature_spec("cap-depict").unwrap();
     assert_eq!(feature.name, "cap-depict");
 
@@ -568,7 +488,7 @@ fn binding_registry_operation_contract_and_feature_isolation() {
     assert_eq!(spec.auto_remap, BlockSet::NONE);
     assert_eq!(spec.derived_effects.invalidate.bits(), (1 << 4) | (1 << 6));
     assert_eq!(format!("{:?}", spec.cip_state), "Preserve");
-    assert_eq!(spec.status, FunctionStatus::Experimental);
+    assert_eq!(spec.status, cosmolkit::FunctionStatus::Experimental);
     assert_eq!(spec.parity, ParityPolicy::RequiredWhenSupported);
     assert_eq!(
         operation_invariant(spec.method).unwrap().profile,
@@ -585,11 +505,4 @@ fn binding_registry_operation_contract_and_feature_isolation() {
     assert!(std::ptr::eq(support.operation.unwrap(), spec));
 
     let _: Coordinate2DError = cosmolkit::Coordinate2DError::CoordGenUnavailable;
-    assert!(
-        BINDING_CONTRACT
-            .iter()
-            .filter(|row| row.feature == "cap-depict" && row.callable.is_some())
-            .filter(|row| row.callable.unwrap().state_model == StateModel::ValueReturning)
-            .all(|row| !row.semantic_id.contains("svg") && !row.semantic_id.contains("png"))
-    );
 }

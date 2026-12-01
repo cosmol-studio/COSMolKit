@@ -28,7 +28,11 @@ pub fn main() -> Result<()> {
         return Ok(());
     }
     let started = Instant::now();
-    let selected = select(&available, &options)?;
+    let selected = comparison_tasks(select(&available, &options)?);
+    if selected.is_empty() {
+        println!("No reference preparation or comparisons run: all selected tasks are exempt.");
+        return Ok(());
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let reference_manifest: serde_json::Value = serde_json::from_reader(File::open(
         root.parent().unwrap().join("testdata/reference/rdkit.json"),
@@ -446,6 +450,22 @@ fn embedding_timed_out(bytes: &[u8]) -> bool {
     i64::from_le_bytes(trailer[start..start + 8].try_into().unwrap()) > 0
 }
 
+fn comparison_tasks(selected: Vec<&str>) -> Vec<&str> {
+    selected
+        .into_iter()
+        .filter(|task| match tasks::comparison_exemption(task) {
+            Some(reason) => {
+                println!(
+                    "{}",
+                    json!({"task": task, "status": "exempt", "reason": reason})
+                );
+                false
+            }
+            None => true,
+        })
+        .collect()
+}
+
 fn profile_path(root: &Path, path: &Path) -> std::path::PathBuf {
     if path.is_absolute() || path.exists() {
         path.to_owned()
@@ -457,6 +477,15 @@ fn profile_path(root: &Path, path: &Path) -> std::path::PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approved_exemptions_leave_other_comparisons_selected() {
+        assert_eq!(
+            comparison_tasks(vec!["coordgen_2d", "valence", "coordgen_upstream"]),
+            ["valence"]
+        );
+        assert!(comparison_tasks(vec!["coordgen_2d", "coordgen_upstream"]).is_empty());
+    }
 
     #[test]
     fn timeouts_are_separate_even_when_both_results_match() {

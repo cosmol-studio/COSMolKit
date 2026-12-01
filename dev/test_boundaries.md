@@ -79,6 +79,11 @@ match regardless of sign, payload or quiet/signaling representation. A NaN
 does not match a non-NaN; all other values remain bit-exact, including signed
 zero and infinities. The encoded reference data retain their original bits.
 Do not drop inputs or widen comparisons to hide a mismatch.
+CoordGen is an explicitly approved exception: `coordgen_2d` and
+`coordgen_upstream` report `exempt` and skip reference preparation/comparison
+because upstream layout depends on atom-address ordering. Exemption is not
+a parity pass; local Rust regressions remain. The source evidence and approved
+scope are recorded in [known CoordGen differences](source_provenance/coordgen_3_0_2_known_differences.md).
 Matching source-defined errors is checked under each task's explicit error
 contract, not silently counted as a successful numerical calculation.
 
