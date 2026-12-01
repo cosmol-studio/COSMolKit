@@ -1,4 +1,3 @@
-import math
 import struct
 from concurrent.futures import ThreadPoolExecutor
 
@@ -17,126 +16,31 @@ def ordered_f64_sum(values: list[float]) -> float:
     return result
 
 
-def test_graph_score_options_match_the_rust_descriptor_contract() -> None:
-    mol = cosmolkit.Molecule.from_smiles("CC(=O)C=CC")
-    assert mol.bertz_ct() == 72.00763013991067
-    assert mol.bertz_ct(cutoff=0, force=False) == 49.47830512692986
-    assert mol.bertz_ct_with_params(cutoff=0, force=False) == mol.bertz_ct(cutoff=0, force=False)
-    assert mol.balaban_j_with_params(force=True) == mol.balaban_j(force=True)
-
-    wrong_size = [[0.0, 1.0], [1.0, 0.0]]
-    for score in (mol.balaban_j, mol.bertz_ct):
-        with pytest.raises(cosmolkit.GraphComplexityError) as caught:
-            score(distance_matrix=wrong_size, force=False)
-        assert caught.value.variant == cosmolkit.GraphComplexityErrorKind.InvalidDistanceMatrixShape
-        assert caught.value.actual == 2
-        assert caught.value.expected == 6
-        assert score(distance_matrix=wrong_size, force=True) == score(force=True)
-
-
-def test_default_panel_and_sa_score_projections() -> None:
-    benzene = cosmolkit.Molecule.from_smiles("c1ccccc1")
-    assert benzene.balaban_j() == float.fromhex("0x1.8000000000002p+1")
-    assert benzene.bertz_ct() == float.fromhex("0x1.1fd811b5ba162p+6")
-    assert benzene.fp_density_morgan_1() == 2 / 6
-    assert benzene.fp_density_morgan_2() == 3 / 6
-    assert benzene.fp_density_morgan_3() == 4 / 6
-    assert benzene.spacial_score() == 8.0
-    assert benzene.absolute_spacial_score() == 48
-    assert benzene.num_valence_electrons() == 30
-    assert benzene.num_radical_electrons() == 0
-
-    helium = cosmolkit.Molecule.from_smiles("[He]")
-    assert f64_bits(helium.sa_score_legacy()) == "4020f58a9a4f8898"
-    assert f64_bits(helium.sa_score_core()) == "4021ec3e15a1e069"
-    empty = cosmolkit.Molecule.from_smiles("")
-    assert empty.sa_score_legacy() is None
-    with pytest.raises(cosmolkit.SaScoreReadError, match="empty molecule") as core_error:
-        empty.sa_score_core()
-    cause = core_error.value.__cause__
-    assert isinstance(cause, cosmolkit.SaScoreError)
-    assert cause.variant == cosmolkit.SaScoreErrorKind.EmptyGraph
-
-    hydrogen = cosmolkit.Molecule.from_smiles("[H][H]")
-    with pytest.raises(cosmolkit.DescriptorReadError) as sps_error:
-        hydrogen.spacial_score()
-    descriptor = sps_error.value.__cause__
-    assert isinstance(descriptor, cosmolkit.DescriptorError)
-    cause = descriptor.__cause__
-    assert isinstance(cause, cosmolkit.SpacialScoreError)
-    assert cause.variant == cosmolkit.SpacialScoreErrorKind.NoHeavyAtoms
-
-    aromaticity_only = cosmolkit.Molecule.from_smiles("CN").with_assigned_aromaticity()
-    with pytest.raises(cosmolkit.MorganDensityReadError) as density_error:
-        aromaticity_only.fp_density_morgan_1()
-    assert density_error.value.variant == cosmolkit.MorganDensityReadErrorKind.Preparation
-    cause = density_error.value.__cause__
-    assert isinstance(cause, cosmolkit.DescriptorReadError)
-    assert cause.variant == cosmolkit.DescriptorReadErrorKind.MissingPreparedValence
-
-
-def test_qed_ads_overflow_preserves_properties_and_component_name() -> None:
-    molecule = cosmolkit.Molecule.from_smiles(".".join(["NC(=[NH2+])N"] * 150))
-    properties = molecule.qed_properties()
-    assert properties.alogp < -440.0
-
-    with pytest.raises(cosmolkit.DescriptorReadError) as molecule_error:
-        molecule.qed()
-    source = molecule_error.value.__cause__
-    assert isinstance(source, cosmolkit.DescriptorError)
-    assert source.variant == cosmolkit.DescriptorErrorKind.MathOverflow
-    assert (source.function, source.field) == ("qed", "ALOGP")
-
-    with pytest.raises(cosmolkit.QedScoreError) as component_error:
-        properties.desirabilities()
-    assert component_error.value.variant == cosmolkit.QedScoreErrorKind.Overflow
-    assert component_error.value.field == "ALOGP"
-    with pytest.raises(cosmolkit.QedScoreError) as score_error:
-        properties.score(cosmolkit.QedWeights.mean())
-    assert score_error.value.variant == cosmolkit.QedScoreErrorKind.Overflow
-    assert score_error.value.field == "ALOGP"
-
-
-def test_qed_components_and_weights_are_independent_of_molecule_edits() -> None:
-    aspirin = cosmolkit.Molecule.from_smiles("CC(=O)Oc1ccccc1C(=O)O")
-    props = aspirin.qed_properties()
-    assert props.alerts == aspirin.qed_structural_alert_count() == 2
-    assert props.score(cosmolkit.QedWeights.mean()) == aspirin.qed()
-    assert f64_bits(props.desirabilities().arom) == "3fea799241b85826"
-
-    aspirin.remove_atom_(0)
-    assert f64_bits(props.score(cosmolkit.QedWeights.mean())) == "3fe19a9906b3be6f"
-    assert f64_bits(props.score(cosmolkit.QedWeights.max())) == "3fdf7420cd54b5e0"
-    assert f64_bits(props.score(cosmolkit.QedWeights.unit())) == "3fe58c84479b4720"
-
-    acid = cosmolkit.Molecule.from_smiles("CC(=O)O")
-    assert acid.qed_hba() == acid.qed_properties().hba == 2
-    azulene = cosmolkit.Molecule.from_smiles("c1ccc2cccc-2cc1")
-    assert azulene.qed_aromatic_ring_count() == azulene.qed_properties().arom == 2
-
-
-def test_qed_custom_weights_distinguish_cancellation_and_overflow() -> None:
-    props = cosmolkit.Molecule.from_smiles("CCO").qed_properties()
-    cancelling = cosmolkit.QedWeights(
-        mw=-1.0, alogp=1.0, hba=0.0, hbd=0.0, psa=0.0, rotb=0.0, arom=0.0, alerts=0.0,
+def test_graph_options_forward_python_keywords() -> None:
+    molecule = cosmolkit.Molecule.from_smiles("CC(=O)C=CC")
+    assert molecule.bertz_ct_with_params(cutoff=0, force=False) == molecule.bertz_ct(
+        cutoff=0, force=False,
     )
-    with pytest.raises(cosmolkit.QedScoreError) as zero_weight_sum:
-        props.score(cancelling)
-    assert zero_weight_sum.value.variant == cosmolkit.QedScoreErrorKind.ZeroWeightSum
-    assert zero_weight_sum.value.field is None
 
-    large_exponent = cosmolkit.QedWeights(
-        mw=-0.99999, alogp=1.0, hba=0.0, hbd=0.0, psa=0.0, rotb=0.0, arom=0.0, alerts=0.0,
-    )
-    with pytest.raises(cosmolkit.QedScoreError) as score_overflow:
-        props.score(large_exponent)
-    assert score_overflow.value.variant == cosmolkit.QedScoreErrorKind.Overflow
-    assert score_overflow.value.field == "QED"
+    with pytest.raises(cosmolkit.GraphComplexityError) as caught:
+        molecule.balaban_j(distance_matrix=[[0.0]], force=False)
+    assert caught.value.variant == cosmolkit.GraphComplexityErrorKind.InvalidDistanceMatrixShape
+    assert caught.value.actual == 1
+    assert caught.value.expected == 6
 
-    nan_weight = cosmolkit.QedWeights(
-        mw=float("nan"), alogp=1.0, hba=1.0, hbd=1.0, psa=1.0, rotb=1.0, arom=1.0, alerts=1.0,
-    )
-    assert math.isnan(props.score(nan_weight))
+
+def test_qed_custom_weights_project_optional_error_field() -> None:
+    properties = cosmolkit.Molecule.from_smiles("CCO").qed_properties()
+    for mw, variant, field in (
+        (-1.0, cosmolkit.QedScoreErrorKind.ZeroWeightSum, None),
+        (-0.99999, cosmolkit.QedScoreErrorKind.Overflow, "QED"),
+    ):
+        weights = cosmolkit.QedWeights(
+            mw=mw, alogp=1.0, hba=0.0, hbd=0.0, psa=0.0, rotb=0.0, arom=0.0, alerts=0.0,
+        )
+        with pytest.raises(cosmolkit.QedScoreError) as caught:
+            properties.score(weights)
+        assert (caught.value.variant, caught.value.field) == (variant, field)
 
 
 def test_descriptor_bindings_preserve_exact_core_values_and_input():

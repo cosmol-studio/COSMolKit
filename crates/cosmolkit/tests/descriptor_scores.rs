@@ -94,6 +94,12 @@ fn sa_variants_preserve_stereo_table_precision_tail_and_empty_distinctions() {
         ),
         ("C", 0x401d_504c_1f61_b492, 0x401d_504c_1d89_d89e),
         ("[He]", 0x4020_f58a_9a4f_8898, 0x4021_ec3e_15a1_e069),
+        ("[H][H]", 0x401c_1c54_0f09_a2a7, 0x4020_a43c_efed_0ccf),
+        (
+            "C1C2CC3CC1CC(C2)C3",
+            0x4008_77f0_5f15_1aa0,
+            0x4010_1b00_5d17_4bdf,
+        ),
         (
             "OP(=O)(ON=[N+]=[N-])ON=[N+]=[N-]",
             0x4014_aed9_e801_2706,

@@ -23,6 +23,15 @@ fn bertz_uses_fresh_unweighted_distances_without_force() {
 }
 
 #[test]
+fn bertz_preserves_reference_entropy_rounding() {
+    let nitrogen = Molecule::from_smiles("N#N").unwrap();
+    assert_eq!(
+        nitrogen.bertz_ct().unwrap().to_bits(),
+        0x4013_0501_3ab7_ce0f
+    );
+}
+
+#[test]
 fn force_uses_computed_distances_instead_of_an_override() {
     let ethanol = Molecule::from_smiles("CCO").unwrap();
     // Asymmetric on purpose: BalabanJ follows Python sum(matrix), i.e. column sums.
