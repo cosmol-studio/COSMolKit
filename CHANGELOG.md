@@ -40,6 +40,11 @@ fails when that tag's changelog section is missing or empty.
   the pinned RDKit 2026.09.1 algorithm. Explicit `IpcMethod::ExactPolynomial`
   queries offer upstream integer-coefficient IPC without changing defaults.
 
+### Fixed
+
+- Python's `Molecule.from_rdkit()` and `mol_from_rdkit()` accept atom and bond
+  enums from nanobind-based RDKit builds as well as Boost.Python builds.
+
 ## [0.6.4] - 2026-11-27
 
 ### Added

@@ -1,3 +1,4 @@
+from enum import Enum
 from pathlib import Path
 
 import numpy as np
@@ -98,20 +99,24 @@ def _feature_signature(mol):
     return atoms, sorted(bonds)
 
 
+def _rdkit_enum_code(value):
+    return value.value if isinstance(value, Enum) else int(value)
+
+
 def _rdkit_signature(rd_mol):
     atoms = [
         (
             atom.GetIdx(),
             atom.GetAtomicNum(),
             atom.GetFormalCharge(),
-            cosmolkit.ChiralTag(int(atom.GetChiralTag())),
+            cosmolkit.ChiralTag(_rdkit_enum_code(atom.GetChiralTag())),
             atom.GetIsotope() or None,
             atom.GetAtomMapNum() or None,
             atom.GetIsAromatic(),
             atom.GetNumExplicitHs(),
             atom.GetNoImplicit(),
             atom.GetNumRadicalElectrons(),
-            cosmolkit.Hybridization(int(atom.GetHybridization())),
+            cosmolkit.Hybridization(_rdkit_enum_code(atom.GetHybridization())),
             atom.GetDegree(),
             atom.GetExplicitValence(),
             atom.GetNumImplicitHs(),
@@ -125,9 +130,9 @@ def _rdkit_signature(rd_mol):
             bond.GetIdx(),
             min(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()),
             max(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()),
-            cosmolkit.BondOrder(int(bond.GetBondType())),
-            cosmolkit.BondDirection(int(bond.GetBondDir())),
-            cosmolkit.BondStereo(int(bond.GetStereo())),
+            cosmolkit.BondOrder(_rdkit_enum_code(bond.GetBondType())),
+            cosmolkit.BondDirection(_rdkit_enum_code(bond.GetBondDir())),
+            cosmolkit.BondStereo(_rdkit_enum_code(bond.GetStereo())),
             tuple(bond.GetStereoAtoms()),
             bond.GetIsAromatic(),
         )
@@ -157,15 +162,15 @@ def test_atom_and_bond_feature_enums_are_intenum_values():
     assert bond.order_code == int(cosmolkit.BondOrder.DOUBLE)
     assert bond.direction == cosmolkit.BondDirection.NONE
     assert bond.stereo == cosmolkit.BondStereo.STEREONONE
-    assert cosmolkit.BondOrder.DOUBLE == int(Chem.BondType.DOUBLE)
+    assert cosmolkit.BondOrder.DOUBLE == _rdkit_enum_code(Chem.BondType.DOUBLE)
     assert not hasattr(bond, "bond_type")
 
 
 def test_public_bond_enums_include_hydrogen_and_unknown_members():
     # Bond.h enum order and the pinned native enum both give HYDROGEN=14,
     # not the historical CK-only ordinal 18. Compare the source directly.
-    assert cosmolkit.BondOrder.HYDROGEN == int(Chem.BondType.HYDROGEN) == 14
-    assert cosmolkit.BondDirection.UNKNOWN == int(Chem.BondDir.UNKNOWN) == 6
+    assert cosmolkit.BondOrder.HYDROGEN == _rdkit_enum_code(Chem.BondType.HYDROGEN) == 14
+    assert cosmolkit.BondDirection.UNKNOWN == _rdkit_enum_code(Chem.BondDir.UNKNOWN) == 6
 
 
 @pytest.mark.parametrize("smiles", SMILES_CASES)

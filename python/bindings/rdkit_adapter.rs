@@ -45,7 +45,19 @@ fn enum_value<T>(
     name: &str,
     convert: impl FnOnce(i64) -> Option<T>,
 ) -> PyResult<T> {
-    let code = extract(object, name)?;
+    let value = method(object, name)?;
+    let code = match value.extract::<i64>() {
+        Err(error) if error.is_instance_of::<PyTypeError>(value.py()) => {
+            // Nanobind RDKit enums expose .value without the integer protocol.
+            if value.get_type().hasattr("__index__")?
+                || !value.is_instance(&value.py().import("enum")?.getattr("Enum")?)?
+            {
+                return Err(error);
+            }
+            value.getattr("value")?.extract::<i64>()?
+        }
+        result => result?,
+    };
     convert(code)
         .ok_or_else(|| PyValueError::new_err(format!("from_rdkit unsupported {name} code {code}")))
 }
@@ -224,6 +236,64 @@ mod tests {
     use super::*;
     use pyo3::types::PyDict;
     use std::ffi::CString;
+
+    #[test]
+    fn rdkit_enum_transport_accepts_index_and_plain_enum_but_keeps_errors() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let scope = PyDict::new(py);
+            py.run(
+                pyo3::ffi::c_str!(
+                    r#"
+from enum import Enum
+
+class BondType(Enum):
+    DOUBLE = 2
+    UNKNOWN = 999
+
+class Indexable:
+    value = 999
+
+    def __index__(self):
+        return 2
+
+class BrokenIndex(Enum):
+    DOUBLE = 2
+
+    def __index__(self):
+        raise TypeError("broken index")
+
+class Bond:
+    def GetBondType(self):
+        return self.code
+
+bond = Bond()
+"#
+                ),
+                Some(&scope),
+                None,
+            )?;
+            let bond = scope.get_item("bond")?.unwrap();
+            let read = |expression| {
+                bond.setattr("code", py.eval(expression, Some(&scope), None)?)?;
+                enum_value(&bond, "GetBondType", ck::BondOrder::from_rdkit_code)
+            };
+            for value in [c"2", c"Indexable()", c"BondType.DOUBLE"] {
+                assert_eq!(read(value)?, ck::BondOrder::Double);
+            }
+            let unknown = read(c"BondType.UNKNOWN").unwrap_err();
+            assert!(unknown.is_instance_of::<PyValueError>(py));
+            assert_eq!(
+                unknown.value(py).str()?.to_str()?,
+                "from_rdkit unsupported GetBondType code 999"
+            );
+            let broken_index = read(c"BrokenIndex.DOUBLE").unwrap_err();
+            assert!(broken_index.is_instance_of::<PyTypeError>(py));
+            assert_eq!(broken_index.value(py).str()?.to_str()?, "broken index");
+            Ok(())
+        })
+        .unwrap();
+    }
 
     #[test]
     fn rdkit_import_preserves_fields_dimensions_native_sanitize_and_original_external_errors() {
