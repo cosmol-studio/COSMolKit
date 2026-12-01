@@ -32,7 +32,7 @@ enum_error!(ThreadCountError,ThreadCountErrorKind,ck::ThreadCountError,{
     #[wasm_bindgen(getter)] pub fn reason(&self)->Option<String>{match self.inner.as_ref(){ck::ThreadCountError::InvalidCpuList{reason,..}=>Some((*reason).into()),_=>None}}
     #[wasm_bindgen(getter)] pub fn platform(&self)->Option<String>{match self.inner.as_ref(){ck::ThreadCountError::AutomaticObservationUnavailable{platform}=>Some((*platform).into()),_=>None}}
 },source=ThreadCountCause,cause=count_source);
-#[cfg(feature = "cap-fingerprints")]
+#[cfg(any(feature = "cap-fingerprints", feature = "cap-descriptors"))]
 fn worker_source(
     owner: &ReadonlyValue<ck::FingerprintWorkerError>,
 ) -> Option<FingerprintWorkerCause> {
@@ -54,7 +54,7 @@ fn worker_source(
         .unchecked_into(),
     )
 }
-#[cfg(feature = "cap-fingerprints")]
+#[cfg(any(feature = "cap-fingerprints", feature = "cap-descriptors"))]
 enum_error!(FingerprintWorkerError,FingerprintWorkerErrorKind,ck::FingerprintWorkerError,{
     ThreadCount=>ck::FingerprintWorkerError::ThreadCount(_),ThreadSpawn=>ck::FingerprintWorkerError::ThreadSpawn(_),Panic=>ck::FingerprintWorkerError::Panic,Protocol=>ck::FingerprintWorkerError::Protocol,
 },{

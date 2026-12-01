@@ -237,15 +237,39 @@ pub(crate) fn failed_error(error: &(dyn std::error::Error + 'static)) -> Vec<u8>
     let mut cause = Some(error);
     let mut optimizer_domain = false;
     while let Some(inner) = cause {
-        if let Some(cosmolkit::DescriptorError::MathOverflow { function, field }) =
-            inner.downcast_ref()
-        {
+        let descriptor_failure = match inner.downcast_ref::<cosmolkit::GraphComplexityError>() {
+            Some(cosmolkit::GraphComplexityError::EmptyBalabanGraph) => Some("EmptyBalabanGraph"),
+            Some(cosmolkit::GraphComplexityError::ZeroBertzConnections) => {
+                Some("ZeroBertzConnections")
+            }
+            _ if matches!(
+                inner.downcast_ref::<cosmolkit::SpacialScoreError>(),
+                Some(cosmolkit::SpacialScoreError::NoHeavyAtoms)
+            ) =>
+            {
+                Some("NoHeavyAtoms")
+            }
+            _ => None,
+        };
+        if let Some(kind) = descriptor_failure {
+            return outcome(1, Value::List(vec![Value::Text(kind.into())]));
+        }
+        let math_overflow = match inner.downcast_ref::<cosmolkit::DescriptorError>() {
+            Some(cosmolkit::DescriptorError::MathOverflow { function, field }) => {
+                Some((*function, *field))
+            }
+            _ => match inner.downcast_ref::<cosmolkit::QedScoreError>() {
+                Some(cosmolkit::QedScoreError::Overflow { field }) => Some(("qed", *field)),
+                _ => None,
+            },
+        };
+        if let Some((function, field)) = math_overflow {
             return outcome(
                 1,
                 Value::List(vec![
                     Value::Text("DescriptorMathOverflow".into()),
-                    Value::Text((*function).into()),
-                    Value::Text((*field).into()),
+                    Value::Text(function.into()),
+                    Value::Text(field.into()),
                 ]),
             );
         }
@@ -453,7 +477,19 @@ pub fn matching_error(task: &str, expected: &[u8], actual: &[u8]) -> bool {
         return false;
     };
     match task {
-        "qed" => {
+        "balaban_j" => {
+            native == "TypeError: object of type 'int' has no len()"
+                && matches!(ck.as_slice(), [Value::Text(kind)] if kind == "EmptyBalabanGraph")
+        }
+        "bertz_ct" => {
+            native == "ValueError: math domain error"
+                && matches!(ck.as_slice(), [Value::Text(kind)] if kind == "ZeroBertzConnections")
+        }
+        "spacial_score" => {
+            native == "ZeroDivisionError: division by zero"
+                && matches!(ck.as_slice(), [Value::Text(kind)] if kind == "NoHeavyAtoms")
+        }
+        "qed" | "qed_components" => {
             native == "OverflowError: math range error"
                 && matches!(ck.as_slice(), [Value::Text(kind), Value::Text(function), Value::Text(field)]
                     if kind == "DescriptorMathOverflow" && function == "qed"

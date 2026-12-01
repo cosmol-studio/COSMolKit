@@ -26,12 +26,17 @@ pub mod binding_contract;
 mod forcefields;
 #[cfg(feature = "cap-forcefields")]
 pub use cosmolkit_core::FragmentCoordinateViewError;
+#[cfg(any(feature = "cap-fingerprints", feature = "cap-descriptors"))]
+pub use cosmolkit_fingerprints::{
+    AtomCodeError, AtomPairError, FingerprintError, FingerprintJsonError, FingerprintWorkerError,
+    MorganError,
+};
 #[cfg(feature = "cap-fingerprints")]
 pub use cosmolkit_fingerprints::{
-    AtomPairAtomInvariantsGenerator, AtomPairError, AtomPairGeneratorParams, Fingerprint,
-    FingerprintAdditionalOutput, FingerprintError, FingerprintJsonError, FingerprintWorkerError,
-    MorganError, MorganGeneratorParams, SparseBitFingerprint, SparseCountFingerprint,
-    SparseCountFingerprint32, TopologicalTorsionError, TopologicalTorsionGeneratorParams,
+    AtomPairAtomInvariantsGenerator, AtomPairGeneratorParams, Fingerprint,
+    FingerprintAdditionalOutput, MorganGeneratorParams, SparseBitFingerprint,
+    SparseCountFingerprint, SparseCountFingerprint32, TopologicalTorsionError,
+    TopologicalTorsionGeneratorParams,
 };
 #[cfg(all(feature = "cap-forcefields", not(target_family = "wasm")))]
 pub use cosmolkit_forcefields::DispatchedUffOptimizationError;
@@ -109,13 +114,18 @@ pub use cosmolkit_descriptors::{
     RotatableBondsOptions,
 };
 #[cfg(feature = "cap-descriptors")]
-pub use cosmolkit_descriptors::{IpcError, IpcMethod};
+pub use cosmolkit_descriptors::{
+    GraphComplexityError, IpcError, IpcMethod, MorganDensityError, QedDesirabilities,
+    QedProperties, QedScoreError, QedWeights, SaScoreError, SpacialScoreError,
+};
 #[cfg(feature = "cap-io")]
 pub use cosmolkit_io::{MolPostError, MolProcessingError};
 #[cfg(feature = "cap-smiles")]
 pub use cosmolkit_smiles::FragmentWriteInputError;
 #[cfg(feature = "cap-descriptors")]
-pub use descriptors::{DescriptorReadError, IpcDistanceMatrix};
+pub use descriptors::{
+    DescriptorReadError, IpcDistanceMatrix, MorganDensityReadError, SaScoreReadError,
+};
 #[cfg(feature = "cap-depict")]
 pub use drawing::DrawingWriteError;
 #[cfg(feature = "cap-alignment")]
@@ -246,7 +256,11 @@ pub use search::{
 #[cfg(feature = "cap-smiles")]
 mod smiles;
 mod strict;
-#[cfg(any(feature = "cap-search", feature = "cap-io"))]
+#[cfg(any(
+    feature = "cap-search",
+    feature = "cap-io",
+    feature = "cap-descriptors"
+))]
 pub use cosmolkit_core::WedgeError;
 #[cfg(any(
     feature = "cap-search",
@@ -256,7 +270,11 @@ pub use cosmolkit_core::WedgeError;
     feature = "cap-depict"
 ))]
 pub use cosmolkit_core::parser_stereo_order::CxStereoGroupMergeError;
-#[cfg(any(feature = "cap-search", feature = "cap-fingerprints"))]
+#[cfg(any(
+    feature = "cap-search",
+    feature = "cap-fingerprints",
+    feature = "cap-descriptors"
+))]
 pub use cosmolkit_search::SmartsWriteError;
 #[cfg(feature = "cap-search")]
 pub use cosmolkit_search::{
@@ -285,7 +303,11 @@ pub use cosmolkit_search::{ExtraAtomCheck, ExtraBondCheck, ExtraFinalCheck, Sear
     feature = "cap-depict"
 ))]
 pub use cosmolkit_search::{QueryMatchContextError, SubstructMatchError};
-#[cfg(any(feature = "cap-search", feature = "cap-fingerprints"))]
+#[cfg(any(
+    feature = "cap-search",
+    feature = "cap-fingerprints",
+    feature = "cap-descriptors"
+))]
 pub use cosmolkit_smiles::SmartsTraversalError;
 
 pub use binding_contract::conveniences::*;
@@ -633,7 +655,11 @@ pub use ops::{UffEnergyGradient, UffEvaluationParams};
 
 #[cfg(feature = "cap-hashing")]
 mod molecular_hash;
-#[cfg(any(feature = "cap-hashing", feature = "cap-smiles"))]
+#[cfg(any(
+    feature = "cap-hashing",
+    feature = "cap-smiles",
+    feature = "cap-descriptors"
+))]
 pub use cosmolkit_core::CipRankError;
 #[cfg(feature = "cap-hashing")]
 pub use cosmolkit_core::ScaffoldError;
@@ -670,7 +696,11 @@ pub use cosmolkit_alignment::{
     AllConformerRmsdParameters, BestAlignmentParameters, ConformerAlignmentParameters,
     ConformerAlignmentReport, ConformerRmsd, CoordinateRmsdParameters, ThreadSelectionError,
 };
-#[cfg(any(feature = "cap-alignment", feature = "cap-fingerprints"))]
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-fingerprints",
+    feature = "cap-descriptors"
+))]
 pub use cosmolkit_core::ThreadCountError;
 #[cfg(feature = "cap-fingerprints")]
 pub use cosmolkit_fingerprints::{
@@ -694,7 +724,7 @@ mod maccs_fingerprint;
 #[doc(hidden)]
 pub use cosmolkit_fingerprints::__ck_configuration_MaccsFingerprintParams;
 #[cfg(feature = "cap-fingerprints")]
-pub use cosmolkit_fingerprints::{AtomCodeError, MaccsFingerprintError, MaccsFingerprintParams};
+pub use cosmolkit_fingerprints::{MaccsFingerprintError, MaccsFingerprintParams};
 
 #[cfg(any(feature = "cap-conformer", feature = "cap-stereoisomers"))]
 mod conformer_projection;

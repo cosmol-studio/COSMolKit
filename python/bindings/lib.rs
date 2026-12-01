@@ -48,6 +48,7 @@ mod collection_params;
 #[path = "../framework/configuration.rs"]
 mod configuration;
 mod gasteiger_values;
+mod graph_complexity;
 mod graph_queries;
 mod indexed_edits;
 mod indexed_graph_errors;
@@ -125,6 +126,7 @@ mod mol_post_support_errors;
 mod molecular_hash;
 mod molecular_io_calls;
 mod molecular_io_errors;
+mod molecular_scores;
 mod morgan_configuration;
 mod morgan_errors;
 mod morgan_reusable;
@@ -153,6 +155,7 @@ mod property_string_queries;
 mod property_values;
 mod protein_values;
 mod public_selectors;
+mod qed;
 mod query_compiler;
 mod query_model_errors;
 mod query_payloads;
@@ -227,6 +230,10 @@ pub mod native {
         RecapDecompositionErrorKind, RecapLookupError, RecapLookupErrorKind,
     };
     #[pymodule_export]
+    use super::descriptor_errors::{SpacialScoreError, SpacialScoreErrorKind};
+    #[pymodule_export]
+    use super::graph_complexity::{GraphComplexityError, GraphComplexityErrorKind};
+    #[pymodule_export]
     use super::graph_queries::AtomEnvironment;
     #[pymodule_export]
     use super::indexed_edits::{MappedSubgraph, SubgraphMapping, SubgraphSelection};
@@ -234,6 +241,17 @@ pub mod native {
     use super::indexed_graph_errors::{IndexedGraphError, IndexedGraphErrorKind};
     #[pymodule_export]
     use super::mapped_fragments::MappedFragment;
+    #[pymodule_export]
+    use super::molecular_scores::{
+        MorganDensityError, MorganDensityErrorKind, MorganDensityReadError,
+        MorganDensityReadErrorKind, SaScoreError, SaScoreErrorKind, SaScoreReadError,
+        SaScoreReadErrorKind,
+    };
+    #[pymodule_export]
+    use super::qed::{
+        QedDesirabilities, QedProperties, QedScoreError, QedScoreErrorKind, QedWeights,
+    };
+
     #[pymodule_init]
     fn register_errors(module: &pyo3::Bound<'_, pyo3::types::PyModule>) -> pyo3::PyResult<()> {
         super::error_framework::register(module)

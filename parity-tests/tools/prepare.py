@@ -1,6 +1,7 @@
 """Bounded native preparation. Rust owns task/profile selection and cache keys."""
 import concurrent.futures as futures
 from collections import deque
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 import ctypes
 import hashlib
 import itertools
@@ -12,6 +13,7 @@ import struct
 import sys
 import tempfile
 import time
+from typing import TypeAlias
 import zlib
 
 # One reference identity owns the backend selection; set it before NumPy loads.
@@ -38,6 +40,8 @@ import special
 
 RDLogger.DisableLog("rdApp.*")
 MAX_FRAME = 128 * 1024 * 1024
+JsonValue: TypeAlias = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
+Profile: TypeAlias = Mapping[str, JsonValue]
 MAX_RECORD = MAX_FRAME - 4
 
 
@@ -174,7 +178,25 @@ def native(mol, task, profile):
     return descriptor(mol,task,profile)
 
 
-def iter_outcomes(task, profiles, smiles):
+def iter_outcomes(
+    task: str, profiles: Sequence[Profile], smiles: Iterable[str]
+) -> Iterator[list[bytes]]:
+    if task != "sa_score_legacy":
+        yield from _iter_outcomes(task, profiles, smiles)
+        return
+
+    # The same executor can prepare other tasks after this profile.
+    original = Chem.GetUseLegacyStereoPerception()
+    Chem.SetUseLegacyStereoPerception(True)
+    try:
+        yield from _iter_outcomes(task, profiles, smiles)
+    finally:
+        Chem.SetUseLegacyStereoPerception(original)
+
+
+def _iter_outcomes(
+    task: str, profiles: Sequence[Profile], smiles: Iterable[str]
+) -> Iterator[list[bytes]]:
     for text in smiles:
         if task in special.TASKS:
             try:

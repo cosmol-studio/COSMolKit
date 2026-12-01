@@ -3,8 +3,13 @@ use crate::chemical_values::BondOrder;
 use crate::error_framework::{Source, error_projection};
 use crate::hydrogen_errors::HydrogenError;
 use crate::match_errors::{QueryMatchContextError, SubstructMatchError};
+use crate::model_edit_errors::BondValueError;
 use crate::model_errors::TopologyValidationError;
+use crate::molecular_hash::CipRankError;
 use crate::path_errors::PathError;
+use crate::potential_stereo_errors::PotentialStereoError;
+use crate::property_values::PropertyValueError;
+use crate::retained_error::RetainedError;
 use crate::ring_errors::RingFindingError;
 use crate::smarts_errors::SmartsParseError;
 use crate::stereo_errors::LegacyStereoError;
@@ -42,7 +47,10 @@ pub(crate) type DescriptorSource = Source<
                             crate::error_framework::ErrorObject<DescriptorSearchCause>,
                             Source<
                                 crate::error_framework::ErrorObject<LegacyStereoError>,
-                                crate::error_framework::ErrorObject<GasteigerChargeError>,
+                                Source<
+                                    crate::error_framework::ErrorObject<GasteigerChargeError>,
+                                    crate::error_framework::ErrorObject<SpacialScoreError>,
+                                >,
                             >,
                         >,
                     >,
@@ -51,6 +59,42 @@ pub(crate) type DescriptorSource = Source<
         >,
     >,
 >;
+
+type SpacialScoreSource = Source<
+    crate::error_framework::ErrorObject<PropertyValueError>,
+    Source<
+        crate::error_framework::ErrorObject<CipRankError>,
+        Source<
+            crate::error_framework::ErrorObject<PotentialStereoError>,
+            crate::error_framework::ErrorObject<BondValueError>,
+        >,
+    >,
+>;
+
+error_projection!(SpacialScoreError, SpacialScoreErrorKind, ck::SpacialScoreError, "descriptors", {
+    NoHeavyAtoms,
+    MissingCipRank { atom },
+    InvalidCipRank { atom, source },
+    CipRank(_),
+    PotentialStereo(_),
+    BondStereo(_),
+}, cause = |inner: &ck::SpacialScoreError| match inner {
+    ck::SpacialScoreError::NoHeavyAtoms | ck::SpacialScoreError::MissingCipRank { .. } => None,
+    ck::SpacialScoreError::InvalidCipRank { source, .. } => Some(PropertyValueError::from_rust(source.clone())),
+    ck::SpacialScoreError::CipRank(source) => Some(CipRankError::from_rust(source.clone())),
+    ck::SpacialScoreError::PotentialStereo(source) => Some(PotentialStereoError::from_rust(source.clone())),
+    ck::SpacialScoreError::BondStereo(source) => Some(BondValueError::from_rust(source.clone())),
+}, source = Option<SpacialScoreSource>, methods = {
+    #[getter]
+    /// Atom index with a missing or invalid legacy CIP rank, if applicable.
+    fn atom(&self) -> Option<usize> {
+        match self.inner {
+            ck::SpacialScoreError::MissingCipRank { atom } |
+            ck::SpacialScoreError::InvalidCipRank { atom, .. } => Some(atom.index()),
+            _ => None,
+        }
+    }
+});
 
 error_projection!(GasteigerChargeError, GasteigerChargeErrorKind, ck::GasteigerChargeError, "descriptors", {
     MissingParameters { element: String, mode: String },
@@ -88,6 +132,7 @@ error_projection!(DescriptorError, DescriptorErrorKind, ck::DescriptorError, "de
     Search { function, source },
     Stereo { function, source },
     GasteigerCharge { source },
+    SpacialScore { source },
     BcutDiagonalRows { field, actual, expected },
     UnsupportedBcutBond { bond, order: BondOrder => |value: &ck::BondOrder| (*value).into() },
     BcutMatrixAllocation { dimension },
@@ -102,6 +147,7 @@ error_projection!(DescriptorError, DescriptorErrorKind, ck::DescriptorError, "de
     ck::DescriptorError::Search { source, .. } => Some(DescriptorSearchCause::from_rust(source.clone())),
     ck::DescriptorError::Stereo { source, .. } => Some(LegacyStereoError::from_rust(source.clone())),
     ck::DescriptorError::GasteigerCharge { source } => Some(GasteigerChargeError::from_rust(source.clone())),
+    ck::DescriptorError::SpacialScore { source } => Some(SpacialScoreError::from_rust(source.clone())),
     ck::DescriptorError::EmptyEStateIndices
     | ck::DescriptorError::MissingFinalHydrogenState { .. }
     | ck::DescriptorError::InvalidConnectivityPath { .. }
@@ -176,9 +222,9 @@ error_projection!(DescriptorError, DescriptorErrorKind, ck::DescriptorError, "de
     } }
 });
 
-error_projection!(DescriptorReadError, DescriptorReadErrorKind, ck::DescriptorReadError, "descriptors", {
+error_projection!(retained DescriptorReadError, DescriptorReadErrorKind, ck::DescriptorReadError, "descriptors", {
     MissingPreparedValence, CachePoisoned, MissingInitializedRings, Algorithm { source },
-}, cause = |inner: &ck::DescriptorReadError| match inner {
+}, cause = |inner: &RetainedError<ck::DescriptorReadError>| match inner.as_ref() {
     ck::DescriptorReadError::Algorithm { source } => Some(DescriptorError::from_rust(source.clone())),
     ck::DescriptorReadError::MissingPreparedValence | ck::DescriptorReadError::CachePoisoned
     | ck::DescriptorReadError::MissingInitializedRings => None,

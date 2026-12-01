@@ -1,32 +1,93 @@
 //! QED calculation following pinned RDKit QED.py and CPython 3.13 summation.
-use crate::{DescriptorError, DescriptorInput, DescriptorResult};
+use crate::{DescriptorError, DescriptorInput, DescriptorResult, reference_math};
 
-#[derive(Debug, Clone, Copy)]
-struct QedProperties {
-    mw: f64,
-    alogp: f64,
-    hba: f64,
-    hbd: f64,
-    psa: f64,
-    rotb: f64,
-    arom: f64,
-    alerts: f64,
+/// The eight QED properties calculated on the molecule after hydrogen removal.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct QedProperties {
+    pub mw: f64,
+    pub alogp: f64,
+    pub hba: u32,
+    pub hbd: u32,
+    pub psa: f64,
+    pub rotb: u32,
+    pub arom: u32,
+    pub alerts: u32,
 }
 
-impl QedProperties {
-    fn values_in_rdkit_order(self) -> [f64; 8] {
-        // RDKit✔️✔️: QEDproperties = namedtuple('QEDproperties', 'MW,ALOGP,HBA,HBD,PSA,ROTB,AROM,ALERTS')
-        [
-            self.mw,
-            self.alogp,
-            self.hba,
-            self.hbd,
-            self.psa,
-            self.rotb,
-            self.arom,
-            self.alerts,
-        ]
-    }
+/// The property-specific asymmetric double-sigmoid transformations for QED.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct QedDesirabilities {
+    pub mw: f64,
+    pub alogp: f64,
+    pub hba: f64,
+    pub hbd: f64,
+    pub psa: f64,
+    pub rotb: f64,
+    pub arom: f64,
+    pub alerts: f64,
+}
+
+/// Weights applied to the logarithms of the eight QED desirabilities.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct QedWeights {
+    pub mw: f64,
+    pub alogp: f64,
+    pub hba: f64,
+    pub hbd: f64,
+    pub psa: f64,
+    pub rotb: f64,
+    pub arom: f64,
+    pub alerts: f64,
+}
+
+impl QedWeights {
+    /// RDKit's default QED weights.
+    pub const MEAN: Self = Self {
+        // RDKit✔️✔️: WEIGHT_MEAN = QEDproperties(0.66, 0.46, 0.05, 0.61, 0.06, 0.65, 0.48, 0.95)
+        mw: 0.66,
+        alogp: 0.46,
+        hba: 0.05,
+        hbd: 0.61,
+        psa: 0.06,
+        rotb: 0.65,
+        arom: 0.48,
+        alerts: 0.95,
+    };
+
+    /// RDKit's maximum QED weight profile.
+    pub const MAX: Self = Self {
+        // RDKit✔️✔️: WEIGHT_MAX = QEDproperties(0.50, 0.25, 0.00, 0.50, 0.00, 0.50, 0.25, 1.00)
+        mw: 0.50,
+        alogp: 0.25,
+        hba: 0.00,
+        hbd: 0.50,
+        psa: 0.00,
+        rotb: 0.50,
+        arom: 0.25,
+        alerts: 1.00,
+    };
+
+    /// Equal weights, called `WEIGHT_NONE` in RDKit.
+    pub const UNIT: Self = Self {
+        // RDKit✔️✔️: WEIGHT_NONE = QEDproperties(1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00)
+        mw: 1.0,
+        alogp: 1.0,
+        hba: 1.0,
+        hbd: 1.0,
+        psa: 1.0,
+        rotb: 1.0,
+        arom: 1.0,
+        alerts: 1.0,
+    };
+}
+
+/// A failure computing the weighted QED score.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum QedScoreError {
+    #[error("QED weights sum to zero")]
+    ZeroWeightSum,
+    #[error("QED exponential overflows in {field}")]
+    Overflow { field: &'static str },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -39,19 +100,6 @@ struct QedAdsParameter {
     f: f64,
     dmax: f64,
 }
-
-const RDKIT_QED_WEIGHT_MEAN: QedProperties = QedProperties {
-    // RDKit✔️✔️: QEDproperties = namedtuple('QEDproperties', 'MW,ALOGP,HBA,HBD,PSA,ROTB,AROM,ALERTS')
-    // RDKit✔️✔️: WEIGHT_MEAN = QEDproperties(0.66, 0.46, 0.05, 0.61, 0.06, 0.65, 0.48, 0.95)
-    mw: 0.66,
-    alogp: 0.46,
-    hba: 0.05,
-    hbd: 0.61,
-    psa: 0.06,
-    rotb: 0.65,
-    arom: 0.48,
-    alerts: 0.95,
-};
 
 const RDKIT_QED_ALIPHATIC_RINGS_SMARTS: &str = "[$([A;R][!a])]";
 const RDKIT_QED_ACCEPTOR_SMARTS: &[&str] = &[
@@ -278,10 +326,10 @@ const RDKIT_QED_ADS_PARAMETERS: [QedAdsParameter; 8] = [
     },
 ];
 
-fn rdkit_qed_exp(x: f64, field: &'static str) -> DescriptorResult<f64> {
+fn rdkit_qed_exp(x: f64, field: &'static str) -> Result<f64, QedScoreError> {
     // CPython 3.13.12 Modules/mathmodule.c, math_1 (math.exp: can_overflow=1).
     // CPython✔️✔️: r = (*func)(x);
-    let result = x.exp();
+    let result = reference_math::exp(x);
     // CPython✔️✔️: if (Py_IS_INFINITY(r) && Py_IS_FINITE(x)) {
     // CPython✔️✔️:     if (can_overflow)
     // CPython✔️✔️:         PyErr_SetString(PyExc_OverflowError,
@@ -289,15 +337,12 @@ fn rdkit_qed_exp(x: f64, field: &'static str) -> DescriptorResult<f64> {
     // exp has no real-domain singularity: NaN and infinite inputs remain valid;
     // underflow returns zero. One exp and constant-time checks, no allocation.
     if result.is_infinite() && x.is_finite() {
-        return Err(DescriptorError::MathOverflow {
-            function: "qed",
-            field,
-        });
+        return Err(QedScoreError::Overflow { field });
     }
     Ok(result)
 }
 
-fn rdkit_qed_ads(x: f64, p: QedAdsParameter, field: &'static str) -> DescriptorResult<f64> {
+fn rdkit_qed_ads(x: f64, p: QedAdsParameter, field: &'static str) -> Result<f64, QedScoreError> {
     // RDKit✔️✔️: def ads(x, adsParameter):
     // RDKit✔️✔️:   """ ADS function """
     // RDKit✔️✔️:   p = adsParameter
@@ -312,9 +357,8 @@ fn rdkit_qed_ads(x: f64, p: QedAdsParameter, field: &'static str) -> DescriptorR
 }
 
 fn rdkit_qed_python313_sum(values: impl IntoIterator<Item = f64>) -> f64 {
-    // RDKit 2026.03.1 QED parity is pinned to CPython 3.13.12 because QED.py
-    // delegates both reductions to builtins.sum(), whose float algorithm
-    // changed in CPython 3.12.
+    // The QED reference uses CPython 3.13.12. QED.py delegates both
+    // reductions to builtins.sum(), whose float algorithm changed in 3.12.
     // CPython✔️✔️: if (PyFloat_CheckExact(result)) {
     // CPython✔️✔️:     double f_result = PyFloat_AS_DOUBLE(result);
     // CPython✔️✔️:     double c = 0.0;
@@ -371,7 +415,13 @@ fn rdkit_qed_python313_sum(values: impl IntoIterator<Item = f64>) -> f64 {
     result
 }
 
-fn qed_properties(original: &DescriptorInput<'_>) -> DescriptorResult<QedProperties> {
+fn with_qed_prepared_input<T>(
+    original: &DescriptorInput<'_>,
+    evaluate: impl FnOnce(
+        &DescriptorInput<'_>,
+        &cosmolkit_search::QueryMatchContext<'_>,
+    ) -> DescriptorResult<T>,
+) -> DescriptorResult<T> {
     // RDKit❗✔️: def properties(mol):
     // RDKit❗✔️:   mol = Chem.RemoveHs(mol)
     // Existing source RemoveHs performs all structural/state transitions on
@@ -422,21 +472,79 @@ fn qed_properties(original: &DescriptorInput<'_>) -> DescriptorResult<QedPropert
         valence,
         rings,
     );
-    let mut memo = crate::DescriptorComputedState::default();
     let context = crate::patterns::prepared_context(&input, "qed")?;
+    evaluate(&input, &context)
+}
+
+/// Calculate all eight QED properties from one RemoveHs-prepared input.
+pub fn qed_properties(input: &DescriptorInput<'_>) -> DescriptorResult<QedProperties> {
+    with_qed_prepared_input(input, qed_properties_prepared)
+}
+
+/// Count acceptor matches using QED's SMARTS, not the general HBA definition.
+pub fn qed_hba(input: &DescriptorInput<'_>) -> DescriptorResult<u32> {
+    with_qed_prepared_input(input, qed_hba_prepared)
+}
+
+/// Count SSSR rings after deleting QED's aliphatic-ring matches.
+pub fn qed_aromatic_ring_count(input: &DescriptorInput<'_>) -> DescriptorResult<u32> {
+    with_qed_prepared_input(input, qed_arom_prepared)
+}
+
+/// Count distinct matching QED structural-alert rules.
+pub fn qed_structural_alert_count(input: &DescriptorInput<'_>) -> DescriptorResult<u32> {
+    with_qed_prepared_input(input, qed_alerts_prepared)
+}
+
+fn qed_properties_prepared(
+    input: &DescriptorInput<'_>,
+    context: &cosmolkit_search::QueryMatchContext<'_>,
+) -> DescriptorResult<QedProperties> {
+    let mut memo = crate::DescriptorComputedState::default();
+
     // RDKit❗✔️:   qedProperties = QEDproperties(
     // RDKit❗✔️:     MW=rdmd._CalcMolWt(mol),
     let mw = crate::molecular_weight_with_valence(input.topology(), false, Some(input.valence()))?;
     // RDKit❗✔️:     ALOGP=Crippen.MolLogP(mol),
-    let alogp = crate::crippen_totals(&input, true, false, &mut memo)?.logp;
+    let alogp = crate::crippen_totals(input, true, false, &mut memo)?.logp;
     // RDKit❗✔️:     HBA=sum(
     // RDKit❗✔️:       len(mol.GetSubstructMatches(pattern)) for pattern in Acceptors
     // RDKit❗✔️:       if mol.HasSubstructMatch(pattern)),
+    let hba = qed_hba_prepared(input, context)?;
+    // RDKit❗✔️:     HBD=rdmd.CalcNumHBD(mol),
+    let hbd = crate::num_hbd_prepared(input)?;
+    // RDKit❗✔️:     PSA=MolSurf.TPSA(mol),
+    let psa = crate::tpsa(input, false, false, &mut memo)?;
+    // RDKit❗✔️:     ROTB=rdmd.CalcNumRotatableBonds(mol, rdmd.NumRotatableBondsOptions.Strict),
+    let rotb = crate::num_rotatable_bonds_prepared(input, crate::RotatableBondsOptions::Strict)?;
+    // RDKit❗✔️:     AROM=len(Chem.GetSSSR(Chem.DeleteSubstructs(Chem.Mol(mol), AliphaticRings))),
+    let arom = qed_arom_prepared(input, context)?;
+    // RDKit❗✔️:     ALERTS=sum(1 for alert in StructuralAlerts if mol.HasSubstructMatch(alert)),
+    let alerts = qed_alerts_prepared(input, context)?;
+
+    // RDKit❗✔️:   )
+    // RDKit❗✔️:   return qedProperties
+    Ok(QedProperties {
+        mw,
+        alogp,
+        hba,
+        hbd,
+        psa,
+        rotb,
+        arom,
+        alerts,
+    })
+}
+
+fn qed_hba_prepared(
+    input: &DescriptorInput<'_>,
+    context: &cosmolkit_search::QueryMatchContext<'_>,
+) -> DescriptorResult<u32> {
     let mut hba = 0u32;
     for &pattern in RDKIT_QED_ACCEPTOR_SMARTS {
-        if qed_has_match(&input, pattern, &context)? {
+        if qed_has_match(input, pattern, context)? {
             let matches = crate::patterns::count_pattern_matches_with_context(
-                &input, "qed", pattern, &context,
+                input, "qed", pattern, context,
             )?;
             hba = hba
                 .checked_add(matches)
@@ -446,33 +554,20 @@ fn qed_properties(original: &DescriptorInput<'_>) -> DescriptorResult<QedPropert
                 })?;
         }
     }
-    // RDKit❗✔️:     HBD=rdmd.CalcNumHBD(mol),
-    let hbd = crate::num_hbd_prepared(&input)?;
-    // RDKit❗✔️:     PSA=MolSurf.TPSA(mol),
-    let psa = crate::tpsa(&input, false, false, &mut memo)?;
-    // RDKit❗✔️:     ROTB=rdmd.CalcNumRotatableBonds(mol, rdmd.NumRotatableBondsOptions.Strict),
-    let rotb = crate::num_rotatable_bonds_prepared(&input, crate::RotatableBondsOptions::Strict)?;
-    // RDKit❗✔️:     AROM=len(Chem.GetSSSR(Chem.DeleteSubstructs(Chem.Mol(mol), AliphaticRings))),
-    let arom = qed_arom(&input, &context)?;
-    // RDKit❗✔️:     ALERTS=sum(1 for alert in StructuralAlerts if mol.HasSubstructMatch(alert)),
+    Ok(hba)
+}
+
+fn qed_alerts_prepared(
+    input: &DescriptorInput<'_>,
+    context: &cosmolkit_search::QueryMatchContext<'_>,
+) -> DescriptorResult<u32> {
     let mut alerts = 0u32;
     for &pattern in RDKIT_QED_STRUCTURAL_ALERT_SMARTS {
-        if qed_has_match(&input, pattern, &context)? {
+        if qed_has_match(input, pattern, context)? {
             alerts += 1;
         }
     }
-    // RDKit❗✔️:   )
-    // RDKit❗✔️:   return qedProperties
-    Ok(QedProperties {
-        mw,
-        alogp,
-        hba: f64::from(hba),
-        hbd: f64::from(hbd),
-        psa,
-        rotb: f64::from(rotb),
-        arom: f64::from(arom),
-        alerts: f64::from(alerts),
-    })
+    Ok(alerts)
 }
 
 fn qed_has_match(
@@ -506,7 +601,7 @@ fn qed_has_match(
     Ok(!matches.is_empty())
 }
 
-fn qed_arom(
+fn qed_arom_prepared(
     input: &DescriptorInput<'_>,
     context: &cosmolkit_search::QueryMatchContext<'_>,
 ) -> DescriptorResult<u32> {
@@ -532,6 +627,59 @@ fn qed_arom(
     })
 }
 
+impl QedProperties {
+    /// Calculate each property's desirability using the corresponding RDKit ADS parameters.
+    ///
+    /// Reports the first component whose exponential overflows.
+    pub fn desirabilities(&self) -> Result<QedDesirabilities, QedScoreError> {
+        // RDKit✔️✔️:   d = [ads(pi, adsParameters[name]) for name, pi in qedProperties._asdict().items()]
+        let [mw, alogp, hba, hbd, psa, rotb, arom, alerts] = RDKIT_QED_ADS_PARAMETERS;
+        Ok(QedDesirabilities {
+            mw: rdkit_qed_ads(self.mw, mw, "MW")?,
+            alogp: rdkit_qed_ads(self.alogp, alogp, "ALOGP")?,
+            hba: rdkit_qed_ads(f64::from(self.hba), hba, "HBA")?,
+            hbd: rdkit_qed_ads(f64::from(self.hbd), hbd, "HBD")?,
+            psa: rdkit_qed_ads(self.psa, psa, "PSA")?,
+            rotb: rdkit_qed_ads(f64::from(self.rotb), rotb, "ROTB")?,
+            arom: rdkit_qed_ads(f64::from(self.arom), arom, "AROM")?,
+            alerts: rdkit_qed_ads(f64::from(self.alerts), alerts, "ALERTS")?,
+        })
+    }
+
+    /// Score these properties without reading the source molecule.
+    ///
+    /// Reports an overflowing exponential or a zero compensated weight sum.
+    /// Signed and nonfinite weights otherwise participate in the calculation.
+    pub fn score(&self, weights: QedWeights) -> Result<f64, QedScoreError> {
+        let d = self.desirabilities()?;
+        // Pair by field identity, then reduce in RDKit order.
+        let terms = [
+            (weights.mw, d.mw),
+            (weights.alogp, d.alogp),
+            (weights.hba, d.hba),
+            (weights.hbd, d.hbd),
+            (weights.psa, d.psa),
+            (weights.rotb, d.rotb),
+            (weights.arom, d.arom),
+            (weights.alerts, d.alerts),
+        ];
+
+        // RDKit✔️✔️:   t = sum(wi * math.log(di) for wi, di in zip(w, d))
+        let t = rdkit_qed_python313_sum(
+            terms
+                .into_iter()
+                .map(|(wi, di)| wi * reference_math::ln(di)),
+        );
+        // RDKit✔️✔️:   return math.exp(t / sum(w))
+        let total = rdkit_qed_python313_sum(terms.into_iter().map(|(wi, _)| wi));
+        if total == 0.0 {
+            return Err(QedScoreError::ZeroWeightSum);
+        }
+
+        rdkit_qed_exp(t / total, "QED")
+    }
+}
+
 pub fn qed(input: &DescriptorInput<'_>) -> DescriptorResult<f64> {
     // RDKit✔️✔️: def qed(mol, w=WEIGHT_MEAN, qedProperties=None):
     // RDKit✔️✔️:   """ Calculate the weighted sum of ADS mapped properties
@@ -549,32 +697,19 @@ pub fn qed(input: &DescriptorInput<'_>) -> DescriptorResult<f64> {
     // RDKit✔️✔️:   """
     // RDKit✔️✔️:   if qedProperties is None:
     // RDKit✔️✔️:     qedProperties = properties(mol)
-    let qed_properties = qed_properties(input)?;
-    // RDKit✔️✔️:   d = [ads(pi, adsParameters[name]) for name, pi in qedProperties._asdict().items()]
-    let values = qed_properties.values_in_rdkit_order();
-    let d = values
-        .into_iter()
-        .zip(RDKIT_QED_ADS_PARAMETERS)
-        .zip(["MW", "ALOGP", "HBA", "HBD", "PSA", "ROTB", "AROM", "ALERTS"])
-        .map(|((pi, parameter), field)| rdkit_qed_ads(pi, parameter, field))
-        .collect::<DescriptorResult<Vec<_>>>()?;
-    // RDKit✔️✔️:   t = sum(wi * math.log(di) for wi, di in zip(w, d))
-    let weights = RDKIT_QED_WEIGHT_MEAN.values_in_rdkit_order();
-    let t = rdkit_qed_python313_sum(
-        weights
-            .iter()
-            .copied()
-            .zip(d.iter().copied())
-            .map(|(wi, di)| wi * di.ln()),
-    );
-    // RDKit✔️✔️:   return math.exp(t / sum(w))
-    rdkit_qed_exp(t / rdkit_qed_python313_sum(weights), "QED")
+    match qed_properties(input)?.score(QedWeights::MEAN) {
+        Ok(score) => Ok(score),
+        Err(QedScoreError::Overflow { field }) => Err(DescriptorError::MathOverflow {
+            function: "qed",
+            field,
+        }),
+        Err(QedScoreError::ZeroWeightSum) => unreachable!("mean QED weights have a nonzero sum"),
+    }
 }
 
 #[cfg(test)]
 mod original_condition_tests {
     use super::*;
-    use crate::original_condition_fixture::{Fixture, assert_f64_bits, assert_slice_bits};
     #[test]
     fn qed_exp_preserves_cpython_overflow_and_nonfinite_input_rules() {
         assert_eq!(rdkit_qed_exp(0.0, "ALOGP").unwrap(), 1.0);
@@ -588,25 +723,141 @@ mod original_condition_tests {
         for x in [710.0, 784.3035647647276, f64::MAX] {
             assert_eq!(
                 rdkit_qed_exp(x, "ALOGP"),
-                Err(DescriptorError::MathOverflow {
-                    function: "qed",
-                    field: "ALOGP",
-                })
+                Err(QedScoreError::Overflow { field: "ALOGP" })
             );
         }
         assert!(rdkit_qed_exp(709.0, "ALOGP").unwrap().is_finite());
         assert_eq!(
             rdkit_qed_ads(-447.16499999999553, RDKIT_QED_ADS_PARAMETERS[1], "ALOGP"),
-            Err(DescriptorError::MathOverflow {
-                function: "qed",
-                field: "ALOGP"
-            })
+            Err(QedScoreError::Overflow { field: "ALOGP" })
         );
     }
     #[test]
     fn qed_sum_matches_pinned_cpython_313_compensated_float_sum() {
         let actual = rdkit_qed_python313_sum([1.0e16, 1.0, -1.0e16]);
         assert_eq!(actual.to_bits(), 1.0_f64.to_bits());
+    }
+
+    #[test]
+    fn rescoring_distinguishes_component_overflow_from_final_overflow() {
+        let weights = QedWeights {
+            mw: -1.0,
+            alogp: 0.0,
+            hba: 0.0,
+            hbd: 1.0001,
+            psa: 0.0,
+            rotb: 0.0,
+            arom: 0.0,
+            alerts: 0.0,
+        };
+        let mut properties = aspirin_properties();
+        assert_eq!(
+            properties.score(weights),
+            Err(QedScoreError::Overflow { field: "QED" })
+        );
+        properties.alogp = -447.16499999999553;
+        let cancelling = QedWeights {
+            hbd: 1.0,
+            ..weights
+        };
+        assert_eq!(
+            properties.score(cancelling),
+            Err(QedScoreError::Overflow { field: "ALOGP" })
+        );
+    }
+
+    fn aspirin_properties() -> QedProperties {
+        // Detached values from RDKit 2026.09.2 QED.properties for aspirin.
+        QedProperties {
+            mw: 180.15899999999996,
+            alogp: 1.3101,
+            hba: 4,
+            hbd: 1,
+            psa: 63.60000000000001,
+            rotb: 2,
+            arom: 1,
+            alerts: 2,
+        }
+    }
+
+    #[test]
+    fn detached_qed_desirabilities_and_weight_profiles() {
+        let properties = aspirin_properties();
+        let d = properties.desirabilities().unwrap();
+
+        assert_eq!(d.mw.to_bits(), 0x3fd5892380d06ac2);
+        assert_eq!(d.alogp.to_bits(), 0x3feb16bdc54a5589);
+        assert_eq!(d.hba.to_bits(), 0x3fec5e51a859bccd);
+        assert_eq!(d.hbd.to_bits(), 0x3fef9232989199c9);
+        assert_eq!(d.psa.to_bits(), 0x3fef3ec96c1e31a9);
+        assert_eq!(d.rotb.to_bits(), 0x3febda30b40ff311);
+        assert_eq!(d.arom.to_bits(), 0x3fea799241b85826);
+        assert_eq!(d.alerts.to_bits(), 0x3fcee5fea5258d49);
+
+        let custom = QedWeights {
+            mw: 0.1,
+            alogp: -0.3,
+            hba: 0.5,
+            hbd: 0.7,
+            psa: 0.2,
+            rotb: 0.4,
+            arom: 0.6,
+            alerts: 0.8,
+        };
+        for (weights, expected_bits) in [
+            (QedWeights::MEAN, 0x3fe19a9906b3be6f),
+            (QedWeights::MAX, 0x3fdf7420cd54b5e0),
+            (QedWeights::UNIT, 0x3fe58c84479b4720),
+            (custom, 0x3fe3cd975100477b),
+        ] {
+            assert_eq!(properties.score(weights).unwrap().to_bits(), expected_bits);
+        }
+    }
+
+    #[test]
+    fn detached_qed_accepts_signed_and_nan_weights_but_errors_on_cancellation() {
+        let properties = aspirin_properties();
+        let cancellation = QedWeights {
+            mw: 1.0,
+            alogp: -1.0,
+            hba: 0.0,
+            hbd: 0.0,
+            psa: 0.0,
+            rotb: 0.0,
+            arom: 0.0,
+            alerts: 0.0,
+        };
+        let compensated_cancellation = QedWeights {
+            mw: 1.0e16,
+            alogp: 1.0,
+            hba: -1.0e16,
+            hbd: -1.0,
+            ..cancellation
+        };
+        for weights in [cancellation, compensated_cancellation] {
+            assert_eq!(properties.score(weights), Err(QedScoreError::ZeroWeightSum));
+        }
+
+        let negative_unit = QedWeights {
+            mw: -1.0,
+            alogp: -1.0,
+            hba: -1.0,
+            hbd: -1.0,
+            psa: -1.0,
+            rotb: -1.0,
+            arom: -1.0,
+            alerts: -1.0,
+        };
+        assert_eq!(
+            properties.score(negative_unit).unwrap().to_bits(),
+            properties.score(QedWeights::UNIT).unwrap().to_bits()
+        );
+
+        let nan_weight = QedWeights {
+            mw: f64::NAN,
+            ..QedWeights::UNIT
+        };
+        assert!(properties.score(nan_weight).unwrap().is_nan());
     }
 }
 
@@ -797,7 +1048,19 @@ mod original_qed_source_conditions {
             molecule.properties.clone(),
         );
         let properties = qed_properties(&molecule.input()).unwrap();
-        assert_eq!(properties.values_in_rdkit_order(), [0.0; 8]);
+        assert_eq!(
+            properties,
+            QedProperties {
+                mw: 0.0,
+                alogp: 0.0,
+                hba: 0,
+                hbd: 0,
+                psa: 0.0,
+                rotb: 0,
+                arom: 0,
+                alerts: 0,
+            }
+        );
         assert_eq!(
             qed(&molecule.input()).unwrap().to_bits(),
             0x3fd5b91db87826fc
@@ -812,12 +1075,12 @@ mod original_qed_source_conditions {
         let cases = [
             (
                 "c1cc2ccc1Cn1cc[n+](c1)Cc1ccc(cc1)C[n+]1ccn(c1)Cc1ccc(cc1)O2",
-                6.0,
+                6,
                 0x3fd51cef6aee9da4,
             ),
             (
                 "COC(=O)c1cc2cc(c1)Cn1cc[n+](c1)Cc1ccc(cc1)-c1ccc(cc1)C[n+]1ccn(c1)Cc1cc(cc(C(=O)OC)c1)Cn1cc[n+](c1)Cc1ccc(cc1)-c1ccc(cc1)C[n+]1ccn(c1)C2.[Cl-].[Cl-].[Cl-].[Cl-]",
-                11.0,
+                11,
                 0x3fc09baf58464657,
             ),
         ];
@@ -837,6 +1100,70 @@ mod original_qed_source_conditions {
     fn qed_properties_none_input_is_unrepresentable_in_rust_core_api() {
         let _: fn(&DescriptorInput<'_>) -> DescriptorResult<f64> = qed;
         let _: fn(&DescriptorInput<'_>) -> DescriptorResult<QedProperties> = qed_properties;
+    }
+
+    #[test]
+    fn independent_qed_counts_match_grouped_components() {
+        for (smiles, expected) in [
+            ("CC(=O)O", [2, 0, 0]),
+            ("c1ccc2cccc-2cc1", [0, 2, 0]),
+            ("CC(=O)Oc1ccccc1C(=O)O", [4, 1, 2]),
+            ("C=C.C=C", [0, 0, 1]),
+        ] {
+            let molecule = Fixture::from_smiles(smiles);
+            let input = molecule.input();
+            let properties = qed_properties(&input).unwrap();
+
+            assert_eq!(
+                [properties.hba, properties.arom, properties.alerts],
+                expected,
+                "{smiles}"
+            );
+            assert_eq!(
+                [
+                    qed_hba(&input).unwrap(),
+                    qed_aromatic_ring_count(&input).unwrap(),
+                    qed_structural_alert_count(&input).unwrap(),
+                ],
+                expected,
+                "{smiles}"
+            );
+        }
+    }
+
+    #[test]
+    fn qed_removes_explicit_hydrogens_without_changing_the_source() {
+        let parsed = cosmolkit_smiles::parse_smiles_complete_source(
+            "[H]OC([H])([H])C([H])([H])[H]",
+            &cosmolkit_smiles::SmilesParseParams {
+                remove_hs: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let valence = cosmolkit_core::assign_valence_with_options_for_topology(
+            &parsed.topology,
+            cosmolkit_core::ValenceModel::RdkitLike,
+            false,
+        )
+        .unwrap();
+        let rings =
+            cosmolkit_core::symmetrized_sssr(&parsed.topology, &Default::default()).unwrap();
+        let input = DescriptorInput::new(
+            &parsed.topology,
+            &parsed.coordinates,
+            &parsed.properties,
+            &valence,
+            &rings,
+        );
+        let before = parsed.topology.clone();
+        assert_eq!(before.atoms.len(), 9);
+
+        let properties = qed_properties(&input).unwrap();
+        assert_eq!(properties.rotb, 0);
+        assert_eq!(properties.hba, 1);
+        assert_eq!(qed_hba(&input).unwrap(), 1);
+        assert_eq!(parsed.topology, before);
     }
 
     fn structural_alert_hits(smiles: &str) -> Vec<usize> {

@@ -1,9 +1,9 @@
 //! GraphDescriptors.py/Graphs.py information content, RDKit 2026.09.2.
 //! Copyright (C) 2001-2022 Greg Landrum and other RDKit contributors (BSD).
 //! NumPy reduction and OpenBLAS operation-order portions retain their notices in LICENSE.
+use crate::reference_math;
 use cosmolkit_model::TopologyBlock;
 use std::fmt;
-mod entropy_log;
 mod exact;
 mod lapack_blas;
 mod lapack_blas_level3;
@@ -470,7 +470,7 @@ fn info_entropy(values: &[f64]) -> f64 {
     for &value in values {
         let probability = value / total;
         if probability != 0.0 {
-            accum += -probability * entropy_log::probability_ln(probability);
+            accum += -probability * reference_math::ln(probability);
         }
     }
     accum / std::f64::consts::LN_2

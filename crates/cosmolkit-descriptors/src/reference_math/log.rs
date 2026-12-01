@@ -1,4 +1,4 @@
-//! Binary64 logarithm for the nonzero probabilities in Ipc's entropy sum.
+//! Binary64 logarithm for the pinned descriptor reference.
 //!
 //! Adapted from musl v1.2.5, src/math/{log.c,log_data.c}, at
 //! 0784374d561435f7c787a555aeab8ede699ed298. Copyright (c) 2018, Arm Limited.
@@ -6,7 +6,7 @@
 //! Explicit fused operations select the rounding of the pinned RDKit reference
 //! on every target, including WASM targets without a hardware FMA.
 
-pub(super) fn probability_ln(x: f64) -> f64 {
+pub(crate) fn ln(x: f64) -> f64 {
     // musl✔️✔️: if (ix * 2 == 0)
     // musl✔️✔️:     return __math_divzero(1);
     // musl✔️✔️: if (ix == asuint64(INFINITY)) /* log(inf) == inf.  */
@@ -24,8 +24,9 @@ pub(super) fn probability_ln(x: f64) -> f64 {
         return invalid / invalid;
     }
     // musl✔️✔️: #define LO asuint64(1.0 - 0x1p-4)
+    // musl✔️✔️: #define HI asuint64(1.0 + 0x1.09p-4)
     // musl✔️✔️: if (predict_false(ix - LO < HI - LO)) {
-    if x >= 1.0 - 1.0 / 16.0 {
+    if (0.9375..1.064697265625).contains(&x) {
         return near_one(x);
     }
 
@@ -112,12 +113,12 @@ fn near_one(x: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::probability_ln;
+    use super::ln;
 
     #[test]
-    fn probability_log_matches_the_reference_at_rounding_boundaries() {
-        // The two probabilities on either side of 15/16 exercise different
-        // reductions. The last two distinguish fused from unfused evaluation.
+    fn logarithm_matches_the_reference_at_rounding_boundaries() {
+        // Exercise both ends of the near-one polynomial as well as inputs
+        // distinguishing fused from unfused evaluation.
         for (x, logarithm) in [
             (1_u64, 0xc087_4385_446d_71c3),
             (1.0_f64.to_bits(), 0),
@@ -125,8 +126,11 @@ mod tests {
             (0x3fee_0000_0000_0000, 0xbfb0_8598_b59e_3a07),
             (0x3fe9_718a_85f7_e4c4, 0xbfcd_58e0_83de_7cbe),
             (0x3fee_0877_aaa6_1fe9, 0xbfb0_3d61_7a32_28ae),
+            (0x3ff1_08ff_ffff_ffff, 0x3fb0_0c7c_1418_4eb6),
+            (0x3ff1_0900_0000_0000, 0x3fb0_0c7c_1418_4ec5),
+            (3.0_f64.to_bits(), 0x3ff1_93ea_7aad_030b),
         ] {
-            assert_eq!(probability_ln(f64::from_bits(x)).to_bits(), logarithm);
+            assert_eq!(ln(f64::from_bits(x)).to_bits(), logarithm);
         }
     }
 }

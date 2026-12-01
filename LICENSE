@@ -1,7 +1,7 @@
 MIT License
 
 Copyright (c) 2026 COSMolKit Contributors
-Copyright (c) 2018, Arm Limited (Ipc entropy logarithm and lookup table)
+Copyright (c) 2018, Arm Limited (descriptor logarithm, exponential, power and lookup tables)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -20,6 +20,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Third-party notice for the base-10 logarithm reduction in
+crates/cosmolkit-descriptors/src/reference_math.rs:
+
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
 
 Third-party notice: the graph characteristic-polynomial calculation in
 crates/cosmolkit-descriptors/src/ipc/exact.rs is adapted from cuik-molmaker and RDKit.
@@ -228,6 +238,8 @@ MolSurf.cpp: Copyright (C) 2007-2023 Greg Landrum.
 EState.cpp and MiscDescriptors.cpp: Copyright (C) 2026 Glysade LLC and contributors.
 FragmentDescriptors.csv: Copyright (C) 2002 Rational Discovery LLC.
 Fragments.py: Copyright (C) 2002-2010 Greg Landrum and Rational Discovery LLC.
+InfoGainFuncs.h: Copyright (C) 2003 Rational Discovery LLC.
+SAScore.cpp and Data/SA_Score/fpscores.bin: Copyright (C) 2026 RDKit contributors.
 
 BSD 3-Clause License
 
@@ -993,6 +1005,37 @@ with the distribution.
 nor the names of its contributors may be used to endorse or promote
 products derived from this software without specific prior written
 permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+RDKit Contrib SA Score (sascorer.py and its fragment model):
+
+Copyright (c) 2013, Novartis Institutes for BioMedical Research Inc.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Novartis Institutes for BioMedical Research Inc.
+      nor the names of its contributors may be used to endorse or promote
+      products derived from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
 "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT

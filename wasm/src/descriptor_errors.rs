@@ -1,5 +1,5 @@
 //! Descriptor errors preserve prepared-state failures and actual algorithm sources.
-use crate::errors::{enum_error, exception};
+use crate::errors::{child, enum_error, exception};
 use crate::storage::ReadonlyValue;
 use cosmolkit as ck;
 use wasm_bindgen::{JsCast, prelude::*};
@@ -23,10 +23,15 @@ extern "C" {
     #[derive(Clone)]
     pub type DescriptorSearchSource;
     #[wasm_bindgen(
-        typescript_type = "TopologyEditError | TopologyValidationError | PathError | HydrogenError | ValenceError | RingFindingError | DescriptorSearchCause | LegacyStereoError | GasteigerChargeError"
+        typescript_type = "TopologyEditError | TopologyValidationError | PathError | HydrogenError | ValenceError | RingFindingError | DescriptorSearchCause | LegacyStereoError | GasteigerChargeError | SpacialScoreError"
     )]
     #[derive(Clone)]
     pub type DescriptorSource;
+    #[wasm_bindgen(
+        typescript_type = "PropertyValueError | CipRankError | PotentialStereoError | BondValueError"
+    )]
+    #[derive(Clone)]
+    pub type SpacialScoreSource;
     #[wasm_bindgen(typescript_type = "ValenceError")]
     #[derive(Clone)]
     pub type GasteigerChargeSource;
@@ -92,6 +97,47 @@ enum_error!(GasteigerChargeError,GasteigerChargeErrorKind,ck::GasteigerChargeErr
     #[wasm_bindgen(getter)] pub fn source(&self)->Option<GasteigerChargeSource>{gasteiger_source(&self.inner)}
 },source=GasteigerChargeSource,cause=gasteiger_source);
 
+fn spacial_score_source(
+    owner: &ReadonlyValue<ck::SpacialScoreError>,
+) -> Option<SpacialScoreSource> {
+    use ck::SpacialScoreError as E;
+    Some(match owner.as_ref() {
+        E::InvalidCipRank { .. } => {
+            source_field!(
+                owner,
+                E::InvalidCipRank,
+                crate::model_errors::PropertyValueError
+            )
+        }
+        E::CipRank(_) => child!(owner, E::CipRank, crate::cip_rank_errors::CipRankError),
+        E::PotentialStereo(_) => child!(
+            owner,
+            E::PotentialStereo,
+            crate::potential_stereo_errors::PotentialStereoError
+        ),
+        E::BondStereo(_) => child!(owner, E::BondStereo, crate::model_errors::BondValueError),
+        E::NoHeavyAtoms | E::MissingCipRank { .. } => return None,
+    })
+}
+
+enum_error!(SpacialScoreError, SpacialScoreErrorKind, ck::SpacialScoreError, {
+    NoHeavyAtoms => ck::SpacialScoreError::NoHeavyAtoms,
+    MissingCipRank => ck::SpacialScoreError::MissingCipRank { .. },
+    InvalidCipRank => ck::SpacialScoreError::InvalidCipRank { .. },
+    CipRank => ck::SpacialScoreError::CipRank(_),
+    PotentialStereo => ck::SpacialScoreError::PotentialStereo(_),
+    BondStereo => ck::SpacialScoreError::BondStereo(_),
+}, {
+    #[wasm_bindgen(getter)]
+    pub fn atom(&self) -> Option<usize> {
+        match self.inner.as_ref() {
+            ck::SpacialScoreError::MissingCipRank { atom }
+            | ck::SpacialScoreError::InvalidCipRank { atom, .. } => Some(atom.index()),
+            _ => None,
+        }
+    }
+}, source = SpacialScoreSource, cause = spacial_score_source);
+
 fn source(owner: &ReadonlyValue<ck::DescriptorError>) -> Option<DescriptorSource> {
     use ck::DescriptorError as E;
     Some(match owner.as_ref() {
@@ -120,11 +166,13 @@ fn source(owner: &ReadonlyValue<ck::DescriptorError>) -> Option<DescriptorSource
         E::GasteigerCharge { .. } => {
             source_field!(owner, E::GasteigerCharge, GasteigerChargeError)
         }
+        E::SpacialScore { .. } => source_field!(owner, E::SpacialScore, SpacialScoreError),
         _ => return None,
     })
 }
 enum_error!(DescriptorError,DescriptorErrorKind,ck::DescriptorError,{
     EmptyEStateIndices=>ck::DescriptorError::EmptyEStateIndices,
+    SpacialScore=>ck::DescriptorError::SpacialScore{..},
     TopologyEdit=>ck::DescriptorError::TopologyEdit{..},MissingFinalHydrogenState=>ck::DescriptorError::MissingFinalHydrogenState{..},InvalidConnectivityPath=>ck::DescriptorError::InvalidConnectivityPath{..},InvalidTopology=>ck::DescriptorError::InvalidTopology{..},Path=>ck::DescriptorError::Path{..},InvalidHallKierContributionRows=>ck::DescriptorError::InvalidHallKierContributionRows{..},MissingComputedScalar=>ck::DescriptorError::MissingComputedScalar{..},MissingLabuteHydrogens=>ck::DescriptorError::MissingLabuteHydrogens{..},MissingLabuteAsa=>ck::DescriptorError::MissingLabuteAsa{..},MismatchedBinArrays=>ck::DescriptorError::MismatchedBinArrays{..},CrippenParamNumeric=>ck::DescriptorError::CrippenParamNumeric{..},MissingCrippenMrContributions=>ck::DescriptorError::MissingCrippenMrContributions{..},MissingCrippenMr=>ck::DescriptorError::MissingCrippenMr{..},InvalidCrippenOptionalRows=>ck::DescriptorError::InvalidCrippenOptionalRows{..},MissingCrippenDefaultPattern=>ck::DescriptorError::MissingCrippenDefaultPattern{..},Hydrogens=>ck::DescriptorError::Hydrogens{..},CountOverflow=>ck::DescriptorError::CountOverflow{..},MathOverflow=>ck::DescriptorError::MathOverflow{..},Valence=>ck::DescriptorError::Valence{..},InvalidValenceRows=>ck::DescriptorError::InvalidValenceRows{..},Unsupported=>ck::DescriptorError::Unsupported{..},Ring=>ck::DescriptorError::Ring{..},Search=>ck::DescriptorError::Search{..},Stereo=>ck::DescriptorError::Stereo{..},GasteigerCharge=>ck::DescriptorError::GasteigerCharge{..},
     BcutDiagonalRows=>ck::DescriptorError::BcutDiagonalRows{..}, UnsupportedBcutBond=>ck::DescriptorError::UnsupportedBcutBond{..},
     BcutMatrixAllocation=>ck::DescriptorError::BcutMatrixAllocation{..}, BcutNonConvergence=>ck::DescriptorError::BcutNonConvergence{..}

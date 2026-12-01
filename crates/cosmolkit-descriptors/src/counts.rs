@@ -113,3 +113,53 @@ pub(crate) fn num_atoms_kernel(
 pub fn num_atoms_prepared(input: &DescriptorInput<'_>) -> DescriptorResult<u32> {
     num_atoms_kernel(input.topology(), input.valence())
 }
+
+/// Outer-shell electrons minus formal charge, including each attached H.
+pub fn num_valence_electrons(
+    topology: &TopologyBlock,
+    assignment: &ValenceAssignment,
+) -> DescriptorResult<i64> {
+    const FUNCTION: &str = "num_valence_electrons";
+    let valence = prepared_valence(topology, Some(assignment), FUNCTION)?;
+    let mut result = 0_i64;
+    // Descriptors.py:
+    // RDKit❗✔️: tbl.GetNOuterElecs(atom.GetAtomicNum()) - atom.GetFormalCharge() + atom.GetTotalNumHs()
+    // GetTotalNumHs does not count graph neighbors; separate H atoms
+    // contribute their electrons through their own atom rows.
+    for atom in &topology.atoms {
+        let electrons = cosmolkit_core::periodic_table_outer_electrons(atom.atomic_number())
+            .map_err(|source| DescriptorError::Valence {
+                function: FUNCTION,
+                source,
+            })?;
+        let hydrogens =
+            total_hydrogen_count_from_validated(topology, valence.as_ref(), atom.id(), false)
+                .map_err(|source| DescriptorError::Valence {
+                    function: FUNCTION,
+                    source,
+                })?;
+        let contribution =
+            i64::from(electrons) - i64::from(atom.formal_charge()) + i64::from(hydrogens);
+        result = result
+            .checked_add(contribution)
+            .ok_or(DescriptorError::CountOverflow {
+                function: FUNCTION,
+                field: "electrons",
+            })?;
+    }
+    Ok(result)
+}
+
+/// Sum the radical electron counts stored on the atoms.
+pub fn num_radical_electrons(topology: &TopologyBlock) -> DescriptorResult<u32> {
+    // Descriptors.py:
+    // RDKit❗✔️: return sum(atom.GetNumRadicalElectrons() for atom in mol.GetAtoms())
+    topology.atoms.iter().try_fold(0_u32, |total, atom| {
+        total
+            .checked_add(u32::from(atom.radical_electrons()))
+            .ok_or(DescriptorError::CountOverflow {
+                function: "num_radical_electrons",
+                field: "electrons",
+            })
+    })
+}

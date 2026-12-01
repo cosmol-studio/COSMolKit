@@ -67,9 +67,11 @@ extern "C" {
     )]
     #[derive(Clone)]
     pub type AtomPairCause;
+    #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(typescript_type = "RingFindingError")]
     #[derive(Clone)]
     pub type PreparationCause;
+    #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(typescript_type = "FingerprintPreparationError | MorganError")]
     #[derive(Clone)]
     pub type MorganReadCause;
@@ -188,6 +190,7 @@ enum_error!(AtomPairError,AtomPairErrorKind,ck::AtomPairError,{
     #[wasm_bindgen(getter)] pub fn length(&self)->Option<usize>{match self.inner.as_ref(){ck::AtomPairError::AtomInvariantLength{length,..}=>Some(*length),_=>None}}
     #[wasm_bindgen(getter,js_name=atomIndex)] pub fn atom_index(&self)->Option<usize>{match self.inner.as_ref(){ck::AtomPairError::AtomInvariantLength{atom_index,..}=>Some(*atom_index),_=>None}}
 },source=AtomPairCause,cause=atom_pair_source);
+#[cfg(feature = "cap-fingerprints")]
 fn preparation_source(
     owner: &ReadonlyValue<ck::FingerprintPreparationError>,
 ) -> Option<PreparationCause> {
@@ -200,9 +203,11 @@ fn preparation_source(
         )),
     }
 }
+#[cfg(feature = "cap-fingerprints")]
 enum_error!(FingerprintPreparationError,FingerprintPreparationErrorKind,ck::FingerprintPreparationError,{
     MissingPreparedValence=>ck::FingerprintPreparationError::MissingPreparedValence,RingPreparation=>ck::FingerprintPreparationError::RingPreparation(_)
 },{#[wasm_bindgen(getter)] pub fn source(&self)->Option<PreparationCause>{preparation_source(&self.inner)}},source=PreparationCause,cause=preparation_source);
+#[cfg(feature = "cap-fingerprints")]
 fn read_source(owner: &ReadonlyValue<ck::MorganReadError>) -> Option<MorganReadCause> {
     Some(match owner.as_ref() {
         ck::MorganReadError::Preparation(_) => child!(
@@ -215,6 +220,7 @@ fn read_source(owner: &ReadonlyValue<ck::MorganReadError>) -> Option<MorganReadC
         }
     })
 }
+#[cfg(feature = "cap-fingerprints")]
 enum_error!(MorganReadError,MorganReadErrorKind,ck::MorganReadError,{
     Preparation=>ck::MorganReadError::Preparation(_),Generator=>ck::MorganReadError::Generator(_)
 },{#[wasm_bindgen(getter)] pub fn source(&self)->Option<MorganReadCause>{read_source(&self.inner)}},source=MorganReadCause,cause=read_source);
