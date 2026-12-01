@@ -1,9 +1,35 @@
 #![cfg(feature = "descriptors")]
 
+use std::error::Error;
+
 use cosmolkit::{
-    DescriptorError, DescriptorReadError, Molecule, SaScoreError, SaScoreReadError,
-    SpacialScoreError,
+    DescriptorError, DescriptorReadError, Molecule, MorganDensityReadError, SaScoreError,
+    SaScoreReadError, SpacialScoreError,
 };
+
+#[test]
+fn score_queries_expose_the_missing_valence_cause() {
+    let molecule = Molecule::from_smiles("CN")
+        .unwrap()
+        .to_builder()
+        .build()
+        .unwrap();
+    let density = molecule.fp_density_morgan_2().unwrap_err();
+    let legacy = molecule.sa_score_legacy().unwrap_err();
+    let core = molecule.sa_score_core().unwrap_err();
+
+    assert!(matches!(density, MorganDensityReadError::Preparation(_)));
+    assert!(matches!(legacy, SaScoreReadError::Preparation(_)));
+    assert!(matches!(core, SaScoreReadError::Preparation(_)));
+    for error in [&density as &dyn Error, &legacy, &core] {
+        let cause = error.source().unwrap();
+        assert!(matches!(
+            cause.downcast_ref::<DescriptorReadError>(),
+            Some(DescriptorReadError::MissingPreparedValence)
+        ));
+        assert!(error.to_string().contains(&cause.to_string()));
+    }
+}
 
 #[test]
 fn morgan_density_counts_distinct_sparse_ids() {
@@ -121,8 +147,27 @@ fn sa_variants_preserve_stereo_table_precision_tail_and_empty_distinctions() {
 
     let empty = Molecule::from_smiles("").unwrap();
     assert_eq!(empty.sa_score_legacy().unwrap(), None);
+    let error = empty.sa_score_core().unwrap_err();
     assert!(matches!(
-        empty.sa_score_core(),
-        Err(SaScoreReadError::Calculation(SaScoreError::EmptyGraph))
+        error,
+        SaScoreReadError::Calculation(SaScoreError::EmptyGraph)
     ));
+    let cause = error.source().unwrap();
+    assert!(matches!(
+        cause.downcast_ref::<SaScoreError>(),
+        Some(SaScoreError::EmptyGraph)
+    ));
+    assert_eq!(error.to_string(), cause.to_string());
+}
+
+#[test]
+fn core_sa_score_uses_smallest_rings_after_fast_ring_assignment() {
+    // The fast ring search sees cycles larger than eight atoms in this
+    // fused graph. Its smallest rings all have six atoms.
+    let molecule = Molecule::from_smiles("C1CCC2CC3CC4CCCCC4CC3CC2C1").unwrap();
+    let fast_rings = molecule.with_assigned_rings().unwrap();
+    assert_eq!(
+        fast_rings.sa_score_core().unwrap().to_bits(),
+        molecule.sa_score_core().unwrap().to_bits()
+    );
 }

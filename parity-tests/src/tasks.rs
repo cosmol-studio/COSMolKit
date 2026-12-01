@@ -1009,6 +1009,48 @@ pub fn unpack_row(mut row: &[u8], profiles: usize) -> Result<Vec<&[u8]>> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn descriptor_domain_errors_match_only_their_own_reference_exceptions() {
+        use super::*;
+        use cosmolkit::{
+            DescriptorError, DescriptorReadError, GraphComplexityError, SpacialScoreError,
+        };
+
+        let cases: [(&str, &str, &dyn std::error::Error); 3] = [
+            (
+                "balaban_j",
+                "TypeError: object of type 'int' has no len()",
+                &GraphComplexityError::EmptyBalabanGraph,
+            ),
+            (
+                "bertz_ct",
+                "ValueError: math domain error",
+                &GraphComplexityError::ZeroBertzConnections,
+            ),
+            (
+                "spacial_score",
+                "ZeroDivisionError: division by zero",
+                &DescriptorReadError::Algorithm {
+                    source: DescriptorError::SpacialScore {
+                        source: SpacialScoreError::NoHeavyAtoms,
+                    },
+                },
+            ),
+        ];
+        for (task, _, error) in cases {
+            let actual = failed_error(error);
+            for (selected_task, _, _) in cases {
+                for (native_task, native_message, _) in cases {
+                    assert_eq!(
+                        matching_error(selected_task, &failure(native_message), &actual),
+                        selected_task == task && native_task == task,
+                        "selected task {selected_task}, native error for {native_task}, cause for {task}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn qed_overflow_requires_the_exact_source_exception_and_typed_cause() {
         use super::*;
         let error = cosmolkit::DescriptorReadError::Algorithm {
@@ -1030,6 +1072,16 @@ mod tests {
             "qed",
             &native,
             &failure("math range error")
+        ));
+
+        let detached = cosmolkit::QedScoreError::Overflow { field: "ALOGP" };
+        assert_eq!(failed_error(&detached), actual);
+        assert!(matching_error("qed_components", &native, &actual));
+        let zero_sum = cosmolkit::QedScoreError::ZeroWeightSum;
+        assert!(!matching_error(
+            "qed_components",
+            &native,
+            &failed_error(&zero_sum)
         ));
     }
 

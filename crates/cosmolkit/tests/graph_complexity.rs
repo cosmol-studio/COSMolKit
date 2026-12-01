@@ -104,6 +104,38 @@ fn bertz_override_ignores_the_sign_of_exact_zero() {
 }
 
 #[test]
+fn bertz_sorts_nan_distances_after_numbers_before_applying_the_cutoff() {
+    let butane = Molecule::from_smiles("CCCC").unwrap();
+    let nan = f64::NAN;
+    let matrix = [
+        vec![nan, nan, 1.0, 2.0],
+        vec![1.0, nan, 2.0, nan],
+        vec![nan, 1.0, 2.0, 3.0],
+        vec![3.0, 1.0, nan, 2.0],
+    ];
+
+    // RDKit 2026.09.2: the first sorted column ties all four atoms,
+    // but adding the third column separates the middle atoms.
+    for (cutoff, expected) in [(1, 2.0), (3, 4.0)] {
+        assert_eq!(
+            butane
+                .bertz_ct_with_params(cutoff, Some(&matrix), false)
+                .unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn bertz_rejects_a_graph_whose_connections_all_have_zero_weight() {
+    let molecule = Molecule::from_smiles("C~C~C").unwrap();
+    assert!(matches!(
+        molecule.bertz_ct(),
+        Err(GraphComplexityError::ZeroBertzConnections)
+    ));
+}
+
+#[test]
 fn matrix_dimensions_are_checked_only_for_unforced_overrides() {
     let ethanol = Molecule::from_smiles("CCO").unwrap();
     let smaller = vec![vec![0.0; 2]; 2];
