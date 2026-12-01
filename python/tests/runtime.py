@@ -212,10 +212,13 @@ def consuming_resource():
         path.write_text(ck.mol_from_smiles("C").to_sdf(include_coordinates=False))
         stream = ck.SdfRecordStream.open(path)
         batches = stream.batches(1, n_jobs=1)
-        raises(RuntimeError, stream.next_record)
-        del stream
-        assert len(batches.next_batch()) == 1
-        assert batches.next_batch() is None
+        try:
+            raises(RuntimeError, stream.next_record)
+            del stream
+            assert len(batches.next_batch()) == 1
+            assert batches.next_batch() is None
+        finally:
+            del batches
 
 
 native_enum_protocol()
