@@ -3619,8 +3619,9 @@ impl Molecule {
 
     /// Balaban's J with an optional atom-order distance matrix.
     ///
-    /// A supplied matrix must match the atom count on both axes. If
-    /// `force` is true, the validated override is ignored.
+    /// When `force` is false, a supplied matrix must match the atom count
+    /// on both axes. When `force` is true, ignore the matrix and compute
+    /// bond-order distances.
     pub fn balaban_j_with_params(
         &self,
         distance_matrix: Option<&[Vec<f64>]>,
@@ -3637,9 +3638,9 @@ impl Molecule {
     /// Bertz complexity with explicit cutoff, optional distance matrix and
     /// force setting. The cutoff is a slice stop on each sorted distance row.
     ///
-    /// A supplied matrix must match the atom count on both axes. If
-    /// `force` is true, the validated override is ignored and bond-order
-    /// distances are used. Otherwise the default is unweighted distances.
+    /// When `force` is true, ignore the supplied matrix and compute
+    /// bond-order distances. Otherwise, use the supplied matrix (one row
+    /// and column per atom) or compute unweighted distances.
     /// An override's `-0.0` and `+0.0` count as the same distance.
     pub fn bertz_ct_with_params(
         &self,

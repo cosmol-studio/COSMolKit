@@ -85,8 +85,8 @@ enum_error!(GraphComplexityError, GraphComplexityErrorKind, ck::GraphComplexityE
 
 #[wasm_bindgen]
 impl Molecule {
-    /// Balaban's J. By default uses bond-order distances; a supplied matrix
-    /// must be square with one row per atom even when force is true.
+    /// Balaban's J. When force is true, compute bond-order distances and
+    /// ignore the matrix. An unforced override needs one row and column per atom.
     #[wasm_bindgen(js_name = balabanJ)]
     pub fn balaban_j(
         &self,
@@ -112,8 +112,9 @@ impl Molecule {
 
     /// Bertz complexity. Cutoff is a safe integer slice stop on each sorted
     /// distance row (default 100).
-    /// By default recalculates bond-order distances; with force disabled, uses
-    /// the supplied square matrix or computes unweighted distances.
+    /// By default ignores the matrix and computes bond-order distances.
+    /// With force disabled, uses the supplied square matrix (one row per atom)
+    /// or computes unweighted distances.
     /// An override's `-0.0` and `+0.0` count as the same distance.
     #[wasm_bindgen(js_name = bertzCt)]
     pub fn bertz_ct(

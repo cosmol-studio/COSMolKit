@@ -23,7 +23,7 @@ fn bertz_uses_fresh_unweighted_distances_without_force() {
 }
 
 #[test]
-fn force_validates_then_ignores_an_override() {
+fn force_uses_computed_distances_instead_of_an_override() {
     let ethanol = Molecule::from_smiles("CCO").unwrap();
     // Asymmetric on purpose: BalabanJ follows Python sum(matrix), i.e. column sums.
     let distances = [
@@ -95,36 +95,53 @@ fn bertz_override_ignores_the_sign_of_exact_zero() {
 }
 
 #[test]
-fn matrix_dimension_is_checked_before_force_or_single_atom_shortcut() {
+fn matrix_dimensions_are_checked_only_for_unforced_overrides() {
     let ethanol = Molecule::from_smiles("CCO").unwrap();
     let smaller = vec![vec![0.0; 2]; 2];
     let larger = vec![vec![0.0; 4]; 4];
     let narrow = vec![vec![0.0; 2]; 3];
     let ragged = vec![vec![0.0; 3], vec![0.0; 2], vec![0.0; 3]];
-    for force in [false, true] {
-        for (matrix, row, actual) in [
-            (&smaller, None, 2),
-            (&larger, None, 4),
-            (&narrow, Some(0), 2),
-            (&ragged, Some(1), 2),
+    let forced_balaban = ethanol.balaban_j_with_params(None, true).unwrap();
+    let forced_bertz = ethanol.bertz_ct_with_params(100, None, true).unwrap();
+    for (matrix, row, actual) in [
+        (&smaller, None, 2),
+        (&larger, None, 4),
+        (&narrow, Some(0), 2),
+        (&ragged, Some(1), 2),
+    ] {
+        for score in [
+            ethanol.balaban_j_with_params(Some(matrix), false),
+            ethanol.bertz_ct_with_params(100, Some(matrix), false),
         ] {
-            for score in [
-                ethanol.balaban_j_with_params(Some(matrix), force),
-                ethanol.bertz_ct_with_params(100, Some(matrix), force),
-            ] {
-                assert!(matches!(
-                    score, Err(GraphComplexityError::InvalidDistanceMatrixShape {
-                        row: bad_row, actual: got, expected: 3,
-                    }) if (bad_row, got) == (row, actual)
-                ));
-            }
+            assert!(matches!(
+                score, Err(GraphComplexityError::InvalidDistanceMatrixShape {
+                    row: bad_row, actual: got, expected: 3,
+                }) if (bad_row, got) == (row, actual)
+            ));
         }
-        let carbon = Molecule::from_smiles("C").unwrap();
-        assert!(matches!(
-            carbon.bertz_ct_with_params(100, Some(&smaller), force),
-            Err(GraphComplexityError::InvalidDistanceMatrixShape { expected: 1, .. })
-        ));
+        assert_eq!(
+            ethanol.balaban_j_with_params(Some(matrix), true).unwrap(),
+            forced_balaban
+        );
+        assert_eq!(
+            ethanol
+                .bertz_ct_with_params(100, Some(matrix), true)
+                .unwrap(),
+            forced_bertz
+        );
     }
+
+    let carbon = Molecule::from_smiles("C").unwrap();
+    assert!(matches!(
+        carbon.bertz_ct_with_params(100, Some(&smaller), false),
+        Err(GraphComplexityError::InvalidDistanceMatrixShape { expected: 1, .. })
+    ));
+    assert_eq!(
+        carbon
+            .bertz_ct_with_params(100, Some(&smaller), true)
+            .unwrap(),
+        0.0
+    );
 }
 
 #[test]

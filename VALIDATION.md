@@ -93,6 +93,12 @@ exact zeros to `+0.0`. Unnormalized RDKit on the pinned NumPy build
 returns 4.0 when the pair is negative zero. Replacing those two entries
 with `-0.00001` retains the reference score of 4.0.
 
+With force enabled, both graph descriptors now ignore the supplied matrix
+without checking its dimensions, matching RDKit on wrong-size overrides.
+An unforced override still requires one row and column per atom. After
+this change, the five BalabanJ and BertzCT profiles using computed
+distances matched all 25,000 results on the 5,000-molecule corpus.
+
 ### Potential-stereo cleanup preservation
 
 On 2026-11-29 source-bisection of the cage counterexample confirmed that

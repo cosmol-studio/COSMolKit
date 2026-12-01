@@ -25,11 +25,13 @@ def test_graph_score_options_match_the_rust_descriptor_contract() -> None:
     assert mol.balaban_j_with_params(force=True) == mol.balaban_j(force=True)
 
     wrong_size = [[0.0, 1.0], [1.0, 0.0]]
-    with pytest.raises(cosmolkit.GraphComplexityError) as caught:
-        mol.balaban_j(distance_matrix=wrong_size, force=True)
-    assert caught.value.variant == cosmolkit.GraphComplexityErrorKind.InvalidDistanceMatrixShape
-    assert caught.value.actual == 2
-    assert caught.value.expected == 6
+    for score in (mol.balaban_j, mol.bertz_ct):
+        with pytest.raises(cosmolkit.GraphComplexityError) as caught:
+            score(distance_matrix=wrong_size, force=False)
+        assert caught.value.variant == cosmolkit.GraphComplexityErrorKind.InvalidDistanceMatrixShape
+        assert caught.value.actual == 2
+        assert caught.value.expected == 6
+        assert score(distance_matrix=wrong_size, force=True) == score(force=True)
 
 
 def test_default_panel_and_sa_score_projections() -> None:

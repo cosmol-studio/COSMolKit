@@ -78,10 +78,9 @@ fn validate_shape(rows: Option<&[Vec<f64>]>, expected: usize) -> Result<(), Grap
 fn resolve_distances<'a>(
     graph: &TopologyBlock,
     rows: Option<&'a [Vec<f64>]>,
-    force: bool,
     use_bond_order: bool,
 ) -> Result<Distances<'a>, MatrixError> {
-    if !force && let Some(rows) = rows {
+    if let Some(rows) = rows {
         return Ok(Distances::Supplied(rows));
     }
     let params = TopologicalDistanceMatrixParams {
@@ -108,19 +107,21 @@ fn validate_endpoints(graph: &TopologyBlock) -> Result<(), GraphComplexityError>
 }
 
 /// Balaban's J using bond-order distances or a caller-supplied matrix.
+/// With force enabled, ignore the supplied matrix.
 pub fn balaban_j(
     graph: &TopologyBlock,
     distance_matrix: Option<&[Vec<f64>]>,
     force: bool,
 ) -> Result<f64, GraphComplexityError> {
     let atoms = graph.atoms.len();
+    let distance_matrix = distance_matrix.filter(|_| !force);
     validate_shape(distance_matrix, atoms)?;
     if atoms == 0 {
         return Err(GraphComplexityError::EmptyBalabanGraph);
     }
     validate_endpoints(graph)?;
 
-    let distances = resolve_distances(graph, distance_matrix, force, true)?;
+    let distances = resolve_distances(graph, distance_matrix, true)?;
     // RDKit❗✔️: def _VertexDegrees(mat, onlyOnes=0):
     // RDKit❗✔️:     res = sum(mat)
     // Python's built-in sum adds successive arrays, producing column sums.
@@ -180,6 +181,7 @@ pub fn bertz_ct(
     force: bool,
 ) -> Result<f64, GraphComplexityError> {
     let atoms = graph.atoms.len();
+    let distance_matrix = distance_matrix.filter(|_| !force);
     validate_shape(distance_matrix, atoms)?;
     if atoms < 2 {
         return Ok(0.0);
@@ -190,7 +192,7 @@ pub fn bertz_ct(
     // RDKit❗✔️: bdMat = Chem.GetDistanceMatrix(mol, useBO=True, useAtomWts=False, force=True, prefix="Balaban")
     // Derive the distance kind from this call, without sharing BalabanJ's
     // adjacency matrix as RDKit does through mol._adjMat.
-    let distances = resolve_distances(graph, distance_matrix, force, force)?;
+    let distances = resolve_distances(graph, distance_matrix, force)?;
     let classes = symmetry_classes(&distances, atoms, cutoff);
     let neighbors = ordered_neighbors(graph)?;
 

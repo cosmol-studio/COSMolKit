@@ -51,8 +51,8 @@ impl Molecule {
     /// Raises
     /// ------
     /// GraphComplexityError
-    ///     If the graph is empty, the distances cannot be computed or the
-    ///     supplied matrix does not have one row and column per atom.
+    ///     If the graph is empty, distances cannot be computed, or an
+    ///     unforced override does not have one row and column per atom.
     #[pyo3(signature = (distance_matrix=None, force=false))]
     fn balaban_j(
         &self,
@@ -98,8 +98,8 @@ impl Molecule {
     /// Raises
     /// ------
     /// GraphComplexityError
-    ///     If the graph cannot be scored or the supplied matrix does not have
-    ///     one row and column per atom. Matrix shape is checked in both modes.
+    ///     If the graph cannot be scored or an unforced override does not
+    ///     have one row and column per atom.
     #[pyo3(signature = (cutoff=100, distance_matrix=None, force=true))]
     fn bertz_ct(
         &self,

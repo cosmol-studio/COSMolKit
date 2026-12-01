@@ -17,7 +17,7 @@ assert.equal(matrixInput.dimension, 2);
 matrixInput.free();
 matrixMolecule.free();
 
-// Descriptor options are decoded before the graph can disregard an override.
+// A forced call disregards the dimensions of the supplied matrix.
 const graphScoreMolecule = ck.Molecule.fromSmiles('CC(=O)C=CC');
 assert.equal(graphScoreMolecule.balabanJ(), graphScoreMolecule.balabanJ(undefined, true));
 assert.equal(graphScoreMolecule.balabanJWithParams(), graphScoreMolecule.balabanJ());
@@ -28,7 +28,11 @@ assert.equal(graphScoreMolecule.bertzCt(2147483648, undefined, false), allColumn
 assert.equal(graphScoreMolecule.bertzCtWithParams(-2147483649, undefined, false), noColumns);
 assert.throws(() => graphScoreMolecule.bertzCt(1.5), TypeError);
 assert.throws(() => graphScoreMolecule.bertzCt(Number.MAX_SAFE_INTEGER + 1), TypeError);
-assert.throws(() => graphScoreMolecule.bertzCt(100, [[0]], true),
+assert.equal(graphScoreMolecule.balabanJ([[0]], true), graphScoreMolecule.balabanJ(undefined, true));
+assert.equal(graphScoreMolecule.bertzCt(100, [[0]], true), graphScoreMolecule.bertzCt());
+assert.throws(() => graphScoreMolecule.balabanJ([[0]], false),
+              error => error instanceof ck.GraphComplexityError && error.details.expected === 6);
+assert.throws(() => graphScoreMolecule.bertzCt(100, [[0]], false),
               error => error instanceof ck.GraphComplexityError && error.details.expected === 6);
 graphScoreMolecule.free();
 
