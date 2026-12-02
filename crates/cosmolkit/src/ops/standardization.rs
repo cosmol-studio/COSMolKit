@@ -46,95 +46,32 @@ impl From<OperationError> for FragmentStandardizationError {
     }
 }
 
-impl Molecule {
-    /// Return the representative fragment, sanitizing the result even for a connected input.
-    pub fn with_largest_fragment_chosen(
-        &self,
-        chooser: &LargestFragmentChooser,
-    ) -> Result<Self, FragmentStandardizationError> {
-        // RDKit✔️✔️:   auto res = new RWMol(mol);
-        // RDKit✔️✔️:   chooseInPlace(*res);
-        // RDKit✔️✔️:   MolOps::sanitizeMol(*res);
-        let mut result = self.with_fragment_retention(self.chosen_fragment(chooser)?)?;
-        result.sanitize_()?;
-        Ok(result)
-    }
+pub(crate) fn select_largest_fragment(
+    molecule: &Molecule,
+    chooser: &LargestFragmentChooser,
+) -> Result<FragmentRetention, FragmentPolicyError> {
+    let cache = molecule.derived_cache_runtime();
+    chooser.select(
+        molecule.topology(),
+        molecule.coordinate_block_runtime(),
+        molecule.properties(),
+        cache.valid_ring_info(),
+        cache.valence_assignment(),
+    )
+}
 
-    /// Retain the representative fragment in place, without final sanitization.
-    pub fn choose_largest_fragment_(
-        &mut self,
-        chooser: &LargestFragmentChooser,
-    ) -> Result<(), FragmentStandardizationError> {
-        let retention = self.chosen_fragment(chooser)?;
-        Ok(self.apply_fragment_retention_(retention)?)
-    }
-
-    /// Remove catalog-matched components from a copy, without final sanitization.
-    pub fn without_matched_fragments(
-        &self,
-        remover: &FragmentRemover,
-    ) -> Result<Self, FragmentStandardizationError> {
-        // RDKit✔️✔️:   auto molcp = new RWMol(mol);
-        // RDKit✔️✔️:   removeInPlace(*molcp);
-        Ok(self.with_fragment_retention(self.unmatched_fragments(remover)?)?)
-    }
-
-    /// Remove catalog-matched components in place, without final sanitization.
-    pub fn remove_matched_fragments_(
-        &mut self,
-        remover: &FragmentRemover,
-    ) -> Result<(), FragmentStandardizationError> {
-        let retention = self.unmatched_fragments(remover)?;
-        Ok(self.apply_fragment_retention_(retention)?)
-    }
-
-    fn chosen_fragment(
-        &self,
-        chooser: &LargestFragmentChooser,
-    ) -> Result<FragmentRetention, FragmentPolicyError> {
-        let cache = self.derived_cache_runtime();
-        chooser.select(
-            self.topology(),
-            self.coordinate_block_runtime(),
-            self.properties(),
-            cache.valid_ring_info(),
-            cache.valence_assignment(),
-        )
-    }
-
-    fn unmatched_fragments(
-        &self,
-        remover: &FragmentRemover,
-    ) -> Result<FragmentRetention, FragmentPolicyError> {
-        let cache = self.derived_cache_runtime();
-        remover.select(
-            self.topology(),
-            self.coordinate_block_runtime(),
-            self.properties(),
-            cache.valid_ring_info(),
-            cache.valence_assignment(),
-        )
-    }
-
-    fn with_fragment_retention(
-        &self,
-        retention: FragmentRetention,
-    ) -> Result<Self, OperationError> {
-        match retention {
-            FragmentRetention::All => Ok(self.clone()),
-            FragmentRetention::Subset(atoms) => self.with_retained_fragment_atoms(&atoms),
-        }
-    }
-
-    fn apply_fragment_retention_(
-        &mut self,
-        retention: FragmentRetention,
-    ) -> Result<(), OperationError> {
-        match retention {
-            FragmentRetention::All => Ok(()),
-            FragmentRetention::Subset(atoms) => self.retain_fragment_atoms_(&atoms),
-        }
-    }
+pub(crate) fn select_unmatched_fragments(
+    molecule: &Molecule,
+    remover: &FragmentRemover,
+) -> Result<FragmentRetention, FragmentPolicyError> {
+    let cache = molecule.derived_cache_runtime();
+    remover.select(
+        molecule.topology(),
+        molecule.coordinate_block_runtime(),
+        molecule.properties(),
+        cache.valid_ring_info(),
+        cache.valence_assignment(),
+    )
 }
 
 #[mol_op_body(with_retained_fragment_atoms, parts)]

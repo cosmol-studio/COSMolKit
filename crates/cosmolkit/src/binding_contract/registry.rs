@@ -39,24 +39,24 @@ binding_contract! {
           python:"FragmentStandardizationError", javascript:"FragmentStandardizationError", feature:"cap-standardization", status:experimental, role:error, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.with_largest_fragment_chosen", item:callable, owner:molecule, rust:crate::Molecule::with_largest_fragment_chosen,
-          python:"with_largest_fragment_chosen", javascript:"withLargestFragmentChosen", feature:"cap-standardization", status:experimental, kind:instance,
+          python:"with_largest_fragment_chosen", javascript:"withLargestFragmentChosen", feature:"cap-standardization", kind:instance,
           parameters:[{name:chooser,type:&crate::LargestFragmentChooser,default:none}], output:crate::Molecule, error:crate::FragmentStandardizationError,
-          state:value_returning, operation:none, signature:fn(&crate::Molecule,&crate::LargestFragmentChooser)->Result<crate::Molecule,crate::FragmentStandardizationError>, },
+          state:value_returning, operation:"with_largest_fragment_chosen", signature:fn(&crate::Molecule,&crate::LargestFragmentChooser)->Result<crate::Molecule,crate::FragmentStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.choose_largest_fragment_", item:callable, owner:molecule, rust:crate::Molecule::choose_largest_fragment_,
-          python:"choose_largest_fragment_", javascript:"chooseLargestFragment_", feature:"cap-standardization", status:experimental, kind:instance, receiver:mutable,
+          python:"choose_largest_fragment_", javascript:"chooseLargestFragment_", feature:"cap-standardization", kind:instance, receiver:mutable,
           parameters:[{name:chooser,type:&crate::LargestFragmentChooser,default:none}], output:(), error:crate::FragmentStandardizationError,
-          state:in_place, operation:none, signature:fn(&mut crate::Molecule,&crate::LargestFragmentChooser)->Result<(),crate::FragmentStandardizationError>, },
+          state:in_place, operation:"choose_largest_fragment_", signature:fn(&mut crate::Molecule,&crate::LargestFragmentChooser)->Result<(),crate::FragmentStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.without_matched_fragments", item:callable, owner:molecule, rust:crate::Molecule::without_matched_fragments,
-          python:"without_matched_fragments", javascript:"withoutMatchedFragments", feature:"cap-standardization", status:experimental, kind:instance,
+          python:"without_matched_fragments", javascript:"withoutMatchedFragments", feature:"cap-standardization", kind:instance,
           parameters:[{name:remover,type:&crate::FragmentRemover,default:none}], output:crate::Molecule, error:crate::FragmentStandardizationError,
-          state:value_returning, operation:none, signature:fn(&crate::Molecule,&crate::FragmentRemover)->Result<crate::Molecule,crate::FragmentStandardizationError>, },
+          state:value_returning, operation:"without_matched_fragments", signature:fn(&crate::Molecule,&crate::FragmentRemover)->Result<crate::Molecule,crate::FragmentStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.remove_matched_fragments_", item:callable, owner:molecule, rust:crate::Molecule::remove_matched_fragments_,
-          python:"remove_matched_fragments_", javascript:"removeMatchedFragments_", feature:"cap-standardization", status:experimental, kind:instance, receiver:mutable,
+          python:"remove_matched_fragments_", javascript:"removeMatchedFragments_", feature:"cap-standardization", kind:instance, receiver:mutable,
           parameters:[{name:remover,type:&crate::FragmentRemover,default:none}], output:(), error:crate::FragmentStandardizationError,
-          state:in_place, operation:none, signature:fn(&mut crate::Molecule,&crate::FragmentRemover)->Result<(),crate::FragmentStandardizationError>, },
+          state:in_place, operation:"remove_matched_fragments_", signature:fn(&mut crate::Molecule,&crate::FragmentRemover)->Result<(),crate::FragmentStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"FragmentRemover.from_rules", item:callable, owner:type_, rust:crate::FragmentRemover::from_rules,
           python:"from_rules", javascript:"fromRules", feature:"cap-standardization", status:experimental, kind:static_,
@@ -4843,6 +4843,23 @@ binding_contract! {
             state: read_only,
             operation: none,
             signature: fn(&str) -> Option<&'static crate::FeatureSpec>,
+        },
+        {
+            semantic_id: "types.MoleculeOpRecipeSpec", item: type, owner: type_, rust: crate::MoleculeOpRecipeSpec,
+            python: "MoleculeOpRecipeSpec", javascript: "MoleculeOpRecipeSpec",
+            feature: "metadata", status: experimental, role: result,
+        },
+        {
+            semantic_id: "module.operation_recipe_specs", item: callable, owner: module, rust: crate::operation_recipe_specs,
+            python: "operation_recipe_specs", javascript: "operationRecipeSpecs", feature: "metadata", status: experimental,
+            kind: module, parameters: [], output: &'static [&'static crate::MoleculeOpRecipeSpec],
+            error: none, state: read_only, operation: none, signature: fn() -> &'static [&'static crate::MoleculeOpRecipeSpec],
+        },
+        {
+            semantic_id: "module.operation_recipe_spec", item: callable, owner: module, rust: crate::operation_recipe_spec,
+            python: "operation_recipe_spec", javascript: "operationRecipeSpec", feature: "metadata", status: experimental,
+            kind: module, parameters: [{ name: method, type: &str, default: required }], output: Option<&'static crate::MoleculeOpRecipeSpec>,
+            error: none, state: read_only, operation: none, signature: fn(&str) -> Option<&'static crate::MoleculeOpRecipeSpec>,
         },
         {
             semantic_id: "module.operation_specs",

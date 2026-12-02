@@ -150,6 +150,36 @@ pub(crate) struct MoleculeOperation {
 #[derive(Clone)]
 pub(crate) struct MoleculeRegistry {
     pub(crate) operations: Vec<MoleculeOperation>,
+    pub(crate) fragment_policies: Vec<FragmentPolicyRecipe>,
+}
+
+#[derive(Clone)]
+pub(crate) struct FragmentPolicyRecipe {
+    pub(crate) cfg_attrs: Vec<Attribute>,
+    pub(crate) name: Ident,
+    pub(crate) params: Vec<PatType>,
+    pub(crate) value_method: Ident,
+    pub(crate) inplace_method: Ident,
+    pub(crate) select_fn: Path,
+    pub(crate) status: FunctionStatus,
+    pub(crate) error_type: Type,
+    pub(crate) mapped_edit: Ident,
+    pub(crate) value_finalizer: Option<Ident>,
+    pub(crate) value_docs: Option<LitStr>,
+    pub(crate) inplace_docs: Option<LitStr>,
+}
+
+#[derive(Default)]
+struct RawFragmentPolicyRecipe {
+    value_method: Option<Ident>,
+    inplace_method: Option<Ident>,
+    select_fn: Option<Path>,
+    status: Option<FunctionStatus>,
+    error_type: Option<Type>,
+    mapped_edit: Option<Ident>,
+    value_finalizer: Option<Ident>,
+    value_docs: Option<LitStr>,
+    inplace_docs: Option<LitStr>,
 }
 
 #[derive(Default)]
@@ -206,128 +236,220 @@ struct RawMoleculeFields {
 impl Parse for MoleculeRegistry {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let mut operations = Vec::new();
+        let mut fragment_policies = Vec::new();
         while !input.is_empty() {
-            operations.push(input.parse()?);
+            let cfg_attrs = parse_cfg_attributes(input)?;
+            let first: Ident = input.fork().parse()?;
+            if first == "fragment_policy" {
+                input.parse::<Ident>()?;
+                fragment_policies.push(parse_fragment_policy(input, cfg_attrs)?);
+            } else {
+                operations.push(parse_molecule_operation(input, cfg_attrs)?);
+            }
         }
-        validate_molecule_registry(&operations)?;
-        Ok(Self { operations })
+        validate_molecule_registry(&operations, &fragment_policies)?;
+        Ok(Self {
+            operations,
+            fragment_policies,
+        })
     }
 }
 
 impl Parse for MoleculeOperation {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let cfg_attrs = parse_cfg_attributes(input)?;
-        let first: Ident = input.parse()?;
-        let name = if first == "op" { input.parse()? } else { first };
-        let params = if input.peek(syn::token::Paren) {
-            let content;
-            parenthesized!(content in input);
-            content
-                .parse_terminated(PatType::parse, Token![,])?
-                .into_iter()
-                .collect()
-        } else {
-            Vec::new()
-        };
-        validate_parameters(&name, &params)?;
-
-        let content;
-        braced!(content in input);
-        let mut raw = RawMoleculeFields::default();
-        let mut seen = HashSet::new();
-        while !content.is_empty() {
-            let key: Ident = content.parse()?;
-            reject_duplicate_field(&mut seen, &key, "molecule_ops")?;
-            content.parse::<Token![:]>()?;
-            match key.to_string().as_str() {
-                "method" => raw.method = Some(content.parse()?),
-                "receiver_type" => raw.receiver_type = Some(content.parse()?),
-                "method_visibility" => raw.method_visibility = Some(content.parse()?),
-                "error_type" => raw.error_type = Some(content.parse()?),
-                "docs" => raw.docs = Some(content.parse()?),
-                "impl_fn" => raw.impl_fn = Some(content.parse()?),
-                "output" => raw.output = Some(content.parse()?),
-                "result_type" => raw.result_type = Some(content.parse()?),
-                "report_type" => raw.report_type = Some(content.parse()?),
-                "report_result_type" => raw.report_result_type = Some(content.parse()?),
-                "inplace_result_type" => raw.inplace_result_type = Some(content.parse()?),
-                "assemble_fn" => raw.assemble_fn = Some(content.parse()?),
-                "domain" => raw.domain = Some(content.parse()?),
-                "kind" => raw.kind = Some(content.parse()?),
-                "access" => raw.access = Some(parse_access_fields(&content)?),
-                "may_mutate" => raw.may_mutate = Some(parse_ident_list(&content, "may_mutate")?),
-                "auto_remap" => raw.auto_remap = Some(parse_ident_list(&content, "auto_remap")?),
-                "derived_effects" => {
-                    raw.derived_effects = Some(parse_derived_effect_fields(&content)?)
-                }
-                "cip_state" => raw.cip_state = Some(content.parse()?),
-                "semantic_preconditions" => {
-                    raw.semantic_preconditions =
-                        Some(parse_ident_list(&content, "semantic_preconditions")?)
-                }
-                "requires_mapping" => raw.requires_mapping = Some(content.parse()?),
-                "status" => {
-                    raw.status = Some(content.parse()?);
-                }
-                "feature" => raw.feature = Some(content.parse()?),
-                "parity" => raw.parity = Some(content.parse()?),
-                "io_roundtrip" => raw.io_roundtrip = Some(content.parse()?),
-                "invariant_profile" => raw.invariant_profile = Some(content.parse()?),
-                "parity_profile" => raw.parity_profile = Some(content.parse()?),
-                "default_method" => raw.default_method = Some(content.parse()?),
-                "default_args" => raw.default_args = Some(parse_expr_list(&content)?),
-                "inplace" => raw.inplace = Some(content.parse()?),
-                "inplace_method" => raw.inplace_method = Some(content.parse()?),
-                "inplace_docs" => raw.inplace_docs = Some(content.parse()?),
-                "default_inplace_method" => raw.default_inplace_method = Some(content.parse()?),
-                "must_handle" => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        "'must_handle' is BioStructure state and was removed from molecule_ops; use the current derived_effects categories",
-                    ));
-                }
-                "needs_update" => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        "use derived_effects invalidate/recompute; 'needs_update' is not a molecule declaration field",
-                    ));
-                }
-                "invalidates_old" | "invalidates" => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        "use derived_effects.invalidate to declare stale derived states",
-                    ));
-                }
-                "rdkit_parity" => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        "use the structured parity policy; 'rdkit_parity' is ambiguous",
-                    ));
-                }
-                "report" => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        "'report' was a discarded legacy field and is not canonical",
-                    ));
-                }
-                other => {
-                    return Err(syn::Error::new(
-                        key.span(),
-                        format!("unknown molecule_ops field '{other}'"),
-                    ));
-                }
-            }
-            parse_optional_comma(&content)?;
-        }
-
-        let fields = finish_molecule_fields(&name, params.len(), raw)?;
-        Ok(Self {
-            cfg_attrs,
-            name,
-            params,
-            fields,
-        })
+        parse_molecule_operation(input, cfg_attrs)
     }
+}
+
+fn parse_molecule_operation(
+    input: ParseStream<'_>,
+    cfg_attrs: Vec<Attribute>,
+) -> syn::Result<MoleculeOperation> {
+    let first: Ident = input.parse()?;
+    let name = if first == "op" { input.parse()? } else { first };
+    let params = if input.peek(syn::token::Paren) {
+        let content;
+        parenthesized!(content in input);
+        content
+            .parse_terminated(PatType::parse, Token![,])?
+            .into_iter()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    validate_parameters(&name, &params)?;
+
+    let content;
+    braced!(content in input);
+    let mut raw = RawMoleculeFields::default();
+    let mut seen = HashSet::new();
+    while !content.is_empty() {
+        let key: Ident = content.parse()?;
+        reject_duplicate_field(&mut seen, &key, "molecule_ops")?;
+        content.parse::<Token![:]>()?;
+        match key.to_string().as_str() {
+            "method" => raw.method = Some(content.parse()?),
+            "receiver_type" => raw.receiver_type = Some(content.parse()?),
+            "method_visibility" => raw.method_visibility = Some(content.parse()?),
+            "error_type" => raw.error_type = Some(content.parse()?),
+            "docs" => raw.docs = Some(content.parse()?),
+            "impl_fn" => raw.impl_fn = Some(content.parse()?),
+            "output" => raw.output = Some(content.parse()?),
+            "result_type" => raw.result_type = Some(content.parse()?),
+            "report_type" => raw.report_type = Some(content.parse()?),
+            "report_result_type" => raw.report_result_type = Some(content.parse()?),
+            "inplace_result_type" => raw.inplace_result_type = Some(content.parse()?),
+            "assemble_fn" => raw.assemble_fn = Some(content.parse()?),
+            "domain" => raw.domain = Some(content.parse()?),
+            "kind" => raw.kind = Some(content.parse()?),
+            "access" => raw.access = Some(parse_access_fields(&content)?),
+            "may_mutate" => raw.may_mutate = Some(parse_ident_list(&content, "may_mutate")?),
+            "auto_remap" => raw.auto_remap = Some(parse_ident_list(&content, "auto_remap")?),
+            "derived_effects" => raw.derived_effects = Some(parse_derived_effect_fields(&content)?),
+            "cip_state" => raw.cip_state = Some(content.parse()?),
+            "semantic_preconditions" => {
+                raw.semantic_preconditions =
+                    Some(parse_ident_list(&content, "semantic_preconditions")?)
+            }
+            "requires_mapping" => raw.requires_mapping = Some(content.parse()?),
+            "status" => {
+                raw.status = Some(content.parse()?);
+            }
+            "feature" => raw.feature = Some(content.parse()?),
+            "parity" => raw.parity = Some(content.parse()?),
+            "io_roundtrip" => raw.io_roundtrip = Some(content.parse()?),
+            "invariant_profile" => raw.invariant_profile = Some(content.parse()?),
+            "parity_profile" => raw.parity_profile = Some(content.parse()?),
+            "default_method" => raw.default_method = Some(content.parse()?),
+            "default_args" => raw.default_args = Some(parse_expr_list(&content)?),
+            "inplace" => raw.inplace = Some(content.parse()?),
+            "inplace_method" => raw.inplace_method = Some(content.parse()?),
+            "inplace_docs" => raw.inplace_docs = Some(content.parse()?),
+            "default_inplace_method" => raw.default_inplace_method = Some(content.parse()?),
+            "must_handle" => {
+                return Err(syn::Error::new(
+                    key.span(),
+                    "'must_handle' is BioStructure state and was removed from molecule_ops; use the current derived_effects categories",
+                ));
+            }
+            "needs_update" => {
+                return Err(syn::Error::new(
+                    key.span(),
+                    "use derived_effects invalidate/recompute; 'needs_update' is not a molecule declaration field",
+                ));
+            }
+            "invalidates_old" | "invalidates" => {
+                return Err(syn::Error::new(
+                    key.span(),
+                    "use derived_effects.invalidate to declare stale derived states",
+                ));
+            }
+            "rdkit_parity" => {
+                return Err(syn::Error::new(
+                    key.span(),
+                    "use the structured parity policy; 'rdkit_parity' is ambiguous",
+                ));
+            }
+            "report" => {
+                return Err(syn::Error::new(
+                    key.span(),
+                    "'report' was a discarded legacy field and is not canonical",
+                ));
+            }
+            other => {
+                return Err(syn::Error::new(
+                    key.span(),
+                    format!("unknown molecule_ops field '{other}'"),
+                ));
+            }
+        }
+        parse_optional_comma(&content)?;
+    }
+
+    let fields = finish_molecule_fields(&name, params.len(), raw)?;
+    Ok(MoleculeOperation {
+        cfg_attrs,
+        name,
+        params,
+        fields,
+    })
+}
+
+fn parse_fragment_policy(
+    input: ParseStream<'_>,
+    cfg_attrs: Vec<Attribute>,
+) -> syn::Result<FragmentPolicyRecipe> {
+    let name: Ident = input.parse()?;
+    let params = if input.peek(syn::token::Paren) {
+        let content;
+        parenthesized!(content in input);
+        content
+            .parse_terminated(PatType::parse, Token![,])?
+            .into_iter()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    validate_parameters(&name, &params)?;
+    if params.len() != 1 {
+        return Err(syn::Error::new_spanned(
+            &name,
+            "fragment policy recipes require exactly one policy parameter",
+        ));
+    }
+
+    let content;
+    braced!(content in input);
+    let mut raw = RawFragmentPolicyRecipe::default();
+    let mut seen = HashSet::new();
+    while !content.is_empty() {
+        let key: Ident = content.parse()?;
+        reject_duplicate_field(&mut seen, &key, "fragment policy recipe")?;
+        content.parse::<Token![:]>()?;
+        match key.to_string().as_str() {
+            "value_method" => raw.value_method = Some(content.parse()?),
+            "inplace_method" => raw.inplace_method = Some(content.parse()?),
+            "select_fn" => raw.select_fn = Some(content.parse()?),
+            "status" => raw.status = Some(content.parse()?),
+            "error_type" => raw.error_type = Some(content.parse()?),
+            "mapped_edit" => raw.mapped_edit = Some(content.parse()?),
+            "value_finalizer" => raw.value_finalizer = Some(content.parse()?),
+            "value_docs" => raw.value_docs = Some(content.parse()?),
+            "inplace_docs" => raw.inplace_docs = Some(content.parse()?),
+            other => {
+                return Err(syn::Error::new(
+                    key.span(),
+                    format!("unknown fragment policy recipe field '{other}'"),
+                ));
+            }
+        }
+        parse_optional_comma(&content)?;
+    }
+
+    let value_method = required(raw.value_method, &name, "value_method")?;
+    let inplace_method = required(raw.inplace_method, &name, "inplace_method")?;
+    let select_fn = required(raw.select_fn, &name, "select_fn")?;
+    let error_type = required(raw.error_type, &name, "error_type")?;
+    let mapped_edit = required(raw.mapped_edit, &name, "mapped_edit")?;
+
+    reject_value_suffix(&value_method, "value_method")?;
+    require_inplace_suffix(&inplace_method, "inplace_method")?;
+
+    Ok(FragmentPolicyRecipe {
+        cfg_attrs,
+        name,
+        params,
+        value_method,
+        inplace_method,
+        select_fn,
+        status: raw.status.unwrap_or_default(),
+        error_type,
+        mapped_edit,
+        value_finalizer: raw.value_finalizer,
+        value_docs: raw.value_docs,
+        inplace_docs: raw.inplace_docs,
+    })
 }
 
 fn finish_molecule_fields(
@@ -1009,8 +1131,12 @@ fn validate_cip_transition(
     }
 }
 
-fn validate_molecule_registry(operations: &[MoleculeOperation]) -> syn::Result<()> {
+fn validate_molecule_registry(
+    operations: &[MoleculeOperation],
+    fragment_policies: &[FragmentPolicyRecipe],
+) -> syn::Result<()> {
     let mut operation_names = HashSet::new();
+    let mut recipe_names = HashSet::new();
     let mut method_names = HashSet::new();
     for operation in operations {
         let operation_name = operation.name.to_string();
@@ -1026,6 +1152,55 @@ fn validate_molecule_registry(operations: &[MoleculeOperation]) -> syn::Result<(
                 return Err(syn::Error::new_spanned(
                     method,
                     format!("duplicate generated molecule method '{name}'"),
+                ));
+            }
+        }
+    }
+
+    for recipe in fragment_policies {
+        let recipe_name = recipe.name.to_string();
+        if !recipe_names.insert(recipe_name.clone()) {
+            return Err(syn::Error::new_spanned(
+                &recipe.name,
+                format!("duplicate fragment policy recipe '{recipe_name}'"),
+            ));
+        }
+
+        for method in [&recipe.value_method, &recipe.inplace_method] {
+            let name = method.to_string();
+            if !method_names.insert(name.clone()) {
+                return Err(syn::Error::new_spanned(
+                    method,
+                    format!("duplicate generated molecule method '{name}'"),
+                ));
+            }
+        }
+
+        let edit = operations
+            .iter()
+            .find(|operation| operation.fields.method == recipe.mapped_edit)
+            .ok_or_else(|| {
+                syn::Error::new_spanned(
+                    &recipe.mapped_edit,
+                    "fragment policy mapped_edit must name a registered operation method",
+                )
+            })?;
+        if !edit.fields.inplace {
+            return Err(syn::Error::new_spanned(
+                &recipe.mapped_edit,
+                "fragment policy mapped_edit requires a registered in-place form",
+            ));
+        }
+
+        if let Some(finalizer) = &recipe.value_finalizer {
+            let operation = operations.iter().find(|operation| {
+                operation.fields.inplace_method.as_ref() == Some(finalizer)
+                    || operation.fields.default_inplace_method.as_ref() == Some(finalizer)
+            });
+            if operation.is_none() {
+                return Err(syn::Error::new_spanned(
+                    finalizer,
+                    "fragment policy value_finalizer must name a registered in-place operation method",
                 ));
             }
         }

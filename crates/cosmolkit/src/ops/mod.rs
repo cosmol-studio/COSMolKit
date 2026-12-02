@@ -91,10 +91,11 @@ mod valence;
 pub use error::OperationError;
 pub use metadata::{
     BlockAccess, BlockSet, CipStatePolicy, DerivedEffects, DerivedState, FeatureSpec,
-    FeatureSpecIter, MappingRequirement, MoleculeOpKind, MoleculeOpOutput, MoleculeOpSpec,
-    OperationDomain, OperationInvariantEntry, ParityMatrixEntry, ParityPolicy,
-    SemanticPreconditionSet, SupportMatrixEntry, UnsupportedFeatureError, feature_spec,
-    feature_specs, operation_invariant, operation_invariant_matrix, operation_parity,
+    FeatureSpecIter, MappingRequirement, MoleculeOpKind, MoleculeOpOutput, MoleculeOpRecipeCall,
+    MoleculeOpRecipeForm, MoleculeOpRecipeSpec, MoleculeOpSpec, OperationDomain,
+    OperationInvariantEntry, ParityMatrixEntry, ParityPolicy, SemanticPreconditionSet,
+    SupportMatrixEntry, UnsupportedFeatureError, feature_spec, feature_specs, operation_invariant,
+    operation_invariant_matrix, operation_parity, operation_recipe_spec, operation_recipe_specs,
     operation_spec, operation_specs, parity_matrix, support_matrix,
 };
 #[cfg(feature = "cap-stereo")]
@@ -104,7 +105,7 @@ pub(crate) use runtime::registry::WithUffOptimizedAccess;
 #[cfg(feature = "cap-forcefields")]
 pub(crate) use runtime::registry::WithUffOptimizedConformersAccess;
 pub use runtime::registry::{
-    MOLECULE_OPS, OPERATION_INVARIANT_MATRIX, PARITY_MATRIX, SUPPORT_MATRIX,
+    MOLECULE_OP_RECIPES, MOLECULE_OPS, OPERATION_INVARIANT_MATRIX, PARITY_MATRIX, SUPPORT_MATRIX,
 };
 #[cfg(feature = "cap-forcefields")]
 pub use uff_optimization::{
