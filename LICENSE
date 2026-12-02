@@ -885,6 +885,7 @@ Source: fa944efbea1a33426b3f8a9a21e23794ab8aa300.
 BSD 3-Clause License
 
 Copyright (c) 2022, Intel. All rights reserved.
+Copyright (C) 2021 Serge Sans Paille (NumPy value-sort partitioning).
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:

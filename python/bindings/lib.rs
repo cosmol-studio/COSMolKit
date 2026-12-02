@@ -232,7 +232,7 @@ pub mod native {
     #[pymodule_export]
     use super::descriptor_errors::{SpacialScoreError, SpacialScoreErrorKind};
     #[pymodule_export]
-    use super::graph_complexity::{GraphComplexityError, GraphComplexityErrorKind};
+    use super::graph_complexity::{BertzMethod, GraphComplexityError, GraphComplexityErrorKind};
     #[pymodule_export]
     use super::graph_queries::AtomEnvironment;
     #[pymodule_export]

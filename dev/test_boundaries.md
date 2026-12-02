@@ -79,6 +79,9 @@ match regardless of sign, payload or quiet/signaling representation. A NaN
 does not match a non-NaN; all other values remain bit-exact, including signed
 zero and infinities. The encoded reference data retain their original bits.
 Do not drop inputs or widen comparisons to hide a mismatch.
+The Bertz descriptor comparison explicitly selects `BertzMethod::RdkitCompatible`;
+its approved public default `NormalizeSignedZero` is a separate algorithm mode.
+This selection does not normalize reference matrices or relax comparisons.
 CoordGen is an explicitly approved exception: `coordgen_2d` and
 `coordgen_upstream` report `exempt` and skip reference preparation/comparison
 because upstream layout depends on atom-address ordering. Exemption is not

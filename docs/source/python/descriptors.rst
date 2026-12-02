@@ -39,6 +39,27 @@ The basic property functions are:
 * :meth:`cosmolkit.Molecule.num_aromatic_rings`
 * :meth:`cosmolkit.Molecule.num_rotatable_bonds`
 
+Bertz complexity defaults to ``BertzMethod.NormalizeSignedZero``: the two
+signs of an exact zero distance belong to the same symmetry class. To reproduce
+the pinned RDKit/NumPy behavior, select the compatible method explicitly:
+
+.. code-block:: python
+
+   molecule = ck.Molecule.from_smiles("CCCC")
+   distances = [[0.0] * 4 for _ in range(4)]
+   distances[0][1] = distances[1][0] = -0.0
+   print(molecule.bertz_ct(distance_matrix=distances, force=False))  # 2.0
+   compatible = molecule.bertz_ct(
+       distance_matrix=distances, force=False,
+       method=ck.BertzMethod.RdkitCompatible,
+   )
+   print(compatible)  # 4.0
+
+The compatible method retains the reference's signed-zero sorting and
+formatting. The two methods can give different scores for an override matrix
+containing negative zero. Both use fresh distances rather than depending on
+the order of earlier descriptor calls.
+
 Drug-likeness and synthetic accessibility
 ------------------------------------------
 

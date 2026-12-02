@@ -1,7 +1,10 @@
+use crate::chemical_values::enum_value;
 use crate::{error_framework::error_projection, matrix_errors::MatrixError, native::Molecule};
 use cosmolkit as ck;
 use pyo3::prelude::*;
 use std::error::Error;
+
+enum_value!(BertzMethod, { RdkitCompatible, NormalizeSignedZero });
 
 error_projection!(GraphComplexityError, GraphComplexityErrorKind, ck::GraphComplexityError, "descriptors", {
     InvalidDistanceMatrixShape { row, actual, expected: usize },
@@ -85,10 +88,13 @@ impl Molecule {
     /// cutoff : int, optional
     ///     Slice stop for each sorted distance row. Defaults to 100.
     /// distance_matrix : sequence of sequences of float or None, optional
-    ///     Distances in atom order. The two signs of exact zero are equivalent.
+    ///     Distances in atom order.
     /// force : bool, optional
     ///     When true (the default), compute bond-order distances. Otherwise
     ///     use the supplied matrix or compute unweighted distances.
+    /// method : BertzMethod, optional
+    ///     NormalizeSignedZero (default) ignores the sign of exact zero.
+    ///     RdkitCompatible preserves the fixed RDKit/NumPy symmetry keys.
     ///
     /// Returns
     /// -------
@@ -100,30 +106,42 @@ impl Molecule {
     /// GraphComplexityError
     ///     If the graph cannot be scored or an unforced override does not
     ///     have one row and column per atom.
-    #[pyo3(signature = (cutoff=100, distance_matrix=None, force=true))]
+    #[pyo3(signature = (cutoff=100, distance_matrix=None, force=true, *, method=BertzMethod::NormalizeSignedZero))]
     fn bertz_ct(
         &self,
         py: Python<'_>,
         cutoff: isize,
         distance_matrix: Option<Vec<Vec<f64>>>,
         force: bool,
+        method: BertzMethod,
     ) -> PyResult<f64> {
-        self.bertz_ct_with_params(py, cutoff, distance_matrix, force)
+        self.bertz_ct_with_params(py, cutoff, distance_matrix, force, method)
     }
 
     /// Calculate Bertz complexity with the same options as `bertz_ct`.
-    #[pyo3(signature = (cutoff=100, distance_matrix=None, force=true))]
+    #[pyo3(signature = (cutoff=100, distance_matrix=None, force=true, *, method=BertzMethod::NormalizeSignedZero))]
     fn bertz_ct_with_params(
         &self,
         py: Python<'_>,
         cutoff: isize,
         distance_matrix: Option<Vec<Vec<f64>>>,
         force: bool,
+        method: BertzMethod,
     ) -> PyResult<f64> {
         py.detach(|| {
-            self.inner
-                .bertz_ct_with_params(cutoff, distance_matrix.as_deref(), force)
+            self.inner.bertz_ct_with_params(
+                cutoff,
+                distance_matrix.as_deref(),
+                force,
+                method.into(),
+            )
         })
         .map_err(GraphComplexityError::from_rust)
+    }
+
+    /// Calculate Bertz complexity with default distances/cutoff and an explicit method.
+    fn bertz_ct_with_method(&self, py: Python<'_>, method: BertzMethod) -> PyResult<f64> {
+        py.detach(|| self.inner.bertz_ct_with_method(method.into()))
+            .map_err(GraphComplexityError::from_rust)
     }
 }

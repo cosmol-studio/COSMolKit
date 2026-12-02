@@ -3631,8 +3631,17 @@ impl Molecule {
     }
 
     /// Bertz complexity using bond-order distances and cutoff 100.
+    /// The default normalizes the sign of exact zero distances.
     pub fn bertz_ct(&self) -> Result<f64, cosmolkit_descriptors::GraphComplexityError> {
-        self.bertz_ct_with_params(100, None, true)
+        self.bertz_ct_with_method(crate::BertzMethod::default())
+    }
+
+    /// Bertz complexity with cutoff 100 and the selected signed-zero semantics.
+    pub fn bertz_ct_with_method(
+        &self,
+        method: crate::BertzMethod,
+    ) -> Result<f64, cosmolkit_descriptors::GraphComplexityError> {
+        self.bertz_ct_with_params(100, None, true, method)
     }
 
     /// Bertz complexity with explicit cutoff, optional distance matrix and
@@ -3641,14 +3650,22 @@ impl Molecule {
     /// When `force` is true, ignore the supplied matrix and compute
     /// bond-order distances. Otherwise, use the supplied matrix (one row
     /// and column per atom) or compute unweighted distances.
-    /// An override's `-0.0` and `+0.0` count as the same distance.
+    /// `NormalizeSignedZero` treats both signs of zero as the same distance;
+    /// `RdkitCompatible` preserves the fixed RDKit/NumPy symmetry keys.
     pub fn bertz_ct_with_params(
         &self,
         cutoff: isize,
         distance_matrix: Option<&[Vec<f64>]>,
         force: bool,
+        method: crate::BertzMethod,
     ) -> Result<f64, cosmolkit_descriptors::GraphComplexityError> {
-        cosmolkit_descriptors::bertz_ct(self.topology(), cutoff, distance_matrix, force)
+        cosmolkit_descriptors::bertz_ct_with_method(
+            self.topology(),
+            cutoff,
+            distance_matrix,
+            force,
+            method,
+        )
     }
 
     /// Return the high and low BCUT2D eigenvalues for mass, Gasteiger charge,

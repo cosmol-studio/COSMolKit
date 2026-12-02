@@ -122,6 +122,14 @@ Use ``frArN()`` (RDKit ``fr_Ar_N``) to count aromatic nitrogen atoms, as in
 pyridine. The similarly named ``frArn()`` (RDKit ``fr_ArN``) counts nitrogen
 functional groups attached to aromatic atoms, as in aniline.
 
+``bertzCt()`` defaults to ``BertzMethod.NormalizeSignedZero``. To retain the
+pinned RDKit/NumPy signed-zero behavior, pass ``ck.BertzMethod.RdkitCompatible``
+as its fourth argument, for example
+``mol.bertzCt(undefined, distances, false, ck.BertzMethod.RdkitCompatible)``.
+For default distances and cutoff, use
+``mol.bertzCtWithMethod(ck.BertzMethod.RdkitCompatible)``.
+Both methods calculate fresh distances, independent of earlier descriptor calls.
+
 ``qed()`` uses RDKit's mean weights. Use ``qedProperties()`` to obtain the
 eight inputs once and reuse them with different weights:
 

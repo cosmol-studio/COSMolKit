@@ -14,7 +14,9 @@ mod estate;
 pub mod fragments;
 mod gasteiger;
 mod graph_complexity;
-pub use graph_complexity::{GraphComplexityError, balaban_j, bertz_ct};
+pub use graph_complexity::{
+    BertzMethod, GraphComplexityError, balaban_j, bertz_ct, bertz_ct_with_method,
+};
 mod ipc;
 mod labute;
 mod morgan_density;

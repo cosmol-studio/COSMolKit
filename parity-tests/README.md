@@ -85,6 +85,11 @@ retain an empty molecule. The bundled `testdata/corpora/descriptor_foundations.j
 retains the descriptor boundary inputs. Select the ordinary descriptor tasks
 with the same prepare and Cargo comparison commands as other molecular inputs.
 
+The `bertz_ct` task explicitly selects `BertzMethod::RdkitCompatible` on CK.
+The public default, `NormalizeSignedZero`, is the separately approved improved
+mode. Reference results are not normalized: signed zero and every non-NaN
+result continue to use the existing exact comparison.
+
 Use `--task fragment_counts` with `--corpus smiles_small` and then with
 `--corpus fragment_descriptors`. The latter contains 15 hand-written SMILES
 for patterns with no positive example in the small corpus. Together they

@@ -110,13 +110,13 @@ pub use cosmolkit_depict::{
 pub use cosmolkit_descriptors::for_each_rdkit_fragment_descriptor;
 #[cfg(feature = "cap-descriptors")]
 pub use cosmolkit_descriptors::{
-    CrippenTotals, DescriptorError, DescriptorSearchCause, LabuteAsaContributions,
-    RotatableBondsOptions,
+    BertzMethod, GraphComplexityError, IpcError, IpcMethod, MorganDensityError, QedDesirabilities,
+    QedProperties, QedScoreError, QedWeights, SaScoreError, SpacialScoreError,
 };
 #[cfg(feature = "cap-descriptors")]
 pub use cosmolkit_descriptors::{
-    GraphComplexityError, IpcError, IpcMethod, MorganDensityError, QedDesirabilities,
-    QedProperties, QedScoreError, QedWeights, SaScoreError, SpacialScoreError,
+    CrippenTotals, DescriptorError, DescriptorSearchCause, LabuteAsaContributions,
+    RotatableBondsOptions,
 };
 #[cfg(feature = "cap-io")]
 pub use cosmolkit_io::{MolPostError, MolProcessingError};

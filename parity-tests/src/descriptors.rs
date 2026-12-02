@@ -311,6 +311,7 @@ pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
                 cutoff,
                 None,
                 flag(p, "force")?,
+                cosmolkit::BertzMethod::RdkitCompatible,
             )?));
         }
         "num_valence_electrons" => return Ok(Value::Int(m.num_valence_electrons()?)),

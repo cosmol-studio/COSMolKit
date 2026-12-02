@@ -51,6 +51,22 @@ passed. Historical results below retain their versions/conditions.
 
 ### Default 2D descriptor additions, QED and synthetic accessibility
 
+On 2026-12-02 the maintainer approved `BertzMethod::NormalizeSignedZero` as
+the public default and explicit `BertzMethod::RdkitCompatible` for the pinned
+reference behavior. The existing `bertz_ct` parity task now selects the latter.
+The historical normalized-zero matrix experiment below is evidence for the
+improved mode, not bit-exact acceptance of that mode against unmodified RDKit.
+
+The compatible method matched all 15,000 values on 5,000 molecules across
+the existing three Bertz profiles, with release optimization and strict runtime
+contracts enabled. There were no mismatches, matching errors, timeouts,
+upstream crashes or undefined results. The reference remained RDKit
+2026.09.2 with the fixed Haswell numerical settings. A four-atom supplied-matrix
+witness containing negative zero returned 2.0 by default and 4.0 in compatible
+mode in Rust and rebuilt Python/JavaScript bindings. A separate diagnostic of
+the fixed X86_V3 NumPy value sort matched all 260 rows, including signed zeros,
+NaNs, infinities and network/partition size boundaries.
+
 For the eight added default descriptors and the Contrib SA Score, the
 5,000-row corpus produced 64,999 exact values and one matching SPS
 normalization error across 13 profiles. The QED components, desirabilities

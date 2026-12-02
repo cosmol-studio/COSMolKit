@@ -7,6 +7,18 @@ use cosmolkit_model::{Bond, TopologyBlock};
 
 use crate::reference_math;
 
+mod numpy_sort;
+
+/// Choice of signed-zero semantics for Bertz distance symmetry classes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BertzMethod {
+    /// Preserve the pinned RDKit/NumPy sorting and signed-zero formatting.
+    RdkitCompatible,
+    /// Treat both signs of exact zero as the same distance (the default).
+    #[default]
+    NormalizeSignedZero,
+}
+
 /// Failure computing a graph complexity descriptor.
 #[derive(Debug, thiserror::Error)]
 pub enum GraphComplexityError {
@@ -180,6 +192,25 @@ pub fn bertz_ct(
     distance_matrix: Option<&[Vec<f64>]>,
     force: bool,
 ) -> Result<f64, GraphComplexityError> {
+    bertz_ct_with_method(
+        graph,
+        cutoff,
+        distance_matrix,
+        force,
+        BertzMethod::default(),
+    )
+}
+
+/// Bertz complexity with explicit symmetry-key semantics.
+/// The compatible path follows the fixed NumPy X86_V3 value sort rather than
+/// substituting a stable sort for its equivalent-key behavior.
+pub fn bertz_ct_with_method(
+    graph: &TopologyBlock,
+    cutoff: isize,
+    distance_matrix: Option<&[Vec<f64>]>,
+    force: bool,
+    method: BertzMethod,
+) -> Result<f64, GraphComplexityError> {
     let atoms = graph.atoms.len();
     let distance_matrix = distance_matrix.filter(|_| !force);
     validate_shape(distance_matrix, atoms)?;
@@ -193,7 +224,7 @@ pub fn bertz_ct(
     // Derive the distance kind from this call, without sharing BalabanJ's
     // adjacency matrix as RDKit does through mol._adjMat.
     let distances = resolve_distances(graph, distance_matrix, force)?;
-    let classes = symmetry_classes(&distances, atoms, cutoff);
+    let classes = symmetry_classes(&distances, atoms, cutoff, method);
     let neighbors = ordered_neighbors(graph)?;
 
     let mut atom_counts = OrderedCounts::default();
@@ -319,7 +350,12 @@ fn bertz_bond_order(bond: &Bond) -> Result<f64, MatrixError> {
     }
 }
 
-fn symmetry_classes(distances: &Distances<'_>, atoms: usize, cutoff: isize) -> Vec<usize> {
+fn symmetry_classes(
+    distances: &Distances<'_>,
+    atoms: usize,
+    cutoff: isize,
+    method: BertzMethod,
+) -> Vec<usize> {
     let columns = if cutoff < 0 {
         atoms.saturating_sub(cutoff.unsigned_abs())
     } else {
@@ -335,23 +371,108 @@ fn symmetry_classes(distances: &Distances<'_>, atoms: usize, cutoff: isize) -> V
         .map(|i| {
             sorted.clear();
             sorted.extend_from_slice(distances.row(i));
-            sorted.sort_by(|left, right| match (left.is_nan(), right.is_nan()) {
-                (true, true) => std::cmp::Ordering::Equal,
-                (true, false) => std::cmp::Ordering::Greater,
-                (false, true) => std::cmp::Ordering::Less,
-                (false, false) => left.partial_cmp(right).expect("NaNs handled"),
-            });
+            match method {
+                BertzMethod::RdkitCompatible => numpy_sort::sort(&mut sorted),
+                BertzMethod::NormalizeSignedZero => {
+                    sorted.sort_by(|left, right| match (left.is_nan(), right.is_nan()) {
+                        (true, true) => std::cmp::Ordering::Equal,
+                        (true, false) => std::cmp::Ordering::Greater,
+                        (false, true) => std::cmp::Ordering::Less,
+                        (false, false) => left.partial_cmp(right).expect("NaNs handled"),
+                    });
+                }
+            }
             let mut pattern = String::new();
             for &distance in &sorted[..columns] {
                 // A zero distance has one key; preserve the sign of nonzero
                 // distances even when their formatted value rounds to zero.
-                let distance = if distance == 0.0 { 0.0 } else { distance };
+                let distance = if method == BertzMethod::NormalizeSignedZero && distance == 0.0 {
+                    0.0
+                } else {
+                    distance
+                };
                 write!(pattern, "{distance:.4},").expect("formatting to String is infallible");
             }
             let next = keys.len();
             *keys.entry(pattern).or_insert(next)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod method_tests {
+    use super::*;
+    use crate::original_condition_fixture::Fixture;
+
+    #[test]
+    fn default_normalizes_zero_while_compatible_reproduces_the_reference() {
+        let fixture = Fixture::from_smiles("CCCC");
+        let mut rows = vec![vec![0.0; 4]; 4];
+        rows[0][1] = -0.0;
+        rows[1][0] = -0.0;
+        assert_eq!(BertzMethod::default(), BertzMethod::NormalizeSignedZero);
+        for cutoff in [1, 100] {
+            assert_eq!(
+                bertz_ct(&fixture.topology, cutoff, Some(&rows), false).unwrap(),
+                2.0
+            );
+            assert_eq!(
+                bertz_ct_with_method(
+                    &fixture.topology,
+                    cutoff,
+                    Some(&rows),
+                    false,
+                    BertzMethod::RdkitCompatible,
+                )
+                .unwrap(),
+                4.0
+            );
+        }
+        // Positive computed distances need no normalization and retain exact parity.
+        assert_eq!(
+            bertz_ct(&fixture.topology, 100, None, true)
+                .unwrap()
+                .to_bits(),
+            bertz_ct_with_method(
+                &fixture.topology,
+                100,
+                None,
+                true,
+                BertzMethod::RdkitCompatible
+            )
+            .unwrap()
+            .to_bits()
+        );
+    }
+
+    #[test]
+    fn numpy_value_network_and_constant_partition_keep_the_source_zero_bits() {
+        // Fixed NumPy 2.5.3 X86_V3 results. A stable Rust sort would preserve
+        // the negative zero for every length, unlike the source SIMD network.
+        for (length, negative_index) in [
+            (4, Some(1)),
+            (8, None),
+            (64, None),
+            (65, Some(1)),
+            (96, Some(1)),
+            (128, Some(1)),
+        ] {
+            let mut row = vec![0.0; length];
+            row[1] = -0.0;
+            numpy_sort::sort(&mut row);
+            for (i, value) in row.into_iter().enumerate() {
+                assert_eq!(
+                    value.to_bits(),
+                    if Some(i) == negative_index {
+                        (-0.0_f64).to_bits()
+                    } else {
+                        0.0_f64.to_bits()
+                    },
+                    "length {length}, column {i}"
+                );
+            }
+        }
+    }
 }
 
 fn info_entropy(counts: &[f64]) -> f64 {

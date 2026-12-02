@@ -1,4 +1,5 @@
 use crate::storage::ReadonlyValue;
+use crate::fields::Field;
 use crate::{
     Molecule,
     errors::{child, enum_error},
@@ -7,6 +8,10 @@ use crate::{
 use cosmolkit as ck;
 use tsify::Ts;
 use wasm_bindgen::{JsCast, prelude::*};
+
+crate::enums::enum_value!(BertzMethod, "BertzMethod" {
+    RdkitCompatible = "rdkit_compatible", NormalizeSignedZero = "normalize_signed_zero"
+});
 
 #[derive(serde::Deserialize, tsify::Tsify)]
 #[serde(transparent)]
@@ -115,15 +120,17 @@ impl Molecule {
     /// By default ignores the matrix and computes bond-order distances.
     /// With force disabled, uses the supplied square matrix (one row per atom)
     /// or computes unweighted distances.
-    /// An override's `-0.0` and `+0.0` count as the same distance.
+    /// NormalizeSignedZero (default) treats both signs of exact zero as equal.
+    /// RdkitCompatible preserves the fixed RDKit/NumPy symmetry keys.
     #[wasm_bindgen(js_name = bertzCt)]
     pub fn bertz_ct(
         &self,
         cutoff: Option<Ts<input::F64Input>>,
         distance_matrix: Option<Ts<GraphDistanceRows>>,
         force: Option<Ts<input::BoolInput>>,
+        method: Option<BertzMethodInput>,
     ) -> Result<f64, JsValue> {
-        self.bertz_ct_with_params(cutoff, distance_matrix, force)
+        self.bertz_ct_with_params(cutoff, distance_matrix, force, method)
     }
 
     /// Bertz complexity with a safe integer slice stop and optional distances.
@@ -133,6 +140,7 @@ impl Molecule {
         cutoff: Option<Ts<input::F64Input>>,
         distance_matrix: Option<Ts<GraphDistanceRows>>,
         force: Option<Ts<input::BoolInput>>,
+        method: Option<BertzMethodInput>,
     ) -> Result<f64, JsValue> {
         let cutoff = cutoff.map(input::read::<f64>).transpose()?.unwrap_or(100.0);
         if !js_sys::Number::is_safe_integer(&JsValue::from_f64(cutoff)) {
@@ -144,8 +152,16 @@ impl Molecule {
         let cutoff = cutoff.clamp(-row_len, row_len) as isize;
         let rows = distance_matrix.map(input::decode).transpose()?;
         let force = force.map(input::read::<bool>).transpose()?.unwrap_or(true);
+        let method = method.map(ck::BertzMethod::input).transpose()?.unwrap_or_default();
         self.0
-            .bertz_ct_with_params(cutoff, rows.as_ref().map(|r| r.0.as_slice()), force)
+            .bertz_ct_with_params(cutoff, rows.as_ref().map(|r| r.0.as_slice()), force, method)
+            .map_err(GraphComplexityError::from_rust)
+    }
+
+    /// Bertz complexity with default distances/cutoff and an explicit method.
+    #[wasm_bindgen(js_name = bertzCtWithMethod)]
+    pub fn bertz_ct_with_method(&self, method: BertzMethodInput) -> Result<f64, JsValue> {
+        self.0.bertz_ct_with_method(ck::BertzMethod::input(method)?)
             .map_err(GraphComplexityError::from_rust)
     }
 }

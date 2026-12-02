@@ -7753,12 +7753,30 @@ binding_contract! {
         },
         #[cfg(feature = "cap-descriptors")]
         {
+            semantic_id: "types.BertzMethod", item: type, owner: type_,
+            rust: crate::BertzMethod, python: "BertzMethod", javascript: "BertzMethod",
+            feature: "cap-descriptors", status: experimental, role: parameter_selector,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
             semantic_id: "Molecule.bertz_ct", item: callable, owner: molecule,
             rust: crate::Molecule::bertz_ct, python: "bertz_ct", javascript: "bertzCt",
             feature: "cap-descriptors", status: experimental,
             kind: instance, parameters: [], output: f64, error: crate::GraphComplexityError,
             state: read_only, operation: none,
             signature: fn(&crate::Molecule) -> Result<f64, crate::GraphComplexityError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.bertz_ct_with_method", item: callable, owner: molecule,
+            rust: crate::Molecule::bertz_ct_with_method,
+            python: "bertz_ct_with_method", javascript: "bertzCtWithMethod",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [
+                { name: method, type: crate::BertzMethod, default: required },
+            ], output: f64, error: crate::GraphComplexityError,
+            state: read_only, operation: none,
+            signature: fn(&crate::Molecule, crate::BertzMethod) -> Result<f64, crate::GraphComplexityError>,
         },
         #[cfg(feature = "cap-descriptors")]
         {
@@ -7770,9 +7788,10 @@ binding_contract! {
                 { name: cutoff, type: isize, default: 100 },
                 { name: distance_matrix, type: Option<&[Vec<f64>]>, default: None },
                 { name: force, type: bool, default: true },
+                { name: method, type: crate::BertzMethod, default: crate::BertzMethod::NormalizeSignedZero },
             ], output: f64, error: crate::GraphComplexityError,
             state: read_only, operation: none,
-            signature: for<'a, 'b> fn(&'a crate::Molecule, isize, Option<&'b [Vec<f64>]>, bool) -> Result<f64, crate::GraphComplexityError>,
+            signature: for<'a, 'b> fn(&'a crate::Molecule, isize, Option<&'b [Vec<f64>]>, bool, crate::BertzMethod) -> Result<f64, crate::GraphComplexityError>,
         },
         #[cfg(feature = "cap-descriptors")]
         {
