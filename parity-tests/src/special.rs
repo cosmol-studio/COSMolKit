@@ -9,6 +9,7 @@ pub const TASKS: &[(&str, &str)] = &[
     COORDGEN_TASK,
     ("tetrahedral_geometry", "special"),
     ("pains_upstream", "special"),
+    ("fragment_policy_cases", "special"),
     ("structure_tags", "special"),
     ("forcefield_optimizers", "special"),
     ("molalign_focused", "special"),
@@ -26,6 +27,7 @@ pub fn input(task: &str) -> Option<&'static str> {
     match task {
         "coordgen_upstream" => Some("testdata/special/coordgen_upstream.jsonl"),
         "pains_upstream" => Some("testdata/special/pains_upstream.jsonl"),
+        "fragment_policy_cases" => Some("testdata/special/fragment_policy_cases.jsonl"),
         "tetrahedral_geometry" => Some("testdata/special/tetrahedral_geometry.jsonl"),
         "structure_tags" => Some("testdata/special/structure_tags.jsonl"),
         "forcefield_optimizers" => Some("testdata/special/forcefield_optimizers.jsonl"),
@@ -291,7 +293,87 @@ fn cif(row: &Json) -> Result<Value> {
             .collect::<std::result::Result<_, _>>()?,
     ))
 }
+#[derive(serde::Deserialize)]
+#[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
+enum FragmentPolicy {
+    Choose {
+        prefer_organic: bool,
+        use_atom_count: bool,
+        count_heavy_atoms_only: bool,
+    },
+    Remove {
+        rules: Option<Vec<(String, String)>>,
+        leave_last: bool,
+        skip_if_all_match: bool,
+    },
+}
+
+fn fragment_policy_case(row: &Json) -> Result<Value> {
+    const SOURCE_INDEX: &str = "sourceIndex";
+    let mut mol = molecule(row)?;
+    if row["sanitize"] == false {
+        mol = mol.with_assigned_valence_with_params(&ValenceParams {
+            strict: false,
+            ..Default::default()
+        })?;
+    }
+    for index in 0..mol.num_atoms() {
+        mol.set_atom_property_int_(AtomId::new(index), SOURCE_INDEX, i32::try_from(index)?)?;
+    }
+    let in_place = row["in_place"].as_bool().ok_or("missing in_place")?;
+    match serde_json::from_value(row["policy"].clone())? {
+        FragmentPolicy::Choose {
+            prefer_organic,
+            use_atom_count,
+            count_heavy_atoms_only,
+        } => {
+            let chooser = LargestFragmentChooser {
+                prefer_organic,
+                use_atom_count,
+                count_heavy_atoms_only,
+            };
+            if in_place {
+                mol.choose_largest_fragment_(&chooser)?;
+            } else {
+                mol = mol.with_largest_fragment_chosen(&chooser)?;
+            }
+        }
+        FragmentPolicy::Remove {
+            rules,
+            leave_last,
+            skip_if_all_match,
+        } => {
+            let remover = match rules {
+                Some(pairs) => {
+                    FragmentRemover::from_rules(&pairs, leave_last, skip_if_all_match, false)?
+                }
+                None => FragmentRemover::new(leave_last, skip_if_all_match)?,
+            };
+            if in_place {
+                mol.remove_matched_fragments_(&remover)?;
+            } else {
+                mol = mol.without_matched_fragments(&remover)?;
+            }
+        }
+    }
+    let indices = (0..mol.num_atoms())
+        .map(|index| {
+            let source = mol
+                .atom_property_int(AtomId::new(index), SOURCE_INDEX)?
+                .ok_or("retained atom lost its source index")?;
+            Ok(Value::Int(i64::from(source)))
+        })
+        .collect::<Result<_>>()?;
+    Ok(Value::List(vec![
+        crate::chemistry::state(&mol),
+        Value::List(indices),
+    ]))
+}
+
 fn observe(task: &str, row: &Json) -> Result<Vec<u8>> {
+    if task == "fragment_policy_cases" {
+        return fragment_policy_case(row).map(tasks::success);
+    }
     if task == "pains_upstream" {
         let m = match molecule(row) {
             Ok(m) => m,

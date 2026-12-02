@@ -115,6 +115,21 @@ An unforced override still requires one row and column per atom. After
 this change, the five BalabanJ and BertzCT profiles using computed
 distances matched all 25,000 results on the 5,000-molecule corpus.
 
+### Fragment selection and removal
+
+Against RDKit 2026.09.2, the default LargestFragmentChooser and FragmentRemover
+each matched all 5,000 records of `smiles_5000` in atom and bond state, in
+source order. Of the 5,000 molecules, 90 had multiple components and the
+default remover discarded atoms in 74. Neither operation rejected an input.
+
+The 31 `fragment_policy_cases` also compare the surviving source atom indices.
+All 28 returned values and three expected errors matched. The errors cover
+sanitization of a pentavalent carbon by the value-returning chooser and two
+custom removal rules that read uninitialized ring information. Inputs marked
+unsanitized in these fixtures receive a non-strict valence update on both sides.
+The custom remover's opt-in ring preparation is a COSMolKit extension and is
+tested separately from the RDKit comparison.
+
 ### Potential-stereo cleanup preservation
 
 On 2026-11-29 source-bisection of the cage counterexample confirmed that

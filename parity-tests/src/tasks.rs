@@ -237,6 +237,20 @@ pub(crate) fn failed_error(error: &(dyn std::error::Error + 'static)) -> Vec<u8>
     let mut cause = Some(error);
     let mut optimizer_domain = false;
     while let Some(inner) = cause {
+        if matches!(
+            inner.downcast_ref::<cosmolkit::FragmentPolicyError>(),
+            Some(cosmolkit::FragmentPolicyError::MatchRule {
+                source: cosmolkit::SubstructMatchError::QueryContext(
+                    cosmolkit::QueryMatchContextError::RingPrecondition { .. }
+                ),
+                ..
+            })
+        ) {
+            return outcome(
+                1,
+                Value::List(vec![Value::Text("FragmentMatchRingPrecondition".into())]),
+            );
+        }
         let descriptor_failure = match inner.downcast_ref::<cosmolkit::GraphComplexityError>() {
             Some(cosmolkit::GraphComplexityError::EmptyBalabanGraph) => Some("EmptyBalabanGraph"),
             Some(cosmolkit::GraphComplexityError::ZeroBertzConnections) => {
@@ -577,9 +591,17 @@ pub fn matching_error(task: &str, expected: &[u8], actual: &[u8]) -> bool {
                     if kind == "CipTooManyNodes"
                         && native == format!("RuntimeError: Digraph generation failed: more than {limit} nodes found."))
         }
-        "smiles_write" | "sanitize" | "kekulize" => {
+        "smiles_write" | "sanitize" | "kekulize" | "fragment_policy_cases" => {
+            if task == "fragment_policy_cases"
+                && native.starts_with(
+                    "RuntimeError: Pre-condition Violation\n\tRingInfo not initialized\n",
+                )
+            {
+                return matches!(ck.as_slice(), [Value::Text(kind)] if kind == "FragmentMatchRingPrecondition");
+            }
             if let [Value::Text(class), Value::List(atoms), Value::Text(_)] = ck.as_slice() {
-                return class == "KekulizeException"
+                return task != "fragment_policy_cases"
+                    && class == "KekulizeException"
                     && native.starts_with("KekulizeException: ")
                     && native
                         .split_once("Unkekulized atoms:")
@@ -594,7 +616,7 @@ pub fn matching_error(task: &str, expected: &[u8], actual: &[u8]) -> bool {
                         == Some(atoms);
             }
             matches!(ck.as_slice(),[Value::Text(class),Value::Int(atom),Value::Text(message),Value::Text(_)]
-                if task=="sanitize" && class=="AtomValenceException"
+                if matches!(task, "sanitize" | "fragment_policy_cases") && class=="AtomValenceException"
                     && native.strip_prefix("AtomValenceException: ")==Some(message.as_str())
                     && message.starts_with(&format!("Explicit valence for atom # {atom} ")))
         }

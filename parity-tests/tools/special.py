@@ -4,10 +4,13 @@ import tempfile
 from pathlib import Path
 from rdkit import Chem
 from rdkit.Chem import AllChem, rdFMCS
+from rdkit.Chem.MolStandardize import rdMolStandardize as standardize
 import bio
 import search_tautomer
+from chemistry import state
 
 TASKS = {"coordgen_upstream", "pains_upstream", "tetrahedral_geometry", "structure_tags", "tautomer_focused", "tautomer_long_conjugated", "mmff_builtin",
+         "fragment_policy_cases",
          "forcefield_properties", "mcs_upstream", "mcs_jnk1", "bio_mmcif_switches", "conformer_fixed19", "conformer_library", "molalign_focused", "forcefield_optimizers"}
 
 
@@ -292,8 +295,49 @@ def coordgen(row):
         values.append(coordgen_value(mol))
     return [coordgen_value(core) if core is not None else None,values]
 
+def _fragment_policy_case(row):
+    options = Chem.SmilesParserParams()
+    options.sanitize, options.removeHs = row["sanitize"], row["remove_hs"]
+    mol = Chem.MolFromSmiles(row["text"], options)
+    if mol is None:
+        return None
+    if not options.sanitize:
+        mol.UpdatePropertyCache(strict=False)
+    for atom in mol.GetAtoms():
+        atom.SetIntProp("sourceIndex", atom.GetIdx())
+
+    policy = row["policy"]
+    if policy["method"] == "choose":
+        params = standardize.CleanupParameters()
+        params.preferOrganic = policy["prefer_organic"]
+        params.largestFragmentChooserUseAtomCount = policy["use_atom_count"]
+        params.largestFragmentChooserCountHeavyAtomsOnly = policy["count_heavy_atoms_only"]
+        chooser = standardize.LargestFragmentChooser(params)
+        if row["in_place"]:
+            chooser.chooseInPlace(mol)
+        else:
+            mol = chooser.choose(mol)
+    elif policy["method"] == "remove":
+        flags = policy["leave_last"], policy["skip_if_all_match"]
+        rules = policy["rules"]
+        if rules is None:
+            remover = standardize.FragmentRemover("", *flags)
+        else:
+            data = "".join(f"{name}\t{smarts}\n" for name, smarts in rules)
+            remover = standardize.FragmentRemoverFromData(data, *flags)
+        if row["in_place"]:
+            remover.removeInPlace(mol)
+        else:
+            mol = remover.remove(mol)
+    else:
+        raise ValueError(f"unknown fragment policy {policy['method']}")
+
+    return [state(mol), [atom.GetIntProp("sourceIndex") for atom in mol.GetAtoms()]]
+
+
 def observe(task, text):
     row = json.loads(text)
+    if task == "fragment_policy_cases": return _fragment_policy_case(row)
     if task == "coordgen_upstream": return coordgen(row)
     if task == "pains_upstream":
         from chemistry import pains

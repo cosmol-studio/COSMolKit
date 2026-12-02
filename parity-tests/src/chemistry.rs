@@ -24,6 +24,8 @@ pub const TASKS: &[(&str, &str)] = &[
     ("fragments", "scaffolds"),
     ("fragments_with_atom_mapping", "scaffolds"),
     ("largest_fragment", "scaffolds"),
+    ("choose_largest_fragment", "standardization"),
+    ("remove_matched_fragments", "standardization"),
     ("murcko_scaffold", "scaffolds"),
     ("net_scaffold", "scaffolds"),
     ("murcko_decompose", "scaffolds"),
@@ -457,6 +459,7 @@ pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
             )
         }
         "largest_fragment" => state(&m.largest_fragment()?),
+        "choose_largest_fragment" => state(&m.with_largest_fragment_chosen(&Default::default())?),
         "murcko_scaffold" => Value::Bytes(m.murcko_scaffold()?.to_smiles()?.into_bytes()),
         "net_scaffold" => Value::Bytes(m.net_scaffold()?.to_smiles()?.into_bytes()),
         "murcko_decompose" => state(&m.murcko_decompose()?),
@@ -478,6 +481,9 @@ pub fn evaluate(
         "smiles_read" | "sanitize" | "kekulize" | "add_hs" | "remove_hs"
     );
     let mut results = vec![vec![Vec::new(); profiles.len()]; rows.len()];
+    let remover = (task == "remove_matched_fragments")
+        .then(|| cosmolkit::FragmentRemover::new(true, false))
+        .transpose()?;
     for (pi, p) in profiles.iter().enumerate() {
         let params = cosmolkit::SmilesParseParams {
             sanitize: if task == "smiles_read" {
@@ -498,9 +504,15 @@ pub fn evaluate(
                 .par_iter()
                 .map(
                     |text| match Molecule::from_smiles_with_params(text, &params) {
-                        Ok(m) => scalar(&m, task, p)
-                            .map(tasks::success)
-                            .unwrap_or_else(|e| tasks::failed_error(e.as_ref())),
+                        Ok(m) => match &remover {
+                            Some(remover) => m
+                                .without_matched_fragments(remover)
+                                .map(|product| state(&product))
+                                .map_err(Into::into),
+                            None => scalar(&m, task, p),
+                        }
+                        .map(tasks::success)
+                        .unwrap_or_else(|e| tasks::failed_error(e.as_ref())),
                         Err(e) => tasks::parse_failure(&e),
                     },
                 )
