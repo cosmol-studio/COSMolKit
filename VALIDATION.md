@@ -122,11 +122,12 @@ each matched all 5,000 records of `smiles_5000` in atom and bond state, in
 source order. Of the 5,000 molecules, 90 had multiple components and the
 default remover discarded atoms in 74. Neither operation rejected an input.
 
-The 31 `fragment_policy_cases` also compare the surviving source atom indices.
-All 28 returned values and three expected errors matched. The errors cover
-sanitization of a pentavalent carbon by the value-returning chooser and two
-custom removal rules that read uninitialized ring information. Inputs marked
-unsanitized in these fixtures receive a non-strict valence update on both sides.
+The 33 `fragment_policy_cases` also compare the surviving source atom indices.
+All 29 returned values and four expected errors matched. The value-returning
+chooser rejected a pentavalent carbon, and two custom removal rules reported
+uninitialized ring information. On `CN.[Cl-]` parsed without sanitization
+or a valence update, the default remover kept `CN`; the custom `[CH3]~*`
+rule failed when it read the uninitialized implicit hydrogen count.
 The custom remover's opt-in ring preparation is a COSMolKit extension and is
 tested separately from the RDKit comparison.
 

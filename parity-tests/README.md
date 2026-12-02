@@ -101,8 +101,9 @@ LargestFragmentChooser and FragmentRemover on each corpus molecule. The fixed
 `--task fragment_policy_cases` also records the surviving source atom indices
 as ordinary atom properties (atom-map labels would affect ranking). Its recipes
 select explicit hydrogen handling, value or in-place calls, ordered SMARTS rules,
-and all-match behavior. Unsanitized reference inputs receive a non-strict
-property-cache update before the call; only value choice sanitizes the product.
+and all-match behavior. For unsanitized inputs, `update_property_cache: true`
+requests a non-strict valence update before the call. Omit it to test the
+unprepared input. Only the value-returning chooser sanitizes the product.
 
 `--task pains --corpus smiles_5000` compares all 480 PAINS rules, their exact
 family/name/order and first atom mappings, with ordinary/explicit hydrogen inputs

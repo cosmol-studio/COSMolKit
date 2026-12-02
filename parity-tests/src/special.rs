@@ -311,7 +311,7 @@ enum FragmentPolicy {
 fn fragment_policy_case(row: &Json) -> Result<Value> {
     const SOURCE_INDEX: &str = "sourceIndex";
     let mut mol = molecule(row)?;
-    if row["sanitize"] == false {
+    if row["update_property_cache"] == true {
         mol = mol.with_assigned_valence_with_params(&ValenceParams {
             strict: false,
             ..Default::default()

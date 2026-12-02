@@ -301,7 +301,7 @@ def _fragment_policy_case(row):
     mol = Chem.MolFromSmiles(row["text"], options)
     if mol is None:
         return None
-    if not options.sanitize:
+    if row.get("update_property_cache", False):
         mol.UpdatePropertyCache(strict=False)
     for atom in mol.GetAtoms():
         atom.SetIntProp("sourceIndex", atom.GetIdx())
