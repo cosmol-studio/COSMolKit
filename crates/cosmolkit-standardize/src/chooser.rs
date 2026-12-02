@@ -1,5 +1,7 @@
 //! Component ranking from RDKit's MolStandardize/Fragment.cpp.
 
+use std::borrow::Cow;
+
 use cosmolkit_core::{
     RingInfo, ValenceAssignment, connected_components, total_hydrogen_count_from_cache,
 };
@@ -65,6 +67,14 @@ impl LargestFragmentChooser {
             return Ok(FragmentRetention::All);
         }
 
+        // Source atoms can retain their H counts after the runtime drops its assignment.
+        // Only the fragment writer may refresh missing fields on its own copy.
+        let source_valence = match valence {
+            Some(assignment) => Cow::Borrowed(assignment),
+            None => Cow::Owned(ValenceAssignment::from_source_atoms(&topology.atoms)),
+        };
+        let source_valence = Some(source_valence.as_ref());
+
         // RDKit❗❌:   LargestFragmentChooser::Largest l;
         // RDKit❗❌:   SmilesWriteParams ps;
         // RDKit❗❌:   int bestFragment = -1;
@@ -81,7 +91,14 @@ impl LargestFragmentChooser {
         let mut best: Option<Candidate> = None;
         for atoms in components {
             let smiles = write_fragment_smiles_output(
-                record, &params, &atoms, None, None, None, rings, valence,
+                record,
+                &params,
+                &atoms,
+                None,
+                None,
+                None,
+                rings,
+                source_valence,
             )?
             .text;
             // RDKit✔️✔️: bool isOrganic(const ROMol &mol, const std::vector<int> &indices) {
@@ -139,7 +156,10 @@ impl LargestFragmentChooser {
                     count = count.wrapping_add(1);
                     if !self.count_heavy_atoms_only {
                         count = count.wrapping_add(total_hydrogen_count_from_cache(
-                            topology, valence, id, false,
+                            topology,
+                            source_valence,
+                            id,
+                            false,
                         )?);
                     }
                 }
@@ -167,7 +187,10 @@ impl LargestFragmentChooser {
                 weight += f64::from(100 * z + isotope) - f64::from(atom.formal_charge()) * 0.1;
                 if !self.count_heavy_atoms_only {
                     weight += f64::from(total_hydrogen_count_from_cache(
-                        topology, valence, id, false,
+                        topology,
+                        source_valence,
+                        id,
+                        false,
                     )?);
                 }
             }

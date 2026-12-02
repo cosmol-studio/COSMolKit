@@ -9356,24 +9356,7 @@ pub fn canonicalize_query_fragment_source(
         substance_groups: vec![],
         stereo_groups: query.stereo_groups().to_vec(),
     };
-    let valence = ValenceAssignment {
-        explicit_valence: topology
-            .atoms
-            .iter()
-            .map(|a| i32::from(a.source_valence_facts().explicit_valence))
-            .collect(),
-        implicit_hydrogens: topology
-            .atoms
-            .iter()
-            .map(|a| {
-                if a.no_implicit() {
-                    0
-                } else {
-                    i32::from(a.source_valence_facts().implicit_valence)
-                }
-            })
-            .collect(),
-    };
+    let valence = ValenceAssignment::from_source_atoms(&topology.atoms);
     let mut properties = query.source_molecule_properties();
     let source_queries =
         cosmolkit_model::QueryStateRef::try_for_topology(query.atoms(), query.bonds(), &topology)

@@ -5,9 +5,10 @@
 ))]
 
 use cosmolkit::{
-    AtomId, Conformer2D, CoordinateBlock, FragmentPolicyError, FragmentRemover,
-    FragmentStandardizationError, LargestFragmentChooser, Molecule, MoleculeProperties,
-    OperationError, PropertyValue, SmilesParseParams, ValenceParams,
+    AtomId, AtomSpec, Conformer2D, CoordinateBlock, Element, FragmentPolicyError, FragmentRemover,
+    FragmentStandardizationError, LargestFragmentChooser, Molecule, MoleculeBuilder,
+    MoleculeProperties, OperationError, PropertyValue, SmilesParseParams, ValenceError,
+    ValenceParams,
 };
 
 fn raw(smiles: &str) -> Molecule {
@@ -30,6 +31,118 @@ fn remover(smarts: &str, prepare_ring_info: bool) -> FragmentRemover {
         prepare_ring_info,
     )
     .unwrap()
+}
+
+fn assert_choice_sources(mut source: Molecule, chooser: &LargestFragmentChooser, expected: &[i32]) {
+    for index in 0..source.num_atoms() {
+        source
+            .set_atom_property_int_(AtomId::new(index), "source", index as i32)
+            .unwrap();
+    }
+    let source_rows = |mol: &Molecule| {
+        (0..mol.num_atoms())
+            .map(|index| {
+                mol.atom_property_int(AtomId::new(index), "source")
+                    .unwrap()
+                    .unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = source_rows(&source);
+    let chosen = source.with_largest_fragment_chosen(chooser).unwrap();
+    assert_eq!(source_rows(&chosen), expected);
+    assert_eq!(source_rows(&source), before);
+
+    source.choose_largest_fragment_(chooser).unwrap();
+    assert_eq!(source_rows(&source), expected);
+}
+
+#[test]
+fn chooser_ranks_source_hydrogens_without_a_runtime_assignment() {
+    let chooser = LargestFragmentChooser::default();
+    let mut arom = Molecule::from_smiles("CC.C").unwrap();
+    arom.assign_aromaticity_().unwrap();
+    assert_choice_sources(arom, &chooser, &[0, 1]);
+    assert_choice_sources(raw("C.C |(0,0,1;2,0,0)|"), &chooser, &[1]);
+}
+
+#[test]
+fn uninitialized_source_hydrogens_remain_a_selection_error() {
+    let mut source = raw("C.C");
+    let before = source.clone();
+    for use_atom_count in [true, false] {
+        let chooser = LargestFragmentChooser {
+            use_atom_count,
+            ..Default::default()
+        };
+        let expected = FragmentStandardizationError::Policy(FragmentPolicyError::HydrogenCount(
+            ValenceError::ImplicitValenceCacheNotInitialized {
+                atom: AtomId::new(0),
+            },
+        ));
+        assert_eq!(
+            source.with_largest_fragment_chosen(&chooser),
+            Err(expected.clone())
+        );
+        assert_eq!(source.choose_largest_fragment_(&chooser), Err(expected));
+        assert_eq!(source, before);
+    }
+
+    // The fragment writer may prepare its own copy even when the source has
+    // no valence. Heavy-only ranking does not read source hydrogen counts.
+    let heavy_only = LargestFragmentChooser {
+        count_heavy_atoms_only: true,
+        ..Default::default()
+    };
+    assert_choice_sources(source, &heavy_only, &[1]);
+}
+
+fn edited_carbons(smiles: &str, begin: usize, end: usize) -> Molecule {
+    let mut builder = raw(smiles).to_builder();
+    assert!(
+        builder
+            .remove_bond_between_atoms(AtomId::new(begin), AtomId::new(end))
+            .unwrap()
+    );
+    for index in 0..3 {
+        builder
+            .set_atom_formal_charge(AtomId::new(index), 1)
+            .unwrap();
+    }
+    builder.build().unwrap()
+}
+
+#[test]
+fn chooser_uses_preserved_valence_for_smiles_ties_and_hydrogen_ranks() {
+    // RDKit 2026.09.2 keeps the CX parse's cached H counts after these edits.
+    // The SMILES comparison uses [CH3+] for rows 0/1 and [CH4+] for row 2.
+    let source = edited_carbons("CC.C |(0,0,1;1,0,1;2,0,1)|", 0, 1);
+    let heavy_only = LargestFragmentChooser {
+        count_heavy_atoms_only: true,
+        ..Default::default()
+    };
+    assert_choice_sources(source.clone(), &heavy_only, &[1]);
+
+    // One unprepared atom causes the writer to refresh the whole temporary
+    // copy. The three tied carbons now all write as [CH3+].
+    let mut mixed = MoleculeBuilder::from_parts(
+        source.topology().clone(),
+        CoordinateBlock::default(),
+        source.properties().clone(),
+    );
+    mixed.add_atom(AtomSpec::new(Element::HE));
+    assert_choice_sources(mixed.build().unwrap(), &heavy_only, &[2]);
+
+    // Reversing the components puts the preserved four-H count first.
+    // Recalculating every H count would instead make the last row win.
+    let source = edited_carbons("C.CC |(0,0,1;1,0,1;2,0,1)|", 1, 2);
+    for use_atom_count in [true, false] {
+        let chooser = LargestFragmentChooser {
+            use_atom_count,
+            ..Default::default()
+        };
+        assert_choice_sources(source.clone(), &chooser, &[0]);
+    }
 }
 
 #[test]

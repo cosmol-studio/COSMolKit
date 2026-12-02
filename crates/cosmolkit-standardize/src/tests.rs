@@ -73,8 +73,19 @@ fn chooses_by_count_carbon_weight_and_canonical_ties() {
 
 #[test]
 fn chooser_leaves_single_component_without_accessing_hydrogen_counts() {
+    let raw = |smiles| {
+        parse_smiles_complete_source(
+            smiles,
+            &SmilesParseParams {
+                sanitize: false,
+                remove_hs: false,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
     for s in ["", "C"] {
-        let (m, _, _) = input(s);
+        let m = raw(s);
         assert_eq!(
             LargestFragmentChooser::default()
                 .select(&m.topology, &m.coordinates, &m.properties, None, None)
@@ -82,7 +93,7 @@ fn chooser_leaves_single_component_without_accessing_hydrogen_counts() {
             FragmentRetention::All
         );
     }
-    let (m, _, _) = input("C.C");
+    let m = raw("C.C");
     assert!(matches!(
         LargestFragmentChooser::default().select(
             &m.topology,
