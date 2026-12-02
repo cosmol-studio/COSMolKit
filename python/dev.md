@@ -99,7 +99,9 @@ The Linux baselines are manylinux2014 (glibc 2.17) and musllinux 1.2.
 Stubs are generated once and packaged unchanged in all wheels. The publish
 workflow builds both ABI floors with Python 3.12; native Windows ARM64 starts
 at Python 3.11, so `cp39-abi3` denotes the ABI floor, not an available native
-Windows ARM64 interpreter on Python 3.9 or 3.10.
+Windows ARM64 interpreter on Python 3.9 or 3.10. On Windows ARM64, the workflow
+smoke-tests `cp39-abi3` with native Python 3.11 and `cp312-abi3` with native
+Python 3.12 in separate environments.
 
 Molecules support `pickle.dumps(mol)` and `pickle.loads(data)` through the stable
 `cosmolkit._molecule_from_binary` reconstruction function and native binary format.

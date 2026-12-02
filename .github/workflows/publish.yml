@@ -243,20 +243,34 @@ jobs:
                   tags = {"-".join(path.stem.rsplit("-", 3)[-3:-1]) for path in wheels}
                   assert len(wheels) == 2 and tags == {"cp39-abi3", "cp312-abi3"}, wheels
 
+            - name: Setup CPython 3.11 for Windows Arm64 smoke testing
+              if: matrix.name == 'windows-arm64'
+              id: py311
+              uses: actions/setup-python@v7
+              with:
+                  python-version: "3.11"
+                  architecture: ${{ matrix.python-architecture }}
+                  update-environment: false
+
             - name: Smoke test Windows Arm64 wheels
               if: matrix.name == 'windows-arm64'
               shell: pwsh
               env:
-                  CPYTHON: ${{ steps.py312.outputs.python-path }}
+                  CPYTHON_311: ${{ steps.py311.outputs.python-path }}
+                  CPYTHON_312: ${{ steps.py312.outputs.python-path }}
               run: |
                   $PSNativeCommandUseErrorActionPreference = $true
-                  $venv = Join-Path $env:RUNNER_TEMP cosmolkit-wheel-smoke
-                  & $env:CPYTHON -m venv $venv
-                  $python = Join-Path $venv Scripts\python.exe
-                  foreach ($tag in 'cp39-abi3', 'cp312-abi3') {
+                  $interpreters = [ordered]@{
+                      'cp39-abi3' = $env:CPYTHON_311
+                      'cp312-abi3' = $env:CPYTHON_312
+                  }
+                  foreach ($tag in $interpreters.Keys) {
                       $wheel = @(Get-ChildItem python\dist -Filter "*-$tag-win_arm64.whl")
                       if ($wheel.Count -ne 1) { throw "Expected one $tag-win_arm64 wheel; found $($wheel.Count)" }
-                      & $python -m pip install --only-binary=:all: --force-reinstall $wheel[0].FullName
+                      $venv = Join-Path $env:RUNNER_TEMP "cosmolkit-wheel-smoke-$tag"
+                      & $interpreters[$tag] -m venv $venv
+                      $python = Join-Path $venv Scripts\python.exe
+                      & $python -m pip install --only-binary=:all: $wheel[0].FullName
                       & $python -c 'import sysconfig; import cosmolkit as ck; assert sysconfig.get_platform() == "win-arm64"; assert ck.mol_from_smiles("CCO").num_atoms == 3'
                   }
 
