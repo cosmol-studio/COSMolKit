@@ -19,8 +19,8 @@ project.version in `python/pyproject.toml`.
 Accepted forms are `X.Y.Z`, `X.Y.Z-rc.N` and `X.Y.Z-dev.N`; the numeric
 suffix has no primality restriction. Python uses `X.Y.ZrcN` and `X.Y.Z.devN`.
 Dev and RC packages can be published manually or from matching tags;
-stable publication requires a tag push. npm/Conda use `dev` and `rc` labels
-for prereleases, and `latest`/`main` for stable releases. GitHub dev/RC
+stable publication requires a tag push. npm uses `dev` and `rc` tags
+for prereleases, and `latest` for stable releases. GitHub dev/RC
 releases are marked prereleases and do not replace Latest.
 Then `cargo update --workspace` refreshes both workspace lockfiles
 without upgrading already-locked third-party dependencies. Historical records and

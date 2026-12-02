@@ -1,17 +1,8 @@
 """Release-policy regressions; no publication or remote calls."""
 
 import unittest
-import importlib.util
-from pathlib import Path
-from types import SimpleNamespace
 
 from publish_policy import check_versions
-
-SPEC = importlib.util.spec_from_file_location(
-    "package_wheels", Path(__file__).resolve().parents[1] / "conda/package_wheels.py",
-)
-wheels = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(wheels)
 
 
 class PublishPolicyTests(unittest.TestCase):
@@ -44,28 +35,6 @@ class PublishPolicyTests(unittest.TestCase):
     def test_other_prerelease_versions_are_not_rc(self):
         with self.assertRaisesRegex(ValueError, "stable or RC"):
             check_versions("0.5.0-beta.1", "0.5.0b1", "0.5.0-beta.1", "workflow_dispatch", "", True)
-
-
-class CondaWheelSelectionTests(unittest.TestCase):
-    def test_new_pypi_platforms_preserve_existing_conda_targets(self):
-        self.assertEqual(wheels.subdirs("manylinux_2_17_x86_64"), ["linux-64"])
-        self.assertEqual(wheels.subdirs("manylinux2014_aarch64"), ["linux-aarch64"])
-        self.assertEqual(wheels.subdirs("macosx_11_0_universal2"), ["osx-64", "osx-arm64"])
-        self.assertEqual(wheels.subdirs("win_amd64"), ["win-64"])
-        for platform in ("win_arm64", "musllinux_1_2_x86_64", "musllinux_1_2_aarch64"):
-            self.assertEqual(wheels.subdirs(platform), [])
-        with self.assertRaises(ValueError):
-            wheels.subdirs("unrecognized_platform")
-
-    def test_highest_compatible_abi_floor_wins_independent_of_order(self):
-        low = SimpleNamespace(interpreter="cp39", abi="abi3")
-        high = SimpleNamespace(interpreter="cp312", abi="abi3")
-        self.assertIsNotNone(wheels.wheel_priority(low, 9))
-        self.assertIsNone(wheels.wheel_priority(high, 11))
-        for minor in (12, 13, 14):
-            for tags in ((low, high), (high, low)):
-                selected = max(tags, key=lambda tag: wheels.wheel_priority(tag, minor))
-                self.assertIs(selected, high)
 
 
 if __name__ == "__main__":

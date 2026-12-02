@@ -189,7 +189,6 @@ not corpus-output fitting. The changes below are relative to 0.5.0.
 - Python `__version__`, typed fingerprint-batch NumPy matrices, and common
   collection indexing for scalar indices, slices, index sequences and
   boolean masks, including one-dimensional NumPy arrays.
-- Conda packages under the `cosmol-studio` channel.
 
 ### Changed
 

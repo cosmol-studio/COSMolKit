@@ -43,9 +43,6 @@ def main() -> None:
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a", encoding="utf-8") as destination:
             destination.write(f"manual_publish_allowed={str(allowed).lower()}\n")
-            version = manifest("Cargo.toml")["workspace"]["package"]["version"]
-            label = version.split("-", 1)[1].split(".", 1)[0] if allowed else "main"
-            destination.write(f"conda_label={label}\n")
     print(f"Release versions match; manual prerelease publication allowed: {allowed}")
 
 
