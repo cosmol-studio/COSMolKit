@@ -120,7 +120,7 @@ pub use cosmolkit_descriptors::{
 };
 #[cfg(feature = "cap-io")]
 pub use cosmolkit_io::{MolPostError, MolProcessingError};
-#[cfg(feature = "cap-smiles")]
+#[cfg(any(feature = "cap-smiles", feature = "cap-standardization"))]
 pub use cosmolkit_smiles::FragmentWriteInputError;
 #[cfg(feature = "cap-descriptors")]
 pub use descriptors::{

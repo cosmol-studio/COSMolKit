@@ -498,6 +498,27 @@ fn io_query_records_require_search_instead_of_lowering_to_concrete_atoms() {
     }
 }
 
+#[cfg(feature = "cap-standardization")]
+#[test]
+fn fragment_policy_errors_preserve_the_typed_smiles_cause() {
+    use cosmolkit::{FragmentPolicyError, FragmentWriteInputError};
+    use std::error::Error;
+
+    let error = FragmentPolicyError::from(FragmentWriteInputError::AtomOutOfRange {
+        atom_index: 5,
+        atom_count: 2,
+    });
+    assert!(matches!(
+        error
+            .source()
+            .and_then(|cause| cause.downcast_ref::<FragmentWriteInputError>()),
+        Some(FragmentWriteInputError::AtomOutOfRange {
+            atom_index: 5,
+            atom_count: 2
+        })
+    ));
+}
+
 #[cfg(feature = "cap-bio")]
 #[test]
 fn bio_constructors_and_cid_selection_work() {
