@@ -110,7 +110,7 @@ impl FragmentRemover {
     fn native_or_default(value: Option<&Self>) -> PyResult<ck::FragmentRemover> {
         match value {
             Some(remover) => Ok(remover.inner.clone()),
-            None => ck::FragmentRemover::new(true, false).map_err(FragmentPolicyError::from_rust),
+            None => ck::FragmentRemover::try_default().map_err(FragmentPolicyError::from_rust),
         }
     }
 }

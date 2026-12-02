@@ -482,7 +482,7 @@ pub fn evaluate(
     );
     let mut results = vec![vec![Vec::new(); profiles.len()]; rows.len()];
     let remover = (task == "remove_matched_fragments")
-        .then(|| cosmolkit::FragmentRemover::new(true, false))
+        .then(cosmolkit::FragmentRemover::try_default)
         .transpose()?;
     for (pi, p) in profiles.iter().enumerate() {
         let params = cosmolkit::SmilesParseParams {

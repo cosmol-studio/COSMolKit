@@ -74,16 +74,15 @@ impl FragmentRemover {
     /// Use the built-in MolStandardize salt and solvent rules.
     #[wasm_bindgen(constructor)]
     pub fn new(options: Option<Ts<FragmentRemoverOptions>>) -> Result<Self, JsValue> {
-        let options = match options {
+        let policy = match options {
             Some(value) => {
                 input::check_options(&value.js_value(), &["leaveLast", "skipIfAllMatch"])?;
-                input::decode(value)?
+                let options: FragmentRemoverOptions = input::decode(value)?;
+                ck::FragmentRemover::new(options.leave_last, options.skip_if_all_match)
             }
-            None => FragmentRemoverOptions::default(),
+            None => ck::FragmentRemover::try_default(),
         };
-        ck::FragmentRemover::new(options.leave_last, options.skip_if_all_match)
-            .map(Self)
-            .map_err(FragmentPolicyError::from_rust)
+        policy.map(Self).map_err(FragmentPolicyError::from_rust)
     }
 
     /// Replace the built-in catalog with ordered [name, SMARTS] pairs. Set

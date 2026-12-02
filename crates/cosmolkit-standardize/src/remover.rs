@@ -31,10 +31,18 @@ pub struct FragmentRemover {
 }
 
 impl FragmentRemover {
+    /// Use the bundled catalog and keep the remaining components if a rule would remove them all.
+    pub fn try_default() -> Result<Self, FragmentPolicyError> {
+        // RDKit✔️✔️:   this->LEAVE_LAST = true;
+        // RDKit✔️✔️:   this->SKIP_IF_ALL_MATCH = false;
+        Self::new(true, false)
+    }
+
     /// Use RDKit's bundled MolStandardize catalog (not its SaltRemover catalog).
     pub fn new(leave_last: bool, skip_if_all_match: bool) -> Result<Self, FragmentPolicyError> {
         // RDKit✔️✔️:   if (fgroupFile.empty()) {
-        // RDKit✔️✔️:     d_funcGroups = readFuncGroups(defaults::defaultFragments);
+        // RDKit✔️🔝:     d_funcGroups = readFuncGroups(defaults::defaultFragments);
+        // Later policies share the immutable compiled catalog instead of parsing its SMARTS again.
         static CATALOG: OnceLock<Result<Arc<[Rule]>, FragmentPolicyError>> = OnceLock::new();
         let rules = CATALOG
             .get_or_init(|| Self::compile(BUILTIN.iter().copied()))
@@ -73,13 +81,29 @@ impl FragmentRemover {
     fn compile<'a>(
         rows: impl Iterator<Item = (&'a str, &'a str)>,
     ) -> Result<Arc<[Rule]>, FragmentPolicyError> {
-        // FragmentCatalogUtils.cpp::readFuncGroups / getMol
+        // FragmentCatalogUtils.cpp
+        // RDKit✔️✔️: std::vector<std::shared_ptr<ROMol>> readFuncGroups(
+        // RDKit✔️✔️:     const std::vector<std::pair<std::string, std::string>> &data) {
+        // RDKit✔️✔️:   std::vector<std::shared_ptr<ROMol>> funcGroups;
         // RDKit✔️✔️:   for (const auto &pr : data) {
         // RDKit✔️✔️:     auto mol = getMol(pr.first, pr.second);
+        // RDKit✔️✔️:     if (mol) {
+        // RDKit✔️✔️:       funcGroups.push_back(std::shared_ptr<ROMol>(mol));
+        // RDKit✔️✔️:     }
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   return funcGroups;
+        // RDKit✔️✔️: }
+        // RDKit✔️✔️: ROMol *getMol(const std::string &name, const std::string &smarts) {
         // RDKit✔️✔️:   auto mol = SmartsToMol(smarts);
         // RDKit✔️✔️:   if (!mol) {
         // RDKit✔️✔️:     throw ValueErrorException("Failed parsing fragment SMARTS: " + smarts);
         // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   mol->setProp(common_properties::_Name, name);
+        // RDKit❌❌:   mol->setProp(common_properties::_fragSMARTS, smarts);
+        // RDKit✔️✔️:   return mol;
+        // RDKit✔️✔️: }
+        // A rule retains its name for diagnostics and its compiled query for matching.
+        // The upstream molecule's private SMARTS text is not exposed by the catalog.
         let params = SmartsParseParams::default();
         rows.enumerate()
             .map(|(index, (name, pattern))| {
