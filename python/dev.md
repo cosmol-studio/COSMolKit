@@ -80,16 +80,26 @@ The final command prints `3`. Omit `--release` only for faster local debug
 builds; use optimized wheels for applications and performance measurements.
 Distribution name: `cosmolkit`; import name: `cosmolkit`.
 
-Release wheels use `release-abi3-py39` for Python 3.9 and newer, alongside
-`release-cpython` builds for Python 3.11, 3.12 and 3.13. Type declarations are
-generated separately with the current Python/PyO3 environment and packaged
-unchanged with those wheels.
+Releases contain 14 wheels: each platform below gets both `cp39-abi3`
+(`release-abi3-py39`) and `cp312-abi3` (`release-abi3-py312`). Python 3.9–3.11
+uses the first; Python 3.12 and newer can use the second. macOS universal2
+supports both Intel and Apple Silicon.
 
-For Windows Arm64, manually run the `publish` workflow with `publish: false`.
-The native runner builds the same ABI3 and CPython-specific variants and uploads
-them as `wheels-windows-arm64` for validation only. Native Windows Arm64 CPython
-starts at 3.11; the `cp39-abi3` tag specifies the stable ABI, not Windows Arm64
-interpreter availability on 3.9 or 3.10.
+| Platform | `cp39-abi3` | `cp312-abi3` |
+| --- | --- | --- |
+| Windows x86-64 | Yes | Yes |
+| Windows ARM64 | Yes | Yes |
+| Linux glibc x86-64 | Yes | Yes |
+| Linux glibc ARM64 | Yes | Yes |
+| Linux musl x86-64 | Yes | Yes |
+| Linux musl ARM64 | Yes | Yes |
+| macOS universal2 | Yes | Yes |
+
+The Linux baselines are manylinux2014 (glibc 2.17) and musllinux 1.2.
+Stubs are generated once and packaged unchanged in all wheels. The publish
+workflow builds both ABI floors with Python 3.12; native Windows ARM64 starts
+at Python 3.11, so `cp39-abi3` denotes the ABI floor, not an available native
+Windows ARM64 interpreter on Python 3.9 or 3.10.
 
 Molecules support `pickle.dumps(mol)` and `pickle.loads(data)` through the stable
 `cosmolkit._molecule_from_binary` reconstruction function and native binary format.

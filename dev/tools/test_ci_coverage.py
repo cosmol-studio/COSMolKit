@@ -163,8 +163,6 @@ class CoverageWorkflowTests(unittest.TestCase):
         self.assertEqual(profiles["dev-test"]["lto"], "off")
         self.assertEqual(profiles["dev-test"]["codegen-units"], 16)
         workflow = (ROOT / ".github/workflows/publish.yml").read_text()
-        # Five wheel builds plus the standalone WASM package build.
-        self.assertEqual(workflow.count("--release"), 6)
         self.assertIn('wasm-pack build wasm --release --target web', workflow)
         wasm_profiles = tomllib.loads((ROOT / "wasm/Cargo.toml").read_text())["profile"]
         for setting in ("opt-level", "lto", "codegen-units"):
@@ -172,14 +170,15 @@ class CoverageWorkflowTests(unittest.TestCase):
         self.assertNotIn("--profile dist", workflow)
         self.assertNotIn("--profile dev-test", workflow)
 
-    def test_each_wheel_build_installs_the_inherited_sccache_wrapper(self):
+    def test_each_wheel_build_uses_release_and_the_inherited_sccache_wrapper(self):
         workflow = (ROOT / ".github/workflows/publish.yml").read_text()
         wheel_steps = workflow.split("    build-wheels:\n", 1)[1].split("    build-sdist:\n", 1)[0]
         builds = wheel_steps.split("uses: PyO3/maturin-action@v1")[1:]
-        self.assertEqual(len(builds), 5)
+        self.assertTrue(builds)
         for build in builds:
             with self.subTest(step=build.split("args:", 1)[0]):
                 self.assertIn("sccache: true", build.split("args:", 1)[0])
+                self.assertIn("--release", build.split("args:", 1)[1])
 
 
 if __name__ == "__main__":

@@ -146,16 +146,39 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                # Arm64 wheels are validation artifacts, not inputs to PyPI or conda publication.
-                include: >-
-                    ${{ fromJSON(format('[{0}{1}]',
-                        '{"name":"linux-x86_64","os":"ubuntu-latest","target":"x86_64-unknown-linux-gnu","manylinux":"2014"},
-                         {"name":"linux-aarch64","os":"ubuntu-latest","target":"aarch64-unknown-linux-gnu","manylinux":"2014"},
-                         {"name":"macos-universal2","os":"macos-latest","target":"universal2-apple-darwin","manylinux":"auto"},
-                         {"name":"windows-x86_64","os":"windows-latest","target":"x86_64-pc-windows-msvc","manylinux":"auto"}',
-                        github.event_name == 'workflow_dispatch' && !inputs.publish
-                            && ',{"name":"windows-arm64","os":"windows-11-arm","target":"aarch64-pc-windows-msvc","manylinux":"auto","python-architecture":"arm64"}'
-                            || '')) }}
+                include:
+                    - name: linux-x86_64
+                      os: ubuntu-latest
+                      target: x86_64-unknown-linux-gnu
+                      manylinux: "2014"
+                    - name: linux-aarch64
+                      os: ubuntu-24.04-arm
+                      target: aarch64-unknown-linux-gnu
+                      manylinux: "2014"
+                    - name: linux-musl-x86_64
+                      os: ubuntu-latest
+                      target: x86_64-unknown-linux-musl
+                      manylinux: musllinux_1_2
+                      container: quay.io/pypa/musllinux_1_2_x86_64:latest
+                    - name: linux-musl-aarch64
+                      os: ubuntu-24.04-arm
+                      target: aarch64-unknown-linux-musl
+                      manylinux: musllinux_1_2
+                      container: quay.io/pypa/musllinux_1_2_aarch64:latest
+                    - name: macos-universal2
+                      os: macos-latest
+                      target: universal2-apple-darwin
+                      manylinux: auto
+                    - name: windows-x86_64
+                      os: windows-latest
+                      target: x86_64-pc-windows-msvc
+                      manylinux: auto
+                      python-architecture: x64
+                    - name: windows-arm64
+                      os: windows-11-arm
+                      target: aarch64-pc-windows-msvc
+                      manylinux: auto
+                      python-architecture: arm64
 
         steps:
             - uses: actions/checkout@v4
@@ -166,15 +189,6 @@ jobs:
                   name: python-stubs
                   path: python/artifacts/smoke/package/cosmolkit
 
-            - name: Setup CPython 3.11
-              if: runner.os != 'Linux'
-              id: py311
-              uses: actions/setup-python@v7
-              with:
-                  python-version: "3.11"
-                  architecture: ${{ matrix.python-architecture }}
-                  update-environment: false
-
             - name: Setup CPython 3.12
               if: runner.os != 'Linux'
               id: py312
@@ -182,121 +196,74 @@ jobs:
               with:
                   python-version: "3.12"
                   architecture: ${{ matrix.python-architecture }}
-                  update-environment: false
 
-            - name: Setup CPython 3.13
-              if: runner.os != 'Linux'
-              id: py313
-              uses: actions/setup-python@v7
-              with:
-                  python-version: "3.13"
-                  architecture: ${{ matrix.python-architecture }}
-                  update-environment: ${{ matrix.name == 'windows-arm64' }}
-
-            - name: Build abi3 wheel
+            - name: Build cp39-abi3 wheel
               uses: PyO3/maturin-action@v1
               with:
                   command: build
                   working-directory: python
                   target: ${{ matrix.target }}
                   manylinux: ${{ matrix.manylinux }}
+                  container: ${{ matrix.container }}
                   sccache: true
-                  args:  >-
+                  args: >-
                       --release
+                      --locked
                       --manifest-path Cargo.toml
                       --no-default-features
                       --features release-abi3-py39
+                      --interpreter "${{ steps.py312.outputs.python-path || '/opt/python/cp312-cp312/bin/python' }}"
                       --out dist
 
-            - name: Build selected CPython wheels
-              if: runner.os == 'Linux'
+            - name: Build cp312-abi3 wheel
               uses: PyO3/maturin-action@v1
               with:
                   command: build
                   working-directory: python
                   target: ${{ matrix.target }}
                   manylinux: ${{ matrix.manylinux }}
+                  container: ${{ matrix.container }}
                   sccache: true
                   args: >-
                       --release
+                      --locked
                       --manifest-path Cargo.toml
                       --no-default-features
-                      --features release-cpython
-                      --interpreter python3.11 python3.12 python3.13
+                      --features release-abi3-py312
+                      --interpreter "${{ steps.py312.outputs.python-path || '/opt/python/cp312-cp312/bin/python' }}"
                       --out dist
 
-            # macOS / Windows: use absolute paths provided by setup-python.
-            - name: Build CPython 3.11 wheel
-              if: runner.os != 'Linux'
-              uses: PyO3/maturin-action@v1
-              with:
-                  command: build
-                  working-directory: python
-                  target: ${{ matrix.target }}
-                  sccache: true
-                  args: >-
-                      --release
-                      --manifest-path Cargo.toml
-                      --no-default-features
-                      --features release-cpython
-                      --interpreter "${{ steps.py311.outputs.python-path }}"
-                      --out dist
-
-            - name: Build CPython 3.12 wheel
-              if: runner.os != 'Linux'
-              uses: PyO3/maturin-action@v1
-              with:
-                  command: build
-                  working-directory: python
-                  target: ${{ matrix.target }}
-                  sccache: true
-                  args: >-
-                      --release
-                      --manifest-path Cargo.toml
-                      --no-default-features
-                      --features release-cpython
-                      --interpreter "${{ steps.py312.outputs.python-path }}"
-                      --out dist
-
-            - name: Build CPython 3.13 wheel
-              if: runner.os != 'Linux'
-              uses: PyO3/maturin-action@v1
-              with:
-                  command: build
-                  working-directory: python
-                  target: ${{ matrix.target }}
-                  sccache: true
-                  args: >-
-                      --release
-                      --manifest-path Cargo.toml
-                      --no-default-features
-                      --features release-cpython
-                      --interpreter "${{ steps.py313.outputs.python-path }}"
-                      --out dist
+            - name: Verify both ABI3 wheels
+              shell: python
+              run: |
+                  from pathlib import Path
+                  wheels = list(Path("python/dist").glob("*.whl"))
+                  tags = {"-".join(path.stem.rsplit("-", 3)[-3:-1]) for path in wheels}
+                  assert len(wheels) == 2 and tags == {"cp39-abi3", "cp312-abi3"}, wheels
 
             - name: Smoke test Windows Arm64 wheels
               if: matrix.name == 'windows-arm64'
               shell: pwsh
               env:
-                  CPYTHON: ${{ steps.py311.outputs.python-path }}
+                  CPYTHON: ${{ steps.py312.outputs.python-path }}
               run: |
                   $PSNativeCommandUseErrorActionPreference = $true
-                  $wheels = foreach ($tag in 'cp39-abi3', 'cp311-cp311', 'cp312-cp312', 'cp313-cp313') {
-                      $tagged = @(Get-ChildItem python\dist -Filter "*-$tag-win_arm64.whl")
-                      if ($tagged.Count -ne 1) { throw "Expected one $tag-win_arm64 wheel; found $($tagged.Count)" }
-                      $tagged[0].FullName
-                  }
                   $venv = Join-Path $env:RUNNER_TEMP cosmolkit-wheel-smoke
                   & $env:CPYTHON -m venv $venv
                   $python = Join-Path $venv Scripts\python.exe
-                  & $python -m pip install --only-binary=:all: $wheels[0]
-                  & $python -c 'import sysconfig; import cosmolkit as ck; assert sysconfig.get_platform() == "win-arm64"; assert ck.mol_from_smiles("CCO").num_atoms == 3'
+                  foreach ($tag in 'cp39-abi3', 'cp312-abi3') {
+                      $wheel = @(Get-ChildItem python\dist -Filter "*-$tag-win_arm64.whl")
+                      if ($wheel.Count -ne 1) { throw "Expected one $tag-win_arm64 wheel; found $($wheel.Count)" }
+                      & $python -m pip install --only-binary=:all: --force-reinstall $wheel[0].FullName
+                      & $python -c 'import sysconfig; import cosmolkit as ck; assert sysconfig.get_platform() == "win-arm64"; assert ck.mol_from_smiles("CCO").num_atoms == 3'
+                  }
 
             - name: Upload wheels
               uses: actions/upload-artifact@v4
               with:
                   name: wheels-${{ matrix.name }}
                   path: python/dist
+                  if-no-files-found: error
 
     build-sdist:
         name: build sdist

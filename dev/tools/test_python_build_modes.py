@@ -23,12 +23,13 @@ class PythonBuildModeTests(unittest.TestCase):
         return enabled
 
     def test_extension_profiles_do_not_embed_python(self):
-        for profile in ("extension", "release-abi3-py39", "release-cpython"):
+        for profile in ("extension", "release-abi3-py39", "release-abi3-py312"):
             with self.subTest(profile=profile):
                 features = self.enabled_features(profile)
                 self.assertIn("pyo3/extension-module", features)
         self.assertIn("pyo3/abi3-py39", self.enabled_features("release-abi3-py39"))
-        self.assertNotIn("pyo3/abi3-py39", self.enabled_features("release-cpython"))
+        self.assertIn("pyo3/abi3-py312", self.enabled_features("release-abi3-py312"))
+        self.assertNotIn("pyo3/abi3-py39", self.enabled_features("release-abi3-py312"))
         self.assertNotIn(
             "extension-module", self.manifest["dependencies"]["pyo3"]["features"]
         )

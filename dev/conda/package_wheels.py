@@ -8,14 +8,6 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 
-from conda_package_handling.api import create
-from installer import install
-from installer.destinations import SchemeDictionaryDestination
-from installer.sources import WheelFile
-from packaging.requirements import Requirement
-from packaging.utils import parse_wheel_filename
-
-
 RUNTIMES = {
     "linux-64": ["__glibc >=2.17", "libgcc-ng"],
     "linux-aarch64": ["__glibc >=2.17", "libgcc-ng"],
@@ -40,10 +32,28 @@ def subdirs(platform):
             return ["osx-arm64"]
     if platform == "win_amd64":
         return ["win-64"]
+    # These PyPI platforms have no target in our existing Conda distribution.
+    if platform == "win_arm64" or platform.startswith("musllinux"):
+        return []
     raise ValueError(f"Unsupported wheel platform: {platform}")
 
 
+def wheel_priority(tag, minor):
+    """Prefer exact wheels, then the highest compatible stable ABI floor."""
+    exact = tag.interpreter == f"cp3{minor}" and tag.abi == f"cp3{minor}"
+    stable = tag.abi == "abi3" and int(tag.interpreter[2:]) <= int(f"3{minor}")
+    if exact or stable:
+        return (exact, int(tag.interpreter[2:]))
+    return None
+
+
 def package(wheel, subdir, minor, output):
+    from conda_package_handling.api import create
+    from installer import install
+    from installer.destinations import SchemeDictionaryDestination
+    from installer.sources import WheelFile
+    from packaging.requirements import Requirement
+
     python = f"3.{minor}"
     with TemporaryDirectory(prefix="cosmolkit-conda-") as folder:
         root = Path(folder)
@@ -97,6 +107,8 @@ def package(wheel, subdir, minor, output):
 
 
 def main():
+    from packaging.utils import parse_wheel_filename
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wheels", type=Path)
     parser.add_argument("output", type=Path)
@@ -107,12 +119,11 @@ def main():
         for tag in tags:
             for subdir in subdirs(tag.platform):
                 for minor in range(9, 15):
-                    exact = tag.interpreter == f"cp3{minor}" and tag.abi == f"cp3{minor}"
-                    stable = tag.abi == "abi3" and int(tag.interpreter[2:]) <= int(f"3{minor}")
-                    if exact or stable:
+                    priority = wheel_priority(tag, minor)
+                    if priority is not None:
                         key = (subdir, minor)
-                        if key not in selected or exact:
-                            selected[key] = (wheel, exact)
+                        if key not in selected or priority > selected[key][1]:
+                            selected[key] = (wheel, priority)
     if not selected:
         raise ValueError(f"No release wheels found in {args.wheels}")
     for (subdir, minor), (wheel, _) in sorted(selected.items()):

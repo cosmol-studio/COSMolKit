@@ -19,9 +19,10 @@ uploads the resulting `.conda` files. Stable versions go to the `main` label;
 release candidates go to `rc`, and development builds go to `dev`.
 
 Each of Linux x86_64, Linux ARM64, Windows x86_64, macOS Intel, and macOS ARM64
-gets CPython 3.9–3.14 packages. CPython-specific wheels are used when present;
-the ABI3 wheel supplies other supported versions. macOS universal2 wheels
-are packaged separately for each conda architecture.
+gets CPython 3.9–3.14 packages. Python 3.9–3.11 uses the `cp39-abi3` wheel;
+Python 3.12–3.14 uses `cp312-abi3`. macOS universal2 wheels are packaged
+separately for each conda architecture. The additional musl and Windows ARM64
+wheels are published to PyPI only; Conda retains the platforms listed above.
 
 Packages retain the wheel's native libraries, `__init__.pyi`, and `py.typed`.
 Conda supplies Python, NumPy, and platform runtime dependencies. The package
