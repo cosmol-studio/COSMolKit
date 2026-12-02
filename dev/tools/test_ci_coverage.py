@@ -177,7 +177,7 @@ class CoverageWorkflowTests(unittest.TestCase):
         self.assertTrue(builds)
         for build in builds:
             with self.subTest(step=build.split("args:", 1)[0]):
-                self.assertIn("sccache: true", build.split("args:", 1)[0])
+                self.assertIn("sccache: ${{ !endsWith(matrix.target, '-musl') }}", build.split("args:", 1)[0])
                 self.assertIn("--release", build.split("args:", 1)[1])
 
 

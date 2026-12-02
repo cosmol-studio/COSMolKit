@@ -205,7 +205,8 @@ jobs:
                   target: ${{ matrix.target }}
                   manylinux: ${{ matrix.manylinux }}
                   container: ${{ matrix.container }}
-                  sccache: true
+                  # PyPI sccache wheels do not support musllinux.
+                  sccache: ${{ !endsWith(matrix.target, '-musl') }}
                   args: >-
                       --release
                       --locked
@@ -223,7 +224,8 @@ jobs:
                   target: ${{ matrix.target }}
                   manylinux: ${{ matrix.manylinux }}
                   container: ${{ matrix.container }}
-                  sccache: true
+                  # PyPI sccache wheels do not support musllinux.
+                  sccache: ${{ !endsWith(matrix.target, '-musl') }}
                   args: >-
                       --release
                       --locked
