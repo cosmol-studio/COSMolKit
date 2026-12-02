@@ -2055,6 +2055,60 @@ fn parse_bio_parity(value: &Ident) -> syn::Result<BioParity> {
 }
 
 #[cfg(test)]
+mod fragment_policy_contract_tests {
+    use super::*;
+
+    #[test]
+    fn recipes_require_distinct_methods_and_callable_edit_and_finalizer() {
+        let edit = r#"op edit {
+            method: apply, impl_fn: crate::apply, inplace: true,
+            kind: weak, access: {}, derived_effects: {}, cip_state: preserve,
+            feature: crate::FEATURE, parity: not_applicable, invariant_profile: "edit",
+        }"#;
+        let recipe = r#"fragment_policy retain(policy: &Policy) {
+            value_method: with_retained, inplace_method: retain_,
+            select_fn: crate::select, error_type: crate::Error,
+            mapped_edit: apply, value_finalizer: apply_, status: native,
+        }"#;
+        let parse =
+            |op: &str, policy: &str| syn::parse_str::<MoleculeRegistry>(&format!("{op}{policy}"));
+        let registry = parse(edit, recipe).unwrap();
+        assert!(matches!(
+            registry.fragment_policies[0].status,
+            FunctionStatus::Native
+        ));
+
+        for (from, to) in [
+            ("(policy: &Policy)", ""),
+            ("(policy: &Policy)", "(a: A, b: B)"),
+            ("status: native", "statu: native"),
+            ("with_retained,", "apply,"),
+            ("retain_,", "apply_,"),
+            ("mapped_edit: apply", "mapped_edit: absent"),
+            ("value_finalizer: apply_", "value_finalizer: apply"),
+        ] {
+            let policy = recipe.replace(from, to);
+            assert!(parse(edit, &policy).is_err(), "accepted {policy}");
+        }
+
+        let other_pair = recipe
+            .replace("with_retained,", "with_chosen,")
+            .replace("retain_,", "choose_,");
+        assert!(parse(edit, &format!("{recipe}{other_pair}")).is_err());
+
+        let without_finalizer = recipe.replace("value_finalizer: apply_,", "");
+        assert!(parse(edit, &without_finalizer).is_ok());
+        assert!(
+            parse(
+                &edit.replace("inplace: true", "inplace: false"),
+                &without_finalizer
+            )
+            .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
 mod scaffold_contract_tests {
     use super::*;
 
