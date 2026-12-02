@@ -120,7 +120,8 @@ distances matched all 25,000 results on the 5,000-molecule corpus.
 Against RDKit 2026.09.2, the default LargestFragmentChooser and FragmentRemover
 each matched all 5,000 records of `smiles_5000` in atom and bond state, in
 source order. Of the 5,000 molecules, 90 had multiple components and the
-default remover discarded atoms in 74. Neither operation rejected an input.
+default remover discarded atoms in 74. RDKit's removal log attributed these
+deletions to 14 of the 61 built-in rules. Neither operation rejected an input.
 
 The 38 `fragment_policy_cases` also compare the surviving source atom indices.
 All 32 returned values, four operation errors and two input rejections matched.
