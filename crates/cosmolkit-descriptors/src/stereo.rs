@@ -2,10 +2,25 @@
 
 use std::borrow::Cow;
 
+use cosmolkit_core::RingInfo;
 use cosmolkit_model::ChiralTag;
 use cosmolkit_model::TopologyBlock;
 
 use crate::{DescriptorError, DescriptorInput, DescriptorResult};
+
+pub(crate) fn rings_for_potential_stereo<'a>(
+    topology: &TopologyBlock,
+    rings: &'a RingInfo,
+    function: &'static str,
+) -> DescriptorResult<Cow<'a, RingInfo>> {
+    // findPotentialStereo upgrades ring information on its molecular copy.
+    if rings.is_symm_sssr() {
+        return Ok(Cow::Borrowed(rings));
+    }
+    let rings = cosmolkit_core::symmetrized_sssr(topology, &Default::default())
+        .map_err(|source| DescriptorError::Ring { function, source })?;
+    Ok(Cow::Owned(rings))
+}
 
 /// The `_ChiralityPossible` atom computed-property key the legacy stereo
 /// owner sets (`legacy_stereo.rs` mirrors RDKit

@@ -104,8 +104,12 @@ fn depict_source(e: &ck::Coordinate2DError) -> Option<Coordinate2DCause> {
             E::StereoAssignment(v) => {
                 crate::legacy_stereo_errors::LegacyStereoError::from_rust(v.clone())
             }
-            E::CoordGenTemplateInput(v)=>crate::query_model_errors::QueryGraphError::from_rust(v.clone()),
-            E::CoordGenTemplateMatch(v)=>crate::match_errors::SubstructMatchError::from_rust(v.clone()),
+            E::CoordGenTemplateInput(v) => {
+                crate::query_model_errors::QueryGraphError::from_rust(v.clone())
+            }
+            E::CoordGenTemplateMatch(v) => {
+                crate::match_errors::SubstructMatchError::from_rust(v.clone())
+            }
             E::TemplateLoading(v) => Coordinate2DTemplateError::from_rust(v.clone()),
             E::Fragment(v) => Coordinate2DLayoutError::from_rust(v.clone()),
             E::CoordinateValidation(v) => {

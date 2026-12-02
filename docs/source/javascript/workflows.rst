@@ -122,6 +122,53 @@ Use ``frArN()`` (RDKit ``fr_Ar_N``) to count aromatic nitrogen atoms, as in
 pyridine. The similarly named ``frArn()`` (RDKit ``fr_ArN``) counts nitrogen
 functional groups attached to aromatic atoms, as in aniline.
 
+``bertzCt()`` defaults to ``BertzMethod.NormalizeSignedZero``. To retain the
+pinned RDKit/NumPy signed-zero behavior, pass ``ck.BertzMethod.RdkitCompatible``
+as its fourth argument, for example
+``mol.bertzCt(undefined, distances, false, ck.BertzMethod.RdkitCompatible)``.
+For default distances and cutoff, use
+``mol.bertzCtWithMethod(ck.BertzMethod.RdkitCompatible)``.
+Both methods calculate fresh distances, independent of earlier descriptor calls.
+
+``qed()`` uses RDKit's mean weights. Use ``qedProperties()`` to obtain the
+eight inputs once and reuse them with different weights:
+
+.. code-block:: javascript
+
+   const aspirin = ck.Molecule.fromSmiles("CC(=O)Oc1ccccc1C(=O)O");
+   const properties = aspirin.qedProperties();
+   const maxWeights = ck.QedWeights.max();
+   try {
+     console.table({
+       meanQED: aspirin.qed(),
+       maxWeightQED: properties.score(maxWeights),
+       coreSA: aspirin.saScoreCore(),
+     });
+   } finally {
+     maxWeights.free();
+     properties.free();
+     aspirin.free();
+   }
+
+The ``QedWeights.mean()``, ``max()`` and ``unit()`` presets correspond to
+RDKit's ``WEIGHT_MEAN``, ``WEIGHT_MAX`` and ``WEIGHT_NONE``. For custom
+weights, give the ``ck.QedWeights`` constructor an object with all eight fields.
+Preset fields are writable too: ``maxWeights.mw = 0.8`` changes the weights
+used by the next ``properties.score(maxWeights)`` call.
+
+If a component's desirability calculation overflows, the eight properties
+remain available. The detached ``desirabilities()`` and ``score()`` methods
+throw ``QedScoreError`` with the component name in ``error.details.field``.
+With ``qed()``, the component name is in ``error.cause.details.field``.
+When the weights sum to zero, ``score()`` reports ``ZeroWeightSum`` and
+``error.details.field`` is ``undefined``. If the final score exponential
+overflows, that field is ``"QED"``.
+
+Use ``saScoreLegacy()`` to match RDKit 2026.09.2's Contrib score with
+legacy stereo perception enabled. Use ``saScoreCore()`` to match the
+native C++ score added after that release. On an empty molecule, the legacy
+method returns ``undefined`` and the core method throws ``SaScoreReadError``.
+
 ``gasteigerCharges()`` and ``estateIndices()`` return results in atom order.
 For ethanol, index 2 is the oxygen. The charge row separates the oxygen's own
 charge from the charge on its attached hydrogen:

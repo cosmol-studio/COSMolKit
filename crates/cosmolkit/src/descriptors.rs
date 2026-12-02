@@ -143,6 +143,84 @@ impl std::error::Error for DescriptorReadError {
     }
 }
 
+/// Failure preparing or evaluating Morgan fingerprint density.
+#[derive(Debug)]
+pub enum MorganDensityReadError {
+    Preparation(DescriptorReadError),
+    Calculation(cosmolkit_descriptors::MorganDensityError),
+}
+
+impl std::fmt::Display for MorganDensityReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Preparation(source) => {
+                write!(f, "cannot prepare Morgan fingerprint density: {source}")
+            }
+            Self::Calculation(source) => source.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for MorganDensityReadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Preparation(source) => Some(source),
+            Self::Calculation(source) => Some(source),
+        }
+    }
+}
+
+impl From<DescriptorReadError> for MorganDensityReadError {
+    fn from(source: DescriptorReadError) -> Self {
+        Self::Preparation(source)
+    }
+}
+
+impl From<cosmolkit_descriptors::MorganDensityError> for MorganDensityReadError {
+    fn from(source: cosmolkit_descriptors::MorganDensityError) -> Self {
+        Self::Calculation(source)
+    }
+}
+
+/// Failure preparing or evaluating synthetic accessibility.
+#[derive(Debug)]
+pub enum SaScoreReadError {
+    Preparation(DescriptorReadError),
+    Calculation(cosmolkit_descriptors::SaScoreError),
+}
+
+impl std::fmt::Display for SaScoreReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Preparation(source) => {
+                write!(f, "cannot prepare synthetic accessibility: {source}")
+            }
+            Self::Calculation(source) => source.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for SaScoreReadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Preparation(source) => Some(source),
+            Self::Calculation(source) => Some(source),
+        }
+    }
+}
+
+impl From<DescriptorReadError> for SaScoreReadError {
+    fn from(source: DescriptorReadError) -> Self {
+        Self::Preparation(source)
+    }
+}
+
+impl From<cosmolkit_descriptors::SaScoreError> for SaScoreReadError {
+    fn from(source: cosmolkit_descriptors::SaScoreError) -> Self {
+        Self::Calculation(source)
+    }
+}
+
 /// Private mandatory-borrow gate for the valence-backed descriptor queries.
 ///
 /// Borrows the EXISTING validity-checked cached valence assignment from the
@@ -3462,6 +3540,134 @@ impl Molecule {
 }
 
 impl Molecule {
+    /// Count valence electrons, including hydrogens and formal charge.
+    pub fn num_valence_electrons(&self) -> Result<i64, DescriptorReadError> {
+        cosmolkit_descriptors::num_valence_electrons(
+            self.topology(),
+            required_descriptor_valence(self)?,
+        )
+        .map_err(|source| DescriptorReadError::Algorithm { source })
+    }
+
+    /// Sum the radical electron counts on all atoms.
+    pub fn num_radical_electrons(&self) -> Result<u32, DescriptorReadError> {
+        cosmolkit_descriptors::num_radical_electrons(self.topology())
+            .map_err(|source| DescriptorReadError::Algorithm { source })
+    }
+
+    /// Spacial score normalized by heavy-atom count.
+    pub fn spacial_score(&self) -> Result<f64, DescriptorReadError> {
+        cosmolkit_descriptors::spacial_score(&required_descriptor_input(self)?)
+            .map_err(|source| DescriptorReadError::Algorithm { source })
+    }
+
+    /// Spacial score of the supplied graph, including its explicit H atoms.
+    pub fn absolute_spacial_score(&self) -> Result<u64, DescriptorReadError> {
+        cosmolkit_descriptors::absolute_spacial_score(&required_descriptor_input(self)?)
+            .map_err(|source| DescriptorReadError::Algorithm { source })
+    }
+
+    /// Distinct radius-1 sparse Morgan IDs per heavy atom.
+    pub fn fp_density_morgan_1(&self) -> Result<f64, MorganDensityReadError> {
+        self.fp_density_morgan(1)
+    }
+
+    /// Distinct radius-2 sparse Morgan IDs per heavy atom.
+    pub fn fp_density_morgan_2(&self) -> Result<f64, MorganDensityReadError> {
+        self.fp_density_morgan(2)
+    }
+
+    /// Distinct radius-3 sparse Morgan IDs per heavy atom.
+    pub fn fp_density_morgan_3(&self) -> Result<f64, MorganDensityReadError> {
+        self.fp_density_morgan(3)
+    }
+
+    fn fp_density_morgan(&self, radius: u32) -> Result<f64, MorganDensityReadError> {
+        if self.num_heavy_atoms()? == 0 {
+            return Ok(0.0);
+        }
+        Ok(cosmolkit_descriptors::morgan_density(
+            &required_descriptor_input(self)?,
+            radius,
+        )?)
+    }
+
+    /// Historical RDKit Contrib SA score; the empty molecule has no score.
+    pub fn sa_score_legacy(&self) -> Result<Option<f64>, SaScoreReadError> {
+        if self.topology().atoms.is_empty() {
+            return Ok(None);
+        }
+        Ok(cosmolkit_descriptors::sa_score_legacy(
+            &required_descriptor_input(self)?,
+        )?)
+    }
+
+    /// Native RDKit SA score with the corrected upper-tail transformation.
+    pub fn sa_score_core(&self) -> Result<f64, SaScoreReadError> {
+        if self.topology().atoms.is_empty() {
+            return Err(cosmolkit_descriptors::SaScoreError::EmptyGraph.into());
+        }
+        Ok(cosmolkit_descriptors::sa_score_core(
+            &required_descriptor_input(self)?,
+        )?)
+    }
+
+    /// Balaban's J using bond-order distances.
+    pub fn balaban_j(&self) -> Result<f64, cosmolkit_descriptors::GraphComplexityError> {
+        self.balaban_j_with_params(None, false)
+    }
+
+    /// Balaban's J with an optional atom-order distance matrix.
+    ///
+    /// When `force` is false, a supplied matrix must match the atom count
+    /// on both axes. When `force` is true, ignore the matrix and compute
+    /// bond-order distances.
+    pub fn balaban_j_with_params(
+        &self,
+        distance_matrix: Option<&[Vec<f64>]>,
+        force: bool,
+    ) -> Result<f64, cosmolkit_descriptors::GraphComplexityError> {
+        cosmolkit_descriptors::balaban_j(self.topology(), distance_matrix, force)
+    }
+
+    /// Bertz complexity using bond-order distances and cutoff 100.
+    /// The default normalizes the sign of exact zero distances.
+    pub fn bertz_ct(&self) -> Result<f64, cosmolkit_descriptors::GraphComplexityError> {
+        self.bertz_ct_with_method(crate::BertzMethod::default())
+    }
+
+    /// Bertz complexity with cutoff 100 and the selected signed-zero semantics.
+    pub fn bertz_ct_with_method(
+        &self,
+        method: crate::BertzMethod,
+    ) -> Result<f64, cosmolkit_descriptors::GraphComplexityError> {
+        self.bertz_ct_with_params(100, None, true, method)
+    }
+
+    /// Bertz complexity with explicit cutoff, optional distance matrix and
+    /// force setting. The cutoff is a slice stop on each sorted distance row.
+    ///
+    /// When `force` is true, ignore the supplied matrix and compute
+    /// bond-order distances. Otherwise, use the supplied matrix (one row
+    /// and column per atom) or compute unweighted distances.
+    /// `NormalizeSignedZero` treats both signs of zero as the same distance;
+    /// `RdkitCompatible` preserves the fixed RDKit/NumPy symmetry keys.
+    pub fn bertz_ct_with_params(
+        &self,
+        cutoff: isize,
+        distance_matrix: Option<&[Vec<f64>]>,
+        force: bool,
+        method: crate::BertzMethod,
+    ) -> Result<f64, cosmolkit_descriptors::GraphComplexityError> {
+        cosmolkit_descriptors::bertz_ct_with_method(
+            self.topology(),
+            cutoff,
+            distance_matrix,
+            force,
+            method,
+        )
+    }
+
     /// Return the high and low BCUT2D eigenvalues for mass, Gasteiger charge,
     /// Crippen logP and molar refractivity, in that order.
     pub fn bcut2d(&self) -> Result<Vec<f64>, DescriptorReadError> {
@@ -3477,6 +3683,30 @@ impl Molecule {
     /// Source-default QED, through the existing detached owner implementation.
     pub fn qed(&self) -> Result<f64, DescriptorReadError> {
         cosmolkit_descriptors::qed(&required_descriptor_input(self)?)
+            .map_err(|source| DescriptorReadError::Algorithm { source })
+    }
+
+    /// Eight QED components calculated after removing hydrogens on a copy.
+    pub fn qed_properties(&self) -> Result<crate::QedProperties, DescriptorReadError> {
+        cosmolkit_descriptors::qed_properties(&required_descriptor_input(self)?)
+            .map_err(|source| DescriptorReadError::Algorithm { source })
+    }
+
+    /// Hydrogen-bond acceptors counted by QED's own SMARTS.
+    pub fn qed_hba(&self) -> Result<u32, DescriptorReadError> {
+        cosmolkit_descriptors::qed_hba(&required_descriptor_input(self)?)
+            .map_err(|source| DescriptorReadError::Algorithm { source })
+    }
+
+    /// Count SSSR rings after applying QED's aliphatic-ring removal rule.
+    pub fn qed_aromatic_ring_count(&self) -> Result<u32, DescriptorReadError> {
+        cosmolkit_descriptors::qed_aromatic_ring_count(&required_descriptor_input(self)?)
+            .map_err(|source| DescriptorReadError::Algorithm { source })
+    }
+
+    /// Count distinct matching rules in the QED structural-alert catalog.
+    pub fn qed_structural_alert_count(&self) -> Result<u32, DescriptorReadError> {
+        cosmolkit_descriptors::qed_structural_alert_count(&required_descriptor_input(self)?)
             .map_err(|source| DescriptorReadError::Algorithm { source })
     }
 }

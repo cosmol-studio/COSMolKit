@@ -5,6 +5,17 @@ use serde_json::{Value as Json, json};
 
 pub const TASKS: &[(&str, &str)] = &[
     ("fragment_counts", "descriptors"),
+    ("balaban_j", "descriptors"),
+    ("bertz_ct", "descriptors"),
+    ("fp_density_morgan_1", "descriptors"),
+    ("fp_density_morgan_2", "descriptors"),
+    ("fp_density_morgan_3", "descriptors"),
+    ("num_valence_electrons", "descriptors"),
+    ("num_radical_electrons", "descriptors"),
+    ("spacial_score", "descriptors"),
+    ("absolute_spacial_score", "descriptors"),
+    ("sa_score_legacy", "descriptors"),
+    ("qed_components", "descriptors"),
     ("gasteiger_charges", "descriptors"),
     ("partial_charge_extrema", "descriptors"),
     ("peoe_vsa", "descriptors"),
@@ -80,6 +91,13 @@ pub const TASKS: &[(&str, &str)] = &[
 
 pub fn profiles(task: &str) -> Result<Vec<Json>> {
     let profiles: Vec<Json> = match task {
+        "balaban_j" => [false, true].map(|force| json!({"force": force})).into(),
+        "bertz_ct" => vec![
+            json!({"cutoff":100,"force":true}),
+            json!({"cutoff":100,"force":false}),
+            json!({"cutoff":-1,"force":false}),
+        ],
+        "sa_score_legacy" => vec![json!({"legacy_stereo":true})],
         "fragment_counts" => [true, false]
             .map(|unique| json!({"count_unique": unique}))
             .into(),
@@ -189,6 +207,11 @@ pub fn normalize(task: &str, p: Json) -> Result<Json> {
     }
     for (key, value) in fields {
         let valid = match key.as_str() {
+            "cutoff" => value
+                .as_i64()
+                .and_then(|n| isize::try_from(n).ok())
+                .is_some(),
+            "legacy_stereo" => value == true,
             "iterations" => value.as_u64().is_some_and(|n| n <= i32::MAX as u64),
             "distance_matrix" => {
                 value.is_null()
@@ -238,6 +261,69 @@ fn floats(values: impl IntoIterator<Item = f64>) -> Value {
 
 pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
     match task {
+        "qed_components" => {
+            use cosmolkit::QedWeights;
+
+            let components = m.qed_properties()?;
+            let desirability = components.desirabilities()?;
+            let hba = m.qed_hba()?;
+            let arom = m.qed_aromatic_ring_count()?;
+            let alerts = m.qed_structural_alert_count()?;
+            if (hba, arom, alerts) != (components.hba, components.arom, components.alerts) {
+                return Err("individual QED descriptors differ from the grouped result".into());
+            }
+            let scores = [QedWeights::MEAN, QedWeights::MAX, QedWeights::UNIT]
+                .map(|weights| components.score(weights))
+                .into_iter()
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            return Ok(Value::List(vec![
+                Value::List(vec![
+                    Value::float(components.mw),
+                    Value::float(components.alogp),
+                    Value::Int(i64::from(components.hba)),
+                    Value::Int(i64::from(components.hbd)),
+                    Value::float(components.psa),
+                    Value::Int(i64::from(components.rotb)),
+                    Value::Int(i64::from(components.arom)),
+                    Value::Int(i64::from(components.alerts)),
+                ]),
+                floats([
+                    desirability.mw,
+                    desirability.alogp,
+                    desirability.hba,
+                    desirability.hbd,
+                    desirability.psa,
+                    desirability.rotb,
+                    desirability.arom,
+                    desirability.alerts,
+                ]),
+                floats(scores),
+            ]));
+        }
+        "balaban_j" => {
+            return Ok(Value::float(
+                m.balaban_j_with_params(None, flag(p, "force")?)?,
+            ));
+        }
+        "bertz_ct" => {
+            let cutoff = isize::try_from(p["cutoff"].as_i64().ok_or("missing cutoff")?)?;
+            return Ok(Value::float(m.bertz_ct_with_params(
+                cutoff,
+                None,
+                flag(p, "force")?,
+                cosmolkit::BertzMethod::RdkitCompatible,
+            )?));
+        }
+        "num_valence_electrons" => return Ok(Value::Int(m.num_valence_electrons()?)),
+        "num_radical_electrons" => return Ok(Value::Int(i64::from(m.num_radical_electrons()?))),
+        "absolute_spacial_score" => {
+            return Ok(Value::Int(i64::try_from(m.absolute_spacial_score()?)?));
+        }
+        "sa_score_legacy" => return Ok(m.sa_score_legacy()?.map_or(Value::Null, Value::float)),
+        "fp_density_morgan_1" => return Ok(Value::float(m.fp_density_morgan_1()?)),
+        "fp_density_morgan_2" => return Ok(Value::float(m.fp_density_morgan_2()?)),
+        "fp_density_morgan_3" => return Ok(Value::float(m.fp_density_morgan_3()?)),
+        "spacial_score" => return Ok(Value::float(m.spacial_score()?)),
         "fragment_counts" => {
             let unique = flag(p, "count_unique")?;
             macro_rules! counts {

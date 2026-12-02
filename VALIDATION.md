@@ -49,6 +49,72 @@ and its site-packages. The existing41-case BLAS3 regression also passed at
 the updated Haswell block boundaries. Strict facade compilation and formatting
 passed. Historical results below retain their versions/conditions.
 
+### Default 2D descriptor additions, QED and synthetic accessibility
+
+On 2026-12-02 the maintainer approved `BertzMethod::NormalizeSignedZero` as
+the public default and explicit `BertzMethod::RdkitCompatible` for the pinned
+reference behavior. The existing `bertz_ct` parity task now selects the latter.
+The historical normalized-zero matrix experiment below is evidence for the
+improved mode, not bit-exact acceptance of that mode against unmodified RDKit.
+
+The compatible method matched all 15,000 values on 5,000 molecules across
+the existing three Bertz profiles, with release optimization and strict runtime
+contracts enabled. There were no mismatches, matching errors, timeouts,
+upstream crashes or undefined results. The reference remained RDKit
+2026.09.2 with the fixed Haswell numerical settings. A four-atom supplied-matrix
+witness containing negative zero returned 2.0 by default and 4.0 in compatible
+mode in Rust and rebuilt Python/JavaScript bindings. A separate diagnostic of
+the fixed X86_V3 NumPy value sort matched all 260 rows, including signed zeros,
+NaNs, infinities and network/partition size boundaries.
+
+For the eight added default descriptors and the Contrib SA Score, the
+5,000-row corpus produced 64,999 exact values and one matching SPS
+normalization error across 13 profiles. The QED components, desirabilities
+and mean/max/unit scores agreed on all 5,000 rows. These comparisons used
+CPython 3.13.12 and the RDKit 2026.09.2 wheel on Linux x86-64 with the
+Haswell reference settings above.
+
+The separate native SA comparison matched 5,000 scores bit-for-bit.
+The C++ oracle was built from RDKit
+`9fe653b88140e8474d1779a712e45ceeaaf00ce7` with GCC 11.4 on glibc 2.35
+and used that revision's original `Data/SA_Score/fpscores.bin`.
+Focused comparisons also distinguished the variants on tetrahedral
+stereocenter counts, float32 fragment contributions, scores above 8 and
+empty graphs. Model provenance and checksums accompany the embedded data.
+
+After pinning the math reductions to glibc 2.35's x86-64 FMA path, rebuilt
+Python and WASM bindings each matched 75,060 binary64 values against these
+executable oracles. The 5,000-molecule corpus and four rounding-sensitive
+examples covered both BertzCT force settings, three QED weight profiles,
+eight QED component desirabilities, and both SA variants.
+In WASM, 768 supplied-matrix results also matched the pinned wheel under
+the matrix comparison rules below.
+
+After integrating upstream `6f7a49d`, the descriptor boundary corpus
+matched 20 values and two ADS overflow errors for each of `qed` and
+`qed_components`. On the overflow witness the eight molecular properties
+still calculate; the default score and the detached calls report `ALOGP`.
+Repeating the binary64 comparison with the upstream stereo witness added
+matched 75,075 values in each binding. Both SPS modes also agreed with the
+pinned wheel, including two matching normalization errors.
+
+All 217 default RDKit 2D entries had a callable Python equivalent on
+aspirin, including grouped outputs. That check establishes coverage.
+The corpus comparison uses distances computed from fresh molecules.
+
+For supplied BertzCT distances, a separate butane check uses a 4×4 zero
+matrix with and without a symmetric pair of negative zeros. COSMolKit
+returns 2.0 for either matrix, matching fresh RDKit after normalizing
+exact zeros to `+0.0`. Unnormalized RDKit on the pinned NumPy build
+returns 4.0 when the pair is negative zero. Replacing those two entries
+with `-0.00001` retains the reference score of 4.0.
+
+With force enabled, both graph descriptors now ignore the supplied matrix
+without checking its dimensions, matching RDKit on wrong-size overrides.
+An unforced override still requires one row and column per atom. After
+this change, the five BalabanJ and BertzCT profiles using computed
+distances matched all 25,000 results on the 5,000-molecule corpus.
+
 ### Potential-stereo cleanup preservation
 
 On 2026-11-29 source-bisection of the cage counterexample confirmed that

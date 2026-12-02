@@ -82,10 +82,10 @@ mod conformer_calls;
 #[cfg(feature = "cap-conformer")]
 mod conformer_errors;
 mod construction_values;
+#[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
+mod coordgen;
 mod coordinate_input;
 mod coordinates;
-#[cfg(any(feature = "cap-depict",feature = "cap-fingerprints"))]
-mod coordgen;
 #[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
 mod depict_errors;
 #[cfg(feature = "cap-descriptors")]
@@ -102,7 +102,7 @@ mod external_errors;
 mod fields;
 #[cfg(feature = "cap-fingerprints")]
 mod fingerprint_batch;
-#[cfg(feature = "cap-fingerprints")]
+#[cfg(any(feature = "cap-fingerprints", feature = "cap-descriptors"))]
 mod fingerprint_errors;
 #[cfg(feature = "cap-fingerprints")]
 mod fingerprint_output;
@@ -120,6 +120,8 @@ mod forcefield_params;
 mod fragment_descriptors;
 mod fragment_errors;
 mod fragments;
+#[cfg(feature = "cap-descriptors")]
+mod graph_complexity;
 mod graph_queries;
 mod group_values;
 mod hydrogen_errors;
@@ -173,13 +175,15 @@ mod mol_write_errors;
 mod molecular_hash;
 mod molecular_io;
 mod molecular_io_errors;
+#[cfg(feature = "cap-descriptors")]
+mod molecular_scores;
 #[cfg(feature = "cap-serialization")]
 mod molecule_transfer;
 #[cfg(feature = "cap-fingerprints")]
 mod morgan_calls;
 #[cfg(feature = "cap-fingerprints")]
 mod morgan_configuration;
-#[cfg(feature = "cap-fingerprints")]
+#[cfg(any(feature = "cap-fingerprints", feature = "cap-descriptors"))]
 mod morgan_errors;
 #[cfg(feature = "cap-fingerprints")]
 mod morgan_reusable;
@@ -212,6 +216,8 @@ mod property_values;
 mod protein;
 #[cfg(all(feature = "cap-bio", feature = "cap-serialization"))]
 mod protein_transfer;
+#[cfg(feature = "cap-descriptors")]
+mod qed;
 #[cfg(feature = "cap-search")]
 mod query_calls;
 #[cfg(any(
@@ -254,7 +260,11 @@ mod sdf_errors;
 mod sdf_records;
 #[cfg(feature = "cap-search")]
 mod search_callbacks;
-#[cfg(any(feature = "cap-search", feature = "cap-fingerprints"))]
+#[cfg(any(
+    feature = "cap-search",
+    feature = "cap-fingerprints",
+    feature = "cap-descriptors"
+))]
 mod smarts_errors;
 #[cfg(any(
     feature = "cap-search",
@@ -296,9 +306,17 @@ mod transform_errors;
 #[cfg(feature = "cap-forcefields")]
 mod uff_errors;
 mod valence_errors;
-#[cfg(any(feature = "cap-search", feature = "cap-io"))]
+#[cfg(any(
+    feature = "cap-search",
+    feature = "cap-io",
+    feature = "cap-descriptors"
+))]
 mod wedge_errors;
-#[cfg(any(feature = "cap-alignment", feature = "cap-fingerprints"))]
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-fingerprints",
+    feature = "cap-descriptors"
+))]
 mod worker_errors;
 mod xyz_errors;
 

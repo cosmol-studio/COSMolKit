@@ -1,9 +1,14 @@
 """Direct pinned RDKit descriptor calls; all floating bits remain intact."""
-from rdkit.Chem import rdMolDescriptors as D, QED, Descriptors, GraphDescriptors, rdPartialCharges
+from rdkit import Chem
+from rdkit.Chem import Descriptors, GraphDescriptors, QED, SpacialScore, rdPartialCharges
+from rdkit.Chem import rdMolDescriptors as D
 from rdkit.Chem.EState import EState, EState_VSA
 from rdkit.Chem import Fragments
+from rdkit.Contrib.SA_Score import sascorer
 
 COUNTS = {
+    "num_valence_electrons": Descriptors.NumValenceElectrons,
+    "num_radical_electrons": Descriptors.NumRadicalElectrons,
     "num_heavy_atoms": D.CalcNumHeavyAtoms, "total_atom_count": D.CalcNumAtoms,
     "lipinski_hba": D.CalcNumLipinskiHBA, "lipinski_hbd": D.CalcNumLipinskiHBD,
     "num_heteroatoms": D.CalcNumHeteroatoms, "num_hba": D.CalcNumHBA,
@@ -22,11 +27,27 @@ COUNTS = {
     "num_spiro_atoms": D.CalcNumSpiroAtoms, "num_bridgehead_atoms": D.CalcNumBridgeheadAtoms,
 }
 SCALARS = {"chi_0":D.CalcChi0n, "chi_1":D.CalcChi1n,
+           "fp_density_morgan_1": Descriptors.FpDensityMorgan1,
+           "fp_density_morgan_2": Descriptors.FpDensityMorgan2,
+           "fp_density_morgan_3": Descriptors.FpDensityMorgan3,
            "fraction_csp3":D.CalcFractionCSP3, "kappa_1":D.CalcKappa1,
            "kappa_2":D.CalcKappa2, "kappa_3":D.CalcKappa3, "phi":D.CalcPhi,
            "qed":QED.qed}
 
 def descriptor(mol, task, p):
+    if task == "balaban_j":
+        return float(GraphDescriptors.BalabanJ(Chem.Mol(mol), forceDMat=p["force"]))
+    if task == "bertz_ct":
+        return float(GraphDescriptors.BertzCT(Chem.Mol(mol), cutoff=p["cutoff"], forceDMat=p["force"]))
+    if task in ("spacial_score", "absolute_spacial_score"):
+        return SpacialScore.SPS(mol, normalize=task == "spacial_score")
+    if task == "sa_score_legacy":
+        return sascorer.calculateScore(mol)
+    if task == "qed_components":
+        props = QED.properties(mol)
+        desirabilities = [QED.ads(getattr(props, field), QED.adsParameters[field]) for field in props._fields]
+        weights = (QED.WEIGHT_MEAN, QED.WEIGHT_MAX, QED.WEIGHT_NONE)
+        return [list(props), desirabilities, [QED.qed(None, weight, props) for weight in weights]]
     if task == "fragment_counts":
         return [
             [name, count(mol, countUnique=p["count_unique"])]

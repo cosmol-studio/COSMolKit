@@ -35,6 +35,11 @@ fails when that tag's changelog section is missing or empty.
 
 ### Added
 
+- Add BalabanJ, BertzCT, Morgan fingerprint densities, spacial score, and
+  valence and radical electron counts to Rust, Python, and JavaScript.
+- Expose the QED components, their desirabilities, and detached rescoring with
+  named weights. Expose RDKit's Contrib and native SA Scores as separate methods.
+
 - Rust, Python and JavaScript can calculate per-atom Gasteiger charges, PEOE-VSA,
   EState indices and surface-area bins, BCUT2D eigenvalues, and Ipc/AvgIpc from
   the pinned RDKit 2026.09.1 algorithm. Explicit `IpcMethod::ExactPolynomial`

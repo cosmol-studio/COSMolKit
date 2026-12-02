@@ -17,6 +17,17 @@ assert.equal(matrixInput.dimension, 2);
 matrixInput.free();
 matrixMolecule.free();
 
+// Slice stops use JavaScript's safe integer range, rather than WASM i32.
+const graphScoreMolecule = ck.Molecule.fromSmiles('CC(=O)C=CC');
+const allColumns = graphScoreMolecule.bertzCt(undefined, undefined, false);
+const noColumns = graphScoreMolecule.bertzCt(0, undefined, false);
+assert.notEqual(allColumns, noColumns);
+assert.equal(graphScoreMolecule.bertzCt(2147483648, undefined, false), allColumns);
+assert.equal(graphScoreMolecule.bertzCt(-2147483649, undefined, false), noColumns);
+assert.throws(() => graphScoreMolecule.bertzCt(1.5), TypeError);
+assert.throws(() => graphScoreMolecule.bertzCt(Number.MAX_SAFE_INTEGER + 1), TypeError);
+graphScoreMolecule.free();
+
 const p = new ck.RingSearchParams();
 const m = new ck.Molecule('C1CC1');
 assert.throws(() => { p.includeDativeBonds = 'false'; }, TypeError);

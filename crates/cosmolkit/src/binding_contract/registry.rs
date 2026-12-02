@@ -7724,6 +7724,49 @@ binding_contract! {
         },
         #[cfg(feature = "cap-descriptors")]
         {
+            semantic_id: "types.GraphComplexityError", item: type, owner: type_,
+            rust: crate::GraphComplexityError,
+            python: "GraphComplexityError", javascript: "GraphComplexityError",
+            feature: "cap-descriptors", status: experimental, role: error,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.balaban_j", item: callable, owner: molecule,
+            rust: crate::Molecule::balaban_j, python: "balaban_j", javascript: "balabanJ",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [], output: f64, error: crate::GraphComplexityError,
+            state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<f64, crate::GraphComplexityError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "types.BertzMethod", item: type, owner: type_,
+            rust: crate::BertzMethod, python: "BertzMethod", javascript: "BertzMethod",
+            feature: "cap-descriptors", status: experimental, role: parameter_selector,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.bertz_ct_with_method", item: callable, owner: molecule,
+            rust: crate::Molecule::bertz_ct_with_method,
+            python: "bertz_ct_with_method", javascript: "bertzCtWithMethod",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [
+                { name: method, type: crate::BertzMethod, default: required },
+            ], output: f64, error: crate::GraphComplexityError,
+            state: read_only, operation: none,
+            signature: fn(&crate::Molecule, crate::BertzMethod) -> Result<f64, crate::GraphComplexityError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.bertz_ct", item: callable, owner: molecule,
+            rust: crate::Molecule::bertz_ct, python: "bertz_ct", javascript: "bertzCt",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [], output: f64, error: crate::GraphComplexityError,
+            state: read_only, operation: none,
+            signature: fn(&crate::Molecule) -> Result<f64, crate::GraphComplexityError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
             semantic_id: "types.IpcDistanceMatrix",
             item: type,
             owner: type_,
@@ -11564,6 +11607,144 @@ binding_contract! {
             state: read_only, operation: none,
             signature: fn(&crate::Molecule, Option<&[f64]>, bool) -> Result<Vec<f64>, crate::DescriptorReadError>,
         },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "types.MorganDensityReadError", item: type, owner: type_,
+          rust: crate::MorganDensityReadError, python: "MorganDensityReadError", javascript: "MorganDensityReadError",
+          feature: "cap-descriptors", status: experimental, role: error, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "types.MorganDensityError", item: type, owner: type_,
+          rust: crate::MorganDensityError, python: "MorganDensityError", javascript: "MorganDensityError",
+          feature: "cap-descriptors", status: experimental, role: error, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "types.SaScoreReadError", item: type, owner: type_,
+          rust: crate::SaScoreReadError, python: "SaScoreReadError", javascript: "SaScoreReadError",
+          feature: "cap-descriptors", status: experimental, role: error, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "types.SaScoreError", item: type, owner: type_,
+          rust: crate::SaScoreError, python: "SaScoreError", javascript: "SaScoreError",
+          feature: "cap-descriptors", status: experimental, role: error, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "types.SpacialScoreError", item: type, owner: type_,
+          rust: crate::SpacialScoreError, python: "SpacialScoreError", javascript: "SpacialScoreError",
+          feature: "cap-descriptors", status: experimental, role: error, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.num_valence_electrons", item: callable, owner: molecule,
+          rust: crate::Molecule::num_valence_electrons, python: "num_valence_electrons", javascript: "numValenceElectrons",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: i64, error: crate::DescriptorReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<i64, crate::DescriptorReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.num_radical_electrons", item: callable, owner: molecule,
+          rust: crate::Molecule::num_radical_electrons, python: "num_radical_electrons", javascript: "numRadicalElectrons",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.fp_density_morgan_1", item: callable, owner: molecule,
+          rust: crate::Molecule::fp_density_morgan_1, python: "fp_density_morgan_1", javascript: "fpDensityMorgan1",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: f64, error: crate::MorganDensityReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<f64, crate::MorganDensityReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.fp_density_morgan_2", item: callable, owner: molecule,
+          rust: crate::Molecule::fp_density_morgan_2, python: "fp_density_morgan_2", javascript: "fpDensityMorgan2",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: f64, error: crate::MorganDensityReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<f64, crate::MorganDensityReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.fp_density_morgan_3", item: callable, owner: molecule,
+          rust: crate::Molecule::fp_density_morgan_3, python: "fp_density_morgan_3", javascript: "fpDensityMorgan3",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: f64, error: crate::MorganDensityReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<f64, crate::MorganDensityReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.spacial_score", item: callable, owner: molecule,
+          rust: crate::Molecule::spacial_score, python: "spacial_score", javascript: "spacialScore",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: f64, error: crate::DescriptorReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<f64, crate::DescriptorReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.absolute_spacial_score", item: callable, owner: molecule,
+          rust: crate::Molecule::absolute_spacial_score, python: "absolute_spacial_score", javascript: "absoluteSpacialScore",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: u64, error: crate::DescriptorReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<u64, crate::DescriptorReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.sa_score_legacy", item: callable, owner: molecule,
+          rust: crate::Molecule::sa_score_legacy, python: "sa_score_legacy", javascript: "saScoreLegacy",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: Option<f64>, error: crate::SaScoreReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<Option<f64>, crate::SaScoreReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.sa_score_core", item: callable, owner: molecule,
+          rust: crate::Molecule::sa_score_core, python: "sa_score_core", javascript: "saScoreCore",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: f64, error: crate::SaScoreReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<f64, crate::SaScoreReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "types.QedProperties", item: type, owner: type_,
+          rust: crate::QedProperties, python: "QedProperties", javascript: "QedProperties",
+          feature: "cap-descriptors", status: experimental, role: result, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "types.QedDesirabilities", item: type, owner: type_,
+          rust: crate::QedDesirabilities, python: "QedDesirabilities", javascript: "QedDesirabilities",
+          feature: "cap-descriptors", status: experimental, role: result, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "types.QedWeights", item: type, owner: type_,
+          rust: crate::QedWeights, python: "QedWeights", javascript: "QedWeights",
+          feature: "cap-descriptors", status: experimental, role: parameter,
+          exhaustive_configuration: true,
+          python_configuration: [
+              { name: mw, python_type: "builtins.float", default: required },
+              { name: alogp, python_type: "builtins.float", default: required },
+              { name: hba, python_type: "builtins.float", default: required },
+              { name: hbd, python_type: "builtins.float", default: required },
+              { name: psa, python_type: "builtins.float", default: required },
+              { name: rotb, python_type: "builtins.float", default: required },
+              { name: arom, python_type: "builtins.float", default: required },
+              { name: alerts, python_type: "builtins.float", default: required },
+          ], },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "types.QedScoreError", item: type, owner: type_,
+          rust: crate::QedScoreError, python: "QedScoreError", javascript: "QedScoreError",
+          feature: "cap-descriptors", status: experimental, role: error, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.qed_properties", item: callable, owner: molecule,
+          rust: crate::Molecule::qed_properties, python: "qed_properties", javascript: "qedProperties",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: crate::QedProperties, error: crate::DescriptorReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<crate::QedProperties, crate::DescriptorReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.qed_hba", item: callable, owner: molecule,
+          rust: crate::Molecule::qed_hba, python: "qed_hba", javascript: "qedHba",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.qed_aromatic_ring_count", item: callable, owner: molecule,
+          rust: crate::Molecule::qed_aromatic_ring_count, python: "qed_aromatic_ring_count", javascript: "qedAromaticRingCount",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "Molecule.qed_structural_alert_count", item: callable, owner: molecule,
+          rust: crate::Molecule::qed_structural_alert_count, python: "qed_structural_alert_count", javascript: "qedStructuralAlertCount",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: u32, error: crate::DescriptorReadError, state: read_only, operation: none,
+          signature: fn(&crate::Molecule) -> Result<u32, crate::DescriptorReadError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "QedProperties.desirabilities", item: callable, owner: type_,
+          rust: crate::QedProperties::desirabilities, python: "desirabilities", javascript: "desirabilities",
+          feature: "cap-descriptors", status: experimental, kind: instance, parameters: [],
+          output: crate::QedDesirabilities, error: crate::QedScoreError, state: read_only, operation: none,
+          signature: fn(&crate::QedProperties) -> Result<crate::QedDesirabilities, crate::QedScoreError>, },
+        #[cfg(feature = "cap-descriptors")]
+        { semantic_id: "QedProperties.score", item: callable, owner: type_,
+          rust: crate::QedProperties::score, python: "score", javascript: "score",
+          feature: "cap-descriptors", status: experimental, kind: instance,
+          parameters: [{ name: weights, type: crate::QedWeights, default: required }],
+          output: f64, error: crate::QedScoreError, state: read_only, operation: none,
+          signature: fn(&crate::QedProperties, crate::QedWeights) -> Result<f64, crate::QedScoreError>, },
         #[cfg(feature = "cap-descriptors")]
         { semantic_id: "Molecule.qed", item: callable, owner: molecule,
           rust: crate::Molecule::qed, python: "qed", javascript: "qed",

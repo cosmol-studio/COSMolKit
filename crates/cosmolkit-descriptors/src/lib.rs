@@ -13,12 +13,28 @@ mod crippen;
 mod estate;
 pub mod fragments;
 mod gasteiger;
+mod graph_complexity;
+pub use graph_complexity::{
+    BertzMethod, GraphComplexityError, balaban_j, bertz_ct, bertz_ct_with_method,
+};
 mod ipc;
 mod labute;
+mod morgan_density;
+pub use morgan_density::{MorganDensityError, morgan_density};
 pub mod lipinski;
 mod mqn;
 mod qed;
-pub use qed::qed;
+#[doc(hidden)]
+pub use qed::__configuration_QedWeights;
+mod reference_math;
+mod sa_score;
+pub use sa_score::{SaScoreError, sa_score_core, sa_score_legacy};
+mod spacial_score;
+pub use qed::{
+    QedDesirabilities, QedProperties, QedScoreError, QedWeights, qed, qed_aromatic_ring_count,
+    qed_hba, qed_properties, qed_structural_alert_count,
+};
+pub use spacial_score::{SpacialScoreError, absolute_spacial_score, spacial_score};
 pub(crate) mod patterns;
 pub mod rings;
 pub mod rotatable;
@@ -60,7 +76,9 @@ pub use mqn::{MQN_VERSION, mqns};
 pub use tpsa::{DescriptorComputedState, tpsa_contributions};
 pub use vsa::{assign_contribs_to_bins, slogp_vsa, smr_vsa};
 
-pub use counts::{num_atoms_prepared, num_heavy_atoms_prepared};
+pub use counts::{
+    num_atoms_prepared, num_heavy_atoms_prepared, num_radical_electrons, num_valence_electrons,
+};
 pub use lipinski::{
     NUM_AMIDE_BONDS_VERSION, NUM_HBA_VERSION, NUM_HBD_VERSION, NUM_HETEROATOMS_PATTERN,
     NUM_HETEROATOMS_VERSION, fraction_csp3_prepared, lipinski_hba_prepared, lipinski_hbd_prepared,
@@ -3297,6 +3315,8 @@ pub enum DescriptorError {
         #[source]
         source: cosmolkit_core::GasteigerChargeError,
     },
+    #[error("spacial score: {source}")]
+    SpacialScore { source: SpacialScoreError },
     #[error("descriptor `{function}`: {field} has {actual} rows; expected {expected}")]
     InvalidValenceRows {
         function: &'static str,

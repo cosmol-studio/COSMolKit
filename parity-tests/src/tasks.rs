@@ -237,15 +237,39 @@ pub(crate) fn failed_error(error: &(dyn std::error::Error + 'static)) -> Vec<u8>
     let mut cause = Some(error);
     let mut optimizer_domain = false;
     while let Some(inner) = cause {
-        if let Some(cosmolkit::DescriptorError::MathOverflow { function, field }) =
-            inner.downcast_ref()
-        {
+        let descriptor_failure = match inner.downcast_ref::<cosmolkit::GraphComplexityError>() {
+            Some(cosmolkit::GraphComplexityError::EmptyBalabanGraph) => Some("EmptyBalabanGraph"),
+            Some(cosmolkit::GraphComplexityError::ZeroBertzConnections) => {
+                Some("ZeroBertzConnections")
+            }
+            _ if matches!(
+                inner.downcast_ref::<cosmolkit::SpacialScoreError>(),
+                Some(cosmolkit::SpacialScoreError::NoHeavyAtoms)
+            ) =>
+            {
+                Some("NoHeavyAtoms")
+            }
+            _ => None,
+        };
+        if let Some(kind) = descriptor_failure {
+            return outcome(1, Value::List(vec![Value::Text(kind.into())]));
+        }
+        let math_overflow = match inner.downcast_ref::<cosmolkit::DescriptorError>() {
+            Some(cosmolkit::DescriptorError::MathOverflow { function, field }) => {
+                Some((*function, *field))
+            }
+            _ => match inner.downcast_ref::<cosmolkit::QedScoreError>() {
+                Some(cosmolkit::QedScoreError::Overflow { field }) => Some(("qed", *field)),
+                _ => None,
+            },
+        };
+        if let Some((function, field)) = math_overflow {
             return outcome(
                 1,
                 Value::List(vec![
                     Value::Text("DescriptorMathOverflow".into()),
-                    Value::Text((*function).into()),
-                    Value::Text((*field).into()),
+                    Value::Text(function.into()),
+                    Value::Text(field.into()),
                 ]),
             );
         }
@@ -453,7 +477,19 @@ pub fn matching_error(task: &str, expected: &[u8], actual: &[u8]) -> bool {
         return false;
     };
     match task {
-        "qed" => {
+        "balaban_j" => {
+            native == "TypeError: object of type 'int' has no len()"
+                && matches!(ck.as_slice(), [Value::Text(kind)] if kind == "EmptyBalabanGraph")
+        }
+        "bertz_ct" => {
+            native == "ValueError: math domain error"
+                && matches!(ck.as_slice(), [Value::Text(kind)] if kind == "ZeroBertzConnections")
+        }
+        "spacial_score" => {
+            native == "ZeroDivisionError: division by zero"
+                && matches!(ck.as_slice(), [Value::Text(kind)] if kind == "NoHeavyAtoms")
+        }
+        "qed" | "qed_components" => {
             native == "OverflowError: math range error"
                 && matches!(ck.as_slice(), [Value::Text(kind), Value::Text(function), Value::Text(field)]
                     if kind == "DescriptorMathOverflow" && function == "qed"
@@ -973,6 +1009,48 @@ pub fn unpack_row(mut row: &[u8], profiles: usize) -> Result<Vec<&[u8]>> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn descriptor_domain_errors_match_only_their_own_reference_exceptions() {
+        use super::*;
+        use cosmolkit::{
+            DescriptorError, DescriptorReadError, GraphComplexityError, SpacialScoreError,
+        };
+
+        let cases: [(&str, &str, &dyn std::error::Error); 3] = [
+            (
+                "balaban_j",
+                "TypeError: object of type 'int' has no len()",
+                &GraphComplexityError::EmptyBalabanGraph,
+            ),
+            (
+                "bertz_ct",
+                "ValueError: math domain error",
+                &GraphComplexityError::ZeroBertzConnections,
+            ),
+            (
+                "spacial_score",
+                "ZeroDivisionError: division by zero",
+                &DescriptorReadError::Algorithm {
+                    source: DescriptorError::SpacialScore {
+                        source: SpacialScoreError::NoHeavyAtoms,
+                    },
+                },
+            ),
+        ];
+        for (task, _, error) in cases {
+            let actual = failed_error(error);
+            for (selected_task, _, _) in cases {
+                for (native_task, native_message, _) in cases {
+                    assert_eq!(
+                        matching_error(selected_task, &failure(native_message), &actual),
+                        selected_task == task && native_task == task,
+                        "selected task {selected_task}, native error for {native_task}, cause for {task}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn qed_overflow_requires_the_exact_source_exception_and_typed_cause() {
         use super::*;
         let error = cosmolkit::DescriptorReadError::Algorithm {
@@ -994,6 +1072,16 @@ mod tests {
             "qed",
             &native,
             &failure("math range error")
+        ));
+
+        let detached = cosmolkit::QedScoreError::Overflow { field: "ALOGP" };
+        assert_eq!(failed_error(&detached), actual);
+        assert!(matching_error("qed_components", &native, &actual));
+        let zero_sum = cosmolkit::QedScoreError::ZeroWeightSum;
+        assert!(!matching_error(
+            "qed_components",
+            &native,
+            &failed_error(&zero_sum)
         ));
     }
 

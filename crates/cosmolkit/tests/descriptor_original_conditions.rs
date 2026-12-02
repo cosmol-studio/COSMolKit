@@ -10,11 +10,29 @@ use cosmolkit::{
 };
 
 #[test]
+fn qed_preserves_reference_rounding_for_methane() {
+    let molecule = Molecule::from_smiles("C").unwrap();
+    let properties = molecule.qed_properties().unwrap();
+    assert_eq!(
+        properties
+            .score(cosmolkit::QedWeights::MEAN)
+            .unwrap()
+            .to_bits(),
+        0x3fd7_06b7_6773_85d3
+    );
+}
+
+#[test]
 fn qed_reports_source_math_overflow_instead_of_a_finite_score() {
     let smiles = std::iter::repeat_n("NC(=[NH2+])N", 150)
         .collect::<Vec<_>>()
         .join(".");
     let molecule = Molecule::from_smiles(&smiles).unwrap();
+    let properties = molecule.qed_properties().unwrap();
+    assert!(properties.alogp < -440.0);
+    let overflow = cosmolkit::QedScoreError::Overflow { field: "ALOGP" };
+    assert_eq!(properties.desirabilities(), Err(overflow));
+    assert_eq!(properties.score(cosmolkit::QedWeights::MEAN), Err(overflow));
     assert!(matches!(
         molecule.qed(),
         Err(DescriptorReadError::Algorithm {
