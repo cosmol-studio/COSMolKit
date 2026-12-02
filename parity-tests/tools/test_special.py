@@ -8,6 +8,30 @@ INPUT = Path(__file__).resolve().parents[1] / "testdata/special"
 
 
 class SpecialTests(unittest.TestCase):
+    def test_custom_flag_rules_reject_lossy_stream_records(self):
+        for smarts in (
+            " [Na+]",
+            "[Na+]\t",
+            "[Na+]\n[Cl-]",
+            "[Na+]\x00",
+            "é",
+            "x" * 505,
+        ):
+            with self.subTest(smarts=repr(smarts)), self.assertRaises(ValueError):
+                special.observe("fragment_policy_cases", json.dumps({
+                    "format": "smiles",
+                    "text": "C.[Na+]",
+                    "sanitize": True,
+                    "remove_hs": True,
+                    "in_place": False,
+                    "policy": {
+                        "method": "remove",
+                        "rules": [["sodium", smarts]],
+                        "leave_last": False,
+                        "skip_if_all_match": False,
+                    },
+                }))
+
     def test_structure_keeps_all_77_actual_constructions(self):
         rows = [json.loads(line) for line in (INPUT / "structure_tags.jsonl").read_text().splitlines()]
         self.assertEqual(len(rows), 77)

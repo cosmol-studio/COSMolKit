@@ -649,7 +649,7 @@ pub fn matching_error(task: &str, expected: &[u8], actual: &[u8]) -> bool {
         _ => false,
     }
 }
-fn rejected() -> Vec<u8> {
+pub(crate) fn rejected() -> Vec<u8> {
     outcome(1, Value::Text("parse_rejected".into()))
 }
 

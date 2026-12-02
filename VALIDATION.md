@@ -122,14 +122,22 @@ each matched all 5,000 records of `smiles_5000` in atom and bond state, in
 source order. Of the 5,000 molecules, 90 had multiple components and the
 default remover discarded atoms in 74. Neither operation rejected an input.
 
-The 33 `fragment_policy_cases` also compare the surviving source atom indices.
-All 29 returned values and four expected errors matched. The value-returning
+The 38 `fragment_policy_cases` also compare the surviving source atom indices.
+All 32 returned values, four operation errors and two input rejections matched.
+The custom catalog cases include unnamed rules, names beginning with `//`
+and a MOL block with a multiline SMARTS. The value-returning
 chooser rejected a pentavalent carbon, and two custom removal rules reported
 uninitialized ring information. On `CN.[Cl-]` parsed without sanitization
 or a valence update, the default remover kept `CN`; the custom `[CH3]~*`
 rule failed when it read the uninitialized implicit hydrogen count.
 The custom remover's opt-in ring preparation is a COSMolKit extension and is
 tested separately from the RDKit comparison.
+
+After a component is deleted, COSMolKit remaps SGroup bond roles and the
+typed V3000 `XBHEAD` and `XBCORR` references to the surviving bonds. RDKit
+2026.09.2 can write the old `XBHEAD` number: for a three-bond input whose first
+bond was removed, it wrote 3 for what is now bond 2. COSMolKit writes 2,
+so the reference remains usable when the output is read back.
 
 ### Potential-stereo cleanup preservation
 

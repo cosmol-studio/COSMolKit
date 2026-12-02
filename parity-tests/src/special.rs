@@ -308,9 +308,28 @@ enum FragmentPolicy {
     },
 }
 
-fn fragment_policy_case(row: &Json) -> Result<Value> {
+fn fragment_policy_case(row: &Json) -> Result<Vec<u8>> {
     const SOURCE_INDEX: &str = "sourceIndex";
-    let mut mol = molecule(row)?;
+    let mut mol = match molecule(row) {
+        Ok(mol) => mol,
+        Err(error) => {
+            if let Some(error) = error.downcast_ref::<SmilesError>() {
+                return Ok(tasks::parse_failure(error));
+            }
+            if matches!(
+                error.downcast_ref::<SdfError>(),
+                Some(SdfError::Read(
+                    SdfReadError::Empty
+                        | SdfReadError::Counts
+                        | SdfReadError::Field { .. }
+                        | SdfReadError::Parse(_)
+                ))
+            ) {
+                return Ok(tasks::rejected());
+            }
+            return Err(error);
+        }
+    };
     if row["update_property_cache"] == true {
         mol = mol.with_assigned_valence_with_params(&ValenceParams {
             strict: false,
@@ -364,15 +383,15 @@ fn fragment_policy_case(row: &Json) -> Result<Value> {
             Ok(Value::Int(i64::from(source)))
         })
         .collect::<Result<_>>()?;
-    Ok(Value::List(vec![
+    Ok(tasks::success(Value::List(vec![
         crate::chemistry::state(&mol),
         Value::List(indices),
-    ]))
+    ])))
 }
 
 fn observe(task: &str, row: &Json) -> Result<Vec<u8>> {
     if task == "fragment_policy_cases" {
-        return fragment_policy_case(row).map(tasks::success);
+        return fragment_policy_case(row);
     }
     if task == "pains_upstream" {
         let m = match molecule(row) {
