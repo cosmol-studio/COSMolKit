@@ -12,16 +12,16 @@ readme = "../cosmolkit/README.md"
 documentation = "https://docs.rs/cosmolkit"
 
 [dependencies]
-cosmolkit-macros = { version = "0.6.5-rc.2", path = "../cosmolkit-macros" }
-cosmolkit-core = { version = "0.6.5-rc.2", path = "../cosmolkit-core" }
-cosmolkit-fingerprints = { version = "0.6.5-rc.2", path = "../cosmolkit-fingerprints" }
-cosmolkit-model = { version = "0.6.5-rc.2", path = "../cosmolkit-model" }
-cosmolkit-search = { version = "0.6.5-rc.2", path = "../cosmolkit-search", default-features = false }
+cosmolkit-macros = { version = "0.6.5", path = "../cosmolkit-macros" }
+cosmolkit-core = { version = "0.6.5", path = "../cosmolkit-core" }
+cosmolkit-fingerprints = { version = "0.6.5", path = "../cosmolkit-fingerprints" }
+cosmolkit-model = { version = "0.6.5", path = "../cosmolkit-model" }
+cosmolkit-search = { version = "0.6.5", path = "../cosmolkit-search", default-features = false }
 num-bigint.workspace = true
 libm = "0.2.16"
 thiserror = "2.0.18"
 
 [dev-dependencies]
-cosmolkit-model = { version = "0.6.5-rc.2", path = "../cosmolkit-model", features = ["runtime-invariants", "op-contracts"] }
-cosmolkit-smiles = { version = "0.6.5-rc.2", path = "../cosmolkit-smiles" }
+cosmolkit-model = { version = "0.6.5", path = "../cosmolkit-model", features = ["runtime-invariants", "op-contracts"] }
+cosmolkit-smiles = { version = "0.6.5", path = "../cosmolkit-smiles" }
 serde_json = { version = "1", features = ["float_roundtrip"] }

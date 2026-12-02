@@ -33,22 +33,47 @@ fails when that tag's changelog section is missing or empty.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-02
+
 ### Added
 
-- Add BalabanJ, BertzCT, Morgan fingerprint densities, spacial score, and
+- BalabanJ, BertzCT, Morgan fingerprint densities, spacial score, and
   valence and radical electron counts to Rust, Python, and JavaScript.
-- Expose the QED components, their desirabilities, and detached rescoring with
-  named weights. Expose RDKit's Contrib and native SA Scores as separate methods.
+- Per-atom Gasteiger charges, PEOE-VSA, EState indices and surface-area bins,
+  BCUT2D eigenvalues, and Ipc/AvgIpc. Explicit `IpcMethod::ExactPolynomial`
+  queries offer integer-coefficient IPC alongside the default RDKit algorithm.
+- Functional-group counts, reusable QED components and desirabilities, and
+  rescoring with named weights. RDKit's Contrib and native SA Scores are
+  available as separate methods.
+- PAINS screening with rule-family selection and matched atom indices.
+- CoordGen 3.0.2 as an optional 2D layout backend, with template support and
+  Rust, Python and JavaScript bindings. Upstream address-dependent layouts
+  can differ between executions.
+- ETKDG refinement of existing conformers.
 
-- Rust, Python and JavaScript can calculate per-atom Gasteiger charges, PEOE-VSA,
-  EState indices and surface-area bins, BCUT2D eigenvalues, and Ipc/AvgIpc from
-  the pinned RDKit 2026.09.1 algorithm. Explicit `IpcMethod::ExactPolynomial`
-  queries offer upstream integer-coefficient IPC without changing defaults.
+### Changed
+
+- Updated the pinned RDKit source and reference to 2026.09.2, including
+  chemistry, stereo, SMARTS, drawing, IO and default IPC behavior. Numerical
+  references use the fixed Haswell backend.
+- BertzCT defaults to signed-zero normalization; explicit
+  `BertzMethod::RdkitCompatible` retains pinned RDKit behavior.
+- Python releases now contain 14 wheels: `cp39-abi3` and `cp312-abi3` for
+  Windows x86-64/ARM64, Linux glibc and musl x86-64/ARM64, and macOS universal2.
 
 ### Fixed
 
+- Preserve potential-stereo bond candidates during ranking.
+- QED reports structured overflow errors instead of silently returning
+  non-finite scores, matching the pinned Python reference.
 - Python's `Molecule.from_rdkit()` and `mol_from_rdkit()` accept atom and bond
   enums from nanobind-based RDKit builds as well as Boost.Python builds.
+
+Thanks to [@isty2e](https://github.com/isty2e) for the descriptor contributions
+and [@khmyznikov](https://github.com/khmyznikov) for RDKit enum compatibility
+and Windows ARM64 packaging improvements!
+
+Full comparison: [v0.6.4...v0.6.5](https://github.com/cosmol-studio/COSMolKit/compare/v0.6.4...v0.6.5)
 
 ## [0.6.4] - 2026-11-27
 
