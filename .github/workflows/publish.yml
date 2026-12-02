@@ -146,23 +146,16 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                include:
-                    - name: linux-x86_64
-                      os: ubuntu-latest
-                      target: x86_64-unknown-linux-gnu
-                      manylinux: "2014"
-                    - name: linux-aarch64
-                      os: ubuntu-latest
-                      target: aarch64-unknown-linux-gnu
-                      manylinux: "2014"
-                    - name: macos-universal2
-                      os: macos-latest
-                      target: universal2-apple-darwin
-                      manylinux: auto
-                    - name: windows-x86_64
-                      os: windows-latest
-                      target: x86_64-pc-windows-msvc
-                      manylinux: auto
+                # Arm64 wheels are validation artifacts, not inputs to PyPI or conda publication.
+                include: >-
+                    ${{ fromJSON(format('[{0}{1}]',
+                        '{"name":"linux-x86_64","os":"ubuntu-latest","target":"x86_64-unknown-linux-gnu","manylinux":"2014"},
+                         {"name":"linux-aarch64","os":"ubuntu-latest","target":"aarch64-unknown-linux-gnu","manylinux":"2014"},
+                         {"name":"macos-universal2","os":"macos-latest","target":"universal2-apple-darwin","manylinux":"auto"},
+                         {"name":"windows-x86_64","os":"windows-latest","target":"x86_64-pc-windows-msvc","manylinux":"auto"}',
+                        github.event_name == 'workflow_dispatch' && !inputs.publish
+                            && ',{"name":"windows-arm64","os":"windows-11-arm","target":"aarch64-pc-windows-msvc","manylinux":"auto","python-architecture":"arm64"}'
+                            || '')) }}
 
         steps:
             - uses: actions/checkout@v4
@@ -179,6 +172,7 @@ jobs:
               uses: actions/setup-python@v7
               with:
                   python-version: "3.11"
+                  architecture: ${{ matrix.python-architecture }}
                   update-environment: false
 
             - name: Setup CPython 3.12
@@ -187,6 +181,7 @@ jobs:
               uses: actions/setup-python@v7
               with:
                   python-version: "3.12"
+                  architecture: ${{ matrix.python-architecture }}
                   update-environment: false
 
             - name: Setup CPython 3.13
@@ -195,7 +190,8 @@ jobs:
               uses: actions/setup-python@v7
               with:
                   python-version: "3.13"
-                  update-environment: false
+                  architecture: ${{ matrix.python-architecture }}
+                  update-environment: ${{ matrix.name == 'windows-arm64' }}
 
             - name: Build abi3 wheel
               uses: PyO3/maturin-action@v1
@@ -277,6 +273,24 @@ jobs:
                       --features release-cpython
                       --interpreter "${{ steps.py313.outputs.python-path }}"
                       --out dist
+
+            - name: Smoke test Windows Arm64 wheels
+              if: matrix.name == 'windows-arm64'
+              shell: pwsh
+              env:
+                  CPYTHON: ${{ steps.py311.outputs.python-path }}
+              run: |
+                  $PSNativeCommandUseErrorActionPreference = $true
+                  $wheels = foreach ($tag in 'cp39-abi3', 'cp311-cp311', 'cp312-cp312', 'cp313-cp313') {
+                      $tagged = @(Get-ChildItem python\dist -Filter "*-$tag-win_arm64.whl")
+                      if ($tagged.Count -ne 1) { throw "Expected one $tag-win_arm64 wheel; found $($tagged.Count)" }
+                      $tagged[0].FullName
+                  }
+                  $venv = Join-Path $env:RUNNER_TEMP cosmolkit-wheel-smoke
+                  & $env:CPYTHON -m venv $venv
+                  $python = Join-Path $venv Scripts\python.exe
+                  & $python -m pip install --only-binary=:all: $wheels[0]
+                  & $python -c 'import sysconfig; import cosmolkit as ck; assert sysconfig.get_platform() == "win-arm64"; assert ck.mol_from_smiles("CCO").num_atoms == 3'
 
             - name: Upload wheels
               uses: actions/upload-artifact@v4

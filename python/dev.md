@@ -85,6 +85,12 @@ Release wheels use `release-abi3-py39` for Python 3.9 and newer, alongside
 generated separately with the current Python/PyO3 environment and packaged
 unchanged with those wheels.
 
+For Windows Arm64, manually run the `publish` workflow with `publish: false`.
+The native runner builds the same ABI3 and CPython-specific variants and uploads
+them as `wheels-windows-arm64` for validation only. Native Windows Arm64 CPython
+starts at 3.11; the `cp39-abi3` tag specifies the stable ABI, not Windows Arm64
+interpreter availability on 3.9 or 3.10.
+
 Molecules support `pickle.dumps(mol)` and `pickle.loads(data)` through the stable
 `cosmolkit._molecule_from_binary` reconstruction function and native binary format.
 
