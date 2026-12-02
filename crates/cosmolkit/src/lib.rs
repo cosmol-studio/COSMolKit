@@ -1108,3 +1108,7 @@ pub use topological_torsion::__configuration_TopologicalTorsionFingerprintParams
 pub use cosmolkit_core::{
     __ck_configuration_GasteigerChargeParams, __configuration_GasteigerChargeParams,
 };
+
+#[cfg(feature = "cap-descriptors")]
+#[doc(hidden)]
+pub use cosmolkit_descriptors::{__ck_configuration_QedWeights, __configuration_QedWeights};

@@ -153,6 +153,8 @@ eight inputs once and reuse them with different weights:
 The ``QedWeights.mean()``, ``max()`` and ``unit()`` presets correspond to
 RDKit's ``WEIGHT_MEAN``, ``WEIGHT_MAX`` and ``WEIGHT_NONE``. For custom
 weights, give the ``ck.QedWeights`` constructor an object with all eight fields.
+Preset fields are writable too: ``maxWeights.mw = 0.8`` changes the weights
+used by the next ``properties.score(maxWeights)`` call.
 
 If a component's desirability calculation overflows, the eight properties
 remain available. The detached ``desirabilities()`` and ``score()`` methods

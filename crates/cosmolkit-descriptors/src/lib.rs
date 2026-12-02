@@ -24,6 +24,8 @@ pub use morgan_density::{MorganDensityError, morgan_density};
 pub mod lipinski;
 mod mqn;
 mod qed;
+#[doc(hidden)]
+pub use qed::__configuration_QedWeights;
 mod reference_math;
 mod sa_score;
 pub use sa_score::{SaScoreError, sa_score_core, sa_score_legacy};

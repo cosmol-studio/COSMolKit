@@ -86,6 +86,13 @@ general hydrogen-bond acceptor count.
 The ``QedWeights.mean()``, ``max()`` and ``unit()`` presets correspond to
 RDKit's ``WEIGHT_MEAN``, ``WEIGHT_MAX`` and ``WEIGHT_NONE``. For custom
 weights, pass all eight QED fields as keyword arguments to ``QedWeights``.
+You can also edit a preset before scoring:
+
+.. code-block:: python
+
+   weights = ck.QedWeights.mean()
+   weights.mw = 0.8
+   print(properties.score(weights))
 
 All eight properties can be available even when a desirability calculation
 overflows. In that case, ``desirabilities()`` and ``score()`` raise

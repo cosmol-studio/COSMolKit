@@ -63,17 +63,6 @@ impl Molecule {
         distance_matrix: Option<Vec<Vec<f64>>>,
         force: bool,
     ) -> PyResult<f64> {
-        self.balaban_j_with_params(py, distance_matrix, force)
-    }
-
-    /// Calculate Balaban's J with the same options as `balaban_j`.
-    #[pyo3(signature = (distance_matrix=None, force=false))]
-    fn balaban_j_with_params(
-        &self,
-        py: Python<'_>,
-        distance_matrix: Option<Vec<Vec<f64>>>,
-        force: bool,
-    ) -> PyResult<f64> {
         py.detach(|| {
             self.inner
                 .balaban_j_with_params(distance_matrix.as_deref(), force)
@@ -108,19 +97,6 @@ impl Molecule {
     ///     have one row and column per atom.
     #[pyo3(signature = (cutoff=100, distance_matrix=None, force=true, *, method=BertzMethod::NormalizeSignedZero))]
     fn bertz_ct(
-        &self,
-        py: Python<'_>,
-        cutoff: isize,
-        distance_matrix: Option<Vec<Vec<f64>>>,
-        force: bool,
-        method: BertzMethod,
-    ) -> PyResult<f64> {
-        self.bertz_ct_with_params(py, cutoff, distance_matrix, force, method)
-    }
-
-    /// Calculate Bertz complexity with the same options as `bertz_ct`.
-    #[pyo3(signature = (cutoff=100, distance_matrix=None, force=true, *, method=BertzMethod::NormalizeSignedZero))]
-    fn bertz_ct_with_params(
         &self,
         py: Python<'_>,
         cutoff: isize,

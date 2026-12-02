@@ -250,6 +250,7 @@ version = "0.6.5-rc.1"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-fingerprints",
+ "cosmolkit-macros",
  "cosmolkit-model",
  "cosmolkit-search",
  "libm",

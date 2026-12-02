@@ -1,6 +1,5 @@
-use crate::{Molecule, descriptor_errors::DescriptorReadError, errors::enum_error, input};
+use crate::{Molecule, descriptor_errors::DescriptorReadError, errors::enum_error};
 use cosmolkit as ck;
-use tsify::Ts;
 use wasm_bindgen::prelude::*;
 
 enum_error!(QedScoreError, QedScoreErrorKind, ck::QedScoreError, {
@@ -16,19 +15,6 @@ enum_error!(QedScoreError, QedScoreErrorKind, ck::QedScoreError, {
     }
 });
 
-#[derive(serde::Deserialize, tsify::Tsify)]
-#[serde(deny_unknown_fields)]
-pub struct QedWeightValues {
-    mw: f64,
-    alogp: f64,
-    hba: f64,
-    hbd: f64,
-    psa: f64,
-    rotb: f64,
-    arom: f64,
-    alerts: f64,
-}
-
 /// The eight molecular values used to calculate QED.
 #[wasm_bindgen]
 pub struct QedProperties(ck::QedProperties);
@@ -37,9 +23,9 @@ pub struct QedProperties(ck::QedProperties);
 #[wasm_bindgen]
 pub struct QedDesirabilities(ck::QedDesirabilities);
 
-/// Named weights for the eight QED components.
-#[wasm_bindgen]
-pub struct QedWeights(ck::QedWeights);
+ck::__ck_configuration_QedWeights!(crate::project_parameters, ck::QedWeights, {}, {
+    QedWeights
+});
 
 #[wasm_bindgen]
 impl QedProperties {
@@ -101,7 +87,9 @@ impl QedProperties {
 
     /// Compute a weighted QED score from the saved components.
     pub fn score(&self, weights: &QedWeights) -> Result<f64, JsValue> {
-        self.0.score(weights.0).map_err(QedScoreError::from_rust)
+        weights.inner.read(|weights| {
+            self.0.score(*weights).map_err(QedScoreError::from_rust)
+        })?
     }
 }
 
@@ -158,96 +146,22 @@ impl QedDesirabilities {
 
 #[wasm_bindgen]
 impl QedWeights {
-    #[wasm_bindgen(constructor)]
-    pub fn new(values: Ts<QedWeightValues>) -> Result<QedWeights, JsValue> {
-        input::check_options(
-            &values.js_value(),
-            &["mw", "alogp", "hba", "hbd", "psa", "rotb", "arom", "alerts"],
-        )?;
-        let QedWeightValues {
-            mw,
-            alogp,
-            hba,
-            hbd,
-            psa,
-            rotb,
-            arom,
-            alerts,
-        } = input::decode(values)?;
-        Ok(Self(ck::QedWeights {
-            mw,
-            alogp,
-            hba,
-            hbd,
-            psa,
-            rotb,
-            arom,
-            alerts,
-        }))
-    }
-
     /// Default RDKit weights.
     pub fn mean() -> QedWeights {
-        Self(ck::QedWeights::MEAN)
+        Self { inner: crate::storage::NativeField::owned(ck::QedWeights::MEAN) }
     }
 
     /// RDKit's WEIGHT_MAX profile.
     pub fn max() -> QedWeights {
-        Self(ck::QedWeights::MAX)
+        Self { inner: crate::storage::NativeField::owned(ck::QedWeights::MAX) }
     }
 
     /// Equal weights (RDKit WEIGHT_NONE).
     pub fn unit() -> QedWeights {
-        Self(ck::QedWeights::UNIT)
+        Self { inner: crate::storage::NativeField::owned(ck::QedWeights::UNIT) }
     }
 
-    /// Weight on molecular weight.
-    #[wasm_bindgen(getter)]
-    pub fn mw(&self) -> f64 {
-        self.0.mw
-    }
 
-    /// Weight on wildman–Crippen logP.
-    #[wasm_bindgen(getter)]
-    pub fn alogp(&self) -> f64 {
-        self.0.alogp
-    }
-
-    /// Weight on qED hydrogen-bond acceptor count.
-    #[wasm_bindgen(getter)]
-    pub fn hba(&self) -> f64 {
-        self.0.hba
-    }
-
-    /// Weight on hydrogen-bond donor count.
-    #[wasm_bindgen(getter)]
-    pub fn hbd(&self) -> f64 {
-        self.0.hbd
-    }
-
-    /// Weight on topological polar surface area.
-    #[wasm_bindgen(getter)]
-    pub fn psa(&self) -> f64 {
-        self.0.psa
-    }
-
-    /// Weight on strict rotatable bond count.
-    #[wasm_bindgen(getter)]
-    pub fn rotb(&self) -> f64 {
-        self.0.rotb
-    }
-
-    /// Weight on qED aromatic ring count.
-    #[wasm_bindgen(getter)]
-    pub fn arom(&self) -> f64 {
-        self.0.arom
-    }
-
-    /// Weight on number of matching QED structural-alert rules.
-    #[wasm_bindgen(getter)]
-    pub fn alerts(&self) -> f64 {
-        self.0.alerts
-    }
 }
 
 #[wasm_bindgen]

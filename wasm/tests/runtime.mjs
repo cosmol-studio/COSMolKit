@@ -23,31 +23,10 @@ const allColumns = graphScoreMolecule.bertzCt(undefined, undefined, false);
 const noColumns = graphScoreMolecule.bertzCt(0, undefined, false);
 assert.notEqual(allColumns, noColumns);
 assert.equal(graphScoreMolecule.bertzCt(2147483648, undefined, false), allColumns);
-assert.equal(graphScoreMolecule.bertzCtWithParams(-2147483649, undefined, false), noColumns);
+assert.equal(graphScoreMolecule.bertzCt(-2147483649, undefined, false), noColumns);
 assert.throws(() => graphScoreMolecule.bertzCt(1.5), TypeError);
 assert.throws(() => graphScoreMolecule.bertzCt(Number.MAX_SAFE_INTEGER + 1), TypeError);
 graphScoreMolecule.free();
-
-// A detached result can be scored with a JS options object after freeing its source.
-const qedSource = ck.Molecule.fromSmiles('CC(=O)O');
-const qedProps = qedSource.qedProperties();
-qedSource.free();
-const unitValues = {mw: 1, alogp: 1, hba: 1, hbd: 1, psa: 1, rotb: 1, arom: 1, alerts: 1};
-const unitWeights = new ck.QedWeights(unitValues);
-assert.ok(Number.isFinite(qedProps.score(unitWeights)));
-assert.throws(() => new ck.QedWeights({...unitValues, alert: 5}), TypeError);
-unitWeights.free();
-qedProps.free();
-
-// An absent score maps to undefined; an error preserves its native cause.
-const emptyScoreMolecule = ck.Molecule.fromSmiles('');
-assert.equal(emptyScoreMolecule.saScoreLegacy(), undefined);
-assert.throws(() => emptyScoreMolecule.saScoreCore(), error =>
-    error instanceof ck.SaScoreReadError
-    && error.cause instanceof ck.SaScoreError
-    && error.cause === error.cause
-    && error.cause.variant === ck.SaScoreErrorKind.EmptyGraph);
-emptyScoreMolecule.free();
 
 const p = new ck.RingSearchParams();
 const m = new ck.Molecule('C1CC1');

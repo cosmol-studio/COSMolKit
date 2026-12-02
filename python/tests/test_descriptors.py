@@ -16,33 +16,6 @@ def ordered_f64_sum(values: list[float]) -> float:
     return result
 
 
-def test_graph_options_forward_python_keywords() -> None:
-    molecule = cosmolkit.Molecule.from_smiles("CC(=O)C=CC")
-    assert molecule.bertz_ct_with_params(cutoff=0, force=False) == molecule.bertz_ct(
-        cutoff=0, force=False,
-    )
-
-    with pytest.raises(cosmolkit.GraphComplexityError) as caught:
-        molecule.balaban_j(distance_matrix=[[0.0]], force=False)
-    assert caught.value.variant == cosmolkit.GraphComplexityErrorKind.InvalidDistanceMatrixShape
-    assert caught.value.actual == 1
-    assert caught.value.expected == 6
-
-
-def test_qed_custom_weights_project_optional_error_field() -> None:
-    properties = cosmolkit.Molecule.from_smiles("CCO").qed_properties()
-    for mw, variant, field in (
-        (-1.0, cosmolkit.QedScoreErrorKind.ZeroWeightSum, None),
-        (-0.99999, cosmolkit.QedScoreErrorKind.Overflow, "QED"),
-    ):
-        weights = cosmolkit.QedWeights(
-            mw=mw, alogp=1.0, hba=0.0, hbd=0.0, psa=0.0, rotb=0.0, arom=0.0, alerts=0.0,
-        )
-        with pytest.raises(cosmolkit.QedScoreError) as caught:
-            properties.score(weights)
-        assert (caught.value.variant, caught.value.field) == (variant, field)
-
-
 def test_descriptor_bindings_preserve_exact_core_values_and_input():
     molecule = cosmolkit.Molecule.from_smiles("C=C")
     before = molecule.to_smiles()

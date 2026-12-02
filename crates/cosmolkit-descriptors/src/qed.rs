@@ -28,15 +28,24 @@ pub struct QedDesirabilities {
 }
 
 /// Weights applied to the logarithms of the eight QED desirabilities.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, cosmolkit_macros::Configuration)]
+#[configuration(required)]
 pub struct QedWeights {
+    /// Weight on molecular weight.
     pub mw: f64,
+    /// Weight on Wildman–Crippen logP.
     pub alogp: f64,
+    /// Weight on hydrogen-bond acceptor count.
     pub hba: f64,
+    /// Weight on hydrogen-bond donor count.
     pub hbd: f64,
+    /// Weight on topological polar surface area.
     pub psa: f64,
+    /// Weight on strict rotatable bond count.
     pub rotb: f64,
+    /// Weight on aromatic ring count.
     pub arom: f64,
+    /// Weight on matching structural-alert count.
     pub alerts: f64,
 }
 

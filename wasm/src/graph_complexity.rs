@@ -98,16 +98,6 @@ impl Molecule {
         distance_matrix: Option<Ts<GraphDistanceRows>>,
         force: Option<Ts<input::BoolInput>>,
     ) -> Result<f64, JsValue> {
-        self.balaban_j_with_params(distance_matrix, force)
-    }
-
-    /// Balaban's J with an optional atom-order distance matrix.
-    #[wasm_bindgen(js_name = balabanJWithParams)]
-    pub fn balaban_j_with_params(
-        &self,
-        distance_matrix: Option<Ts<GraphDistanceRows>>,
-        force: Option<Ts<input::BoolInput>>,
-    ) -> Result<f64, JsValue> {
         let rows = distance_matrix.map(input::decode).transpose()?;
         let force = force.map(input::read::<bool>).transpose()?.unwrap_or(false);
         self.0
@@ -124,18 +114,6 @@ impl Molecule {
     /// RdkitCompatible preserves the fixed RDKit/NumPy symmetry keys.
     #[wasm_bindgen(js_name = bertzCt)]
     pub fn bertz_ct(
-        &self,
-        cutoff: Option<Ts<input::F64Input>>,
-        distance_matrix: Option<Ts<GraphDistanceRows>>,
-        force: Option<Ts<input::BoolInput>>,
-        method: Option<BertzMethodInput>,
-    ) -> Result<f64, JsValue> {
-        self.bertz_ct_with_params(cutoff, distance_matrix, force, method)
-    }
-
-    /// Bertz complexity with a safe integer slice stop and optional distances.
-    #[wasm_bindgen(js_name = bertzCtWithParams)]
-    pub fn bertz_ct_with_params(
         &self,
         cutoff: Option<Ts<input::F64Input>>,
         distance_matrix: Option<Ts<GraphDistanceRows>>,

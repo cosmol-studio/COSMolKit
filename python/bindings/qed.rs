@@ -34,13 +34,7 @@ crate::configuration::type_projection! {
     }
 }
 
-crate::configuration::type_projection! {
-    value(eq)
-    /// Named weights for the eight QED components.
-    pub struct QedWeights {
-        pub(crate) inner: ck::QedWeights,
-    }
-}
+ck::project_configuration!(ck::QedWeights);
 
 #[pymethods]
 impl QedProperties {
@@ -126,9 +120,9 @@ impl QedProperties {
     /// ------
     /// QedScoreError
     ///     If an ADS or final score exponential overflows, or the weight sum is zero.
-    fn score(&self, weights: &QedWeights) -> PyResult<f64> {
+    fn score(&self, py: Python<'_>, weights: &QedWeights) -> PyResult<f64> {
         self.inner
-            .score(weights.inner)
+            .score(weights.to_rust(py)?)
             .map_err(QedScoreError::from_rust)
     }
 }
@@ -186,103 +180,22 @@ impl QedDesirabilities {
 
 #[pymethods]
 impl QedWeights {
-    #[new]
-    #[pyo3(signature = (*, mw, alogp, hba, hbd, psa, rotb, arom, alerts))]
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        mw: f64,
-        alogp: f64,
-        hba: f64,
-        hbd: f64,
-        psa: f64,
-        rotb: f64,
-        arom: f64,
-        alerts: f64,
-    ) -> Self {
-        Self {
-            inner: ck::QedWeights {
-                mw,
-                alogp,
-                hba,
-                hbd,
-                psa,
-                rotb,
-                arom,
-                alerts,
-            },
-        }
-    }
-
     #[staticmethod]
     /// Default RDKit weights.
-    fn mean() -> Self {
-        Self {
-            inner: ck::QedWeights::MEAN,
-        }
+    fn mean(py: Python<'_>) -> PyResult<Self> {
+        Self::from_rust(py, ck::QedWeights::MEAN)
     }
 
     #[staticmethod]
     /// RDKit's WEIGHT_MAX profile.
-    fn max() -> Self {
-        Self {
-            inner: ck::QedWeights::MAX,
-        }
+    fn max(py: Python<'_>) -> PyResult<Self> {
+        Self::from_rust(py, ck::QedWeights::MAX)
     }
 
     #[staticmethod]
     /// Equal weights (RDKit WEIGHT_NONE).
-    fn unit() -> Self {
-        Self {
-            inner: ck::QedWeights::UNIT,
-        }
-    }
-
-    /// Weight on molecular weight.
-    #[getter]
-    fn mw(&self) -> f64 {
-        self.inner.mw
-    }
-
-    /// Weight on wildman–Crippen logP.
-    #[getter]
-    fn alogp(&self) -> f64 {
-        self.inner.alogp
-    }
-
-    /// Weight on qED hydrogen-bond acceptor count.
-    #[getter]
-    fn hba(&self) -> f64 {
-        self.inner.hba
-    }
-
-    /// Weight on hydrogen-bond donor count.
-    #[getter]
-    fn hbd(&self) -> f64 {
-        self.inner.hbd
-    }
-
-    /// Weight on topological polar surface area.
-    #[getter]
-    fn psa(&self) -> f64 {
-        self.inner.psa
-    }
-
-    /// Weight on strict rotatable bond count.
-    #[getter]
-    fn rotb(&self) -> f64 {
-        self.inner.rotb
-    }
-
-    /// Weight on qED aromatic ring count.
-    #[getter]
-    fn arom(&self) -> f64 {
-        self.inner.arom
-    }
-
-    /// Weight on number of matching QED structural-alert rules.
-    #[getter]
-    fn alerts(&self) -> f64 {
-        self.inner.alerts
+    fn unit(py: Python<'_>) -> PyResult<Self> {
+        Self::from_rust(py, ck::QedWeights::UNIT)
     }
 }
 

@@ -7740,31 +7740,9 @@ binding_contract! {
         },
         #[cfg(feature = "cap-descriptors")]
         {
-            semantic_id: "Molecule.balaban_j_with_params", item: callable, owner: molecule,
-            rust: crate::Molecule::balaban_j_with_params,
-            python: "balaban_j_with_params", javascript: "balabanJWithParams",
-            feature: "cap-descriptors", status: experimental,
-            kind: instance, parameters: [
-                { name: distance_matrix, type: Option<&[Vec<f64>]>, default: None },
-                { name: force, type: bool, default: false },
-            ], output: f64, error: crate::GraphComplexityError,
-            state: read_only, operation: none,
-            signature: for<'a, 'b> fn(&'a crate::Molecule, Option<&'b [Vec<f64>]>, bool) -> Result<f64, crate::GraphComplexityError>,
-        },
-        #[cfg(feature = "cap-descriptors")]
-        {
             semantic_id: "types.BertzMethod", item: type, owner: type_,
             rust: crate::BertzMethod, python: "BertzMethod", javascript: "BertzMethod",
             feature: "cap-descriptors", status: experimental, role: parameter_selector,
-        },
-        #[cfg(feature = "cap-descriptors")]
-        {
-            semantic_id: "Molecule.bertz_ct", item: callable, owner: molecule,
-            rust: crate::Molecule::bertz_ct, python: "bertz_ct", javascript: "bertzCt",
-            feature: "cap-descriptors", status: experimental,
-            kind: instance, parameters: [], output: f64, error: crate::GraphComplexityError,
-            state: read_only, operation: none,
-            signature: fn(&crate::Molecule) -> Result<f64, crate::GraphComplexityError>,
         },
         #[cfg(feature = "cap-descriptors")]
         {
@@ -7780,18 +7758,12 @@ binding_contract! {
         },
         #[cfg(feature = "cap-descriptors")]
         {
-            semantic_id: "Molecule.bertz_ct_with_params", item: callable, owner: molecule,
-            rust: crate::Molecule::bertz_ct_with_params,
-            python: "bertz_ct_with_params", javascript: "bertzCtWithParams",
+            semantic_id: "Molecule.bertz_ct", item: callable, owner: molecule,
+            rust: crate::Molecule::bertz_ct, python: "bertz_ct", javascript: "bertzCt",
             feature: "cap-descriptors", status: experimental,
-            kind: instance, parameters: [
-                { name: cutoff, type: isize, default: 100 },
-                { name: distance_matrix, type: Option<&[Vec<f64>]>, default: None },
-                { name: force, type: bool, default: true },
-                { name: method, type: crate::BertzMethod, default: crate::BertzMethod::NormalizeSignedZero },
-            ], output: f64, error: crate::GraphComplexityError,
+            kind: instance, parameters: [], output: f64, error: crate::GraphComplexityError,
             state: read_only, operation: none,
-            signature: for<'a, 'b> fn(&'a crate::Molecule, isize, Option<&'b [Vec<f64>]>, bool, crate::BertzMethod) -> Result<f64, crate::GraphComplexityError>,
+            signature: fn(&crate::Molecule) -> Result<f64, crate::GraphComplexityError>,
         },
         #[cfg(feature = "cap-descriptors")]
         {
@@ -11720,7 +11692,18 @@ binding_contract! {
         #[cfg(feature = "cap-descriptors")]
         { semantic_id: "types.QedWeights", item: type, owner: type_,
           rust: crate::QedWeights, python: "QedWeights", javascript: "QedWeights",
-          feature: "cap-descriptors", status: experimental, role: value, },
+          feature: "cap-descriptors", status: experimental, role: parameter,
+          exhaustive_configuration: true,
+          python_configuration: [
+              { name: mw, python_type: "builtins.float", default: required },
+              { name: alogp, python_type: "builtins.float", default: required },
+              { name: hba, python_type: "builtins.float", default: required },
+              { name: hbd, python_type: "builtins.float", default: required },
+              { name: psa, python_type: "builtins.float", default: required },
+              { name: rotb, python_type: "builtins.float", default: required },
+              { name: arom, python_type: "builtins.float", default: required },
+              { name: alerts, python_type: "builtins.float", default: required },
+          ], },
         #[cfg(feature = "cap-descriptors")]
         { semantic_id: "types.QedScoreError", item: type, owner: type_,
           rust: crate::QedScoreError, python: "QedScoreError", javascript: "QedScoreError",
