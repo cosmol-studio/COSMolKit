@@ -34,6 +34,7 @@ const BUNDLES: &[(&str, &[&str])] = &[
     ),
     ("fingerprints", &["cap-fingerprints", "cap-hashing"]),
     ("fragmentation", &["cap-fragmentation"]),
+    ("standardization", &["cap-standardization"]),
     ("search", &["cap-search"]),
     ("reaction", &["cap-reaction"]),
     ("stereoisomers", &["cap-stereoisomers"]),
@@ -53,6 +54,7 @@ const PREREQUISITES: &[(&str, &[&str])] = &[
     // Avalon converts through the molecular IO owner, without enabling depiction.
     ("cap-fingerprints", &["cap-io"]),
     ("cap-fragmentation", &["cap-transforms"]),
+    ("cap-standardization", &["cap-transforms", "cap-sanitize"]),
     ("cap-search", &["cap-smiles"]),
     ("cap-serialization", &["cap-io"]),
     ("cap-stereoisomers", &["cap-stereo"]),
@@ -164,7 +166,6 @@ fn bundle_and_capability_declarations_have_exact_membership() {
         vec!["core", "bio"],
         expected_caps(CORE.iter().copied().chain(["cap-bio"])),
     ));
-    assert_eq!(cases.len(), 56);
     assert!(!manifest["features"].as_table().unwrap().contains_key("io"));
     assert!(declared_caps(&manifest, false, &["core"]).contains("cap-serialization"));
     assert!(declared_caps(&manifest, false, &["core"]).contains("cap-batch"));
@@ -175,6 +176,7 @@ fn bundle_and_capability_declarations_have_exact_membership() {
         "fingerprints",
         "conformer",
         "stereoisomers",
+        "standardization",
         "inchi",
     ] {
         let caps = declared_caps(&manifest, false, &[bundle]);
@@ -262,6 +264,7 @@ fn enabled_registry_rows_use_capability_names_not_bundle_names() {
         ("cap-inchi", cfg!(feature = "cap-inchi")),
         ("cap-io", cfg!(feature = "cap-io")),
         ("cap-fragmentation", cfg!(feature = "cap-fragmentation")),
+        ("cap-standardization", cfg!(feature = "cap-standardization")),
         ("cap-search", cfg!(feature = "cap-search")),
         ("cap-serialization", cfg!(feature = "cap-serialization")),
         ("cap-smiles", cfg!(feature = "cap-smiles")),

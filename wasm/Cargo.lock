@@ -152,6 +152,7 @@ dependencies = [
  "cosmolkit-reaction",
  "cosmolkit-search",
  "cosmolkit-smiles",
+ "cosmolkit-standardize",
  "cosmolkit-stereo",
  "cosmolkit-tautomer",
  "num-bigint",
@@ -373,6 +374,18 @@ dependencies = [
  "cosmolkit-cx",
  "cosmolkit-macros",
  "cosmolkit-model",
+ "cosmolkit-types",
+ "thiserror",
+]
+
+[[package]]
+name = "cosmolkit-standardize"
+version = "0.6.5"
+dependencies = [
+ "cosmolkit-core",
+ "cosmolkit-model",
+ "cosmolkit-search",
+ "cosmolkit-smiles",
  "cosmolkit-types",
  "thiserror",
 ]

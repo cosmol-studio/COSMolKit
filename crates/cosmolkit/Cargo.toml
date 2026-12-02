@@ -41,6 +41,7 @@ full = [
     "descriptors",
     "fingerprints",
     "fragmentation",
+    "standardization",
     "inchi",
     "search",
     "tautomer",
@@ -61,6 +62,7 @@ tautomer = ["cap-tautomer", "search"]
 conformer = ["cap-conformer", "cap-confseq", "cap-alignment", "cap-forcefields", "core"]
 fingerprints = ["cap-fingerprints", "cap-hashing", "core"]
 fragmentation = ["cap-fragmentation", "core"]
+standardization = ["cap-standardization", "core"]
 search = ["cap-search", "core"]
 reaction = ["cap-reaction", "search"]
 stereoisomers = ["cap-stereoisomers", "core"]
@@ -87,6 +89,7 @@ cap-io = ["dep:cosmolkit-io", "cosmolkit-io/molecule", "dep:cosmolkit-core"]
 cap-matrices = ["dep:cosmolkit-core"]
 cap-transforms = ["dep:cosmolkit-core"]
 cap-fragmentation = ["cap-transforms", "dep:cosmolkit-search", "dep:cosmolkit-reaction"]
+cap-standardization = ["dep:cosmolkit-standardize", "cap-transforms", "cap-sanitize"]
 cap-search = ["dep:cosmolkit-search", "cosmolkit-search/smiles-integration", "cosmolkit-search/mcs", "cosmolkit-io?/search", "cap-smiles"]
 cap-serialization = ["cap-io", "cosmolkit-io/binary"]
 cap-smiles = ["dep:cosmolkit-smiles", "dep:cosmolkit-core"]
@@ -121,6 +124,7 @@ cosmolkit-search = { version = "0.6.5", path = "../cosmolkit-search", optional =
 cosmolkit-smiles = { version = "0.6.5", path = "../cosmolkit-smiles", optional = true }
 cosmolkit-stereo = { version = "0.6.5", path = "../cosmolkit-stereo", optional = true, default-features = false }
 cosmolkit-tautomer = { version = "0.6.5", path = "../cosmolkit-tautomer", optional = true }
+cosmolkit-standardize = { version = "0.6.5", path = "../cosmolkit-standardize", optional = true }
 
 [dev-dependencies]
 serde_json = { version = "1", features = ["float_roundtrip"] }
