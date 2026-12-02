@@ -502,6 +502,15 @@ built-in salt and solvent rules. Both return a new molecule. To edit the
 source instead, call ``chooseLargestFragment_()`` or ``removeMatchedFragments_()``.
 Only the value-returning chooser sanitizes its result.
 
+Both chooser methods accept a ``LargestFragmentChooser``, an options object or
+no argument. The defaults are ``preferOrganic: false``, ``useAtomCount: true``
+and ``countHeavyAtomsOnly: false``. To replace the built-in catalog, pass ordered
+``[name, SMARTS]`` pairs to ``FragmentRemover.fromRules()``. If a rule fails to
+compile, the thrown ``FragmentPolicyError`` identifies it by zero-based
+``error.details.index`` and ``error.details.name``; ``error.details.source``
+exposes the typed cause. If a rule fails during removal, the policy error is
+the ``cause`` of the thrown ``FragmentStandardizationError``.
+
 .. code-block:: javascript
 
    const mixture = ck.Molecule.fromSmiles("CCC.CCCC.[Na+]");
@@ -517,8 +526,7 @@ Only the value-returning chooser sanitizes its result.
      mixture.free();
    }
 
-To replace the built-in catalog, use ``FragmentRemover.fromRules()`` with
-ordered ``[name, SMARTS]`` pairs. By default it matches components without
+By default the remover matches components without
 preparing their ring information, as in RDKit 2026.09.2. A rule can match in
 one orientation and still raise an error when another orientation tests ring
 membership. Pass ``{prepareRingInfo: true}`` as the second argument to

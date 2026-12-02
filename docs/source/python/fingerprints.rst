@@ -230,13 +230,34 @@ Both calls leave ``mixture`` unchanged. To edit it instead, use
 ``choose_largest_fragment_()`` or ``remove_matched_fragments_()``.
 Only the value-returning chooser sanitizes its result.
 
-Pass a ``LargestFragmentChooser`` to change the ranking. To replace the
+The chooser defaults to ``prefer_organic=False``, ``use_atom_count=True`` and
+``count_heavy_atoms_only=False``. You can pass field keywords for a one-off
+policy or supply a reusable ``LargestFragmentChooser``, but not both. For
+example, with ``C.[I-]``, disabling atom-count ranking selects iodide by weight;
+enabling organic preference selects carbon:
+
+.. code-block:: python
+
+   mixture = ck.Molecule.from_smiles("C.[I-]")
+   chooser = ck.LargestFragmentChooser(use_atom_count=False)
+   assert mixture.with_largest_fragment_chosen().to_smiles() == "C"
+   assert mixture.with_largest_fragment_chosen(use_atom_count=False).to_smiles() == "[I-]"
+   assert mixture.with_largest_fragment_chosen(chooser).to_smiles() == "[I-]"
+   assert mixture.with_largest_fragment_chosen(
+       prefer_organic=True, use_atom_count=False
+   ).to_smiles() == "C"
+
+The in-place chooser accepts the same configuration forms. To replace the
 built-in catalog, pass a ``FragmentRemover`` created from ordered
 ``(name, SMARTS)`` pairs. The default matches components without preparing
 their ring information, as in RDKit 2026.09.2. A rule can match in one
 orientation and still raise an error when another orientation tests ring
-membership. To prepare ring information for matching without sanitizing the
-molecule, request it when you build the catalog:
+membership. If ``from_rules()`` raises ``FragmentPolicyError``, its ``index``
+and ``name`` identify the rule and its ``source`` gives the typed cause. If
+matching fails during removal, the policy error is the ``__cause__`` of
+``FragmentStandardizationError``.
+To prepare ring information for matching without sanitizing the molecule,
+request it when you build the catalog:
 
 .. code-block:: python
 

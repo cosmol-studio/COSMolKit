@@ -60,9 +60,9 @@ enum_error!(FragmentPolicyError, FragmentPolicyErrorKind, ck::FragmentPolicyErro
     CompileRule => ck::FragmentPolicyError::CompileRule { .. },
     MatchRule => ck::FragmentPolicyError::MatchRule { .. },
 }, {
-    /// Zero-based index of the failing catalog rule.
-    #[wasm_bindgen(getter, js_name = ruleIndex)]
-    pub fn rule_index(&self) -> Option<usize> {
+    /// Zero-based index of the failing catalog rule, or undefined if no rule is associated.
+    #[wasm_bindgen(getter)]
+    pub fn index(&self) -> Option<usize> {
         use ck::FragmentPolicyError as E;
         match self.inner.as_ref() {
             E::ParseRule { index, .. } | E::CompileRule { index, .. } | E::MatchRule { index, .. } => Some(*index),
@@ -70,14 +70,20 @@ enum_error!(FragmentPolicyError, FragmentPolicyErrorKind, ck::FragmentPolicyErro
         }
     }
 
-    /// Name supplied for the failing catalog rule.
-    #[wasm_bindgen(getter, js_name = ruleName)]
-    pub fn rule_name(&self) -> Option<String> {
+    /// Name supplied for the failing catalog rule, or undefined if no rule is associated.
+    #[wasm_bindgen(getter)]
+    pub fn name(&self) -> Option<String> {
         use ck::FragmentPolicyError as E;
         match self.inner.as_ref() {
             E::ParseRule { name, .. } | E::CompileRule { name, .. } | E::MatchRule { name, .. } => Some(name.clone()),
             _ => None,
         }
+    }
+
+    /// Typed child error associated with this policy failure; also exposed as cause.
+    #[wasm_bindgen(getter)]
+    pub fn source(&self) -> Option<FragmentPolicySource> {
+        policy_source(&self.inner)
     }
 }, source = FragmentPolicySource, cause = policy_source);
 

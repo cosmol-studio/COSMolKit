@@ -11,6 +11,16 @@ use cosmolkit_smiles::{SmilesRecordView, SmilesWriteParams, write_fragment_smile
 use crate::{FragmentPolicyError, FragmentRetention};
 
 /// Ranking options for RDKit's LargestFragmentChooser.
+///
+/// Parameters
+/// ----------
+/// prefer_organic : bool, optional
+///     Prefer components containing carbon. Defaults to False.
+/// use_atom_count : bool, optional
+///     Rank by atom count before reference weight. Defaults to True.
+/// count_heavy_atoms_only : bool, optional
+///     Omit attached hydrogens from the count and weight. Explicit hydrogen
+///     vertices still count. Defaults to False.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, cosmolkit_macros::Configuration)]
 #[configuration(scalar)]
 pub struct LargestFragmentChooser {
