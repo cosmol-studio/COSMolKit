@@ -210,6 +210,43 @@ a typed operation error.
 To split a connected molecule at selected bonds or follow a RECAP decomposition,
 see :ref:`python-bond-fragmentation`.
 
+Choose one component or remove known salts
+------------------------------------------
+
+Use ``with_largest_fragment_chosen()`` to select one representative component
+using RDKit MolStandardize's ranking. Use ``without_matched_fragments()`` to
+remove whole components that match the built-in salt and solvent rules; more
+than one component can survive.
+
+.. code-block:: python
+
+   mixture = ck.Molecule.from_smiles("CCC.CCCC.[Na+]")
+   chosen = mixture.with_largest_fragment_chosen()
+   desalted = mixture.without_matched_fragments()
+   assert chosen.to_smiles() == "CCCC"
+   assert len(desalted.fragments()) == 2
+
+Both calls leave ``mixture`` unchanged. To edit it instead, use
+``choose_largest_fragment_()`` or ``remove_matched_fragments_()``.
+Only the value-returning chooser sanitizes its result.
+
+Pass a ``LargestFragmentChooser`` to change the ranking. To replace the
+built-in catalog, pass a ``FragmentRemover`` created from ordered
+``(name, SMARTS)`` pairs. The default matches components without preparing
+their ring information, as in RDKit 2026.09.2. A rule can match in one
+orientation and still raise an error when another orientation tests ring
+membership. To prepare ring information for matching without sanitizing the
+molecule, request it when you build the catalog:
+
+.. code-block:: python
+
+   rings = ck.FragmentRemover.from_rules(
+       [("six-membered ring", "[r6]1~*~*~*~*~*~1")], prepare_ring_info=True
+   )
+   mixture = ck.Molecule.from_smiles("C1CCCCC1.O")
+   mixture.remove_matched_fragments_(rings)
+   assert mixture.to_smiles() == "O"
+
 Layered fingerprints
 --------------------
 

@@ -4,6 +4,8 @@ mod catalog;
 mod chooser;
 mod remover;
 
+#[doc(hidden)]
+pub use chooser::__configuration_LargestFragmentChooser;
 pub use chooser::LargestFragmentChooser;
 pub use remover::FragmentRemover;
 

@@ -195,6 +195,7 @@ mod smarts_writer_support_errors;
 mod smiles_parse_errors;
 mod smiles_stereo_errors;
 mod smiles_writer;
+mod standardization;
 mod stereo_errors;
 mod stereo_groups;
 mod stereo_order_errors;
@@ -250,6 +251,11 @@ pub mod native {
     #[pymodule_export]
     use super::qed::{
         QedDesirabilities, QedProperties, QedScoreError, QedScoreErrorKind, QedWeights,
+    };
+    #[pymodule_export]
+    use super::standardization::{
+        FragmentPolicyError, FragmentPolicyErrorKind, FragmentRemover,
+        FragmentStandardizationError, FragmentStandardizationErrorKind, LargestFragmentChooser,
     };
 
     #[pymodule_init]

@@ -32,7 +32,7 @@ pub struct FragmentRemover {
 
 impl FragmentRemover {
     /// Use RDKit's bundled MolStandardize catalog (not its SaltRemover catalog).
-    pub fn builtin(leave_last: bool, skip_if_all_match: bool) -> Result<Self, FragmentPolicyError> {
+    pub fn new(leave_last: bool, skip_if_all_match: bool) -> Result<Self, FragmentPolicyError> {
         // RDKit✔️✔️:   if (fgroupFile.empty()) {
         // RDKit✔️✔️:     d_funcGroups = readFuncGroups(defaults::defaultFragments);
         static CATALOG: OnceLock<Result<Arc<[Rule]>, FragmentPolicyError>> = OnceLock::new();
@@ -48,6 +48,8 @@ impl FragmentRemover {
     }
 
     /// Replace the bundled catalog with ordered (name, SMARTS) pairs; an empty list matches nothing.
+    /// Set `prepare_ring_info` to compute symmetrized SSSR on components used for matching.
+    /// This leaves the input and surviving components unsanitized if they were unsanitized on entry.
     pub fn from_rules(
         rules: &[(String, String)],
         leave_last: bool,

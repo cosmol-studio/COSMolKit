@@ -153,7 +153,8 @@ mod match_error;
     feature = "cap-forcefields",
     feature = "cap-descriptors",
     feature = "cap-depict",
-    feature = "cap-fragmentation"
+    feature = "cap-fragmentation",
+    feature = "cap-standardization"
 ))]
 mod match_errors;
 mod matrix_calls;
@@ -196,7 +197,7 @@ mod pains;
 mod pair_torsion;
 mod parameters;
 mod parser_errors;
-#[cfg(feature = "cap-smiles")]
+#[cfg(any(feature = "cap-smiles", feature = "cap-standardization"))]
 mod path_errors;
 #[cfg(feature = "cap-fingerprints")]
 mod path_fingerprints;
@@ -225,7 +226,8 @@ mod query_calls;
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict"
+    feature = "cap-depict",
+    feature = "cap-standardization"
 ))]
 mod query_compile_error;
 mod query_errors;
@@ -271,7 +273,8 @@ mod smarts_errors;
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict"
+    feature = "cap-depict",
+    feature = "cap-standardization"
 ))]
 mod smarts_parse_errors;
 mod smiles_errors;
@@ -279,6 +282,10 @@ mod smiles_parse_errors;
 mod smiles_stereo_errors;
 #[cfg(feature = "cap-fingerprints")]
 mod sparse_fingerprints;
+#[cfg(feature = "cap-standardization")]
+mod standardization;
+#[cfg(feature = "cap-standardization")]
+mod standardization_errors;
 mod stereo_errors;
 mod stereo_groups;
 mod stereo_order_errors;

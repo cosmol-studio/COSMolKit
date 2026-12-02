@@ -28,6 +28,28 @@ assert.throws(() => graphScoreMolecule.bertzCt(1.5), TypeError);
 assert.throws(() => graphScoreMolecule.bertzCt(Number.MAX_SAFE_INTEGER + 1), TypeError);
 graphScoreMolecule.free();
 
+// A custom catalog is reusable; its options and exact two-string rows are checked at ingress.
+const fragmentRules = [['carbon or ring', '[#6,R]~*']];
+const mixture = ck.Molecule.fromSmiles('CN.O');
+const preparedRemover = ck.FragmentRemover.fromRules(fragmentRules, {prepareRingInfo: true});
+const selected = mixture.withoutMatchedFragments(preparedRemover);
+assert.equal(selected.toSmiles(), 'O');
+assert.equal(mixture.numAtoms, 3);
+assert.equal(mixture.removeMatchedFragments_(preparedRemover), undefined);
+assert.equal(mixture.toSmiles(), 'O');
+assert.throws(() => new ck.FragmentRemover({prepareRingInfo: true}), TypeError);
+assert.throws(() => ck.FragmentRemover.fromRules([['bad arity', 'C', 'extra']]), TypeError);
+assert.throws(() => ck.FragmentRemover.fromRules([['sodium', '[Na+]'], ['broken', '[']]), error => {
+    assert.ok(error instanceof ck.FragmentPolicyError);
+    assert.equal(error.details.ruleIndex, 1);
+    assert.equal(error.details.ruleName, 'broken');
+    assert.ok(error.cause instanceof ck.SmartsParseError);
+    return true;
+});
+selected.free();
+preparedRemover.free();
+mixture.free();
+
 const p = new ck.RingSearchParams();
 const m = new ck.Molecule('C1CC1');
 assert.throws(() => { p.includeDativeBonds = 'false'; }, TypeError);

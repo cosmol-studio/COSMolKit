@@ -25,6 +25,9 @@ fn expected_feature_names() -> Vec<&'static str> {
     if cfg!(feature = "cap-transforms") {
         expected.push("cap-transforms");
     }
+    if cfg!(feature = "cap-standardization") {
+        expected.push("cap-standardization");
+    }
     if cfg!(feature = "cap-hashing") {
         expected.push("cap-hashing");
     }
@@ -95,6 +98,9 @@ fn expected_operation_methods() -> Vec<&'static str> {
             "extract_subgraph_with_params",
             "with_bonds_cut",
         ]);
+    }
+    if cfg!(feature = "cap-standardization") {
+        expected.push("with_retained_fragment_atoms");
     }
     if cfg!(feature = "cap-hashing") {
         expected.extend(["murcko_scaffold", "net_scaffold", "murcko_decompose"]);

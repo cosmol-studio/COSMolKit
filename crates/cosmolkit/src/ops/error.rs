@@ -28,6 +28,8 @@ pub enum OperationError {
     BondCut(cosmolkit_core::BondCutError),
     #[cfg(feature = "cap-transforms")]
     IndexedGraph(cosmolkit_core::indexed_edits::IndexedGraphError),
+    #[cfg(feature = "cap-standardization")]
+    FragmentRetention(cosmolkit_core::FullCopyComponentError),
     EmptyFragments,
     #[cfg(feature = "cap-hashing")]
     Scaffold(cosmolkit_core::ScaffoldError),
@@ -219,6 +221,8 @@ impl fmt::Display for OperationError {
             Self::BondCut(error) => error.fmt(formatter),
             #[cfg(feature = "cap-transforms")]
             Self::IndexedGraph(error) => error.fmt(formatter),
+            #[cfg(feature = "cap-standardization")]
+            Self::FragmentRetention(error) => error.fmt(formatter),
             Self::EmptyFragments => {
                 formatter.write_str("largest_fragment requires at least one atom")
             }
@@ -443,6 +447,8 @@ impl std::error::Error for OperationError {
             Self::BondCut(error) => Some(error),
             #[cfg(feature = "cap-transforms")]
             Self::IndexedGraph(error) => Some(error),
+            #[cfg(feature = "cap-standardization")]
+            Self::FragmentRetention(error) => Some(error),
             #[cfg(feature = "cap-reaction")]
             Self::ReactionRun(error) => Some(error),
             #[cfg(feature = "cap-reaction")]

@@ -221,7 +221,7 @@ fn ring_preparation_leaves_other_chemistry_unprepared() {
 
 #[test]
 fn builtin_and_empty_catalog_have_different_removal_behavior() {
-    let std = FragmentRemover::builtin(true, false).unwrap();
+    let std = FragmentRemover::new(true, false).unwrap();
     assert_eq!(remove(&std, "[Na+].[Cl-].[Cl-]").unwrap(), subset(&[0]));
     assert_eq!(
         remove(&std, "CCOC(=O)c1ccccc1.CCOc1ccccc1.[Cl-]").unwrap(),

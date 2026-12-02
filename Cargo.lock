@@ -441,6 +441,7 @@ name = "cosmolkit-standardize"
 version = "0.6.5"
 dependencies = [
  "cosmolkit-core",
+ "cosmolkit-macros",
  "cosmolkit-model",
  "cosmolkit-search",
  "cosmolkit-smiles",

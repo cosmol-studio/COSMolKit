@@ -1589,6 +1589,7 @@ impl<'a, Access> OpParts<'a, Access> {
                         && matches!(
                             spec.method,
                             "with_atoms_renumbered"
+                                | "with_retained_fragment_atoms"
                                 | "without_atom"
                                 | "with_atom_replaced"
                                 | "with_bond_replaced"
