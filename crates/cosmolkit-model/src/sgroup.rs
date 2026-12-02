@@ -879,8 +879,10 @@ impl SubstanceGroup {
         // RDKit❗❌:   }
         // RDKit❗❌:   return res;
         // RDKit❗❌: }
-        // Caller excludes every matching bond and CState first. Preserve raw
-        // XBHEAD/XBCORR and roles: the native helper does not adjust those.
+        // Caller excludes every matching member bond and CState first. Bond
+        // roles and XBHEAD/XBCORR are live BondIds in this model, so remove
+        // references to the deleted row and shift surviving references with
+        // the graph. Unrelated raw properties remain unchanged.
         for bid in &mut self.bonds {
             if bid.index() > bond.index() {
                 *bid = BondId::new(bid.index() - 1);
@@ -891,6 +893,32 @@ impl SubstanceGroup {
                 cs.bond = BondId::new(cs.bond.index() - 1);
             }
         }
+        for references in [
+            &mut self.head_crossing_bonds,
+            &mut self.crossing_bond_correspondence,
+        ] {
+            references.retain(|reference| *reference != bond);
+            for reference in references {
+                if reference.index() > bond.index() {
+                    *reference = BondId::new(reference.index() - 1);
+                }
+            }
+        }
+        self.bond_roles = std::mem::take(&mut self.bond_roles)
+            .into_iter()
+            .filter_map(|(old_bond, role)| {
+                if old_bond == bond {
+                    return None;
+                }
+
+                let new_bond = if old_bond.index() > bond.index() {
+                    BondId::new(old_bond.index() - 1)
+                } else {
+                    old_bond
+                };
+                Some((new_bond, role))
+            })
+            .collect();
     }
 
     pub fn can_remap_without_parent(

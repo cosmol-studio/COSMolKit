@@ -5,11 +5,15 @@
 ))]
 
 use cosmolkit::{
-    AtomId, AtomSpec, Conformer2D, CoordinateBlock, Element, FragmentPolicyError, FragmentRemover,
-    FragmentStandardizationError, LargestFragmentChooser, Molecule, MoleculeBuilder,
-    MoleculeProperties, OperationError, PropertyValue, SmilesParseParams, ValenceError,
+    AtomId, AtomSpec, BondId, Conformer2D, CoordinateBlock, Element, FragmentPolicyError,
+    FragmentRemover, FragmentStandardizationError, LargestFragmentChooser, Molecule,
+    MoleculeBuilder, MoleculeProperties, OperationError, PropertyValue, SGroupBondRole,
+    SmilesParseParams, SubstanceGroup, SubstanceGroupId, SubstanceGroupKind, ValenceError,
     ValenceParams,
 };
+
+#[cfg(feature = "cap-io")]
+use cosmolkit::{MolBlockWriteParams, SdfFormat, SdfReadParams};
 
 fn raw(smiles: &str) -> Molecule {
     Molecule::from_smiles_with_params(
@@ -142,6 +146,141 @@ fn chooser_uses_preserved_valence_for_smiles_ties_and_hydrogen_ranks() {
             ..Default::default()
         };
         assert_choice_sources(source.clone(), &chooser, &[0]);
+    }
+}
+
+fn with_substance_group(smiles: &str, group: SubstanceGroup) -> Molecule {
+    let mut topology = raw(smiles).topology().clone();
+    topology.substance_groups.push(group);
+    Molecule::from_parts(
+        topology,
+        CoordinateBlock::default(),
+        MoleculeProperties::default(),
+    )
+    .unwrap()
+}
+
+#[cfg(feature = "cap-hydrogens")]
+#[test]
+fn fragment_edits_remap_sgroup_bond_roles_for_subsequent_hydrogen_removal() {
+    let source = with_substance_group(
+        "CC.CC[H]",
+        SubstanceGroup::new(SubstanceGroupId::new(0), SubstanceGroupKind::Superatom)
+            .with_atoms(vec![AtomId::new(2), AtomId::new(3)])
+            .with_bonds(vec![BondId::new(2), BondId::new(1)])
+            .with_bond_role(BondId::new(1), SGroupBondRole::Contained)
+            .with_label("Q"),
+    );
+    let chooser = LargestFragmentChooser {
+        count_heavy_atoms_only: true,
+        ..Default::default()
+    };
+    let remover =
+        FragmentRemover::from_rules(&[("ethane".into(), "CC".into())], true, false, false).unwrap();
+
+    for choose in [true, false] {
+        for in_place in [true, false] {
+            let mut input = source.clone();
+            let retained = match (choose, in_place) {
+                (true, true) => {
+                    input.choose_largest_fragment_(&chooser).unwrap();
+                    input
+                }
+                (true, false) => input.with_largest_fragment_chosen(&chooser).unwrap(),
+                (false, true) => {
+                    input.remove_matched_fragments_(&remover).unwrap();
+                    input
+                }
+                (false, false) => input.without_matched_fragments(&remover).unwrap(),
+            };
+
+            assert_eq!(retained.num_atoms(), 3);
+            let group = &retained.topology().substance_groups[0];
+            assert_eq!(group.bonds(), [BondId::new(1), BondId::new(0)]);
+            assert_eq!(group.bond_role(BondId::new(0)), SGroupBondRole::Contained);
+            assert_eq!(group.bond_role(BondId::new(1)), SGroupBondRole::Crossing);
+
+            #[cfg(feature = "cap-io")]
+            {
+                let text = retained
+                    .to_mol_with_params(&MolBlockWriteParams {
+                        format: SdfFormat::V3000,
+                        ..Default::default()
+                    })
+                    .unwrap();
+                assert!(text.contains("XBONDS=(1 2)"));
+                assert!(text.contains("CBONDS=(1 1)"));
+            }
+
+            let mut after_hydrogen_removal = retained;
+            after_hydrogen_removal.remove_hydrogens_().unwrap();
+            assert_eq!(after_hydrogen_removal.num_atoms(), 3);
+        }
+    }
+}
+
+#[cfg(feature = "cap-io")]
+#[test]
+fn fragment_edits_remap_typed_sgroup_crossing_references_for_v3000_output() {
+    let source = with_substance_group(
+        "CC.CCC",
+        SubstanceGroup::new(
+            SubstanceGroupId::new(0),
+            SubstanceGroupKind::StructuralRepeatUnit,
+        )
+        .with_atoms(vec![AtomId::new(2), AtomId::new(3)])
+        .with_bonds(vec![BondId::new(2), BondId::new(1)])
+        .with_head_crossing_bonds(vec![BondId::new(2)])
+        .with_crossing_bond_correspondence(vec![BondId::new(0)])
+        .with_label("Q"),
+    );
+    let chooser = LargestFragmentChooser {
+        count_heavy_atoms_only: true,
+        ..Default::default()
+    };
+
+    for in_place in [true, false] {
+        let mut input = source.clone();
+        let retained = if in_place {
+            input.choose_largest_fragment_(&chooser).unwrap();
+            input
+        } else {
+            input.with_largest_fragment_chosen(&chooser).unwrap()
+        };
+
+        assert_eq!(retained.num_atoms(), 3);
+        let group = &retained.topology().substance_groups[0];
+        assert_eq!(group.head_crossing_bonds(), [BondId::new(1)]);
+        assert!(group.crossing_bond_correspondence().is_empty());
+        assert!(
+            group
+                .head_crossing_bonds()
+                .iter()
+                .chain(group.crossing_bond_correspondence())
+                .all(|bond| bond.index() < retained.num_bonds())
+        );
+
+        let text = retained
+            .to_mol_with_params(&MolBlockWriteParams {
+                format: SdfFormat::V3000,
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(text.contains("XBHEAD=(1 2)"));
+        assert!(!text.contains("XBHEAD=(1 3)"));
+        assert!(!text.contains("XBCORR="));
+
+        let roundtrip = Molecule::from_mol_with_params(
+            &text,
+            &SdfReadParams {
+                remove_hs: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let roundtrip_group = &roundtrip.topology().substance_groups[0];
+        assert_eq!(roundtrip_group.head_crossing_bonds(), [BondId::new(1)]);
+        assert!(roundtrip_group.crossing_bond_correspondence().is_empty());
     }
 }
 

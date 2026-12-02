@@ -3320,7 +3320,8 @@ fn remove_bond_source<E: From<TopologyEditError>>(
 mod source_remove_bond_complete_tests {
     use super::*;
     use crate::{
-        BondOrder, Element, PropertyValue, StereoGroupKind, SubstanceGroupId, SubstanceGroupKind,
+        BondOrder, Element, PropertyValue, SGroupBondRole, StereoGroupKind, SubstanceGroupId,
+        SubstanceGroupKind,
     };
     use std::{cell::Cell, collections::BTreeMap};
     fn topology(stereo: BondStereo) -> TopologyBlock {
@@ -3358,6 +3359,41 @@ mod source_remove_bond_complete_tests {
                 group: SubstanceGroupId::new(999),
             })
     }
+    fn sgroup_with_bond_references() -> SubstanceGroup {
+        SubstanceGroup::new(SubstanceGroupId::new(0), SubstanceGroupKind::Data)
+            .with_atoms(vec![AtomId::new(1), AtomId::new(2)])
+            .with_bonds(vec![BondId::new(2), BondId::new(1)])
+            .with_bond_role(BondId::new(1), SGroupBondRole::Contained)
+            .with_head_crossing_bonds(vec![BondId::new(2), BondId::new(0), BondId::new(2)])
+            .with_crossing_bond_correspondence(vec![BondId::new(0), BondId::new(1)])
+            .with_prop("RAW_VENDOR_A", PropertyValue::IntVector(vec![3, 1, 3]))
+            .unwrap()
+            .with_prop("RAW_VENDOR_B", PropertyValue::IntVector(vec![1, 2]))
+            .unwrap()
+    }
+
+    fn assert_sgroup_bond_references_remapped(topology: &TopologyBlock) {
+        let [group] = topology.substance_groups.as_slice() else {
+            panic!("the surviving SGroup must remain attached to its atoms");
+        };
+        assert_eq!(group.bonds(), [BondId::new(1), BondId::new(0)]);
+        assert_eq!(group.bond_role(BondId::new(0)), SGroupBondRole::Contained);
+        assert_eq!(group.bond_role(BondId::new(1)), SGroupBondRole::Crossing);
+        assert_eq!(
+            group.head_crossing_bonds(),
+            [BondId::new(1), BondId::new(1)]
+        );
+        assert_eq!(group.crossing_bond_correspondence(), [BondId::new(0)]);
+        assert_eq!(
+            group.props().get(b"RAW_VENDOR_A".as_slice()),
+            Some(&PropertyValue::IntVector(vec![3, 1, 3]))
+        );
+        assert_eq!(
+            group.props().get(b"RAW_VENDOR_B".as_slice()),
+            Some(&PropertyValue::IntVector(vec![1, 2]))
+        );
+    }
+
     #[test]
     fn source_remove_bond_batch_mask_resizes_and_retains_all_other_state() {
         let mut topology = topology(BondStereo::Cis);
@@ -3485,6 +3521,44 @@ mod source_remove_bond_complete_tests {
             topology.validate().unwrap();
         }
     }
+
+    #[test]
+    fn source_bond_removal_remaps_sgroup_roles_and_live_crossing_references() {
+        let mut immediate = topology(BondStereo::Cis);
+        immediate.substance_groups = vec![sgroup_with_bond_references()];
+        let mut bookmarks = BTreeMap::new();
+
+        remove_bond_source(
+            &mut immediate,
+            AtomId::new(0),
+            AtomId::new(1),
+            SourceBondRemovalState::Immediate {
+                bookmarks: &mut bookmarks,
+                reset_ring: &mut || {},
+                uint_reader: &mut uint,
+            },
+        )
+        .unwrap();
+
+        assert_sgroup_bond_references_remapped(&immediate);
+        #[cfg(feature = "runtime-invariants")]
+        immediate.validate().unwrap();
+
+        let mut batch = topology(BondStereo::Cis);
+        batch.substance_groups = vec![sgroup_with_bond_references()];
+        batch_remove_bonds_source::<TopologyEditError>(
+            &mut batch,
+            Some(&[true, false, false]),
+            None,
+            &mut uint,
+        )
+        .unwrap();
+
+        assert_sgroup_bond_references_remapped(&batch);
+        #[cfg(feature = "runtime-invariants")]
+        batch.validate().unwrap();
+    }
+
     #[test]
     fn source_remove_bond_group_error_occurs_after_bookmark_stereo_and_ring_effects() {
         let mut topology = topology(BondStereo::Cis);

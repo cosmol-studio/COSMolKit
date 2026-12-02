@@ -1,7 +1,7 @@
 use cosmolkit_model::{
     AdjacencyList, Atom, AtomId, AtomSpec, Bond, BondId, BondOrder, BondSpec, BondStereo, Element,
-    NeighborRef, SGroupAttachPoint, SGroupCState, StereoGroup, StereoGroupKind, SubstanceGroup,
-    SubstanceGroupId, SubstanceGroupKind, TopologyBlock, TopologyEditError,
+    NeighborRef, SGroupAttachPoint, SGroupBondRole, SGroupCState, StereoGroup, StereoGroupKind,
+    SubstanceGroup, SubstanceGroupId, SubstanceGroupKind, TopologyBlock, TopologyEditError,
     TopologyValidationError,
 };
 
@@ -606,6 +606,7 @@ fn typed_sgroup_bond_references_validate_and_preserve_order_through_compaction()
         )
         .with_atoms(vec![atom_id(3), atom_id(4)])
         .with_bonds(vec![bond_id(2), bond_id(3)])
+        .with_bond_role(bond_id(3), SGroupBondRole::Contained)
         .with_head_crossing_bonds(vec![bond_id(3), bond_id(2), bond_id(3)])
         .with_crossing_bond_correspondence(vec![bond_id(2), bond_id(3), bond_id(2)])
         .with_cstates(vec![SGroupCState {
@@ -627,6 +628,8 @@ fn typed_sgroup_bond_references_validate_and_preserve_order_through_compaction()
     );
     let group = &compacted.substance_groups[0];
     assert_eq!(group.bonds(), &[bond_id(1), bond_id(2)]);
+    assert_eq!(group.bond_role(bond_id(1)), SGroupBondRole::Crossing);
+    assert_eq!(group.bond_role(bond_id(2)), SGroupBondRole::Contained);
     assert_eq!(
         group.head_crossing_bonds(),
         &[bond_id(2), bond_id(1), bond_id(2)]
@@ -650,6 +653,10 @@ fn typed_sgroup_bond_references_validate_and_preserve_order_through_compaction()
     let (reordered, _) = source
         .reordered_atoms(&isolated_atom_order)
         .expect("atom-only reorder preserves the bond table");
+    assert_eq!(
+        reordered.substance_groups[0].bond_role(bond_id(3)),
+        SGroupBondRole::Contained
+    );
     assert_eq!(
         reordered.substance_groups[0].head_crossing_bonds(),
         &[bond_id(3), bond_id(2), bond_id(3)]
