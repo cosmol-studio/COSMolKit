@@ -5,11 +5,11 @@
 ))]
 
 use cosmolkit::{
-    AtomId, AtomSpec, BINDING_CONTRACT, BondId, Conformer2D, CoordinateBlock, Element,
-    FragmentPolicyError, FragmentRemover, FragmentStandardizationError, LargestFragmentChooser,
-    Molecule, MoleculeBuilder, MoleculeOpRecipeForm, MoleculeProperties, OperationError,
-    PropertyValue, SGroupBondRole, SmilesParseParams, SubstanceGroup, SubstanceGroupId,
-    SubstanceGroupKind, ValenceError, ValenceParams, operation_recipe_spec, operation_spec,
+    AtomId, AtomSpec, BondId, Conformer2D, CoordinateBlock, Element, FragmentPolicyError,
+    FragmentRemover, FragmentStandardizationError, LargestFragmentChooser, Molecule,
+    MoleculeBuilder, MoleculeProperties, OperationError, PropertyValue, SGroupBondRole,
+    SmilesParseParams, SubstanceGroup, SubstanceGroupId, SubstanceGroupKind, ValenceError,
+    ValenceParams,
 };
 
 #[cfg(feature = "cap-io")]
@@ -391,64 +391,6 @@ fn removal_can_keep_several_components_or_none() {
         0
     );
     assert_eq!(ions.without_matched_fragments(&chloride).unwrap(), ions);
-}
-
-#[test]
-fn recipe_metadata_resolves_binding_callables_to_registered_primitives() {
-    let expected = [
-        (
-            "Molecule.with_largest_fragment_chosen",
-            "Molecule.choose_largest_fragment_",
-            "with_retained_fragment_atoms",
-            MoleculeOpRecipeForm::ValueReturning,
-            Some("sanitize_"),
-        ),
-        (
-            "Molecule.choose_largest_fragment_",
-            "Molecule.with_largest_fragment_chosen",
-            "retain_fragment_atoms_",
-            MoleculeOpRecipeForm::InPlace,
-            None,
-        ),
-        (
-            "Molecule.without_matched_fragments",
-            "Molecule.remove_matched_fragments_",
-            "with_retained_fragment_atoms",
-            MoleculeOpRecipeForm::ValueReturning,
-            None,
-        ),
-        (
-            "Molecule.remove_matched_fragments_",
-            "Molecule.without_matched_fragments",
-            "retain_fragment_atoms_",
-            MoleculeOpRecipeForm::InPlace,
-            None,
-        ),
-    ];
-    let mapped_edit = operation_spec("with_retained_fragment_atoms").unwrap();
-    let sanitizer = operation_spec("sanitize_with_params").unwrap();
-    for (semantic_id, paired_id, edit_method, form, finalizer_method) in expected {
-        let callable = BINDING_CONTRACT
-            .iter()
-            .find(|entry| entry.semantic_id == semantic_id)
-            .and_then(|entry| entry.callable)
-            .unwrap();
-        let recipe = operation_recipe_spec(callable.operation_semantic_id.unwrap()).unwrap();
-        assert_eq!(recipe.semantic_id, semantic_id);
-        assert_eq!(recipe.paired_semantic_id, paired_id);
-        assert_eq!(recipe.form, form);
-        assert_eq!(recipe.subset_edit.operation, mapped_edit);
-        assert_eq!(recipe.subset_edit.method, edit_method);
-        assert_eq!(
-            recipe
-                .value_finalizer
-                .map(|call| (call.method, call.operation)),
-            finalizer_method.map(|method| (method, sanitizer)),
-        );
-        assert_eq!(operation_spec(recipe.method), None);
-    }
-
-    assert!(operation_recipe_spec("Molecule.not_a_fragment_recipe").is_none());
 }
 
 #[test]

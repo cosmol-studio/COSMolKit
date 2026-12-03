@@ -274,43 +274,6 @@ pub struct MoleculeOpSpec {
     pub io_roundtrip: bool,
 }
 
-/// Public form represented by a composed molecule-operation recipe.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum MoleculeOpRecipeForm {
-    /// Returns an owned molecule value.
-    ValueReturning,
-    /// Mutates the molecule receiver explicitly.
-    InPlace,
-}
-
-/// A call to a registered primitive within a fragment policy.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct MoleculeOpRecipeCall {
-    /// Primitive runtime contract.
-    pub operation: &'static MoleculeOpSpec,
-    /// Value, in-place or default-argument entry point used for the call.
-    pub method: &'static str,
-}
-
-/// Metadata for a public value or in-place recipe composed from registered primitive operations.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct MoleculeOpRecipeSpec {
-    /// Canonical binding callable identifier, such as `Molecule.without_matched_fragments`.
-    pub semantic_id: &'static str,
-    /// Rust method implementing this particular recipe form.
-    pub method: &'static str,
-    /// Canonical binding identifier for the paired value/in-place method.
-    pub paired_semantic_id: &'static str,
-    /// Whether this callable returns a value or explicitly edits its receiver.
-    pub form: MoleculeOpRecipeForm,
-    /// Selector implementation named by the recipe declaration.
-    pub selector: &'static str,
-    /// Applied only to a subset selection, even when the subset is empty.
-    pub subset_edit: MoleculeOpRecipeCall,
-    /// Applied after successful selection on the owned result, including a keep-all result.
-    pub value_finalizer: Option<MoleculeOpRecipeCall>,
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SupportMatrixEntry {
     pub feature: &'static FeatureSpec,
@@ -392,21 +355,6 @@ pub fn operation_spec(method: &str) -> Option<&'static MoleculeOpSpec> {
         .iter()
         .copied()
         .find(|operation| operation.method == method)
-}
-
-/// Returns generated public-operation recipes in declaration and value/in-place order.
-#[must_use]
-pub fn operation_recipe_specs() -> &'static [&'static MoleculeOpRecipeSpec] {
-    super::runtime::registry::MOLECULE_OP_RECIPES
-}
-
-/// Looks up a generated public-operation recipe by its registered operation ID (the exact Rust method name).
-#[must_use]
-pub fn operation_recipe_spec(method: &str) -> Option<&'static MoleculeOpRecipeSpec> {
-    operation_recipe_specs()
-        .iter()
-        .copied()
-        .find(|recipe| recipe.method == method)
 }
 
 /// Returns the generated support matrix without copying its rows.

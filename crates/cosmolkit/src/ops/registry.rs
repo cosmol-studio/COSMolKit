@@ -333,34 +333,6 @@ molecule_ops! {
         inplace: true, inplace_method: retain_fragment_atoms_,
     }
 
-    // RDKit✔️✔️:   auto res = new RWMol(mol);
-    // RDKit✔️✔️:   chooseInPlace(*res);
-    // RDKit✔️✔️:   MolOps::sanitizeMol(*res);
-    #[cfg(feature = "cap-standardization")]
-    fragment_policy largest_fragment_choice(chooser: &crate::LargestFragmentChooser) {
-        value_method: with_largest_fragment_chosen,
-        inplace_method: choose_largest_fragment_,
-        select_fn: crate::ops::standardization::select_largest_fragment,
-        error_type: crate::FragmentStandardizationError,
-        mapped_edit: with_retained_fragment_atoms,
-        value_finalizer: sanitize_,
-        value_docs: "Return the representative fragment, sanitizing the result even for a connected input.",
-        inplace_docs: "Retain the representative fragment in place, without final sanitization.",
-    }
-
-    // RDKit✔️✔️:   auto molcp = new RWMol(mol);
-    // RDKit✔️✔️:   removeInPlace(*molcp);
-    #[cfg(feature = "cap-standardization")]
-    fragment_policy matched_fragment_removal(remover: &crate::FragmentRemover) {
-        value_method: without_matched_fragments,
-        inplace_method: remove_matched_fragments_,
-        select_fn: crate::ops::standardization::select_unmatched_fragments,
-        error_type: crate::FragmentStandardizationError,
-        mapped_edit: with_retained_fragment_atoms,
-        value_docs: "Remove catalog-matched components from a copy, without final sanitization.",
-        inplace_docs: "Remove catalog-matched components in place, without final sanitization.",
-    }
-
     #[cfg(feature = "cap-hashing")]
     op murcko_scaffold() {
         method: murcko_scaffold,

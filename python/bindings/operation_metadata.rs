@@ -59,67 +59,6 @@ impl MoleculeOpSpec {
     }
 }
 
-#[pyclass(module = "cosmolkit", frozen)]
-/// Read-only composition metadata for one public value or in-place molecule callable.
-pub struct MoleculeOpRecipeSpec {
-    inner: &'static ck::MoleculeOpRecipeSpec,
-}
-crate::representation::native_repr!(MoleculeOpRecipeSpec, inner);
-
-#[pymethods]
-impl MoleculeOpRecipeSpec {
-    #[getter]
-    /// Binding callable semantic ID for this recipe form.
-    fn semantic_id(&self) -> &'static str {
-        self.inner.semantic_id
-    }
-    #[getter]
-    /// Rust molecule method name for this recipe form.
-    fn method(&self) -> &'static str {
-        self.inner.method
-    }
-    #[getter]
-    /// Binding callable semantic ID for the paired form.
-    fn paired_semantic_id(&self) -> &'static str {
-        self.inner.paired_semantic_id
-    }
-    #[getter]
-    /// Whether the recipe returns a value or edits its receiver.
-    fn form(&self) -> &'static str {
-        match self.inner.form {
-            ck::MoleculeOpRecipeForm::ValueReturning => "value_returning",
-            ck::MoleculeOpRecipeForm::InPlace => "in_place",
-        }
-    }
-    #[getter]
-    /// Selector function path used to obtain the fragment retention selection.
-    fn selector(&self) -> &'static str {
-        self.inner.selector
-    }
-    #[getter]
-    /// Primitive called for a subset selection, including an empty subset.
-    fn subset_edit_operation(&self) -> MoleculeOpSpec {
-        MoleculeOpSpec::from_native(self.inner.subset_edit.operation)
-    }
-    #[getter]
-    /// Exact value or in-place entry point used for the subset edit.
-    fn subset_edit_method(&self) -> &'static str {
-        self.inner.subset_edit.method
-    }
-    #[getter]
-    /// Primitive called on the owned result even after keep-all selection, or None.
-    fn value_finalizer_operation(&self) -> Option<MoleculeOpSpec> {
-        self.inner
-            .value_finalizer
-            .map(|call| MoleculeOpSpec::from_native(call.operation))
-    }
-    #[getter]
-    /// Exact entry point used to finalize the value, or None.
-    fn value_finalizer_method(&self) -> Option<&'static str> {
-        self.inner.value_finalizer.map(|call| call.method)
-    }
-}
-
 #[pymethods]
 impl MoleculeOpSpec {
     #[getter]
@@ -251,34 +190,6 @@ pub fn operation_spec(method: &str) -> Option<MoleculeOpSpec> {
     ck::operation_spec(method).map(|inner| MoleculeOpSpec { inner })
 }
 #[pyfunction]
-/// Return composed molecule-operation recipes in declaration order.
-///
-/// Returns
-/// -------
-/// list[MoleculeOpRecipeSpec]
-///     Read-only recipe metadata for each public value and in-place callable.
-pub fn operation_recipe_specs() -> Vec<MoleculeOpRecipeSpec> {
-    ck::operation_recipe_specs()
-        .iter()
-        .map(|&inner| MoleculeOpRecipeSpec { inner })
-        .collect()
-}
-#[pyfunction]
-/// Look up one composed molecule-operation recipe by its registered method name.
-///
-/// Parameters
-/// ----------
-/// method : str
-///     Rust method name, such as ``without_matched_fragments``.
-///
-/// Returns
-/// -------
-/// MoleculeOpRecipeSpec or None
-///     Matching recipe metadata, or None if the ID does not identify a recipe.
-pub fn operation_recipe_spec(method: &str) -> Option<MoleculeOpRecipeSpec> {
-    ck::operation_recipe_spec(method).map(|inner| MoleculeOpRecipeSpec { inner })
-}
-#[pyfunction]
 /// Return the declared language/feature support matrix generated from canonical operations; registration alone is not a parity result.
 pub fn support_matrix() -> Vec<SupportMatrixEntry> {
     ck::support_matrix()
@@ -360,31 +271,7 @@ mod tests {
                 native
             ));
         }
-        assert_eq!(
-            operation_recipe_specs().len(),
-            ck::operation_recipe_specs().len()
-        );
-        for (actual, &native) in operation_recipe_specs()
-            .iter()
-            .zip(ck::operation_recipe_specs())
-        {
-            assert!(std::ptr::eq(actual.inner, native));
-            assert_eq!(actual.semantic_id(), native.semantic_id);
-            assert_eq!(actual.method(), native.method);
-            assert_eq!(actual.paired_semantic_id(), native.paired_semantic_id);
-            assert!(std::ptr::eq(
-                actual.subset_edit_operation().inner,
-                native.subset_edit.operation
-            ));
-            assert_eq!(actual.subset_edit_method(), native.subset_edit.method);
-            assert_eq!(
-                actual.value_finalizer_method(),
-                native.value_finalizer.map(|call| call.method)
-            );
-            assert_eq!(operation_recipe_spec(native.method).unwrap().inner, native);
-        }
         assert!(operation_spec("not-a-native-operation").is_none());
-        assert!(operation_recipe_spec("Molecule.not-a-native-recipe").is_none());
         assert!(operation_invariant("not-a-native-operation").is_none());
         assert!(operation_parity("not-a-native-operation").is_none());
         for (inner, reference, explanation) in [

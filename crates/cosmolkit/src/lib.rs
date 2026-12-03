@@ -503,13 +503,12 @@ pub(crate) use ops::WithKekulizedBondsAccess;
 pub(crate) use ops::WithRetainedFragmentAtomsAccess;
 #[doc(hidden)]
 pub use ops::{
-    BlockAccess, BlockSet, FeatureSpec, FeatureSpecIter, MOLECULE_OP_RECIPES, MOLECULE_OPS,
-    MoleculeOpKind, MoleculeOpOutput, MoleculeOpRecipeCall, MoleculeOpRecipeForm,
-    MoleculeOpRecipeSpec, MoleculeOpSpec, OPERATION_INVARIANT_MATRIX, OperationDomain,
+    BlockAccess, BlockSet, FeatureSpec, FeatureSpecIter, MOLECULE_OPS, MoleculeOpKind,
+    MoleculeOpOutput, MoleculeOpSpec, OPERATION_INVARIANT_MATRIX, OperationDomain,
     OperationInvariantEntry, PARITY_MATRIX, ParityMatrixEntry, ParityPolicy, SUPPORT_MATRIX,
     SupportMatrixEntry, feature_spec, feature_specs, operation_invariant,
-    operation_invariant_matrix, operation_parity, operation_recipe_spec, operation_recipe_specs,
-    operation_spec, operation_specs, parity_matrix, support_matrix,
+    operation_invariant_matrix, operation_parity, operation_spec, operation_specs, parity_matrix,
+    support_matrix,
 };
 #[cfg(test)]
 pub(crate) use ops::{

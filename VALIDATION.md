@@ -134,11 +134,45 @@ rule failed when it read the uninitialized implicit hydrogen count.
 The custom remover's opt-in ring preparation is a COSMolKit extension and is
 tested separately from the RDKit comparison.
 
-After a component is deleted, COSMolKit remaps SGroup bond roles and the
-typed V3000 `XBHEAD` and `XBCORR` references to the surviving bonds. RDKit
+SGroup reference remapping is an approved intentional difference and
+correctness improvement over RDKit's raw-property behavior. After a component
+is deleted, COSMolKit remaps bond roles and typed V3000 `XBHEAD`/`XBCORR`
+references to surviving bonds, removing references to deleted rows. RDKit
 2026.09.2 can write the old `XBHEAD` number: for a three-bond input whose first
 bond was removed, it wrote 3 for what is now bond 2. COSMolKit writes 2,
-so the reference remains usable when the output is read back.
+so the typed reference remains usable when the output is read back.
+
+Insertion likewise offsets typed crossing-bond references in
+`SubstanceGroup::with_inserted_offsets`, preserving order and duplicates.
+The public append path already applied these offsets at its call site;
+centralizing them in the model removes that duplicate projection and avoids
+up to two replacement vector allocations per inserted group with nonempty
+crossing-reference lists. The offset traversal
+remains linear in reference count. Generic raw properties are preserved.
+This is an explicit model adaptation, not a claim of SGroup output parity.
+The two existing insertion unit tests now check shifted ordered/repeated
+references, raw-property preservation, zero offsets and empty groups. Both
+passed, as did five deletion tests, the existing public append regression and
+all 11 fragment integration tests. Core check/tests passed (1,422 passed,
+1 existing ignored); the final locked ordinary strict workspace passed
+(10,735 passed, 84 existing ignored, zero failures). No binding test or
+corpus workflow was added, and comparison rules were unchanged.
+
+The operation integration uses ordinary Rust facade calls over the registered
+mapped deletion and sanitizer operations; it adds no fragment-specific macro
+syntax or recipe metadata API. All 11 existing fragment behavior regressions,
+11 metadata tests and the default/strict compiler privacy checks passed after
+this correction. Final Python stubs/registry and full pytest (2,568 passed,
+37 skipped), plus the full WASM registry, seven protocol groups and TypeScript
+checks passed. The locked ordinary workspace with strict facade contracts
+reported 10,735 passed, 0 failed and 84 existing ignored tests. These
+are integration checks, not a new corpus-parity run.
+The test-boundary cleanup removed the three PR-added Python
+fragment-policy tests and the 50-line JS fragment-policy block. The retained
+Python fragment sample (one test) and all seven JS protocol groups passed;
+Rust behavior/parity tests and the shared language samples were retained.
+The existing pre-commit feature matrix passed all ten run steps, including
+all ten WASM presets and twenty Rust leaf/composed feature selections.
 
 ### Potential-stereo cleanup preservation
 

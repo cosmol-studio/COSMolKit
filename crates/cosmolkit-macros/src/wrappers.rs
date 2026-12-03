@@ -7,8 +7,7 @@ use quote::{format_ident, quote};
 use syn::{Ident, Pat};
 
 use crate::declaration::{
-    BioOperation, BioRegistry, FragmentPolicyRecipe, MoleculeOperation, MoleculeOutput,
-    MoleculeRegistry,
+    BioOperation, BioRegistry, MoleculeOperation, MoleculeOutput, MoleculeRegistry,
 };
 
 pub(crate) fn expand_molecule_wrappers(
@@ -26,90 +25,12 @@ pub(crate) fn expand_molecule_wrappers(
         .filter(|operation| operation.fields.receiver_type.is_some())
         .map(expand_molecule_operation)
         .collect::<syn::Result<Vec<_>>>()?;
-    let fragment_policies = registry
-        .fragment_policies
-        .iter()
-        .map(|recipe| expand_fragment_policy_recipe(recipe, &registry.operations))
-        .collect::<syn::Result<Vec<_>>>()?;
 
     Ok(quote! {
         impl crate::Molecule {
             #(#operations)*
-            #(#fragment_policies)*
         }
         #(#reconstruction_operations)*
-    })
-}
-
-fn expand_fragment_policy_recipe(
-    recipe: &FragmentPolicyRecipe,
-    operations: &[MoleculeOperation],
-) -> syn::Result<proc_macro2::TokenStream> {
-    let cfg = &recipe.cfg_attrs;
-    let value_method = &recipe.value_method;
-    let inplace_method = &recipe.inplace_method;
-    let params = &recipe.params;
-    let call_args = call_arguments_from_params(&recipe.name, params)?;
-    let select_fn = &recipe.select_fn;
-    let error_type = &recipe.error_type;
-    let value_docs = recipe
-        .value_docs
-        .as_ref()
-        .map(|docs| quote!(#[doc = #docs]));
-    let inplace_docs = recipe
-        .inplace_docs
-        .as_ref()
-        .map(|docs| quote!(#[doc = #docs]));
-    let edit = operations
-        .iter()
-        .find(|operation| operation.fields.method == recipe.mapped_edit)
-        .expect("fragment policy references are validated before wrapper expansion");
-    let edit_method = &recipe.mapped_edit;
-    let edit_inplace_method = edit
-        .fields
-        .inplace_method
-        .as_ref()
-        .expect("fragment policy edit operation requires its in-place form");
-
-    let finalize_value = recipe.value_finalizer.as_ref().map(|method| {
-        quote! {
-            result.#method()?;
-        }
-    });
-    let result_mutability = recipe.value_finalizer.as_ref().map(|_| quote!(mut));
-    let finalizer = finalize_value.unwrap_or_default();
-    let status = recipe.status.tokens();
-    let statuses = [value_method, inplace_method].map(|method| {
-        let constant = format_ident!(
-            "__FUNCTION_STATUS_{}",
-            method.to_string().to_ascii_uppercase()
-        );
-        quote! { #(#cfg)* pub(crate) const #constant: crate::FunctionStatus = #status; }
-    });
-
-    Ok(quote! {
-        #(#statuses)*
-        #(#cfg)*
-        #value_docs
-        pub fn #value_method(&self, #(#params),*) -> Result<crate::Molecule, #error_type> {
-            let selection = #select_fn(self, #(#call_args),*)?;
-            let #result_mutability result = match selection {
-                cosmolkit_standardize::FragmentRetention::All => self.clone(),
-                cosmolkit_standardize::FragmentRetention::Subset(atoms) => self.#edit_method(&atoms)?,
-            };
-            #finalizer
-            Ok(result)
-        }
-
-        #(#cfg)*
-        #inplace_docs
-        pub fn #inplace_method(&mut self, #(#params),*) -> Result<(), #error_type> {
-            let selection = #select_fn(self, #(#call_args),*)?;
-            if let cosmolkit_standardize::FragmentRetention::Subset(atoms) = selection {
-                self.#edit_inplace_method(&atoms)?;
-            }
-            Ok(())
-        }
     })
 }
 

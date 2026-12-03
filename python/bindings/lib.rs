@@ -450,10 +450,9 @@ pub mod native {
     };
     #[pymodule_export]
     use super::operation_metadata::{
-        FunctionStatus, MoleculeOpRecipeSpec, MoleculeOpSpec, OperationInvariantEntry,
-        ParityMatrixEntry, SupportMatrixEntry, operation_invariant, operation_invariant_matrix,
-        operation_parity, operation_recipe_spec, operation_recipe_specs, operation_spec,
-        operation_specs, parity_matrix, support_matrix,
+        FunctionStatus, MoleculeOpSpec, OperationInvariantEntry, ParityMatrixEntry,
+        SupportMatrixEntry, operation_invariant, operation_invariant_matrix, operation_parity,
+        operation_spec, operation_specs, parity_matrix, support_matrix,
     };
     #[pymodule_export]
     use super::ordered_results::{

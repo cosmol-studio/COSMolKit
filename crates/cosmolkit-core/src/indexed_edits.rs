@@ -599,27 +599,14 @@ pub fn prepare_molecule_append<'a>(
     // RDKit❗✔️:   insertStereoGroups(*this, other, origNumAtoms, origNumBonds);
     // RDKit❗✔️:   // add substance groups
     // RDKit❗✔️:   insertSubstanceGroups(*this, other, origNumAtoms, origNumBonds);
-    // Substance group crossing bonds and parent IDs are typed indices in this model.
+    // CK intentional typed-reference adaptation: the model helper offsets
+    // crossing BondIds in place; the caller supplies the distinct group offset.
     // END RDKIT CPP FUNCTION RWMol::insertMol
     let mut groups = Vec::with_capacity(right.substance_groups.len());
     for (i, old) in right.substance_groups.iter().enumerate() {
         let mut g = old
             .clone()
-            .with_inserted_offsets(SubstanceGroupId::new(i + offset), na, nb)
-            .with_head_crossing_bonds(
-                old.head_crossing_bonds()
-                    .iter()
-                    .copied()
-                    .map(bond_id)
-                    .collect(),
-            )
-            .with_crossing_bond_correspondence(
-                old.crossing_bond_correspondence()
-                    .iter()
-                    .copied()
-                    .map(bond_id)
-                    .collect(),
-            );
+            .with_inserted_offsets(SubstanceGroupId::new(i + offset), na, nb);
         if let Some(parent) = old.parent() {
             g = g.with_parent(SubstanceGroupId::new(parent.index() + offset));
         }

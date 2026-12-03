@@ -111,19 +111,6 @@ Do not maintain parallel handwritten operation lists, support matrices, invarian
 
 Any public mutation-capable API must be traceable to a registered `MoleculeOpSpec`, unless it is explicitly documented as a non-operation internal helper.
 
-Public policies that compose registered operations use a separate, narrow
-recipe declaration in `molecule_ops!`. Each declaration generates the
-value/in-place callable pair and per-call recipe metadata from the same
-selector and registered-operation references. The metadata identifies the
-conditional mapped edit and any unconditional value-form finalizer. Recipes do
-not create primitive `MoleculeOpSpec` entries, duplicate runtime mutations, or
-grant block/cache permissions. `operation_spec()` remains the lookup for
-primitive transactions; `operation_recipe_spec()` looks up a composition by
-its binding operation ID (the Rust method name). For fragment policies, selector errors
-propagate before editing. `All` skips the edit, while `Subset` runs it even
-when the selected atom set is empty. Only `with_largest_fragment_chosen`
-runs a final sanitizer, including when selection returns `All`.
-
 ---
 
 ## 6. Registry Inputs And Generated Spec Fields

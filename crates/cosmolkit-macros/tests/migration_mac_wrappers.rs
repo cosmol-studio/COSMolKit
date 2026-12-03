@@ -100,7 +100,6 @@ fn reaction_receiver_generates_inherent_source_less_runtime_wrapper() {
         .unwrap();
     let mut registry: MoleculeRegistry = syn::parse2(tokens).unwrap();
     registry.operations.retain(|op| op.name == "run");
-    registry.fragment_policies.clear();
     assert_eq!(registry.operations.len(), 1);
     let output = compact(&expand_molecule_wrappers(&registry).unwrap());
     assert!(output.contains("implcrate::Reaction"));

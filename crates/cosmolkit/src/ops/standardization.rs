@@ -1,4 +1,9 @@
-//! Molecule operations for selecting one component or removing matched components.
+//! Fragment policy facade and its registered mapped deletion operation.
+//!
+//! Selection is read-only. Public methods compose existing registered deletion
+//! and sanitization calls; they never obtain mutation or commit authority.
+//! Binding entries use `operation: none`, as other typed facade compositions do,
+//! rather than describing a multi-step call as one primitive transaction.
 use std::fmt;
 
 use cosmolkit_macros::mol_op_body;
@@ -46,7 +51,60 @@ impl From<OperationError> for FragmentStandardizationError {
     }
 }
 
-pub(crate) fn select_largest_fragment(
+impl Molecule {
+    /// Return the representative fragment, sanitizing the result even for a connected input.
+    pub fn with_largest_fragment_chosen(
+        &self,
+        chooser: &LargestFragmentChooser,
+    ) -> Result<Molecule, FragmentStandardizationError> {
+        // RDKit✔️✔️:   auto res = new RWMol(mol);
+        // RDKit✔️✔️:   chooseInPlace(*res);
+        // RDKit✔️✔️:   MolOps::sanitizeMol(*res);
+        let mut result = match select_largest_fragment(self, chooser)? {
+            FragmentRetention::All => self.clone(),
+            FragmentRetention::Subset(atoms) => self.with_retained_fragment_atoms(&atoms)?,
+        };
+        result.sanitize_()?;
+        Ok(result)
+    }
+
+    /// Retain the representative fragment in place, without final sanitization.
+    pub fn choose_largest_fragment_(
+        &mut self,
+        chooser: &LargestFragmentChooser,
+    ) -> Result<(), FragmentStandardizationError> {
+        if let FragmentRetention::Subset(atoms) = select_largest_fragment(self, chooser)? {
+            self.retain_fragment_atoms_(&atoms)?;
+        }
+        Ok(())
+    }
+
+    /// Remove catalog-matched components from a copy, without final sanitization.
+    pub fn without_matched_fragments(
+        &self,
+        remover: &FragmentRemover,
+    ) -> Result<Molecule, FragmentStandardizationError> {
+        // RDKit✔️✔️:   auto molcp = new RWMol(mol);
+        // RDKit✔️✔️:   removeInPlace(*molcp);
+        match select_unmatched_fragments(self, remover)? {
+            FragmentRetention::All => Ok(self.clone()),
+            FragmentRetention::Subset(atoms) => Ok(self.with_retained_fragment_atoms(&atoms)?),
+        }
+    }
+
+    /// Remove catalog-matched components in place, without final sanitization.
+    pub fn remove_matched_fragments_(
+        &mut self,
+        remover: &FragmentRemover,
+    ) -> Result<(), FragmentStandardizationError> {
+        if let FragmentRetention::Subset(atoms) = select_unmatched_fragments(self, remover)? {
+            self.retain_fragment_atoms_(&atoms)?;
+        }
+        Ok(())
+    }
+}
+
+fn select_largest_fragment(
     molecule: &Molecule,
     chooser: &LargestFragmentChooser,
 ) -> Result<FragmentRetention, FragmentPolicyError> {
@@ -60,7 +118,7 @@ pub(crate) fn select_largest_fragment(
     )
 }
 
-pub(crate) fn select_unmatched_fragments(
+fn select_unmatched_fragments(
     molecule: &Molecule,
     remover: &FragmentRemover,
 ) -> Result<FragmentRetention, FragmentPolicyError> {

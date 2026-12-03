@@ -7,9 +7,9 @@ use quote::{format_ident, quote};
 
 use crate::declaration::{
     AccessFields, BioBlock, BioDerivedState, BioDomain, BioEditKind, BioOperation, BioParity,
-    BioRegistry, BioState, CipStatePolicy, DerivedState, FragmentPolicyRecipe, MappingRequirement,
-    MoleculeBlock, MoleculeDomain, MoleculeOperation, MoleculeOutput, MoleculeParity,
-    MoleculeRegistry, OperationKind, SemanticPrecondition,
+    BioRegistry, BioState, CipStatePolicy, DerivedState, MappingRequirement, MoleculeBlock,
+    MoleculeDomain, MoleculeOperation, MoleculeOutput, MoleculeParity, MoleculeRegistry,
+    OperationKind, SemanticPrecondition,
 };
 
 pub(crate) fn expand_molecule_matrices(
@@ -25,28 +25,9 @@ pub(crate) fn expand_molecule_matrices(
     let support_rows = rows.iter().map(|row| &row.support_row);
     let invariant_rows = rows.iter().map(|row| &row.invariant_row);
     let parity_rows = rows.iter().filter_map(|row| row.parity_row.as_ref());
-    let recipes = registry
-        .fragment_policies
-        .iter()
-        .map(|recipe| expand_fragment_policy_recipe(recipe, &registry.operations))
-        .collect::<syn::Result<Vec<_>>>()?;
-    let recipe_specs = recipes
-        .iter()
-        .flat_map(|recipe| [&recipe.value, &recipe.inplace]);
-    let recipe_rows = recipes
-        .iter()
-        .flat_map(|recipe| [&recipe.value_row, &recipe.inplace_row]);
-    let recipe_table = (!recipes.is_empty()).then(|| {
-        quote! {
-            pub static MOLECULE_OP_RECIPES: &[&crate::ops::MoleculeOpRecipeSpec] = &[
-                #(#recipe_rows,)*
-            ];
-        }
-    });
 
     Ok(quote! {
         #(#specs)*
-        #(#recipe_specs)*
 
         // Stable storage is required: const promotion may duplicate specs or
         // tables across codegen units and invalidate cross-matrix identity.
@@ -62,105 +43,6 @@ pub(crate) fn expand_molecule_matrices(
         pub static PARITY_MATRIX: &[crate::ops::ParityMatrixEntry] = &[
             #(#parity_rows,)*
         ];
-        #recipe_table
-    })
-}
-
-struct RecipeRows {
-    value: proc_macro2::TokenStream,
-    inplace: proc_macro2::TokenStream,
-    value_row: proc_macro2::TokenStream,
-    inplace_row: proc_macro2::TokenStream,
-}
-
-fn expand_fragment_policy_recipe(
-    recipe: &FragmentPolicyRecipe,
-    operations: &[MoleculeOperation],
-) -> syn::Result<RecipeRows> {
-    let edit = operations
-        .iter()
-        .find(|operation| operation.fields.method == recipe.mapped_edit)
-        .expect("fragment policy references are validated before matrix expansion");
-    let edit_spec = format_ident!("{}_SPEC", edit.name.to_string().to_ascii_uppercase());
-    let edit_method = recipe.mapped_edit.to_string();
-    let edit_inplace_method = edit
-        .fields
-        .inplace_method
-        .as_ref()
-        .expect("fragment policy edit operation requires its in-place form")
-        .to_string();
-
-    let finalizer = recipe.value_finalizer.as_ref().map(|method| {
-        let operation = operations
-            .iter()
-            .find(|operation| {
-                operation.fields.inplace_method.as_ref() == Some(method)
-                    || operation.fields.default_inplace_method.as_ref() == Some(method)
-            })
-            .expect("fragment policy finalizer references are validated before matrix expansion");
-        (
-            format_ident!("{}_SPEC", operation.name.to_string().to_ascii_uppercase()),
-            method.to_string(),
-        )
-    });
-    let value_finalizer = match finalizer {
-        Some((spec, method)) => quote!(Some(crate::ops::MoleculeOpRecipeCall {
-            operation: &#spec, method: #method
-        })),
-        None => quote!(None),
-    };
-    let selector = recipe
-        .select_fn
-        .to_token_stream()
-        .to_string()
-        .split_whitespace()
-        .collect::<String>();
-    let value_method = recipe.value_method.to_string();
-    let inplace_method = recipe.inplace_method.to_string();
-    let value_semantic_id = format!("Molecule.{value_method}");
-    let inplace_semantic_id = format!("Molecule.{inplace_method}");
-    let value_ident = format_ident!(
-        "{}_VALUE_RECIPE_SPEC",
-        recipe.name.to_string().to_ascii_uppercase()
-    );
-    let inplace_ident = format_ident!(
-        "{}_INPLACE_RECIPE_SPEC",
-        recipe.name.to_string().to_ascii_uppercase()
-    );
-    let cfg = &recipe.cfg_attrs;
-
-    let value = quote! {
-        #(#cfg)*
-        pub static #value_ident: crate::ops::MoleculeOpRecipeSpec = crate::ops::MoleculeOpRecipeSpec {
-            semantic_id: #value_semantic_id,
-            method: #value_method,
-            paired_semantic_id: #inplace_semantic_id,
-            form: crate::ops::MoleculeOpRecipeForm::ValueReturning,
-            selector: #selector,
-            subset_edit: crate::ops::MoleculeOpRecipeCall { operation: &#edit_spec, method: #edit_method },
-            value_finalizer: #value_finalizer,
-        };
-    };
-    let inplace = quote! {
-        #(#cfg)*
-        pub static #inplace_ident: crate::ops::MoleculeOpRecipeSpec = crate::ops::MoleculeOpRecipeSpec {
-            semantic_id: #inplace_semantic_id,
-            method: #inplace_method,
-            paired_semantic_id: #value_semantic_id,
-            form: crate::ops::MoleculeOpRecipeForm::InPlace,
-            selector: #selector,
-            subset_edit: crate::ops::MoleculeOpRecipeCall { operation: &#edit_spec, method: #edit_inplace_method },
-            value_finalizer: None,
-        };
-    };
-    let value_row = quote! { #(#cfg)* &#value_ident };
-    let inplace_row = quote! { #(#cfg)* &#inplace_ident };
-
-    Ok(RecipeRows {
-        value,
-        inplace,
-        value_row,
-        inplace_row,
     })
 }
 
