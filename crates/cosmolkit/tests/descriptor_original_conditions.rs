@@ -23,7 +23,7 @@ fn qed_preserves_reference_rounding_for_methane() {
 }
 
 #[test]
-fn qed_reports_source_math_overflow_instead_of_a_finite_score() {
+fn native_qed_score_keeps_cpp_result_while_python_ads_reports_overflow() {
     let smiles = std::iter::repeat_n("NC(=[NH2+])N", 150)
         .collect::<Vec<_>>()
         .join(".");
@@ -32,16 +32,16 @@ fn qed_reports_source_math_overflow_instead_of_a_finite_score() {
     assert!(properties.alogp < -440.0);
     let overflow = cosmolkit::QedScoreError::Overflow { field: "ALOGP" };
     assert_eq!(properties.desirabilities(), Err(overflow));
-    assert_eq!(properties.score(cosmolkit::QedWeights::MEAN), Err(overflow));
-    assert!(matches!(
-        molecule.qed(),
-        Err(DescriptorReadError::Algorithm {
-            source: cosmolkit::DescriptorError::MathOverflow {
-                function: "qed",
-                field: "ALOGP"
-            }
-        })
-    ));
+    // 09.3 QED.cpp uses std::exp, so an intermediate infinity is valid.
+    // QED.py::ads remains a separate Python helper with OverflowError.
+    assert_eq!(
+        properties
+            .score(cosmolkit::QedWeights::MEAN)
+            .unwrap()
+            .to_bits(),
+        0x3fb43f61b35d2716
+    );
+    assert_eq!(molecule.qed().unwrap().to_bits(), 0x3fb43f61b35d2716);
 }
 fn bits(values: &[f64]) -> Vec<u64> {
     values.iter().map(|x| x.to_bits()).collect()
@@ -753,7 +753,8 @@ fn slogp_and_smr_vsa_match_pinned_rdkit_default_and_custom_vectors() {
 #[test]
 fn qed_aromatic_tellurium_alert_matches_rdkit() {
     let mol = Molecule::from_smiles("c1cc[te]c1").expect("tellurophene must parse");
-    assert_eq!(mol.qed().unwrap().to_bits(), 0x3fe0827cd08382b8);
+    // 09.3 native scalar reduction replaces the prior compensated Python sum.
+    assert_eq!(mol.qed().unwrap().to_bits(), 0x3fe0827cd08382b7);
 }
 
 #[test]

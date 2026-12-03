@@ -15,7 +15,11 @@ pub(crate) fn keyword_params(
     atom_counts: Option<Vec<u32>>,
     set_only_bits: Option<&Fingerprint>,
     branched_paths: Option<bool>,
-    from_atoms: Option<Vec<u32>>,
+    from_atoms: Option<
+        crate::parameters::ContainerInput<
+            <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
 ) -> ck::LayeredFingerprintParams {
     let defaults = ck::LayeredFingerprintParams::default();
     ck::LayeredFingerprintParams {
@@ -29,7 +33,7 @@ pub(crate) fn keyword_params(
         atom_counts,
         set_only_bits: set_only_bits.map(|value| value.inner.clone()),
         branched_paths: branched_paths.unwrap_or(defaults.branched_paths),
-        from_atoms,
+        from_atoms: from_atoms.map(|value| value.0),
     }
 }
 
@@ -119,7 +123,7 @@ mod tests {
                     ck::LayeredFingerprintParams {
                         layers: ck::LayeredFingerprintLayers::from_bits_retain(0x8000_003f),
                         atom_counts: Some(vec![u32::MAX; count]),
-                        from_atoms: Some(vec![0, 0]),
+                        from_atoms: Some(vec![0.into(), 0.into()]),
                         ..Default::default()
                     },
                     ck::LayeredFingerprintParams {
@@ -135,7 +139,7 @@ mod tests {
                     ck::LayeredFingerprintParams {
                         set_only_bits: Some(ck::Fingerprint::new(2048)),
                         branched_paths: false,
-                        from_atoms: Some(vec![0]),
+                        from_atoms: Some(vec![0.into()]),
                         ..Default::default()
                     },
                 ] {
@@ -169,7 +173,7 @@ mod tests {
                             p.set_only_bits.clone().map(|inner| Fingerprint { inner }),
                         )?;
                         kwargs.set_item("branched_paths", p.branched_paths)?;
-                        kwargs.set_item("from_atoms", p.from_atoms.clone())?;
+                        kwargs.set_item("from_atoms", p.from_atoms.as_deref().map(ck::AtomId::as_indices))?;
                     }
                     for actual in [
                         molecule

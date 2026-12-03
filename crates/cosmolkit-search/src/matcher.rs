@@ -33,6 +33,7 @@ use cosmolkit_core::{
 use cosmolkit_model::{
     Atom, Bond, Conformer3D, NeighborRef, PropertyValue, StereoGroupKind, TopologyBlock,
 };
+use cosmolkit_model::{AtomId, BondId};
 use cosmolkit_types::{BondOrder, BondStereo, ChiralTag};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -166,7 +167,7 @@ impl QueryInput for QueryGraph {
 pub type ExtraAtomCheck =
     Arc<dyn for<'a> Fn(&QueryGraph, &QueryAtom, &SearchTarget<'a>, &Atom) -> bool + Send + Sync>;
 pub type ExtraBondCheck = Arc<dyn Fn(&Bond, &Bond) -> bool + Send + Sync>;
-pub type ExtraFinalCheck = Arc<dyn for<'a> Fn(&SearchTarget<'a>, &[usize]) -> bool + Send + Sync>;
+pub type ExtraFinalCheck = Arc<dyn for<'a> Fn(&SearchTarget<'a>, &[AtomId]) -> bool + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AtomCoordsMatchFunctor {
@@ -1023,7 +1024,8 @@ impl Vf2GraphSource for QueryGraph {
         self.num_bonds()
     }
     fn vf2_bond_endpoints(&self, index: usize) -> (usize, usize) {
-        self.bonds()[index].endpoints()
+        let (begin, end) = self.bonds()[index].endpoints();
+        (begin.index(), end.index())
     }
 }
 
@@ -1172,7 +1174,10 @@ impl<'a> Vf2GraphRef<'a> {
         // The Rust view observes the descriptor's canonical endpoint pair in
         // O(1); the caller applies the same opposite-endpoint selection.
         match self {
-            Self::Query(graph) => graph.bonds()[edge].endpoints(),
+            Self::Query(graph) => {
+                let (begin, end) = graph.bonds()[edge].endpoints();
+                (begin.index(), end.index())
+            }
             Self::Target(graph) => {
                 let bond = &graph.bonds[edge];
                 (bond.begin().index(), bond.end().index())
@@ -3992,7 +3997,7 @@ fn rdkit_match_final_check(
         return Ok(false);
     }
     if let Some(extra_final_check) = &params.extra_final_check
-        && !extra_final_check(mol, c2)
+        && !extra_final_check(mol, AtomId::from_indices(c2))
     {
         return Ok(false);
     }
@@ -4635,8 +4640,8 @@ impl MatchResultProjection for FullMatchResultProjection {
     ) -> Self::Output {
         let bond_mapping = materialize_bond_mapping(query, target_graph, &atom_mapping);
         SubstructMatchResult {
-            atom_mapping,
-            bond_mapping,
+            atom_mapping: atom_mapping.into_iter().map(AtomId::new).collect(),
+            bond_mapping: bond_mapping.into_iter().map(BondId::new).collect(),
         }
     }
 }
@@ -5537,7 +5542,7 @@ fn remove_duplicates(matches: &mut Vec<SubstructMatchResult>, atom_count: usize)
     for matched in matches.drain(..) {
         let mut signature = vec![false; atom_count];
         for &atom_index in &matched.atom_mapping {
-            signature[atom_index] = true;
+            signature[atom_index.index()] = true;
         }
         if seen.insert(signature) {
             unique.push(matched);
@@ -5689,8 +5694,8 @@ fn core_substitution_score(
     let mut penalty = 0.0;
     let mut index_sum = 0.0;
     for (query_index, &molecule_index) in matched.atom_mapping.iter().enumerate() {
-        index_sum += molecule_index as f64;
-        if molecule.atoms()[molecule_index].atomic_number() == 1
+        index_sum += molecule_index.index() as f64;
+        if molecule.atoms()[molecule_index.index()].atomic_number() == 1
             && is_atom_terminal_r_group_or_query_hydrogen(query, query_index)
         {
             penalty += 1.0;
@@ -7026,7 +7031,7 @@ mod q33_plain_atom_tests {
         let target_context = build_query_match_context(&target);
         assert!(
             bond_compat(
-                query_graph.bond(0).expect("query dative bond"),
+                query_graph.bond(0.into()).expect("query dative bond"),
                 &query_graph,
                 &target_topology.bonds[0],
                 &target,
@@ -7049,7 +7054,7 @@ mod q33_plain_atom_tests {
         let target_context = build_query_match_context(&target_with_override);
         assert!(
             !bond_compat(
-                query_graph.bond(0).expect("query dative bond"),
+                query_graph.bond(0.into()).expect("query dative bond"),
                 &query_graph,
                 &target_topology.bonds[0],
                 &target_with_override,
@@ -7183,7 +7188,12 @@ mod uff_one_fix_result_projection_tests {
             .iter()
             .map(|matched| matched.atom_mapping.clone())
             .collect::<Vec<_>>();
-        assert_eq!(atom_rows, full_atom_rows);
+        assert!(
+            atom_rows
+                .iter()
+                .map(Vec::as_slice)
+                .eq(full_atom_rows.iter().map(|row| AtomId::as_indices(row)))
+        );
         atom_rows
     }
 
@@ -7537,12 +7547,12 @@ mod search_projection_p01_tests {
                     assert_eq!(actual.len(), goal_count);
                     for row_index in 0..goal_count {
                         assert_eq!(
-                            actual[row_index].atom_mapping.as_slice(),
+                            AtomId::as_indices(&actual[row_index].atom_mapping),
                             case.expected_atoms[row_index],
                             "case {case_index}, row {row_index}, reversed {reverse_pairs} atom map"
                         );
                         assert_eq!(
-                            actual[row_index].bond_mapping.as_slice(),
+                            BondId::as_indices(&actual[row_index].bond_mapping),
                             case.expected_bonds[row_index],
                             "case {case_index}, row {row_index}, reversed {reverse_pairs} bond map"
                         );
@@ -7550,7 +7560,7 @@ mod search_projection_p01_tests {
                             actual[row_index]
                                 .atom_mapping
                                 .iter()
-                                .all(|&node| node != NULL_NODE),
+                                .all(|&node| node.index() != NULL_NODE),
                             "all frozen accepted query atoms are mapped"
                         );
                     }
@@ -8878,12 +8888,14 @@ mod search_shared_perf_s06_tests {
                         .zip(fixture.expected.iter().take(expected_count))
                     {
                         assert_eq!(
-                            result.atom_mapping, *expected_atoms,
+                            AtomId::as_indices(&result.atom_mapping),
+                            *expected_atoms,
                             "{} route {route} limit {limit} atom mapping",
                             fixture.label
                         );
                         assert_eq!(
-                            result.bond_mapping, *expected_bonds,
+                            BondId::as_indices(&result.bond_mapping),
+                            *expected_bonds,
                             "{} route {route} limit {limit} bond mapping",
                             fixture.label
                         );
@@ -9065,12 +9077,14 @@ mod search_shared_perf_s07_tests {
                     actual.iter().zip(feature.expected)
                 {
                     assert_eq!(
-                        result.atom_mapping, *expected_atoms,
+                        AtomId::as_indices(&result.atom_mapping),
+                        *expected_atoms,
                         "{} sweep {sweep} atom mapping",
                         feature.label
                     );
                     assert_eq!(
-                        result.bond_mapping, *expected_bonds,
+                        BondId::as_indices(&result.bond_mapping),
+                        *expected_bonds,
                         "{} sweep {sweep} bond mapping",
                         feature.label
                     );
@@ -9315,7 +9329,7 @@ mod dative_endpoint_dispatch_tests {
             .unwrap();
             assert_eq!(
                 bond_compat(
-                    query.bond(0).unwrap(),
+                    query.bond(0.into()).unwrap(),
                     &query,
                     &topology.bonds[0],
                     &target,
@@ -9670,7 +9684,7 @@ mod source_final_check_complete_tests {
         let params = SubstructMatchParams {
             use_chirality: true,
             extra_final_check: Some(Arc::new(move |_, aids| {
-                assert_eq!(aids, order);
+                assert_eq!(AtomId::as_indices(&aids), order);
                 observed_calls.fetch_add(1, Ordering::SeqCst);
                 true
             })),
@@ -10100,7 +10114,7 @@ mod source_recursive_matcher_complete_tests {
             max_recursive_matches: 2,
             uniquify: true,
             extra_final_check: Some(Arc::new(move |_, mapping| {
-                assert_eq!(mapping[0], 0);
+                assert_eq!(mapping[0], 0.into());
                 captured.fetch_add(1, Ordering::SeqCst);
                 true
             })),
@@ -10201,7 +10215,7 @@ mod source_match_subqueries_complete_tests {
         try_get_substruct_matches_with_params(&target, query, params)
             .unwrap()
             .into_iter()
-            .map(|r| r.atom_mapping[0])
+            .map(|r| r.atom_mapping[0].index())
             .collect()
     }
     fn recursive(recursive: crate::query_behavior::RecursiveStructureQuery) -> QueryGraph {
@@ -10493,7 +10507,7 @@ mod source_match_subqueries_complete_tests {
         )
         .unwrap();
         assert_eq!(matches.len(), 1);
-        assert_eq!(matches[0].atom_mapping, [0, 1]);
+        assert_eq!(AtomId::as_indices(&matches[0].atom_mapping), [0, 1]);
         let unsupported = graph(
             vec![QueryAtom::from_parts(
                 carbon(0),
@@ -10610,13 +10624,13 @@ mod source_substruct_match_complete_tests {
             max_matches: 1,
             extra_final_check: Some(Arc::new(move |_, indices| {
                 captured.fetch_add(1, Ordering::SeqCst);
-                indices[0] == 1
+                indices[0] == 1.into()
             })),
             ..SubstructMatchParams::default()
         };
         let result = try_get_substruct_matches_with_params(&target, &query, &params).unwrap();
         assert_eq!(result.len(), 1);
-        assert_eq!(result[0].atom_mapping, [1]);
+        assert_eq!(AtomId::as_indices(&result[0].atom_mapping), [1]);
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
@@ -11135,7 +11149,7 @@ mod search07_count_tests {
             max_matches: 1,
             extra_final_check: Some(Arc::new(move |_, mapped| {
                 captured.fetch_add(1, Ordering::SeqCst);
-                mapped[0] == 2
+                mapped[0] == 2.into()
             })),
             ..Default::default()
         };
@@ -11711,7 +11725,7 @@ mod search09_normalizer_tests {
         let rows: Vec<_> = [2, 0, 1]
             .into_iter()
             .map(|i| SubstructMatchResult {
-                atom_mapping: vec![i],
+                atom_mapping: vec![cosmolkit_model::AtomId::new(i)],
                 bond_mapping: vec![],
             })
             .collect();
@@ -11725,7 +11739,10 @@ mod search09_normalizer_tests {
         );
         let sorted = sort_matches_by_degree_of_core_substitution(&target, &query, &rows);
         assert_eq!(
-            sorted.iter().map(|r| r.atom_mapping[0]).collect::<Vec<_>>(),
+            sorted
+                .iter()
+                .map(|r| r.atom_mapping[0].index())
+                .collect::<Vec<_>>(),
             vec![0, 1, 2]
         );
         // These are distinct scores, deliberately not a claim of source tie ordering.

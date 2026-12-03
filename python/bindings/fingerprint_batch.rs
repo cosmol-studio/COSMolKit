@@ -38,12 +38,8 @@ crate::sequence::project_sequence!(FingerprintBatch, ck::FingerprintBatch, Finge
             let mut array = storage.as_array_mut();
             for (fingerprint, mut row) in self.inner.iter().zip(array.rows_mut()) {
                 let fingerprint = fingerprint.as_ref().expect("validated complete matrix");
-                for (bit, value) in row.iter_mut().enumerate() {
-                    *value = u8::from(
-                        fingerprint
-                            .get_bit(bit as u32)
-                            .expect("validated matrix width"),
-                    );
+                for (value, bit) in row.iter_mut().zip(fingerprint.iter()) {
+                    *value = u8::from(bit);
                 }
             }
         }

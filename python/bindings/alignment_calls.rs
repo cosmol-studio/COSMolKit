@@ -1,7 +1,11 @@
 //! Coordinate alignment delegates all numerical work and effects to Rust.
 use cosmolkit as ck;
 pub(crate) fn conformer_keywords(
-    atom_indices: Option<Vec<usize>>,
+    atom_indices: Option<
+        crate::parameters::ContainerInput<
+            <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
     conformer_ids: Option<Vec<usize>>,
     weights: Option<Vec<f64>>,
     reflect: Option<bool>,
@@ -9,7 +13,7 @@ pub(crate) fn conformer_keywords(
 ) -> ck::ConformerAlignmentParameters {
     let defaults = ck::ConformerAlignmentParameters::default();
     ck::ConformerAlignmentParameters::new(
-        atom_indices,
+        atom_indices.map(|value| value.0),
         conformer_ids,
         weights,
         reflect.unwrap_or(defaults.reflect),

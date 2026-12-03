@@ -42,9 +42,16 @@ impl Fingerprint {
     }
     #[wasm_bindgen(js_name=toUint8Array)]
     pub fn to_uint8_array(&self) -> Result<Vec<u8>, JsValue> {
-        (0..self.0.n_bits())
-            .map(|bit| self.0.get_bit(bit).map(u8::from))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(FingerprintError::from_rust)
+        Ok(self.0.to_vec())
+    }
+    /// Export one byte per bit, in increasing bit-index order.
+    #[wasm_bindgen(js_name=toVec)]
+    pub fn to_vec(&self) -> Vec<u8> {
+        self.0.to_vec()
+    }
+    /// Export ASCII 0 and 1 characters in increasing bit-index order.
+    #[wasm_bindgen(js_name=toBitString)]
+    pub fn to_bit_string(&self) -> String {
+        self.0.to_bit_string()
     }
 }

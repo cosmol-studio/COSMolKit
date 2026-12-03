@@ -471,7 +471,7 @@ mod complete_matches_to_template_source_tests {
         let params = SubstructMatchParams {
             extra_final_check: Some(Arc::new(move |_, m| {
                 observed.fetch_add(1, Ordering::SeqCst);
-                m == [2]
+                cosmolkit_model::AtomId::as_indices(m) == [2]
             })),
             ..Default::default()
         };

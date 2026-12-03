@@ -237,7 +237,7 @@ impl ReactionWriteParams {
     pub fn new(
         canonical: bool,
         isomeric_smiles: bool,
-        rooted_at_atom: Option<usize>,
+        rooted_at_atom: Option<cosmolkit_model::AtomId>,
         include_dative_bonds: bool,
         include_cx: bool,
         cx_fields: crate::CxSmilesFields,
@@ -259,7 +259,7 @@ impl ReactionWriteParams {
     pub fn isomeric_smiles(&self) -> bool {
         self.isomeric_smiles
     }
-    pub fn rooted_at_atom(&self) -> Option<usize> {
+    pub fn rooted_at_atom(&self) -> Option<cosmolkit_model::AtomId> {
         self.rooted_at_atom
     }
     pub fn include_dative_bonds(&self) -> bool {

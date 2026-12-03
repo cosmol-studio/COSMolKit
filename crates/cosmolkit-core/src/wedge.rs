@@ -1508,52 +1508,35 @@ fn rings_share_interior_bridge<G: StereoGraphAccess>(
     false
 }
 
-fn fused_ring_system(rings: &mut RingInfo, bond: BondId) -> Result<Vec<usize>, WedgeError> {
+fn fused_ring_system(rings: &RingInfo, bond: BondId) -> Result<Vec<usize>, WedgeError> {
     // RDKit✔️✔️: std::vector<unsigned int> getFusedRingSystem(RingInfo &ringInfo,
     // RDKit✔️✔️:                                              unsigned int bondIdx) {
-    // RDKit✔️✔️:   const auto &bondRings = ringInfo.bondRings();
-    // RDKit✔️✔️:   boost::dynamic_bitset<> visitedRings(bondRings.size());
-    // RDKit✔️✔️:   std::vector<unsigned int> ringsToVisit;
-    // RDKit✔️✔️:   const auto addRingToVisit = [&](unsigned int ringIdx) {
-    // RDKit✔️✔️:     if (!visitedRings[ringIdx]) {
-    // RDKit✔️✔️:       visitedRings.set(ringIdx);
-    // RDKit✔️✔️:       ringsToVisit.push_back(ringIdx);
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   };
-    // RDKit✔️✔️:   for (const auto ringIdx : ringInfo.bondMembers(bondIdx)) {
-    // RDKit✔️✔️:     addRingToVisit(ringIdx);
+    // RDKit✔️✔️:   VECT_INT_VECT bondRings;
+    // RDKit✔️✔️:   for (const auto &ring : ringInfo.bondRings()) {
+    // RDKit✔️✔️:     bondRings.emplace_back(ring.begin(), ring.end());
     // RDKit✔️✔️:   }
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   std::vector<unsigned int> result;
-    // RDKit✔️✔️:   while (!ringsToVisit.empty()) {
-    // RDKit✔️✔️:     const auto ringIdx = ringsToVisit.back();
-    // RDKit✔️✔️:     ringsToVisit.pop_back();
-    // RDKit✔️✔️:     result.push_back(ringIdx);
-    // RDKit✔️✔️:     for (const auto neighborIdx : ringInfo.fusedRingNeighbors(ringIdx)) {
-    // RDKit✔️✔️:       addRingToVisit(neighborIdx);
+    // RDKit✔️✔️:   // all rings containing bondIdx are in the same system
+    // RDKit✔️✔️:   const auto ringIdx = ringInfo.bondMembers(bondIdx).front();
+    // RDKit✔️✔️:   for (const auto &fused : RingUtils::findFusedRingSystems(bondRings)) {
+    // RDKit✔️✔️:     if (std::ranges::find(fused, ringIdx) != fused.end()) {
+    // RDKit✔️✔️:       return {fused.begin(), fused.end()};
     // RDKit✔️✔️:     }
     // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   return result;
+    // RDKit✔️✔️:   return {};
     // RDKit✔️✔️: }
-    let mut visited = vec![false; rings.bond_rings().len()];
-    let mut pending = Vec::new();
-    for &index in rings.bond_members(bond) {
-        if !visited[index] {
-            visited[index] = true;
-            pending.push(index);
-        }
-    }
-    let mut result = Vec::new();
-    while let Some(index) = pending.pop() {
-        result.push(index);
-        for neighbor in rings.fused_ring_neighbors(index)? {
-            if !visited[neighbor] {
-                visited[neighbor] = true;
-                pending.push(neighbor);
-            }
-        }
-    }
-    Ok(result)
+    let Some(&containing_ring) = rings.bond_members(bond).first() else {
+        return Ok(Vec::new());
+    };
+    // Consume the source's one union/find traversal without copying bond rows.
+    Ok(crate::rings::find_fused_ring_systems(
+        rings
+            .bond_rings()
+            .iter()
+            .map(|row| row.iter().map(|bond| bond.index())),
+    )
+    .into_iter()
+    .find(|system| system.contains(&containing_ring))
+    .unwrap_or_default())
 }
 
 fn ring_system_has_interior_bridge<G: StereoGraphAccess>(

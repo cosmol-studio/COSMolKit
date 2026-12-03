@@ -159,23 +159,30 @@ crate::configuration::type_projection! {
 impl MatchResult {
     /// Query-to-target atom pairs represented by this match.
     fn atom_pairs(&self) -> Vec<(usize, usize)> {
-        self.inner.atom_pairs()
+        self.inner
+            .atom_pairs()
+            .into_iter()
+            .map(|(query, target)| (query.index(), target.index()))
+            .collect()
     }
     #[new]
     fn new(atom_mapping: Vec<usize>, bond_mapping: Vec<usize>) -> Self {
         Self {
-            inner: ck::MatchResult::new(atom_mapping, bond_mapping),
+            inner: ck::MatchResult::new(
+                atom_mapping.into_iter().map(ck::AtomId::new).collect(),
+                bond_mapping.into_iter().map(ck::BondId::new).collect(),
+            ),
         }
     }
     #[getter]
     /// Target atom indices in query-atom order.
     fn atom_mapping(&self) -> Vec<usize> {
-        self.inner.atom_mapping.clone()
+        ck::AtomId::as_indices(&self.inner.atom_mapping).to_vec()
     }
     #[getter]
     /// Target bond indices in query-bond order.
     fn bond_mapping(&self) -> Vec<usize> {
-        self.inner.bond_mapping.clone()
+        ck::BondId::as_indices(&self.inner.bond_mapping).to_vec()
     }
 }
 

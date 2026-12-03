@@ -85,6 +85,7 @@ impl Molecule {
         }
     }
 
+    /// Use unit entries in the lower triangle, including the diagonal, as adjacency.
     #[wasm_bindgen(js_name = ipcWithDistanceMatrix)]
     pub fn ipc_with_distance_matrix(&self, matrix: IpcMatrixInput) -> Result<f64, JsValue> {
         matrix.with_matrix(|m| {
@@ -102,6 +103,7 @@ impl Molecule {
         }
     }
 
+    /// Average information content using the lower triangle of a square matrix.
     #[wasm_bindgen(js_name = avgIpcWithDistanceMatrix)]
     pub fn avg_ipc_with_distance_matrix(&self, matrix: IpcMatrixInput) -> Result<f64, JsValue> {
         matrix.with_matrix(|m| {

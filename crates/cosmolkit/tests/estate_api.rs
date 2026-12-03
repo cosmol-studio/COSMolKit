@@ -75,12 +75,8 @@ fn signed_and_absolute_extrema_include_interior_atoms() {
         empty.max_abs_estate_index(),
         empty.min_abs_estate_index(),
     ] {
-        assert!(matches!(
-            result,
-            Err(DescriptorReadError::Algorithm {
-                source: DescriptorError::EmptyEStateIndices
-            })
-        ));
+        // RDKit 2026.09.3 EState.cpp explicitly returns positive zero.
+        assert_eq!(result.unwrap().to_bits(), 0.0_f64.to_bits());
     }
 }
 

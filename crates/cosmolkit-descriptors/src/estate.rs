@@ -1,6 +1,5 @@
 //! Electrotopological state of the atoms in a supplied molecular graph.
-//! EState.py extrema follow RDKit 2026.09.1; the shared index loops also
-//! correspond to GraphMol/Descriptors/EState.cpp at 4ce8a063.
+//! Extrema and index loops follow GraphMol/Descriptors/EState.cpp, RDKit 2026.09.3.
 //! Copyright (C) 2026 Glysade LLC and other RDKit contributors (BSD).
 
 use cosmolkit_core::{
@@ -138,17 +137,47 @@ pub struct EStateExtrema {
 
 impl EStateExtrema {
     pub fn from_indices(indices: &[f64]) -> DescriptorResult<Self> {
-        // RDKit✔️✔️: def MaxEStateIndex(mol, force=1):
-        // RDKit✔️✔️:   return max(EStateIndices(mol, force))
-        // RDKit✔️✔️: def MinEStateIndex(mol, force=1):
-        // RDKit✔️✔️:   return min(EStateIndices(mol, force))
-        // RDKit✔️✔️: def MaxAbsEStateIndex(mol, force=1):
-        // RDKit✔️✔️:   return max(abs(x) for x in EStateIndices(mol, force))
-        // RDKit✔️✔️: def MinAbsEStateIndex(mol, force=1):
-        // RDKit✔️✔️:   return min(abs(x) for x in EStateIndices(mol, force))
-        // Python min/max reject an empty iterable; no extremum exists.
+        // RDKit✔️✔️: double calcMaxEStateIndex(const ROMol &mol) {
+        // RDKit✔️✔️:   auto vals = calcEStateIndices(mol);
+        // RDKit✔️✔️:   if (vals.empty()) {
+        // RDKit✔️✔️:     return 0.0;
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   return *std::max_element(vals.begin(), vals.end());
+        // RDKit✔️✔️: }
+        // RDKit✔️✔️:
+        // RDKit✔️✔️: double calcMinEStateIndex(const ROMol &mol) {
+        // RDKit✔️✔️:   auto vals = calcEStateIndices(mol);
+        // RDKit✔️✔️:   if (vals.empty()) {
+        // RDKit✔️✔️:     return 0.0;
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   return *std::min_element(vals.begin(), vals.end());
+        // RDKit✔️✔️: }
+        // RDKit✔️✔️:
+        // RDKit✔️✔️: double calcMaxAbsEStateIndex(const ROMol &mol) {
+        // RDKit✔️✔️:   auto vals = calcEStateIndices(mol);
+        // RDKit✔️✔️:   if (vals.empty()) {
+        // RDKit✔️✔️:     return 0.0;
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   double res = std::fabs(vals[0]);
+        // RDKit✔️✔️:   for (auto v : vals) {
+        // RDKit✔️✔️:     res = std::max(res, std::fabs(v));
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   return res;
+        // RDKit✔️✔️: }
+        // RDKit✔️✔️:
+        // RDKit✔️✔️: double calcMinAbsEStateIndex(const ROMol &mol) {
+        // RDKit✔️✔️:   auto vals = calcEStateIndices(mol);
+        // RDKit✔️✔️:   if (vals.empty()) {
+        // RDKit✔️✔️:     return 0.0;
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   double res = std::fabs(vals[0]);
+        // RDKit✔️✔️:   for (auto v : vals) {
+        // RDKit✔️✔️:     res = std::min(res, std::fabs(v));
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   return res;
+        // RDKit✔️✔️: }
         let Some((&first, rest)) = indices.split_first() else {
-            return Err(DescriptorError::EmptyEStateIndices);
+            return Ok(Self::default());
         };
         let mut extrema = Self {
             maximum: first,

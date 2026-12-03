@@ -204,7 +204,13 @@ impl Reaction {
         >,
         canonical: crate::arguments::Argument<Option<bool>>,
         isomeric_smiles: crate::arguments::Argument<Option<bool>>,
-        rooted_at_atom: crate::arguments::Argument<Option<usize>>,
+        rooted_at_atom: crate::arguments::Argument<
+            Option<
+                crate::parameters::ContainerInput<
+                    <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+        >,
         include_dative_bonds: crate::arguments::Argument<Option<bool>>,
         include_cx: crate::arguments::Argument<Option<bool>>,
         cx_fields: crate::arguments::Argument<Option<crate::notation_params::CxSmilesFieldsInput>>,
@@ -270,7 +276,11 @@ impl Reaction {
         py: Python<'_>,
         canonical: Option<bool>,
         isomeric_smiles: Option<bool>,
-        rooted_at_atom: Option<usize>,
+        rooted_at_atom: Option<
+            crate::parameters::ContainerInput<
+                <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+            >,
+        >,
         include_dative_bonds: Option<bool>,
         include_cx: Option<bool>,
         cx_fields: Option<crate::notation_params::CxSmilesFieldsInput>,
@@ -301,7 +311,13 @@ impl Reaction {
         >,
         canonical: crate::arguments::Argument<Option<bool>>,
         isomeric_smiles: crate::arguments::Argument<Option<bool>>,
-        rooted_at_atom: crate::arguments::Argument<Option<usize>>,
+        rooted_at_atom: crate::arguments::Argument<
+            Option<
+                crate::parameters::ContainerInput<
+                    <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+        >,
         include_dative_bonds: crate::arguments::Argument<Option<bool>>,
         include_cx: crate::arguments::Argument<Option<bool>>,
         cx_fields: crate::arguments::Argument<Option<crate::notation_params::CxSmilesFieldsInput>>,
@@ -367,7 +383,11 @@ impl Reaction {
         py: Python<'_>,
         canonical: Option<bool>,
         isomeric_smiles: Option<bool>,
-        rooted_at_atom: Option<usize>,
+        rooted_at_atom: Option<
+            crate::parameters::ContainerInput<
+                <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+            >,
+        >,
         include_dative_bonds: Option<bool>,
         include_cx: Option<bool>,
         cx_fields: Option<crate::notation_params::CxSmilesFieldsInput>,

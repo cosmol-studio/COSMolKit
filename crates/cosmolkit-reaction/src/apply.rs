@@ -25,15 +25,17 @@ fn map_number(
     atom: usize,
     role: ReactionRole,
 ) -> Result<u32, ReactionApplyError> {
-    let value = template.atom(atom).ok_or_else(|| {
-        invariant(
-            "run_Reactant",
-            "template atom out of range",
-            None,
-            Some(atom),
-            None,
-        )
-    })?;
+    let value = template
+        .atom(cosmolkit_model::AtomId::new(atom))
+        .ok_or_else(|| {
+            invariant(
+                "run_Reactant",
+                "template atom out of range",
+                None,
+                Some(atom),
+                None,
+            )
+        })?;
     Ok(crate::validation::atom_map(value, role, 0)
         .map_err(crate::ReactionProductError::from)?
         .unwrap_or(0) as u32)

@@ -283,8 +283,8 @@ enum TorsionCodeMode {
 }
 #[derive(Debug, Clone, Copy)]
 pub struct TopologicalTorsionCall<'a> {
-    pub from_atoms: Option<&'a [u32]>,
-    pub ignore_atoms: Option<&'a [u32]>,
+    pub from_atoms: Option<&'a [cosmolkit_model::AtomId]>,
+    pub ignore_atoms: Option<&'a [cosmolkit_model::AtomId]>,
     pub custom_atom_invariants: Option<&'a [u32]>,
     pub custom_bond_invariants: Option<&'a [u32]>,
     pub conformer_id: i32,
@@ -310,8 +310,8 @@ struct TorsionEnvironment {
 fn environments(
     input: &AtomPairPreparedInput<'_>,
     arguments: &TopologicalTorsionGeneratorParams,
-    from_atoms: Option<&[u32]>,
-    ignore_atoms: Option<&[u32]>,
+    from_atoms: Option<&[cosmolkit_model::AtomId]>,
+    ignore_atoms: Option<&[cosmolkit_model::AtomId]>,
     atom_invariants: &[u32],
     hash_results: bool,
     mode: TorsionCodeMode,
@@ -416,7 +416,7 @@ fn environments(
         .into_iter()
         .chain(ignore_atoms)
         .flatten()
-        .any(|&atom_id| atom_id as usize >= atom_count)
+        .any(|&atom_id| atom_id.index() >= atom_count)
     {
         return Err(FingerprintError::InvalidArguments {
             reason: "atom selection contains an atom index outside the molecule",
@@ -427,13 +427,13 @@ fn environments(
     let mut from_atoms_bits = from_atoms.map(|_| vec![false; atom_count]);
     if let (Some(bits), Some(atom_ids)) = (from_atoms_bits.as_mut(), from_atoms) {
         for &atom_id in atom_ids {
-            bits[atom_id as usize] = true;
+            bits[atom_id.index()] = true;
         }
     }
     let mut ignore_atoms_bits = ignore_atoms.map(|_| vec![false; atom_count]);
     if let (Some(bits), Some(atom_ids)) = (ignore_atoms_bits.as_mut(), ignore_atoms) {
         for &atom_id in atom_ids {
-            bits[atom_id as usize] = true;
+            bits[atom_id.index()] = true;
         }
     }
 
@@ -1139,11 +1139,21 @@ mod tests {
         hashed: bool,
         mode: TorsionCodeMode,
     ) -> Vec<ObservedEnvironment> {
+        let from = from.map(|ids| {
+            ids.iter()
+                .map(|&id| cosmolkit_model::AtomId::new(id as usize))
+                .collect::<Vec<_>>()
+        });
+        let ignore = ignore.map(|ids| {
+            ids.iter()
+                .map(|&id| cosmolkit_model::AtomId::new(id as usize))
+                .collect::<Vec<_>>()
+        });
         super::environments(
             &molecule.input(),
             args,
-            from,
-            ignore,
+            from.as_deref(),
+            ignore.as_deref(),
             invariants,
             hashed,
             mode,
@@ -1167,8 +1177,8 @@ mod tests {
         observed_environments(
             molecule,
             args,
-            from,
-            ignore,
+            from.as_deref(),
+            ignore.as_deref(),
             invariants,
             hashed,
             TorsionCodeMode::Modern,

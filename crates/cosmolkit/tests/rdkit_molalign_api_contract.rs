@@ -17,8 +17,8 @@ fn molecule_with_conformer(smiles: &str, id: usize, coordinates: Vec<[f64; 3]>) 
 fn identity_map(count: usize) -> Vec<AlignmentAtomMap> {
     (0..count)
         .map(|index| AlignmentAtomMap {
-            probe_atom: index,
-            reference_atom: index,
+            probe_atom: index.into(),
+            reference_atom: index.into(),
         })
         .collect()
 }
@@ -196,8 +196,8 @@ fn best_alignment_accepts_source_thread_count_semantics() {
     let params = BestAlignmentParameters {
         num_threads: 2,
         atom_maps: vec![vec![cosmolkit::AlignmentAtomMap {
-            probe_atom: 0,
-            reference_atom: 0,
+            probe_atom: 0.into(),
+            reference_atom: 0.into(),
         }]],
         ..BestAlignmentParameters::default()
     };
@@ -225,8 +225,8 @@ fn every_negative_conformer_selector_uses_the_first_stored_conformer() {
         probe_conformer_id: -8,
         reference_conformer_id: -2,
         atom_map: Some(vec![cosmolkit::AlignmentAtomMap {
-            probe_atom: 0,
-            reference_atom: 0,
+            probe_atom: 0.into(),
+            reference_atom: 0.into(),
         }]),
         ..AlignmentParameters::default()
     };
@@ -357,8 +357,8 @@ fn explicit_map_validation_reports_each_source_boundary_without_mutation() {
         (Vec::new(), None, AlignmentError::EmptyAtomMap),
         (
             vec![AlignmentAtomMap {
-                probe_atom: 2,
-                reference_atom: 0,
+                probe_atom: 2.into(),
+                reference_atom: 0.into(),
             }],
             None,
             AlignmentError::ProbeAtomOutOfRange {
@@ -368,8 +368,8 @@ fn explicit_map_validation_reports_each_source_boundary_without_mutation() {
         ),
         (
             vec![AlignmentAtomMap {
-                probe_atom: 0,
-                reference_atom: 2,
+                probe_atom: 0.into(),
+                reference_atom: 2.into(),
             }],
             None,
             AlignmentError::ReferenceAtomOutOfRange {
@@ -517,31 +517,31 @@ fn best_alignment_preserves_source_strict_less_tie_selection() {
     let molecule = molecule_with_conformer("CCC", 0, coordinates);
     let bad = vec![
         AlignmentAtomMap {
-            probe_atom: 0,
-            reference_atom: 0,
+            probe_atom: 0.into(),
+            reference_atom: 0.into(),
         },
         AlignmentAtomMap {
-            probe_atom: 1,
-            reference_atom: 2,
+            probe_atom: 1.into(),
+            reference_atom: 2.into(),
         },
         AlignmentAtomMap {
-            probe_atom: 2,
-            reference_atom: 1,
+            probe_atom: 2.into(),
+            reference_atom: 1.into(),
         },
     ];
     let forward = identity_map(3);
     let reverse = vec![
         AlignmentAtomMap {
-            probe_atom: 0,
-            reference_atom: 2,
+            probe_atom: 0.into(),
+            reference_atom: 2.into(),
         },
         AlignmentAtomMap {
-            probe_atom: 1,
-            reference_atom: 1,
+            probe_atom: 1.into(),
+            reference_atom: 1.into(),
         },
         AlignmentAtomMap {
-            probe_atom: 2,
-            reference_atom: 0,
+            probe_atom: 2.into(),
+            reference_atom: 0.into(),
         },
     ];
     let maps = vec![bad, forward.clone(), reverse.clone()];
@@ -595,8 +595,8 @@ fn automatic_map_reports_no_match_and_zero_max_matches_like_source() {
     assert_eq!(
         actual.atom_map,
         vec![AlignmentAtomMap {
-            probe_atom: 0,
-            reference_atom: 0
+            probe_atom: 0.into(),
+            reference_atom: 0.into()
         }]
     );
 }
@@ -621,16 +621,16 @@ fn coordinate_rmsd_chooses_best_candidate_without_alignment() {
                     identity_map(3),
                     vec![
                         AlignmentAtomMap {
-                            probe_atom: 0,
-                            reference_atom: 2,
+                            probe_atom: 0.into(),
+                            reference_atom: 2.into(),
                         },
                         AlignmentAtomMap {
-                            probe_atom: 1,
-                            reference_atom: 1,
+                            probe_atom: 1.into(),
+                            reference_atom: 1.into(),
                         },
                         AlignmentAtomMap {
-                            probe_atom: 2,
-                            reference_atom: 0,
+                            probe_atom: 2.into(),
+                            reference_atom: 0.into(),
                         },
                     ],
                 ],
@@ -666,20 +666,20 @@ fn automatic_best_alignment_symmetrizes_conjugated_terminal_atoms_on_a_clone() {
         symmetrized.atom_map,
         vec![
             AlignmentAtomMap {
-                probe_atom: 0,
-                reference_atom: 0
+                probe_atom: 0.into(),
+                reference_atom: 0.into()
             },
             AlignmentAtomMap {
-                probe_atom: 1,
-                reference_atom: 1
+                probe_atom: 1.into(),
+                reference_atom: 1.into()
             },
             AlignmentAtomMap {
-                probe_atom: 2,
-                reference_atom: 3
+                probe_atom: 2.into(),
+                reference_atom: 3.into()
             },
             AlignmentAtomMap {
-                probe_atom: 3,
-                reference_atom: 2
+                probe_atom: 3.into(),
+                reference_atom: 2.into()
             },
         ]
     );
@@ -789,7 +789,7 @@ fn conformer_alignment_mutation_is_explicit_and_value_style_preserves_source() {
 
     let (aligned, report) = molecule
         .with_aligned_conformers_with_params(&ConformerAlignmentParameters {
-            atom_indices: Some(vec![0, 1, 2]),
+            atom_indices: Some(vec![0.into(), 1.into(), 2.into()]),
             conformer_ids: Some(vec![7, 17]),
             ..ConformerAlignmentParameters::default()
         })
@@ -853,7 +853,7 @@ fn conformer_alignment_report_follows_selected_source_order() {
 
     let (aligned, report) = molecule
         .with_aligned_conformers_with_params(&ConformerAlignmentParameters {
-            atom_indices: Some(vec![0, 1, 2]),
+            atom_indices: Some(vec![0.into(), 1.into(), 2.into()]),
             conformer_ids: Some(vec![29, 7, 17]),
             ..ConformerAlignmentParameters::default()
         })

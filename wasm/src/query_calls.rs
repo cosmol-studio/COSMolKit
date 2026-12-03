@@ -72,7 +72,7 @@ impl CompiledQuery {
     #[wasm_bindgen(getter,js_name=atomOrder)]
     pub fn atom_order(&self) -> Result<<Vec<usize> as crate::fields::Field>::Output, JsValue> {
         <Vec<usize> as crate::fields::Field>::get(crate::storage::NativeField::owned(
-            self.0.atom_order().to_vec(),
+            ck::AtomId::as_indices(self.0.atom_order()).to_vec(),
         ))
     }
     #[wasm_bindgen(getter)]

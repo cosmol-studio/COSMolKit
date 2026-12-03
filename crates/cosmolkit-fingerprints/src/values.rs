@@ -169,6 +169,48 @@ impl Fingerprint {
         self.n_bits
     }
 
+    /// Iterate over all bits in increasing index order, without allocating.
+    /// The iterator contains exactly `n_bits()` values, excluding word padding.
+    pub fn iter(
+        &self,
+    ) -> impl ExactSizeIterator<Item = bool> + DoubleEndedIterator + std::iter::FusedIterator + '_
+    {
+        (0..self.n_bits as usize).map(|bit| self.words[bit / 64] & (1u64 << (bit % 64)) != 0)
+    }
+
+    /// Export one byte per bit, containing 0 or 1 in increasing bit-index order.
+    /// Allocates exactly one output vector; use [`Self::iter`] to choose another
+    /// numeric element type without an intermediate byte vector.
+    #[must_use]
+    pub fn to_vec(&self) -> Vec<u8> {
+        self.iter().map(u8::from).collect()
+    }
+
+    /// Export ASCII `0` and `1` characters in increasing bit-index order.
+    /// The first character represents bit 0, not the most significant stored bit.
+    #[must_use]
+    pub fn to_bit_string(&self) -> String {
+        self.iter().map(|bit| if bit { '1' } else { '0' }).collect()
+    }
+
+    /// Borrow packed words without allocating or copying.
+    ///
+    /// Bit `i` is `(words[i / 64] >> (i % 64)) & 1`. The slice has
+    /// `ceil(n_bits / 64)` words; unused high bits in the final word are zero.
+    /// These are numeric words, not a byte serialization with a fixed endianness.
+    #[must_use]
+    pub fn as_words(&self) -> &[u64] {
+        &self.words
+    }
+
+    /// Consume this fingerprint and transfer its packed word buffer without copying.
+    /// Uses the same layout as [`Self::as_words`]. Save [`Self::n_bits`] before
+    /// consuming: word count alone does not retain the exact fingerprint length.
+    #[must_use]
+    pub fn into_words(self) -> Vec<u64> {
+        self.words
+    }
+
     /// Cached number of on bits.
     ///
     /// Source: `unsigned int ExplicitBitVect::getNumOnBits() const { return

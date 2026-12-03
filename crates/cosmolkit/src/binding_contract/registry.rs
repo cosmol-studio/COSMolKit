@@ -432,7 +432,7 @@ binding_contract! {
         #[cfg(feature="cap-fingerprints")]
         {semantic_id:"errors.TopologicalTorsionPathScoreError",item:type,owner:type_,rust:crate::TopologicalTorsionPathScoreError,python:"TopologicalTorsionPathScoreError",javascript:"TopologicalTorsionPathScoreError",feature:"cap-fingerprints",status:experimental,role:error,},
         #[cfg(feature="cap-fingerprints")]
-        {semantic_id:"Molecule.topological_torsion_path_score",item:callable,owner:molecule,rust:crate::Molecule::topological_torsion_path_score,python:"topological_torsion_path_score",javascript:"topologicalTorsionPathScore",feature:"cap-fingerprints",status:experimental,kind:instance,receiver:shared,parameters:[{name:path,type:&[usize],default:required},{name:size,type:usize,default:required},{name:atom_codes,type:Option<&[u32]>,default:none}],output:u64,error:crate::TopologicalTorsionPathScoreError,state:read_only,operation:none,signature:for<'a,'b,'c> fn(&'a crate::Molecule,&'b [usize],usize,Option<&'c [u32]>)->Result<u64,crate::TopologicalTorsionPathScoreError>,},
+        {semantic_id:"Molecule.topological_torsion_path_score",item:callable,owner:molecule,rust:crate::Molecule::topological_torsion_path_score,python:"topological_torsion_path_score",javascript:"topologicalTorsionPathScore",feature:"cap-fingerprints",status:experimental,kind:instance,receiver:shared,parameters:[{name:path,type:&[crate::AtomId],default:required},{name:size,type:usize,default:required},{name:atom_codes,type:Option<&[u32]>,default:none}],output:u64,error:crate::TopologicalTorsionPathScoreError,state:read_only,operation:none,signature:for<'a,'b,'c> fn(&'a crate::Molecule,&'b [crate::AtomId],usize,Option<&'c [u32]>)->Result<u64,crate::TopologicalTorsionPathScoreError>,},
         #[cfg(feature="cap-fingerprints")]
         {semantic_id:"explain_path_score",item:callable,owner:module,rust:crate::explain_path_score,python:"explain_path_score",javascript:"explainPathScore",feature:"cap-fingerprints",status:experimental,kind:module,parameters:[{name:score,type:u64,default:required},{name:size,type:usize,default:integer(4)}],output:Vec<(&'static str,u32,u32)>,error:none,state:read_only,operation:none,signature:fn(u64,usize)->Vec<(&'static str,u32,u32)>,},
         #[cfg(feature = "cap-fingerprints")]
@@ -528,7 +528,7 @@ binding_contract! {
         #[cfg(feature="cap-fingerprints")]
         {semantic_id:"MorganBondInvariantsGenerator.include_chirality", javascript_property: getter,item:callable,owner:type_,rust:crate::MorganBondInvariantsGenerator::include_chirality,python:"include_chirality", python_property:getter,javascript:"includeChirality",feature:"cap-fingerprints",status:experimental,kind:instance,parameters:[],output:bool,error:none,state:read_only,operation:none,signature:for<'a,'b,'c,'d> fn(&'a crate::MorganBondInvariantsGenerator)->bool,},
         #[cfg(feature="cap-fingerprints")]
-        {semantic_id:"MorganCallParams.new",item:callable,owner:type_,rust:crate::MorganCallParams::new,python:"new",javascript:"new",feature:"cap-fingerprints",status:experimental,kind:static_,parameters:[{name:from_atoms,type:Option<Vec<u32>>,default:none},{name:ignore_atoms,type:Option<Vec<u32>>,default:none},{name:custom_atom_invariants,type:Option<Vec<u32>>,default:none},{name:custom_bond_invariants,type:Option<Vec<u32>>,default:none}],output:crate::MorganCallParams,error:none,state:value_returning,operation:none,signature:fn(Option<Vec<u32>>,Option<Vec<u32>>,Option<Vec<u32>>,Option<Vec<u32>>)->crate::MorganCallParams,},
+        {semantic_id:"MorganCallParams.new",item:callable,owner:type_,rust:crate::MorganCallParams::new,python:"new",javascript:"new",feature:"cap-fingerprints",status:experimental,kind:static_,parameters:[{name:from_atoms,type:Option<Vec<crate::AtomId>>,default:none},{name:ignore_atoms,type:Option<Vec<crate::AtomId>>,default:none},{name:custom_atom_invariants,type:Option<Vec<u32>>,default:none},{name:custom_bond_invariants,type:Option<Vec<u32>>,default:none}],output:crate::MorganCallParams,error:none,state:value_returning,operation:none,signature:fn(Option<Vec<crate::AtomId>>,Option<Vec<crate::AtomId>>,Option<Vec<u32>>,Option<Vec<u32>>)->crate::MorganCallParams,},
         #[cfg(feature="cap-fingerprints")]
         {semantic_id:"MorganFingerprintGenerator.new",item:callable,owner:type_,rust:crate::MorganFingerprintGenerator::new,python:"new",javascript:"new",feature:"cap-fingerprints",status:experimental,kind:static_,parameters:[{name:params,type:Option<&'a crate::MorganGeneratorParams>,default:none},{name:atom_invariants,type:Option<&'b crate::MorganAtomInvariantsGenerator>,default:none},{name:bond_invariants,type:Option<&'c crate::MorganBondInvariantsGenerator>,default:none}],output:crate::MorganFingerprintGenerator,error:crate::MorganReadError,state:value_returning,operation:none,signature:for<'a,'b,'c> fn(Option<&'a crate::MorganGeneratorParams>,Option<&'b crate::MorganAtomInvariantsGenerator>,Option<&'c crate::MorganBondInvariantsGenerator>)->Result<crate::MorganFingerprintGenerator,crate::MorganReadError>,},
         #[cfg(feature="cap-fingerprints")]
@@ -735,11 +735,11 @@ binding_contract! {
         #[cfg(feature="cap-forcefields")]
         {semantic_id:"MmffProperties.atoms", javascript_property: getter,item:callable,owner:type_,rust:crate::MmffProperties::atoms,python:"atoms", python_property: getter,javascript:"atoms",feature:"cap-forcefields",status:experimental,kind:instance,parameters:[],output:&'a [crate::MmffAtomProperties],error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::MmffProperties)->&'a [crate::MmffAtomProperties],},
         #[cfg(feature="cap-forcefields")]
-        {semantic_id:"MmffProperties.atom_type",item:callable,owner:type_,rust:crate::MmffProperties::atom_type,python:"atom_type",javascript:"atomType",feature:"cap-forcefields",status:experimental,kind:instance,parameters:[{ name: atom_index, type: usize, default: required }],output:u8,error:crate::MmffMolPropertiesError,state:read_only,operation:none,signature:fn(&crate::MmffProperties,usize)->Result<u8,crate::MmffMolPropertiesError>,},
+        {semantic_id:"MmffProperties.atom_type",item:callable,owner:type_,rust:crate::MmffProperties::atom_type,python:"atom_type",javascript:"atomType",feature:"cap-forcefields",status:experimental,kind:instance,parameters:[{ name: atom_index, type: crate::AtomId, default: required }],output:u8,error:crate::MmffMolPropertiesError,state:read_only,operation:none,signature:fn(&crate::MmffProperties,crate::AtomId)->Result<u8,crate::MmffMolPropertiesError>,},
         #[cfg(feature="cap-forcefields")]
-        {semantic_id:"MmffProperties.formal_charge",item:callable,owner:type_,rust:crate::MmffProperties::formal_charge,python:"formal_charge",javascript:"formalCharge",feature:"cap-forcefields",status:experimental,kind:instance,parameters:[{ name: atom_index, type: usize, default: required }],output:f64,error:crate::MmffMolPropertiesError,state:read_only,operation:none,signature:fn(&crate::MmffProperties,usize)->Result<f64,crate::MmffMolPropertiesError>,},
+        {semantic_id:"MmffProperties.formal_charge",item:callable,owner:type_,rust:crate::MmffProperties::formal_charge,python:"formal_charge",javascript:"formalCharge",feature:"cap-forcefields",status:experimental,kind:instance,parameters:[{ name: atom_index, type: crate::AtomId, default: required }],output:f64,error:crate::MmffMolPropertiesError,state:read_only,operation:none,signature:fn(&crate::MmffProperties,crate::AtomId)->Result<f64,crate::MmffMolPropertiesError>,},
         #[cfg(feature="cap-forcefields")]
-        {semantic_id:"MmffProperties.partial_charge",item:callable,owner:type_,rust:crate::MmffProperties::partial_charge,python:"partial_charge",javascript:"partialCharge",feature:"cap-forcefields",status:experimental,kind:instance,parameters:[{ name: atom_index, type: usize, default: required }],output:f64,error:crate::MmffMolPropertiesError,state:read_only,operation:none,signature:fn(&crate::MmffProperties,usize)->Result<f64,crate::MmffMolPropertiesError>,},
+        {semantic_id:"MmffProperties.partial_charge",item:callable,owner:type_,rust:crate::MmffProperties::partial_charge,python:"partial_charge",javascript:"partialCharge",feature:"cap-forcefields",status:experimental,kind:instance,parameters:[{ name: atom_index, type: crate::AtomId, default: required }],output:f64,error:crate::MmffMolPropertiesError,state:read_only,operation:none,signature:fn(&crate::MmffProperties,crate::AtomId)->Result<f64,crate::MmffMolPropertiesError>,},
 
         #[cfg(feature="cap-forcefields")]
         { semantic_id: "types.MmffOptimizationParams", item: type, owner: type_, rust: crate::MmffOptimizationParams, python: "MmffOptimizationParams", javascript: "MmffOptimizationParams", feature: "cap-forcefields", status: experimental,
@@ -1154,7 +1154,7 @@ binding_contract! {
         #[cfg(feature = "cap-search")]
         { semantic_id: "PainsMatch.name", item: callable, owner: type_, rust: crate::PainsMatch::name, python: "name", python_property: getter, javascript: "name", javascript_property: getter, feature: "cap-search", status: experimental, kind: instance, parameters: [], output: &'static str, error: none, state: read_only, operation: none, signature: fn(&crate::PainsMatch) -> &'static str, },
         #[cfg(feature = "cap-search")]
-        { semantic_id: "PainsMatch.atom_mapping", item: callable, owner: type_, rust: crate::PainsMatch::atom_mapping, python: "atom_mapping", python_property: getter, javascript: "atomMapping", javascript_property: getter, feature: "cap-search", status: experimental, kind: instance, parameters: [], output: &[usize], error: none, state: read_only, operation: none, signature: for<'a> fn(&'a crate::PainsMatch) -> &'a [usize], },
+        { semantic_id: "PainsMatch.atom_mapping", item: callable, owner: type_, rust: crate::PainsMatch::atom_mapping, python: "atom_mapping", python_property: getter, javascript: "atomMapping", javascript_property: getter, feature: "cap-search", status: experimental, kind: instance, parameters: [], output: &[crate::AtomId], error: none, state: read_only, operation: none, signature: for<'a> fn(&'a crate::PainsMatch) -> &'a [crate::AtomId], },
         #[cfg(feature = "cap-search")]
         {
             semantic_id: "types.SmartsParseError", item: type, owner: type_,
@@ -1206,9 +1206,9 @@ binding_contract! {
             semantic_id: "MatchResult.atom_pairs", item: callable, owner: type_,
             rust: crate::MatchResult::atom_pairs, python: "atom_pairs", javascript: "atomPairs",
             feature: "cap-search", status: experimental, kind: instance,
-            parameters: [], output: Vec<(usize, usize)>, error: none,
+            parameters: [], output: Vec<(crate::AtomId, crate::AtomId)>, error: none,
             state: read_only, operation: none,
-            signature: for<'a> fn(&'a crate::MatchResult) -> Vec<(usize, usize)>,
+            signature: for<'a> fn(&'a crate::MatchResult) -> Vec<(crate::AtomId, crate::AtomId)>,
         },
         #[cfg(feature = "cap-search")]
         {
@@ -2860,6 +2860,24 @@ binding_contract! {
             parameters: [], output: Option<&std::collections::BTreeMap<u64, Vec<Vec<i32>>>>, error: none,
             state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::FingerprintAdditionalOutput) -> Option<&'a std::collections::BTreeMap<u64, Vec<Vec<i32>>>>,
+        },
+        #[cfg(feature = "cap-fingerprints")]
+        {
+            semantic_id: "Fingerprint.to_vec", item: callable, owner: type_,
+            rust: crate::Fingerprint::to_vec, python: "to_vec", javascript: "toVec",
+            feature: "cap-fingerprints", status: native, kind: instance, receiver: shared,
+            parameters: [], output: Vec<u8>, error: none,
+            state: read_only, operation: none,
+            signature: fn(&crate::Fingerprint) -> Vec<u8>,
+        },
+        #[cfg(feature = "cap-fingerprints")]
+        {
+            semantic_id: "Fingerprint.to_bit_string", item: callable, owner: type_,
+            rust: crate::Fingerprint::to_bit_string, python: "to_bit_string", javascript: "toBitString",
+            feature: "cap-fingerprints", status: native, kind: instance, receiver: shared,
+            parameters: [], output: String, error: none,
+            state: read_only, operation: none,
+            signature: fn(&crate::Fingerprint) -> String,
         },
         #[cfg(feature = "cap-fingerprints")]
         {
@@ -4926,6 +4944,51 @@ binding_contract! {
             javascript: "DenseMatrix",
             feature: "cap-matrices", status: experimental,
             role: result,
+        },
+        #[cfg(feature = "cap-matrices")]
+        {
+            semantic_id: "DenseMatrix.dimension", item: callable, owner: type_,
+            rust: crate::DenseMatrix::dimension, python: "dimension", python_property: getter,
+            javascript: "dimension", javascript_property: getter,
+            feature: "cap-matrices", status: native, kind: instance, receiver: shared,
+            parameters: [], output: usize, error: none, state: read_only, operation: none,
+            signature: fn(&crate::DenseMatrix) -> usize,
+        },
+        #[cfg(feature = "cap-matrices")]
+        {
+            semantic_id: "DenseMatrix.shape", item: callable, owner: type_,
+            rust: crate::DenseMatrix::shape, python: "shape", python_property: getter,
+            javascript: "shape", javascript_property: getter,
+            feature: "cap-matrices", status: native, kind: instance, receiver: shared,
+            parameters: [], output: [usize; 2], error: none, state: read_only, operation: none,
+            signature: fn(&crate::DenseMatrix) -> [usize; 2],
+        },
+        #[cfg(feature = "cap-matrices")]
+        {
+            semantic_id: "DenseMatrix.row", item: callable, owner: type_,
+            rust: crate::DenseMatrix::row, python: "row", javascript: "row",
+            feature: "cap-matrices", status: native, kind: instance, receiver: shared,
+            parameters: [{name: index, type: usize, default: required}], output: Option<&'a [f64]>,
+            error: none, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::DenseMatrix, usize) -> Option<&'a [f64]>,
+        },
+        #[cfg(feature = "cap-matrices")]
+        {
+            semantic_id: "DenseMatrix.values", item: callable, owner: type_,
+            rust: crate::DenseMatrix::values, python: "values", python_property: getter,
+            javascript: "values", javascript_property: getter,
+            feature: "cap-matrices", status: native, kind: instance, receiver: shared,
+            parameters: [], output: &'a [f64], error: none, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::DenseMatrix) -> &'a [f64],
+        },
+        #[cfg(feature = "cap-matrices")]
+        {
+            semantic_id: "DenseMatrix.get", item: callable, owner: type_,
+            rust: crate::DenseMatrix::get, python: "get", javascript: "get",
+            feature: "cap-matrices", status: native, kind: instance, receiver: shared,
+            parameters: [{name: row, type: usize, default: required}, {name: column, type: usize, default: required}],
+            output: Option<f64>, error: none, state: read_only, operation: none,
+            signature: fn(&crate::DenseMatrix, usize, usize) -> Option<f64>,
         },
         #[cfg(feature = "cap-matrices")]
         {
@@ -12174,7 +12237,7 @@ binding_contract! {
             state: read_only, operation: none, signature: for<'a,'b,'c,'d> fn(&'a crate::Molecule,&'b crate::TopologicalTorsionFingerprintGenerator,Option<&'c crate::TopologicalTorsionCallParams>,Option<&'d mut crate::FingerprintAdditionalOutput>)->Result<crate::SparseCountFingerprint,crate::TopologicalTorsionReadError>,
         },
         #[cfg(feature = "cap-fingerprints")]
-        { semantic_id: "LegacyTopologicalTorsionParams.new", item: callable, owner: type_, rust: crate::LegacyTopologicalTorsionParams::new, python: "new", javascript: "new", feature: "cap-fingerprints", status: experimental, kind: static_, parameters: [{ name: torsion_atom_count, type: u32, default: integer(4) },{ name: include_chirality, type: bool, default: boolean(false) },{ name: fp_size, type: u32, default: integer(2048) },{ name: bits_per_entry, type: u32, default: integer(4) },{ name: from_atoms, type: Option<Vec<u32>>, default: none },{ name: ignore_atoms, type: Option<Vec<u32>>, default: none },{ name: custom_atom_invariants, type: Option<Vec<u32>>, default: none }], output: crate::LegacyTopologicalTorsionParams, error: none, state: value_returning, operation: none, signature: fn(u32,bool,u32,u32,Option<Vec<u32>>,Option<Vec<u32>>,Option<Vec<u32>>)->crate::LegacyTopologicalTorsionParams, },
+        { semantic_id: "LegacyTopologicalTorsionParams.new", item: callable, owner: type_, rust: crate::LegacyTopologicalTorsionParams::new, python: "new", javascript: "new", feature: "cap-fingerprints", status: experimental, kind: static_, parameters: [{ name: torsion_atom_count, type: u32, default: integer(4) },{ name: include_chirality, type: bool, default: boolean(false) },{ name: fp_size, type: u32, default: integer(2048) },{ name: bits_per_entry, type: u32, default: integer(4) },{ name: from_atoms, type: Option<Vec<crate::AtomId>>, default: none },{ name: ignore_atoms, type: Option<Vec<crate::AtomId>>, default: none },{ name: custom_atom_invariants, type: Option<Vec<u32>>, default: none }], output: crate::LegacyTopologicalTorsionParams, error: none, state: value_returning, operation: none, signature: fn(u32,bool,u32,u32,Option<Vec<crate::AtomId>>,Option<Vec<crate::AtomId>>,Option<Vec<u32>>)->crate::LegacyTopologicalTorsionParams, },
         #[cfg(feature = "cap-fingerprints")]
         { semantic_id: "Molecule.fingerprint_topological_torsion_sparse_count_legacy", item: callable, owner: molecule, rust: crate::Molecule::fingerprint_topological_torsion_sparse_count_legacy, python: "fingerprint_topological_torsion_sparse_count_legacy", javascript: "fingerprintTopologicalTorsionSparseCountLegacy", feature: "cap-fingerprints", status: experimental, kind: instance, receiver: shared, parameters: [], output: crate::SparseCountFingerprint, error: crate::TopologicalTorsionReadError, state: read_only, operation: none, signature: fn(&crate::Molecule)->Result<crate::SparseCountFingerprint,crate::TopologicalTorsionReadError>, },
         #[cfg(feature = "cap-fingerprints")]
@@ -12557,7 +12620,7 @@ binding_contract! {
 #[cfg(feature="cap-alignment")]
 {semantic_id:"ConformerAlignmentReport.rmsds", javascript_property: getter,item:callable,owner:type_,rust:crate::ConformerAlignmentReport::rmsds,python:"rmsds", python_property: getter,javascript:"rmsds",feature:"cap-alignment",status:experimental,kind:instance,parameters:[],output:&'a [f64],error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::ConformerAlignmentReport)->&'a [f64],},
 #[cfg(feature="cap-alignment")]
-{semantic_id:"AlignmentAtomMap.new",item:callable,owner:type_,rust:crate::AlignmentAtomMap::new,python:"new",javascript:"new",feature:"cap-alignment",status:experimental,kind:static_,parameters:[{name:probe_atom,type: usize,default:required},{name:reference_atom,type: usize,default:required}],output:crate::AlignmentAtomMap,error:none,state:value_returning,operation:none,signature:fn( usize, usize)->crate::AlignmentAtomMap,},
+{semantic_id:"AlignmentAtomMap.new",item:callable,owner:type_,rust:crate::AlignmentAtomMap::new,python:"new",javascript:"new",feature:"cap-alignment",status:experimental,kind:static_,parameters:[{name:probe_atom,type: crate::AtomId,default:required},{name:reference_atom,type: crate::AtomId,default:required}],output:crate::AlignmentAtomMap,error:none,state:value_returning,operation:none,signature:fn(crate::AtomId,crate::AtomId)->crate::AlignmentAtomMap,},
 #[cfg(feature="cap-alignment")]
 {semantic_id:"AlignmentParameters.new",item:callable,owner:type_,rust:crate::AlignmentParameters::new,python:"new",javascript:"new",feature:"cap-alignment",status:experimental,kind:static_,parameters:[{name:probe_conformer_id,type:i32,default:integer(-1)},{name:reference_conformer_id,type:i32,default:integer(-1)},{name:atom_map,type:Option<Vec<crate::AlignmentAtomMap>>,default:none},{name:weights,type:Option<Vec<f64>>,default:none},{name:reflect,type:bool,default:boolean(false)},{name:max_iterations,type:u32,default:integer(50)}],output:crate::AlignmentParameters,error:none,state:value_returning,operation:none,signature:fn(i32,i32,Option<Vec<crate::AlignmentAtomMap>>,Option<Vec<f64>>,bool,u32)->crate::AlignmentParameters,},
 #[cfg(feature="cap-alignment")]
@@ -12567,7 +12630,7 @@ binding_contract! {
 #[cfg(feature="cap-alignment")]
 {semantic_id:"AllConformerRmsdParameters.new",item:callable,owner:type_,rust:crate::AllConformerRmsdParameters::new,python:"new",javascript:"new",feature:"cap-alignment",status:experimental,kind:static_,parameters:[{name:atom_maps,type:Vec<Vec<crate::AlignmentAtomMap>>,default:"[]"},{name:weights,type:Option<Vec<f64>>,default:none},{name:max_matches,type:i32,default:integer(1000000)},{name:symmetrize_conjugated_terminal_groups,type:bool,default:boolean(true)},{name:ignore_hydrogens,type:bool,default:boolean(true)},{name:num_threads,type:i32,default:integer(1)}],output:crate::AllConformerRmsdParameters,error:none,state:value_returning,operation:none,signature:fn(Vec<Vec<crate::AlignmentAtomMap>>,Option<Vec<f64>>,i32,bool,bool,i32)->crate::AllConformerRmsdParameters,},
 #[cfg(feature="cap-alignment")]
-{semantic_id:"ConformerAlignmentParameters.new",item:callable,owner:type_,rust:crate::ConformerAlignmentParameters::new,python:"new",javascript:"new",feature:"cap-alignment",status:experimental,kind:static_,parameters:[{name:atom_indices,type:Option<Vec<usize>>,default:none},{name:conformer_ids,type:Option<Vec<usize>>,default:none},{name:weights,type:Option<Vec<f64>>,default:none},{name:reflect,type:bool,default:boolean(false)},{name:max_iterations,type:u32,default:integer(50)}],output:crate::ConformerAlignmentParameters,error:none,state:value_returning,operation:none,signature:fn(Option<Vec<usize>>,Option<Vec<usize>>,Option<Vec<f64>>,bool,u32)->crate::ConformerAlignmentParameters,},
+{semantic_id:"ConformerAlignmentParameters.new",item:callable,owner:type_,rust:crate::ConformerAlignmentParameters::new,python:"new",javascript:"new",feature:"cap-alignment",status:experimental,kind:static_,parameters:[{name:atom_indices,type:Option<Vec<crate::AtomId>>,default:none},{name:conformer_ids,type:Option<Vec<usize>>,default:none},{name:weights,type:Option<Vec<f64>>,default:none},{name:reflect,type:bool,default:boolean(false)},{name:max_iterations,type:u32,default:integer(50)}],output:crate::ConformerAlignmentParameters,error:none,state:value_returning,operation:none,signature:fn(Option<Vec<crate::AtomId>>,Option<Vec<usize>>,Option<Vec<f64>>,bool,u32)->crate::ConformerAlignmentParameters,},
         #[cfg(feature = "cap-fingerprints")]
         {semantic_id:"types.MaccsFingerprintParams",item:type,owner:type_,rust:crate::MaccsFingerprintParams,python:"MaccsFingerprintParams",javascript:"MaccsFingerprintParams",feature:"cap-fingerprints",status:experimental,
             python_configuration: [
@@ -13641,9 +13704,9 @@ binding_contract! {
                 { name: include_cx, python_type: "builtins.bool", default: "False" },
                 { name: cx_fields, python_type: "typing.Optional[CxSmilesFields]", default: "None" },
                 { name: coordinate_selections, python_type: "typing.Optional[typing.Sequence[ReactionCoordinateSelection]]", default: "None" },
-            ], role:parameter, properties:[{name:canonical,rust:crate::ReactionWriteParams::canonical,signature:for<'a> fn(&'a crate::ReactionWriteParams)->bool},{name:isomeric_smiles,rust:crate::ReactionWriteParams::isomeric_smiles,signature:for<'a> fn(&'a crate::ReactionWriteParams)->bool},{name:rooted_at_atom,rust:crate::ReactionWriteParams::rooted_at_atom,signature:for<'a> fn(&'a crate::ReactionWriteParams)->Option<usize>},{name:include_dative_bonds,rust:crate::ReactionWriteParams::include_dative_bonds,signature:for<'a> fn(&'a crate::ReactionWriteParams)->bool},{name:include_cx,rust:crate::ReactionWriteParams::include_cx,signature:for<'a> fn(&'a crate::ReactionWriteParams)->bool},{name:cx_fields,rust:crate::ReactionWriteParams::cx_fields,signature:for<'a> fn(&'a crate::ReactionWriteParams)->crate::CxSmilesFields},{name:coordinate_selections,rust:crate::ReactionWriteParams::coordinate_selections,signature:for<'a> fn(&'a crate::ReactionWriteParams)->&'a [crate::ReactionCoordinateSelection]}], },
+            ], role:parameter, properties:[{name:canonical,rust:crate::ReactionWriteParams::canonical,signature:for<'a> fn(&'a crate::ReactionWriteParams)->bool},{name:isomeric_smiles,rust:crate::ReactionWriteParams::isomeric_smiles,signature:for<'a> fn(&'a crate::ReactionWriteParams)->bool},{name:rooted_at_atom,rust:crate::ReactionWriteParams::rooted_at_atom,signature:for<'a> fn(&'a crate::ReactionWriteParams)->Option<crate::AtomId>},{name:include_dative_bonds,rust:crate::ReactionWriteParams::include_dative_bonds,signature:for<'a> fn(&'a crate::ReactionWriteParams)->bool},{name:include_cx,rust:crate::ReactionWriteParams::include_cx,signature:for<'a> fn(&'a crate::ReactionWriteParams)->bool},{name:cx_fields,rust:crate::ReactionWriteParams::cx_fields,signature:for<'a> fn(&'a crate::ReactionWriteParams)->crate::CxSmilesFields},{name:coordinate_selections,rust:crate::ReactionWriteParams::coordinate_selections,signature:for<'a> fn(&'a crate::ReactionWriteParams)->&'a [crate::ReactionCoordinateSelection]}], },
 #[cfg(feature="cap-reaction")]
-{semantic_id:"ReactionWriteParams.new",item:callable,owner:type_,rust:crate::ReactionWriteParams::new,python:"__new__",javascript:"new",feature:"cap-reaction",status:experimental,kind:constructor,parameters:[{name:canonical,type:bool,default:false},{name:isomeric_smiles,type:bool,default:true},{name:rooted_at_atom,type:Option<usize>,default:none},{name:include_dative_bonds,type:bool,default:true},{name:include_cx,type:bool,default:false},{name:cx_fields,type:crate::CxSmilesFields,default:CxSmilesFields::ALL},{name:coordinate_selections,type:Vec<crate::ReactionCoordinateSelection>,default:default}],output:crate::ReactionWriteParams,error:none,state:value_returning,operation:none,signature:for<'a,'b> fn(bool,bool,Option<usize>,bool,bool,crate::CxSmilesFields,Vec<crate::ReactionCoordinateSelection>)->crate::ReactionWriteParams,},
+{semantic_id:"ReactionWriteParams.new",item:callable,owner:type_,rust:crate::ReactionWriteParams::new,python:"__new__",javascript:"new",feature:"cap-reaction",status:experimental,kind:constructor,parameters:[{name:canonical,type:bool,default:false},{name:isomeric_smiles,type:bool,default:true},{name:rooted_at_atom,type:Option<crate::AtomId>,default:none},{name:include_dative_bonds,type:bool,default:true},{name:include_cx,type:bool,default:false},{name:cx_fields,type:crate::CxSmilesFields,default:CxSmilesFields::ALL},{name:coordinate_selections,type:Vec<crate::ReactionCoordinateSelection>,default:default}],output:crate::ReactionWriteParams,error:none,state:value_returning,operation:none,signature:for<'a,'b> fn(bool,bool,Option<crate::AtomId>,bool,bool,crate::CxSmilesFields,Vec<crate::ReactionCoordinateSelection>)->crate::ReactionWriteParams,},
 #[cfg(feature="cap-reaction")]
 { semantic_id:"types.Reaction", item:type, owner:type_, rust:crate::Reaction, python:"Reaction", javascript:"Reaction", feature:"cap-reaction", status:experimental, role:value, },
 #[cfg(feature="cap-reaction")]

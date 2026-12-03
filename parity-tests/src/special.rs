@@ -95,9 +95,9 @@ fn mmff(m: &Molecule, variant: &str) -> Result<Value> {
             (0..m.num_atoms())
                 .map(|i| {
                     Ok(Value::List(vec![
-                        Value::Int(p.atom_type(i)? as i64),
-                        Value::float(p.formal_charge(i)?),
-                        Value::float(p.partial_charge(i)?),
+                        Value::Int(p.atom_type(i.into())? as i64),
+                        Value::float(p.formal_charge(i.into())?),
+                        Value::float(p.partial_charge(i.into())?),
                     ]))
                 })
                 .collect::<Result<_>>()?,

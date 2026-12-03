@@ -60,7 +60,7 @@ fn source_distinguishes_empty_roots_high_flags_and_count_absence() {
     }
     let p = P {
         branched_paths: false,
-        from_atoms: Some(vec![0]),
+        from_atoms: Some(vec![cosmolkit_model::AtomId::new(0)]),
         ..Default::default()
     };
     assert_eq!(
@@ -69,7 +69,7 @@ fn source_distinguishes_empty_roots_high_flags_and_count_absence() {
     );
     assert!(matches!(
         mol.fingerprint_layered_with_params(&P {
-            from_atoms: Some(vec![3]),
+            from_atoms: Some(vec![cosmolkit_model::AtomId::new(3)]),
             ..Default::default()
         }),
         Err(LayeredFingerprintError::InvalidArguments {

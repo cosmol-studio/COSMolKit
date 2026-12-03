@@ -1,7 +1,7 @@
 use crate::stereo_graph::{BondRows, GraphAdjacency, NeighborRows, StereoGraphAccess};
 // RDKit marker convention defined in dev/source_reproduction_protocol.md.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::sync::Arc;
 
 use cosmolkit_model::{
@@ -20,6 +20,97 @@ pub use cosmolkit_ringdecomposer::{
 };
 
 const MAX_BFSQ_SIZE: usize = 200_000;
+
+/// Group atom- or bond-index rows by shared membership, in source ring order.
+#[doc(hidden)]
+pub fn find_fused_ring_systems<Rows>(rings: Rows) -> Vec<Vec<usize>>
+where
+    Rows: ExactSizeIterator,
+    Rows::Item: IntoIterator<Item = usize>,
+{
+    // RDKit✔️✔️: VECT_INT_VECT findFusedRingSystems(const VECT_INT_VECT &rings) {
+    // RDKit✔️✔️:   const auto nRings = rdcast<int>(rings.size());
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   // Union-find over ring indices. Each set is labeled by its lowest ring
+    // RDKit✔️✔️:   // index, so systems come out ordered by their first ring.
+    // RDKit✔️✔️:   INT_VECT parent(nRings);
+    // RDKit✔️✔️:   std::iota(parent.begin(), parent.end(), 0);
+    // RDKit✔️✔️:   auto findRoot = [&parent](int ringIdx) {
+    // RDKit✔️✔️:     while (parent[ringIdx] != ringIdx) {
+    // RDKit✔️✔️:       parent[ringIdx] = parent[parent[ringIdx]];
+    // RDKit✔️✔️:       ringIdx = parent[ringIdx];
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     return ringIdx;
+    // RDKit✔️✔️:   };
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   // for each atom/bond, the first ring containing it
+    // RDKit✔️✔️:   INT_VECT firstRingWith;
+    // RDKit✔️✔️:   for (int ringIdx = 0; ringIdx < nRings; ++ringIdx) {
+    // RDKit✔️✔️:     for (auto idx : rings[ringIdx]) {
+    // RDKit✔️✔️:       if (idx >= rdcast<int>(firstRingWith.size())) {
+    // RDKit✔️✔️:         firstRingWith.resize(idx + 1, -1);
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       if (firstRingWith[idx] < 0) {
+    // RDKit✔️✔️:         firstRingWith[idx] = ringIdx;
+    // RDKit✔️✔️:       } else {
+    // RDKit✔️✔️:         const auto root1 = findRoot(ringIdx);
+    // RDKit✔️✔️:         const auto root2 = findRoot(firstRingWith[idx]);
+    // RDKit✔️✔️:         parent[std::max(root1, root2)] = std::min(root1, root2);
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   VECT_INT_VECT res;
+    // RDKit✔️✔️:   INT_VECT systemIdx(nRings, -1);
+    // RDKit✔️✔️:   for (int ringIdx = 0; ringIdx < nRings; ++ringIdx) {
+    // RDKit✔️✔️:     auto &sysIdx = systemIdx[findRoot(ringIdx)];
+    // RDKit✔️✔️:     if (sysIdx < 0) {
+    // RDKit✔️✔️:       sysIdx = rdcast<int>(res.size());
+    // RDKit✔️✔️:       res.emplace_back();
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     res[sysIdx].push_back(ringIdx);
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   return res;
+    // RDKit✔️✔️: }
+    // Streaming typed row projections avoid copying all atom/bond rows.
+    // The source's path-halving, minimum-root union and index-ordered output
+    // need O(rings + largest member index) memory, with no all-pairs graph.
+    fn find_root(parent: &mut [usize], mut ring: usize) -> usize {
+        while parent[ring] != ring {
+            parent[ring] = parent[parent[ring]];
+            ring = parent[ring];
+        }
+        ring
+    }
+    let count = rings.len();
+    let mut parent: Vec<_> = (0..count).collect();
+    let mut first_ring_with = Vec::new();
+    for (ring, members) in rings.enumerate() {
+        for member in members {
+            if member >= first_ring_with.len() {
+                first_ring_with.resize(member + 1, usize::MAX);
+            }
+            if first_ring_with[member] == usize::MAX {
+                first_ring_with[member] = ring;
+            } else {
+                let first = find_root(&mut parent, ring);
+                let second = find_root(&mut parent, first_ring_with[member]);
+                parent[first.max(second)] = first.min(second);
+            }
+        }
+    }
+    let mut systems = Vec::<Vec<usize>>::new();
+    let mut system_index = vec![usize::MAX; count];
+    for ring in 0..count {
+        let index = &mut system_index[find_root(&mut parent, ring)];
+        if *index == usize::MAX {
+            *index = systems.len();
+            systems.push(Vec::new());
+        }
+        systems[*index].push(ring);
+    }
+    systems
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RingFindType {
@@ -274,7 +365,7 @@ impl RingInfo {
                     .iter()
                     .skip(d.graph().node_count())
                     .any(|row| !row.is_empty())
-                || checked_relevant_cycle_count(d.relevant_cycle_count()).ok()
+                || checked_relevant_cycle_count(d.relevant_cycle_count(), d.urf_count()).ok()
                     != self.relevant_cycle_count
                 || d.urf_count() != self.atom_ring_families.len()
                 || d.urfs()
@@ -1091,20 +1182,90 @@ impl RingInfo {
     }
 
     pub fn num_relevant_cycles(&self) -> Result<usize, RingFindingError> {
-        // BEGIN RDKIT CPP FUNCTION RingInfo::numRelevantCycles
         // RDKit✔️✔️: unsigned int RingInfo::numRelevantCycles() const {
         // RDKit✔️✔️:   PRECONDITION(df_init, "RingInfo not initialized");
-        // RDKit✔️✔️:   return rdcast<unsigned int>(RDL_getNofRC(dp_urfData.get()));
+        // RDKit✔️✔️:   if (!dp_urfData) {
+        // RDKit✔️✔️:     BOOST_LOG(rdWarningLog) << "URF data not initialized" << std::endl;
+        // RDKit✔️✔️:     return 0;
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   auto nURF = RDL_getNofURF(dp_urfData.get());
+        // RDKit✔️✔️:   // RDL counts the cycles as a double, which can be far larger than an
+        // RDKit✔️✔️:   // unsigned int (and is RDL_INVALID_RC_COUNT on failure). Check the range
+        // RDKit✔️✔️:   // before converting: converting an out-of-range double is undefined.
+        // RDKit✔️✔️:   const auto nRC = RDL_getNofRC(dp_urfData.get());
+        // RDKit✔️✔️:   if (nRC < nURF || nRC >= std::numeric_limits<unsigned int>::max()) {
+        // RDKit✔️✔️:     throw ValueErrorException(
+        // RDKit✔️✔️:         "Problems in RDL: Number of relevant cycles is invalid");
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   return rdcast<unsigned int>(nRC);
         // RDKit✔️✔️: };
-        // END RDKIT CPP FUNCTION RingInfo::numRelevantCycles
         debug_assert!(self.initialized, "RingInfo not initialized");
-        // COSMolKit stores the URF relevant-cycle count only when
-        // `find_ring_families()` materialized URF data. Calling this on a
-        // RingInfo without that cache is an explicit unsupported branch.
-        self.relevant_cycle_count
-            .ok_or(RingFindingError::UnsupportedBranch {
-                reason: "URF relevant-cycle data is not modeled",
-            })
+        // Legacy CK archives can retain materialized counts without RDL state.
+        let Some(decomposition) = &self.decomposition else {
+            return Ok(self.relevant_cycle_count.unwrap_or(0));
+        };
+        checked_relevant_cycle_count(
+            decomposition.relevant_cycle_count(),
+            decomposition.urfs().len(),
+        )
+    }
+
+    fn atom_relevant_cycles(&self) -> Result<Vec<Vec<usize>>, RingFindingError> {
+        // RDKit✔️✔️: std::vector<std::vector<int>> RingInfo::atomRelevantCycles() const {
+        // RDKit✔️✔️:   PRECONDITION(df_init, "RingInfo not initialized");
+        // RDKit✔️✔️:   if (!dp_urfData) {
+        // RDKit✔️✔️:     BOOST_LOG(rdWarningLog) << "URF data not initialized" << std::endl;
+        // RDKit✔️✔️:     return {};
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:   size_t nURF = RDL_getNofURF(dp_urfData.get());
+        // RDKit✔️✔️:   auto nRC = RDL_getNofRC(dp_urfData.get());
+        // RDKit✔️✔️:   auto maxAllowed = MAX_SYMMETRIZED_RINGS + nURF;
+        // RDKit✔️✔️:   if (nRC > maxAllowed) {
+        // RDKit✔️✔️:     BOOST_LOG(rdWarningLog)
+        // RDKit✔️✔️:         << "Number of relevant cycles truncated to " << maxAllowed
+        // RDKit✔️✔️:         << ". Symmetric rings will not be correct." << std::endl;
+        // RDKit✔️✔️:     return truncatedRelevantCycles(dp_urfData.get(), maxAllowed);
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:   std::vector<std::vector<int>> res;
+        // RDKit✔️✔️:   res.reserve(nRC);
+        // RDKit✔️✔️:   RDL_cycleIterator *it = RDL_getRCyclesIterator(dp_urfData.get());
+        // RDKit✔️✔️:   while (!RDL_cycleIteratorAtEnd(it) && res.size() < nRC) {
+        // RDKit✔️✔️:     auto cycle = RDL_cycleIteratorGetCycle(it);
+        // RDKit✔️✔️:     res.push_back(RingUtils::rdlCycleToAtomRing(cycle));
+        // RDKit✔️✔️:     RDL_deleteCycle(cycle);
+        // RDKit✔️✔️:     RDL_cycleIteratorNext(it);
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   RDL_deleteCycleIterator(it);
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:   // The RDL code gives rings ordered by size within each disconnected fragment
+        // RDKit✔️✔️:   // of the molecule, but doesn't do the sort across fragments. We need to sort
+        // RDKit✔️✔️:   // to make sure the rings go from smallest to largest size.
+        // RDKit✔️✔️:   std::ranges::sort(res, MolOps::details::ringComparer);
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:   return res;
+        // RDKit✔️✔️: }
+        debug_assert!(self.initialized, "RingInfo not initialized");
+        let Some(decomposition) = &self.decomposition else {
+            return Ok(Vec::new());
+        };
+        let count = decomposition.relevant_cycle_count();
+        let max_allowed = 10_000 + decomposition.urfs().len();
+        if count > max_allowed as f64 {
+            return Ok(truncated_relevant_cycles(decomposition, max_allowed));
+        }
+        // The immutable decomposition validates a finite, nonnegative integer
+        // count at construction. This branch additionally bounds it by the
+        // source cap; it is not the unsigned numRelevantCycles query.
+        let mut rings = Vec::with_capacity(count as usize);
+        rings.extend(
+            rdl_state::relevant_cycles(decomposition)
+                .take(count as usize)
+                .map(|cycle| rdl_cycle_to_atom_ring(decomposition, &cycle)),
+        );
+        rings.sort_unstable_by(|left, right| compare_atom_ring_rows(left, right));
+        Ok(rings)
     }
 
     #[must_use]
@@ -1573,13 +1734,94 @@ fn symmetrize_sssr_source_context(
             include_hydrogen_bonds,
         )?;
     }
-    let decomposition = Arc::clone(info.decomposition.as_ref().expect("calculated source RDL"));
-    for cycle in rdl_state::relevant_cycles(&decomposition) {
-        let ring = rdl_cycle_to_atom_ring(&decomposition, &cycle);
+    for ring in info.atom_relevant_cycles()? {
         let bonds = convert_to_bonds(context, &ring, |atom| *atom, BondId::index)?;
         info.add_ring(&ring, &bonds)?;
     }
     Ok(())
+}
+
+fn truncated_relevant_cycles(
+    decomposition: &cosmolkit_model::ring_decomposition::RingDecomposition,
+    max_allowed: usize,
+) -> Vec<Vec<usize>> {
+    // RDKit✔️✔️: std::vector<std::vector<int>> truncatedRelevantCycles(
+    // RDKit✔️✔️:     const RDL_data *urfData, const unsigned int maxAllowed) {
+    // RDKit✔️✔️:   std::vector<std::vector<int>> res;
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   RDL_cycle **sssr = nullptr;
+    // RDKit✔️✔️:   auto sssrSize = RDL_getSSSR(urfData, &sssr);
+    // RDKit✔️✔️:   if (sssrSize == RDL_INVALID_RESULT) {
+    // RDKit✔️✔️:     throw ValueErrorException("Failed finding a SSSR for the mol.");
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   auto vectHash = [](const std::vector<int> &v) {
+    // RDKit✔️✔️:     std::hash_result_t seed = 1;
+    // RDKit✔️✔️:     gboost::hash_range(seed, v.begin(), v.end());
+    // RDKit✔️✔️:     return seed;
+    // RDKit✔️✔️:   };
+    // RDKit✔️✔️:   std::unordered_set<std::vector<int>, decltype(vectHash)> sssrRings(0,
+    // RDKit✔️✔️:                                                                      vectHash);
+    // RDKit✔️✔️:   // keep the SSSR rings first
+    // RDKit✔️✔️:   res.reserve(maxAllowed);
+    // RDKit✔️✔️:   for (unsigned int i = 0; i < sssrSize; ++i) {
+    // RDKit✔️✔️:     auto ring = RingUtils::rdlCycleToAtomRing(sssr[i]);
+    // RDKit✔️✔️:     sssrRings.insert(ring);
+    // RDKit✔️✔️:     res.push_back(std::move(ring));
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   RDL_deleteCycles(sssr, sssrSize);
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   // add additional relevant cycles up to the maximum allowed
+    // RDKit✔️✔️:   RDL_cycleIterator *it = RDL_getRCyclesIterator(urfData);
+    // RDKit✔️✔️:   while (!RDL_cycleIteratorAtEnd(it) && res.size() < maxAllowed) {
+    // RDKit✔️✔️:     auto cycle = RDL_cycleIteratorGetCycle(it);
+    // RDKit✔️✔️:     auto r = RingUtils::rdlCycleToAtomRing(cycle);
+    // RDKit✔️✔️:     if (!sssrRings.count(r)) {
+    // RDKit✔️✔️:       res.push_back(std::move(r));
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     RDL_deleteCycle(cycle);
+    // RDKit✔️✔️:     RDL_cycleIteratorNext(it);
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   RDL_deleteCycleIterator(it);
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   // The RDL code gives rings ordered by size within each disconnected fragment
+    // RDKit✔️✔️:   // of the molecule, but doesn't do the sort across fragments. We need to sort
+    // RDKit✔️✔️:   // to make sure the rings go from smallest to largest size.
+    // RDKit✔️✔️:   std::ranges::sort(res, MolOps::details::ringComparer);
+    // RDKit✔️✔️:   return res;
+    // RDKit✔️✔️: }
+    // The existing RDL basis implementation supplies source-ordered SSSR rows;
+    // Pinned RDL 7b162978 RDL_getSSSR returns RDL_INVALID_RESULT only for a
+    // null data pointer; this borrowed, validated decomposition cannot be null.
+    // only bounded additional relevant cycles are streamed. Membership never
+    // iterates the hash set, so hash seeding cannot affect output order.
+    let mut rings = Vec::with_capacity(max_allowed);
+    let mut sssr = HashSet::new();
+    for cycle in rdl_state::smallest_ring_basis(decomposition) {
+        let ring = rdl_cycle_to_atom_ring(decomposition, &cycle);
+        sssr.insert(ring.clone());
+        rings.push(ring);
+    }
+    let mut cycles = rdl_state::relevant_cycles(decomposition);
+    while rings.len() < max_allowed {
+        let Some(cycle) = cycles.next() else { break };
+        let ring = rdl_cycle_to_atom_ring(decomposition, &cycle);
+        if !sssr.contains(&ring) {
+            rings.push(ring);
+        }
+    }
+    rings.sort_unstable_by(|left, right| compare_atom_ring_rows(left, right));
+    rings
+}
+
+fn compare_atom_ring_rows(left: &[usize], right: &[usize]) -> std::cmp::Ordering {
+    // RDKit✔️✔️: bool ringComparer(const std::vector<int> &v1, const std::vector<int> &v2) {
+    // RDKit✔️✔️:   if (v1.size() == v2.size()) {
+    // RDKit✔️✔️:     return v1 < v2;
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   return v1.size() < v2.size();
+    // RDKit✔️✔️: }
+    left.len().cmp(&right.len()).then_with(|| left.cmp(right))
 }
 
 fn rdl_cycle_to_atom_ring(
@@ -1802,7 +2044,7 @@ fn find_sssr_reference_from_context(
     for cycle in rdl_state::smallest_ring_basis(decomposition) {
         output.push(rdl_cycle_to_atom_ring(decomposition, &cycle));
     }
-    output.sort_by(|left, right| left.len().cmp(&right.len()).then_with(|| left.cmp(right)));
+    output.sort_by(|left, right| compare_atom_ring_rows(left, right));
     store_rings_info(context, output, source_rings)?;
     Ok(output.len() as i32)
 }
@@ -1894,6 +2136,118 @@ fn find_sssr_from_context(
         include_hydrogen_bonds,
     )?;
     Ok(info)
+}
+
+/// Remap ordinary ring rows and rebuild previously initialized families after
+/// a validated complete atom permutation; bond indices/order stay unchanged.
+#[doc(hidden)]
+pub fn renumber_ring_state(
+    topology: &TopologyBlock,
+    rings: Option<&RingInfo>,
+    families: Option<&RingInfo>,
+    old_to_new: &[Option<AtomId>],
+) -> Result<(Option<RingInfo>, Option<RingInfo>), RingFindingError> {
+    // RDKit✔️✔️:   const RingInfo *oRings = mol.getRingInfo();
+    // RDKit✔️✔️:   if (oRings && oRings->isInitialized()) {
+    // RDKit✔️✔️:     RingInfo *nRings = res->getRingInfo();
+    // RDKit✔️✔️:     nRings->reset();
+    // RDKit✔️✔️:     nRings->initialize(oRings->getRingType());
+    // RDKit✔️✔️:     for (unsigned int i = 0; i < oRings->numRings(); ++i) {
+    // RDKit✔️✔️:       const INT_VECT &oRing = oRings->atomRings()[i];
+    // RDKit✔️✔️:       INT_VECT nRing(oRing.size());
+    // RDKit✔️✔️:       for (unsigned int j = 0; j < oRing.size(); ++j) {
+    // RDKit✔️✔️:         nRing[j] = revOrder[oRing[j]];
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       nRings->addRing(nRing, oRings->bondRings()[i]);
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     // the ring families were computed from the original indexing, so
+    // RDKit✔️✔️:     // recompute them on the renumbered graph rather than copying;
+    // RDKit✔️✔️:     // stereo perception needs them for fused/bridged systems
+    // RDKit✔️✔️:     // (github #9629)
+    // RDKit✔️✔️:     if (oRings->areRingFamiliesInitialized()) {
+    // RDKit✔️✔️:       // recover the bond selection the original families were computed
+    // RDKit✔️✔️:       // with: a dative or hydrogen bond inside a family can only be there
+    // RDKit✔️✔️:       // if that bond type was included; if none is present, excluding it
+    // RDKit✔️✔️:       // gives identical families
+    // RDKit✔️✔️:       bool includeDativeBonds = false;
+    // RDKit✔️✔️:       bool includeHydrogenBonds = false;
+    // RDKit✔️✔️:       for (const auto &fam : oRings->bondRingFamilies()) {
+    // RDKit✔️✔️:         for (auto bidx : fam) {
+    // RDKit✔️✔️:           const auto bt = mol.getBondWithIdx(bidx)->getBondType();
+    // RDKit✔️✔️:           includeDativeBonds = includeDativeBonds || isDative(bt);
+    // RDKit✔️✔️:           includeHydrogenBonds = includeHydrogenBonds || bt == Bond::HYDROGEN;
+    // RDKit✔️✔️:         }
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       findRingFamilies(*res, includeDativeBonds, includeHydrogenBonds);
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // The live owner keeps ordinary rings and explicit families separately.
+    // Only typed detached state crosses this boundary. The mapped topology's
+    // unchanged bond ordering permits the same family bond-type inspection.
+    let mut remapped = if let Some(source) = rings.filter(|r| r.is_initialized()) {
+        let mut result = RingInfo::new(
+            source.find_type(),
+            topology.atoms.len(),
+            topology.bonds.len(),
+        );
+        for (atoms, bonds) in source.atom_rings().iter().zip(source.bond_rings()) {
+            let atoms = atoms
+                .iter()
+                .map(|atom| {
+                    old_to_new
+                        .get(atom.index())
+                        .copied()
+                        .flatten()
+                        .map(AtomId::index)
+                        .ok_or(RingFindingError::RingAtomOutOfRange {
+                            atom: atom.index(),
+                            atom_count: old_to_new.len(),
+                        })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let bonds = bonds.iter().map(|bond| bond.index()).collect::<Vec<_>>();
+            result.add_ring(&atoms, &bonds)?;
+        }
+        Some(result)
+    } else {
+        None
+    };
+    let mut rebuilt = None;
+    for (source, output) in [(rings, &mut remapped), (families, &mut rebuilt)] {
+        let Some(source) = source.filter(|r| r.are_ring_families_initialized()) else {
+            continue;
+        };
+        let mut params = RingSearchParams::default();
+        for family in source.bond_ring_families() {
+            for bond in family {
+                let order = topology
+                    .bonds
+                    .get(bond.index())
+                    .ok_or(RingFindingError::RingBondOutOfRange {
+                        bond: bond.index(),
+                        bond_count: topology.bonds.len(),
+                    })?
+                    .order();
+                params.include_dative_bonds |= is_dative_bond_order(order);
+                params.include_hydrogen_bonds |= order == BondOrder::Hydrogen;
+            }
+        }
+        let result = output.get_or_insert_with(|| {
+            RingInfo::new(
+                RingFindType::OtherOrUnknown,
+                topology.atoms.len(),
+                topology.bonds.len(),
+            )
+        });
+        find_ring_families_into(
+            topology.atoms.len(),
+            BondRows::Concrete(&topology.bonds),
+            result,
+            params.include_dative_bonds,
+            params.include_hydrogen_bonds,
+        )?;
+    }
+    Ok((remapped, rebuilt))
 }
 
 pub fn fast_find_rings_from_parts(
@@ -2047,12 +2401,20 @@ fn find_ring_families_into(
     let decomposition = Arc::new(rdl_state::into_model(
         cosmolkit_ringdecomposer::RingDecomposition::calculate(graph)?,
     ));
-    let relevant_cycle_count = checked_relevant_cycle_count(decomposition.relevant_cycle_count())?;
+    let relevant_cycle_count = checked_relevant_cycle_count(
+        decomposition.relevant_cycle_count(),
+        decomposition.urfs().len(),
+    )
+    .ok();
     // RDKit✔️✔️:   mol.getRingInfo()->dp_urfData.reset(urfdata, &RDL_deleteData);
     // Move one immutable decomposition into the cache, never deep-copy its
     // shortest paths or enumerate all relevant cycles during family finding.
     info.decomposition = Some(Arc::clone(&decomposition));
-    info.relevant_cycle_count = Some(relevant_cycle_count);
+    // The additive archive slot only represents source unsigned results.
+    // Preserve the authoritative raw count in the decomposition when that
+    // slot cannot represent it. num_relevant_cycles validates on request;
+    // findRingFamilies itself does not call that unsigned query upstream.
+    info.relevant_cycle_count = relevant_cycle_count;
     // A persisted pre-RDL snapshot can retain explicit family rows without
     // internal decomposition. Replace those rows, rather than append duplicates.
     info.atom_ring_families.clear();
@@ -2097,12 +2459,23 @@ fn find_ring_families_into(
     Ok(())
 }
 
-fn checked_relevant_cycle_count(count: f64) -> Result<usize, RingFindingError> {
-    // RDKit's `rdcast<unsigned int>(RDL_getNofRC(...))` rejects values that
-    // cannot be represented by the source return type. Rust float-to-integer
-    // casts saturate or truncate, so reproduce the implicit source boundary
-    // explicitly before conversion.
-    if !count.is_finite() || count < 0.0 || count.fract() != 0.0 || count > f64::from(u32::MAX) {
+fn checked_relevant_cycle_count(
+    count: f64,
+    unique_families: usize,
+) -> Result<usize, RingFindingError> {
+    // RDKit✔️✔️: const auto nRC = RDL_getNofRC(dp_urfData.get());
+    // RDKit✔️✔️: if (nRC < nURF || nRC >= std::numeric_limits<unsigned int>::max()) {
+    // RDKit✔️✔️:   throw ValueErrorException(
+    // RDKit✔️✔️:       "Problems in RDL: Number of relevant cycles is invalid");
+    // RDKit✔️✔️: }
+    // RDKit✔️✔️: return rdcast<unsigned int>(nRC);
+    // The CK decomposition also rejects nonfinite/fractional persisted counts;
+    // retain that typed validity guard before narrowing instead of saturating.
+    if !count.is_finite()
+        || count < unique_families as f64
+        || count.fract() != 0.0
+        || count >= f64::from(u32::MAX)
+    {
         return Err(RingFindingError::RelevantCycleCountOutOfRange);
     }
     Ok(count as u32 as usize)
@@ -2112,12 +2485,175 @@ fn checked_relevant_cycle_count(count: f64) -> Result<usize, RingFindingError> {
 mod relevant_cycle_count_tests {
     use super::{RingFindingError, checked_relevant_cycle_count};
 
+    fn rdkit093_ring_graph(cycle_sizes: &[usize], linked: bool) -> cosmolkit_model::TopologyBlock {
+        use cosmolkit_model::{
+            Atom, AtomId, AtomSpec, Bond, BondId, BondSpec, Element, TopologyBlock,
+        };
+        let n: usize = cycle_sizes.iter().sum();
+        let atoms = (0..n)
+            .map(|i| Atom::from_spec(AtomId::new(i), AtomSpec::new(Element::C)))
+            .collect();
+        let mut edges = Vec::new();
+        let mut base = 0;
+        for (ring, &size) in cycle_sizes.iter().enumerate() {
+            if linked && ring > 0 {
+                edges.push((base - 3, base));
+            }
+            for i in 0..size {
+                edges.push((base + i, base + (i + 1) % size));
+            }
+            base += size;
+        }
+        if linked {
+            edges.push((base - 3, 0));
+        }
+        let bonds = edges
+            .into_iter()
+            .enumerate()
+            .map(|(i, (a, b))| {
+                Bond::from_spec(
+                    BondId::new(i),
+                    BondSpec::new(AtomId::new(a), AtomId::new(b), super::BondOrder::Single),
+                )
+            })
+            .collect();
+        TopologyBlock::try_from_parts(atoms, bonds, vec![], vec![]).unwrap()
+    }
+
     #[test]
-    fn checked_relevant_cycle_count_accepts_zero_and_source_maximum() {
-        assert_eq!(checked_relevant_cycle_count(0.0), Ok(0));
+    fn rdkit093_rings_disconnected_global_order_and_absent_families() {
+        use super::*;
+        let absent = RingInfo::new(RingFindType::Sssr, 0, 0);
+        assert_eq!(absent.num_relevant_cycles().unwrap(), 0);
+        assert!(absent.atom_relevant_cycles().unwrap().is_empty());
         assert_eq!(
-            checked_relevant_cycle_count(f64::from(u32::MAX)),
-            Ok(u32::MAX as usize)
+            checked_relevant_cycle_count(1.0, 2),
+            Err(RingFindingError::RelevantCycleCountOutOfRange)
+        );
+        // Source: C1CCCCC1.C1CC1.C1CCCC1.C1CCC1. Component order must
+        // not override the global size/lexical ordering of relevant cycles.
+        let graph = rdkit093_ring_graph(&[6, 3, 5, 4], false);
+        let mut rings = find_ring_families(&graph, &Default::default()).unwrap();
+        symmetrized_sssr_with_existing(&graph, &mut rings, false, &Default::default()).unwrap();
+        assert_eq!(
+            rings.atom_rings().iter().map(Vec::len).collect::<Vec<_>>(),
+            vec![3, 4, 5, 6]
+        );
+        assert_eq!(rings.num_relevant_cycles().unwrap(), 4);
+
+        // The limit includes nURF. It is not an arbitrary total-ring cap:
+        // more than 10000 independent rings must all remain available.
+        let graph = rdkit093_ring_graph(&vec![3; 10_002], false);
+        let rings = symmetrize_sssr_with_options_from_parts(
+            graph.atoms.len(),
+            &graph.bonds,
+            &graph.adjacency,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(rings.num_ring_families(), 10_002);
+        assert_eq!(rings.num_relevant_cycles().unwrap(), 10_002);
+        assert_eq!(rings.num_rings(), 10_002);
+    }
+
+    #[test]
+    fn rdkit093_rings_bounded_cycles_retain_sssr_and_raw_overflow_count() {
+        use super::*;
+        // GraphMol/ring_systems_test.cpp: C12CCC(CC1), repeated -C1CCC(CC1),
+        // then -C1CCC2(CC1). These small graphs have exponentially many
+        // relevant cycles, so enumeration must be bounded, not materialized.
+        for repetitions in [20, 31] {
+            let mut graph = rdkit093_ring_graph(&vec![6; repetitions + 2], true);
+            if repetitions == 20 {
+                // The extra eight-member SSSR ring must survive clipping
+                // despite occurring after millions of long-cycle candidates.
+                let extra = rdkit093_ring_graph(&[8], false);
+                let start = graph.atoms.len();
+                let mut atoms = graph.atoms.clone();
+                atoms.extend(
+                    extra
+                        .atoms
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, atom)| atom.with_id(cosmolkit_model::AtomId::new(start + i))),
+                );
+                let mut bonds = graph.bonds.clone();
+                for bond in extra.bonds {
+                    bonds.push(cosmolkit_model::Bond::from_spec(
+                        cosmolkit_model::BondId::new(bonds.len()),
+                        cosmolkit_model::BondSpec::new(
+                            cosmolkit_model::AtomId::new(start + bond.begin().index()),
+                            cosmolkit_model::AtomId::new(start + bond.end().index()),
+                            BondOrder::Single,
+                        ),
+                    ));
+                }
+                graph =
+                    cosmolkit_model::TopologyBlock::try_from_parts(atoms, bonds, vec![], vec![])
+                        .unwrap();
+            }
+            let mut rings = find_ring_families(&graph, &Default::default()).unwrap();
+            let families = repetitions + 3 + usize::from(repetitions == 20);
+            assert_eq!(rings.num_ring_families(), families);
+            if repetitions == 20 {
+                assert_eq!(rings.num_relevant_cycles().unwrap(), 4_194_327);
+            } else {
+                assert_eq!(
+                    rings.num_relevant_cycles(),
+                    Err(RingFindingError::RelevantCycleCountOutOfRange)
+                );
+            }
+            let decomposition = rings.decomposition.as_ref().unwrap();
+            let basis: Vec<_> = rdl_state::smallest_ring_basis(decomposition)
+                .iter()
+                .map(|cycle| rdl_cycle_to_atom_ring(decomposition, cycle))
+                .collect();
+            symmetrized_sssr_with_existing(&graph, &mut rings, false, &Default::default()).unwrap();
+            assert_eq!(rings.num_rings(), 10_000 + families);
+            let rows: Vec<Vec<usize>> = rings
+                .atom_rings()
+                .iter()
+                .map(|row| row.iter().map(|atom| atom.index()).collect())
+                .collect();
+            assert!(basis.iter().all(|ring| rows.contains(ring)));
+            assert!(
+                rows.windows(2)
+                    .all(|pair| compare_atom_ring_rows(&pair[0], &pair[1])
+                        != std::cmp::Ordering::Greater)
+            );
+            if repetitions == 20 {
+                assert_eq!(rows[22], (132..140).collect::<Vec<_>>());
+            }
+        }
+    }
+
+    #[test]
+    fn rdkit093_fused_incidence_groups_preserve_index_order() {
+        // Transitive sharing used to visit 0,3,2,1 in DFS order. The source's
+        // minimum-root union/find emits 0,1,2,3, including empty singleton rows.
+        let rows = [
+            vec![1],
+            vec![2],
+            vec![2, 3],
+            vec![3, 1],
+            vec![],
+            vec![9],
+            vec![9],
+        ];
+        assert_eq!(
+            super::find_fused_ring_systems(rows.iter().map(|row| row.iter().copied())),
+            vec![vec![0, 1, 2, 3], vec![4], vec![5, 6]]
+        );
+        assert!(super::find_fused_ring_systems(std::iter::empty::<[usize; 0]>()).is_empty());
+    }
+
+    #[test]
+    fn checked_relevant_cycle_count_accepts_zero_and_exclusive_source_boundary() {
+        assert_eq!(checked_relevant_cycle_count(0.0, 0), Ok(0));
+        assert_eq!(
+            checked_relevant_cycle_count(f64::from(u32::MAX - 1), 0),
+            Ok((u32::MAX - 1) as usize)
         );
     }
 
@@ -2129,10 +2665,11 @@ mod relevant_cycle_count_tests {
             f64::INFINITY,
             f64::NEG_INFINITY,
             f64::NAN,
+            f64::from(u32::MAX),
             f64::from(u32::MAX) + 1.0,
         ] {
             assert_eq!(
-                checked_relevant_cycle_count(count),
+                checked_relevant_cycle_count(count, 0),
                 Err(RingFindingError::RelevantCycleCountOutOfRange),
                 "count {count:?} must not be truncated or saturated"
             );

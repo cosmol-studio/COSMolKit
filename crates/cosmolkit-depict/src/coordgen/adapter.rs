@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 pub(crate) struct Input<'a> {
     pub topology: &'a TopologyBlock,
     pub properties: &'a MoleculeProperties,
-    pub coordinate_map: &'a BTreeMap<usize, [f64; 2]>,
+    pub coordinate_map: &'a BTreeMap<cosmolkit_model::AtomId, [f64; 2]>,
     pub template: Option<&'a CoordGenTemplate>,
     pub params: &'a CoordGenParams,
     pub ring_info: Option<&'a RingInfo>,
@@ -161,12 +161,16 @@ pub(crate) fn generate(input: Input<'_>) -> Result<Output, AdapterError> {
         let a = g.add_atom(c);
         g.atoms[a.0].atomic_number = atom.atomic_number() as i32;
         g.atoms[a.0].charge = atom.formal_charge() as i32;
-        if mapping.is_some() || input.coordinate_map.contains_key(&index) {
+        if mapping.is_some()
+            || input
+                .coordinate_map
+                .contains_key(&cosmolkit_model::AtomId::new(index))
+        {
             g.atoms[a.0].constrained = input.params.constrained;
             g.atoms[a.0].fixed = input.params.fixed;
             if let Some(mapping) = mapping {
                 for (query, &target) in mapping.atom_mapping.iter().enumerate() {
-                    if target == index {
+                    if target.index() == index {
                         let coords =
                             input.template.expect("source matched template").coordinates[query];
                         g.atoms[a.0].template_coordinates =
@@ -175,7 +179,7 @@ pub(crate) fn generate(input: Input<'_>) -> Result<Output, AdapterError> {
                     }
                 }
             } else {
-                let coords = input.coordinate_map[&index];
+                let coords = input.coordinate_map[&cosmolkit_model::AtomId::new(index)];
                 g.atoms[a.0].template_coordinates =
                     Point::new((coords[0] * scale) as f32, (coords[1] * scale) as f32);
             }
@@ -408,7 +412,7 @@ mod tests {
     }
     fn run(
         topology: &TopologyBlock,
-        map: &BTreeMap<usize, [f64; 2]>,
+        map: &BTreeMap<cosmolkit_model::AtomId, [f64; 2]>,
         params: &CoordGenParams,
     ) -> Output {
         generate(Input {
@@ -448,7 +452,7 @@ mod tests {
         };
         let out = run(
             &t,
-            &BTreeMap::from([(0, [9.0, 8.0]), (1, [7.0, 6.0])]),
+            &BTreeMap::from([(0.into(), [9.0, 8.0]), (1.into(), [7.0, 6.0])]),
             &params,
         );
         assert_eq!(out.coordinates, [[2.0, 3.0], [0.0, 0.0]]);
@@ -464,7 +468,7 @@ mod tests {
         let out = run(&t, &BTreeMap::new(), &params);
         let extra = run(
             &t,
-            &BTreeMap::from([(99, [7.0, 8.0])]),
+            &BTreeMap::from([(99.into(), [7.0, 8.0])]),
             &CoordGenParams::default(),
         );
         assert_eq!(out.coordinates, extra.coordinates);

@@ -24,58 +24,175 @@ pub(super) enum OptimizerError<E> {
     BadDirection,
 }
 
+struct HessianScratch {
+    scaled_xi: Vec<f64>,
+    scaled_hess_d_grad: Vec<f64>,
+    scaled_d_grad: Vec<f64>,
+    new_xi: Vec<f64>,
+}
+impl HessianScratch {
+    fn new(dim: usize) -> Self {
+        // RDKit✔️✔️: std::vector<double> scaledXi(dim);
+        // RDKit✔️✔️: std::vector<double> scaledHessDGrad(dim);
+        // RDKit✔️✔️: std::vector<double> scaledDGrad(dim);
+        // RDKit✔️✔️: std::vector<double> newXi(dim);
+        Self {
+            scaled_xi: vec![0.0; dim],
+            scaled_hess_d_grad: vec![0.0; dim],
+            scaled_d_grad: vec![0.0; dim],
+            new_xi: vec![0.0; dim],
+        }
+    }
+}
+fn symmetric_matrix_vector_multiply(
+    dim: usize,
+    matrix: &[f64],
+    vector: &[f64],
+    result: &mut [f64],
+    negate: bool,
+) {
+    // RDKit✔️✔️: inline void symmMatVecMul(unsigned int dim, const double *mat,
+    // RDKit✔️✔️:                           const double *vect, double *res, bool negate) {
+    // RDKit✔️✔️:   std::fill(res, res + dim, 0.0);
+    // RDKit✔️✔️:   for (unsigned int j = 0; j < dim; ++j) {
+    // RDKit✔️✔️:     const double *row = mat + static_cast<std::size_t>(j) * dim;
+    // RDKit✔️✔️:     const double vj = vect[j];
+    // RDKit✔️✔️:     if (negate) {
+    // RDKit✔️✔️:       for (unsigned int i = 0; i < dim; ++i) {
+    // RDKit✔️✔️:         res[i] -= row[i] * vj;
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:     } else {
+    // RDKit✔️✔️:       for (unsigned int i = 0; i < dim; ++i) {
+    // RDKit✔️✔️:         res[i] += row[i] * vj;
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
+    result.fill(0.0);
+    for j in 0..dim {
+        let row = &matrix[j * dim..(j + 1) * dim];
+        let value = vector[j];
+        if negate {
+            for i in 0..dim {
+                result[i] -= row[i] * value;
+            }
+        } else {
+            for i in 0..dim {
+                result[i] += row[i] * value;
+            }
+        }
+    }
+}
 fn update_inverse_hessian(
     dim: usize,
     inv_hessian: &mut [f64],
     d_grad: &mut [f64],
-    xi: &[f64],
+    xi: &mut Vec<f64>,
     hess_d_grad: &mut [f64],
+    gradient: &[f64],
+    scratch: &mut HessianScratch,
 ) {
-    // BEGIN RDKIT CPP FUNCTION BFGSOpt::minimize inverse-Hessian update
-    // RDKit✔️✔️: const double EPS = 3e-8;  //!< Default gradient tolerance in the minimizer
-    // RDKit✔️✔️: // compute hessian*dGrad:
-    // RDKit✔️✔️: double fac = 0, fae = 0, sumDGrad = 0, sumXi = 0;
-    // RDKit✔️✔️: for (unsigned int i = 0; i < dim; i++) {
-    // RDKit✔️✔️:   double *ivh = &(invHessian[i * dim]);
-    // RDKit✔️✔️:   double &hdgradi = hessDGrad[i];
-    // RDKit✔️✔️:   double *dgj = dGrad.data();
-    // RDKit✔️✔️:   hdgradi = 0.0;
-    // RDKit✔️✔️:   for (unsigned int j = 0; j < dim; ++j, ++ivh, ++dgj) {
-    // RDKit✔️✔️:     hdgradi += *ivh * *dgj;
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   fac += dGrad[i] * xi[i];
-    // RDKit✔️✔️:   fae += dGrad[i] * hessDGrad[i];
-    // RDKit✔️✔️:   sumDGrad += dGrad[i] * dGrad[i];
-    // RDKit✔️✔️:   sumXi += xi[i] * xi[i];
-    // RDKit✔️✔️: }
-    // RDKit✔️✔️: if (fac > sqrt(EPS * sumDGrad * sumXi)) {
-    // RDKit✔️✔️:   fac = 1.0 / fac;
-    // RDKit✔️✔️:   double fad = 1.0 / fae;
-    // RDKit✔️✔️:   for (unsigned int i = 0; i < dim; i++) {
-    // RDKit✔️✔️:     dGrad[i] = fac * xi[i] - fad * hessDGrad[i];
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   for (unsigned int i = 0; i < dim; i++) {
-    // RDKit✔️✔️:     unsigned int itab = i * dim;
-    // RDKit✔️✔️:     double pxi = fac * xi[i], hdgi = fad * hessDGrad[i],
-    // RDKit✔️✔️:            dgi = fae * dGrad[i];
-    // RDKit✔️✔️:     double *pxj = &(xi[i]), *hdgj = &(hessDGrad[i]), *dgj = &(dGrad[i]);
-    // RDKit✔️✔️:     for (unsigned int j = i; j < dim; ++j, ++pxj, ++hdgj, ++dgj) {
-    // RDKit✔️✔️:       invHessian[itab + j] += pxi * *pxj - hdgi * *hdgj + dgi * *dgj;
-    // RDKit✔️✔️:       invHessian[j * dim + i] = invHessian[itab + j];
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION BFGSOpt::minimize inverse-Hessian update
-
+    // RDKit❗✔️:     // BFGS inverse Hessian update.
+    // RDKit❗✔️:     bool haveNewDirection = false;
+    // RDKit❗✔️:     double fac = 0, fae = 0, sumDGrad = 0, sumXi = 0;
+    // RDKit❗✔️: #ifdef RDK_SVE_AVAILABLE
+    // RDKit❗✔️:     if (cpuHasSVE()) {
+    // RDKit❗✔️:       // SVE path: matrix-vector multiply and all four dot products computed in
+    // RDKit❗✔️:       // one vectorised pass, saving two additional O(dim) traversals compared
+    // RDKit❗✔️:       // to separate scalar dot-product calls.
+    // RDKit❗✔️:       sveHessianVecMul(dim, invHessian.data(), dGrad.data(), hessDGrad.data(),
+    // RDKit❗✔️:                        xi.data(), &fac, &fae, &sumDGrad, &sumXi);
+    // RDKit❗✔️:     } else
+    // RDKit❗✔️: #endif
+    // RDKit❗✔️:     {
+    // RDKit❗✔️:       // Scalar path: matrix-vector multiply followed by the dot products.
+    // RDKit❗✔️:       // The inverse Hessian is exactly symmetric, so we can sweep it row by
+    // RDKit❗✔️:       // row (accumulating into all elements of hessDGrad at once) instead of
+    // RDKit❗✔️:       // computing one long dot product per row. Each element of hessDGrad
+    // RDKit❗✔️:       // still sees its terms added in the same order, so the result is
+    // RDKit❗✔️:       // bit-for-bit identical, but the inner loop is now free of a serial
+    // RDKit❗✔️:       // dependency chain and can be vectorized.
+    // RDKit❗✔️:       symmMatVecMul(dim, invHessian.data(), dGrad.data(), hessDGrad.data(),
+    // RDKit❗✔️:                     false);
+    // RDKit❗✔️:       for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:         fac += dGrad[i] * xi[i];
+    // RDKit❗✔️:         fae += dGrad[i] * hessDGrad[i];
+    // RDKit❗✔️:         sumDGrad += dGrad[i] * dGrad[i];
+    // RDKit❗✔️:         sumXi += xi[i] * xi[i];
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:     if (fac > sqrt(EPS * sumDGrad * sumXi)) {
+    // RDKit❗✔️:       fac = 1.0 / fac;
+    // RDKit❗✔️:       double fad = 1.0 / fae;
+    // RDKit❗✔️:       for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:         dGrad[i] = fac * xi[i] - fad * hessDGrad[i];
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:
+    // RDKit❗✔️: #ifdef RDK_SVE_AVAILABLE
+    // RDKit❗✔️:       if (cpuHasSVE()) {
+    // RDKit❗✔️:         // SVE path: symmetric rank-1 update with FMA, exploiting symmetry to
+    // RDKit❗✔️:         // halve memory writes and FLOPs versus a full-matrix update
+    // RDKit❗✔️:         sveHessianRank1Update(dim, invHessian.data(), xi.data(),
+    // RDKit❗✔️:                               hessDGrad.data(), dGrad.data(), fac, fad, fae);
+    // RDKit❗✔️:       } else
+    // RDKit❗✔️: #endif
+    // RDKit❗✔️:       {
+    // RDKit❗✔️:         // Scalar path: element (i, j) of the update is computed with the
+    // RDKit❗✔️:         // factors of row min(i, j), exactly as the upper-triangle-plus-mirror
+    // RDKit❗✔️:         // formulation does, so the matrix stays exactly symmetric and the
+    // RDKit❗✔️:         // results are unchanged. Writing each row contiguously avoids the
+    // RDKit❗✔️:         // cache-unfriendly column writes of the mirror step.
+    // RDKit❗✔️:         // While each updated row is still in cache we also accumulate its
+    // RDKit❗✔️:         // contribution to the new search direction (-invHessian * grad, see
+    // RDKit❗✔️:         // symmMatVecMul), which saves a full pass over the matrix.
+    // RDKit❗✔️:         for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:           scaledXi[i] = fac * xi[i];
+    // RDKit❗✔️:           scaledHessDGrad[i] = fad * hessDGrad[i];
+    // RDKit❗✔️:           scaledDGrad[i] = fae * dGrad[i];
+    // RDKit❗✔️:         }
+    // RDKit❗✔️:         std::fill(newXi.begin(), newXi.end(), 0.0);
+    // RDKit❗✔️:         for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:           double *row = &(invHessian[i * dim]);
+    // RDKit❗✔️:           const double xii = xi[i], hdgradi = hessDGrad[i], dgradi = dGrad[i];
+    // RDKit❗✔️:           for (unsigned int j = 0; j < i; ++j) {
+    // RDKit❗✔️:             row[j] += scaledXi[j] * xii - scaledHessDGrad[j] * hdgradi +
+    // RDKit❗✔️:                       scaledDGrad[j] * dgradi;
+    // RDKit❗✔️:           }
+    // RDKit❗✔️:           const double pxi = scaledXi[i], hdgi = scaledHessDGrad[i],
+    // RDKit❗✔️:                        dgi = scaledDGrad[i];
+    // RDKit❗✔️:           for (unsigned int j = i; j < dim; ++j) {
+    // RDKit❗✔️:             row[j] += pxi * xi[j] - hdgi * hessDGrad[j] + dgi * dGrad[j];
+    // RDKit❗✔️:           }
+    // RDKit❗✔️:           const double gradi = grad[i];
+    // RDKit❗✔️:           for (unsigned int j = 0; j < dim; ++j) {
+    // RDKit❗✔️:             newXi[j] -= row[j] * gradi;
+    // RDKit❗✔️:           }
+    // RDKit❗✔️:         }
+    // RDKit❗✔️:         xi.swap(newXi);
+    // RDKit❗✔️:         haveNewDirection = true;
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:
+    // RDKit❗✔️:     if (!haveNewDirection) {
+    // RDKit❗✔️: #ifdef RDK_SVE_AVAILABLE
+    // RDKit❗✔️:       if (cpuHasSVE()) {
+    // RDKit❗✔️:         sveHessianVecMulNeg(dim, invHessian.data(), grad.data(), xi.data());
+    // RDKit❗✔️:       } else
+    // RDKit❗✔️: #endif
+    // RDKit❗✔️:       {
+    // RDKit❗✔️:         // xi = -invHessian * grad, see the comment on symmMatVecMul
+    // RDKit❗✔️:         symmMatVecMul(dim, invHessian.data(), grad.data(), xi.data(), true);
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:     }
+    // The modeled scalar path uses exactly symmetric matrices, matching the
+    // source constructor and every update. Per-output term order is unchanged.
+    // Four O(dim) buffers are reused; no per-iteration allocation is introduced.
+    symmetric_matrix_vector_multiply(dim, inv_hessian, d_grad, hess_d_grad, false);
     let mut fac = 0.0;
     let mut fae = 0.0;
     let mut sum_d_grad = 0.0;
     let mut sum_xi = 0.0;
     for i in 0..dim {
-        hess_d_grad[i] = 0.0;
-        for j in 0..dim {
-            hess_d_grad[i] += inv_hessian[i * dim + j] * d_grad[j];
-        }
         fac += d_grad[i] * xi[i];
         fae += d_grad[i] * hess_d_grad[i];
         sum_d_grad += d_grad[i] * d_grad[i];
@@ -87,18 +204,35 @@ fn update_inverse_hessian(
         for i in 0..dim {
             d_grad[i] = fac * xi[i] - fad * hess_d_grad[i];
         }
-
         for i in 0..dim {
-            let pxi = fac * xi[i];
-            let hdgi = fad * hess_d_grad[i];
-            let dgi = fae * d_grad[i];
+            scratch.scaled_xi[i] = fac * xi[i];
+            scratch.scaled_hess_d_grad[i] = fad * hess_d_grad[i];
+            scratch.scaled_d_grad[i] = fae * d_grad[i];
+        }
+        scratch.new_xi.fill(0.0);
+        for i in 0..dim {
+            let row = &mut inv_hessian[i * dim..(i + 1) * dim];
+            let xii = xi[i];
+            let hdi = hess_d_grad[i];
+            let dgi = d_grad[i];
+            for j in 0..i {
+                row[j] += scratch.scaled_xi[j] * xii - scratch.scaled_hess_d_grad[j] * hdi
+                    + scratch.scaled_d_grad[j] * dgi;
+            }
+            let pxi = scratch.scaled_xi[i];
+            let hdgi = scratch.scaled_hess_d_grad[i];
+            let dgi = scratch.scaled_d_grad[i];
             for j in i..dim {
-                let upper = i * dim + j;
-                inv_hessian[upper] += pxi * xi[j] - hdgi * hess_d_grad[j] + dgi * d_grad[j];
-                let updated = inv_hessian[upper];
-                inv_hessian[j * dim + i] = updated;
+                row[j] += pxi * xi[j] - hdgi * hess_d_grad[j] + dgi * d_grad[j];
+            }
+            let gi = gradient[i];
+            for j in 0..dim {
+                scratch.new_xi[j] -= row[j] * gi;
             }
         }
+        std::mem::swap(xi, &mut scratch.new_xi);
+    } else {
+        symmetric_matrix_vector_multiply(dim, inv_hessian, gradient, xi, true);
     }
 }
 
@@ -119,315 +253,210 @@ where
     Energy: FnMut(&mut Context, &mut [f64]) -> Result<f64, E>,
     Gradient: FnMut(&mut Context, &mut [f64], &mut [f64]) -> Result<f64, E>,
 {
-    // BEGIN RECOVERY GEO-02 SOURCE minimize
-    // RDKit❗❌: template <typename EnergyFunctor, typename GradientFunctor>
-    // RDKit❗❌: int minimize(unsigned int dim, double *pos, double gradTol,
-    // RDKit❗❌:              unsigned int &numIters, double &funcVal, EnergyFunctor func,
-    // RDKit❗❌:              GradientFunctor gradFunc, unsigned int snapshotFreq,
-    // RDKit❗❌:              RDKit::SnapshotVect *snapshotVect, double funcTol = TOLX,
-    // RDKit❗❌:              unsigned int maxIts = MAXITS) {
-    // RDKit❗❌:   RDUNUSED_PARAM(funcTol);
-    // RDKit❗❌:   PRECONDITION(pos, "bad input array");
-    // RDKit❗❌:   PRECONDITION(gradTol > 0, "bad tolerance");
-    // RDKit❗❌:
-    // RDKit❗❌:   std::vector<double> grad(dim);
-    // RDKit❗❌:   std::vector<double> dGrad(dim);
-    // RDKit❗❌:   std::vector<double> hessDGrad(dim);
-    // RDKit❗❌:   std::vector<double> xi(dim);
-    // RDKit❗❌:   std::vector<double> invHessian(dim * dim, 0);
-    // RDKit❗❌:   std::unique_ptr<double[]> newPos(new double[dim]);
-    // RDKit❗❌:   snapshotFreq = std::min(snapshotFreq, maxIts);
-    // RDKit❗❌:
-    // RDKit❗❌:   double fp = func(pos);
-    // RDKit❗❌:   gradFunc(pos, grad.data());
-    // RDKit❗❌:
-    // RDKit❗❌:   double sum = 0.0;
-    // RDKit❌❌: #ifdef RDK_SVE_AVAILABLE
-    // RDKit❌❌:   if (cpuHasSVE()) {
-    // RDKit❌❌:     // SVE path: initialise xi = -grad and compute ||pos||^2 in a single
-    // RDKit❌❌:     // vectorised pass.  The identity inverse Hessian is initialised separately
-    // RDKit❌❌:     // (scalar, O(dim)) since it is a simple diagonal write and does not benefit
-    // RDKit❌❌:     // from vectorisation over rows.
-    // RDKit❌❌:     sveInitXiAndSum(dim, grad.data(), xi.data(), pos, &sum);
-    // RDKit❌❌:     for (unsigned int i = 0; i < dim; i++) invHessian[i * dim + i] = 1.0;
-    // RDKit❌❌:   } else
-    // RDKit❌❌: #endif
-    // RDKit❗❌:   {
-    // RDKit❗❌:     // Scalar path: initialise the inverse Hessian to the identity matrix,
-    // RDKit❗❌:     // set the initial search direction xi = -grad (steepest descent step),
-    // RDKit❗❌:     // and accumulate ||pos||^2 to set an appropriate maximum step size.
-    // RDKit❗❌:     for (unsigned int i = 0; i < dim; i++) {
-    // RDKit❗❌:       unsigned int itab = i * dim;
-    // RDKit❗❌:       invHessian[itab + i] = 1.0;
-    // RDKit❗❌:       xi[i] = -grad[i];
-    // RDKit❗❌:       sum += pos[i] * pos[i];
-    // RDKit❗❌:     }
-    // RDKit❗❌:   }
-    // RDKit❗❌:   double maxStep = MAXSTEP * std::max(sqrt(sum), static_cast<double>(dim));
-    // RDKit❗❌:
-    // RDKit❗❌:   for (unsigned int iter = 1; iter <= maxIts; ++iter) {
-    // RDKit❗❌:     numIters = iter;
-    // RDKit❗❌:     int status = -1;
-    // RDKit❗❌:
-    // RDKit❗❌:     linearSearch(dim, pos, fp, grad.data(), xi.data(), newPos.get(), funcVal,
-    // RDKit❗❌:                  func, maxStep, status);
-    // RDKit❗❌:     CHECK_INVARIANT(status >= 0, "bad direction in linearSearch");
-    // RDKit❗❌:
-    // RDKit❗❌:     // save the function value for the next search:
-    // RDKit❗❌:     fp = funcVal;
-    // RDKit❗❌:     // set the direction of this line and save the gradient:
-    // RDKit❗❌:     double test = 0.0;
-    // RDKit❗❌:     for (unsigned int i = 0; i < dim; i++) {
-    // RDKit❗❌:       xi[i] = newPos[i] - pos[i];
-    // RDKit❗❌:       pos[i] = newPos[i];
-    // RDKit❗❌:       double temp = fabs(xi[i]) / std::max(fabs(pos[i]), 1.0);
-    // RDKit❗❌:       if (temp > test) {
-    // RDKit❗❌:         test = temp;
-    // RDKit❗❌:       }
-    // RDKit❗❌:       dGrad[i] = grad[i];
-    // RDKit❗❌:     }
-    // RDKit❗❌:     if (test < TOLX) {
-    // RDKit❗❌:       if (snapshotVect && snapshotFreq) {
-    // RDKit❗❌:         RDKit::Snapshot s(boost::shared_array<double>(newPos.release()), fp);
-    // RDKit❗❌:         snapshotVect->push_back(s);
-    // RDKit❗❌:       }
-    // RDKit❗❌:       return 0;
-    // RDKit❗❌:     }
-    // RDKit❗❌:
-    // RDKit❗❌:     // update the gradient:
-    // RDKit❗❌:     double gradScale = gradFunc(pos, grad.data());
-    // RDKit❗❌:
-    // RDKit❗❌:     test = 0.0;
-    // RDKit❗❌:     // Use |funcVal| so that negative energies (which arise routinely
-    // RDKit❗❌:     // mid-minimization in force fields containing stabilizing
-    // RDKit❗❌:     // electrostatic or dispersion terms) do not drive
-    // RDKit❗❌:     // funcVal * gradScale below zero and clamp the denominator to 1.0,
-    // RDKit❗❌:     // which would artificially tighten the gradient convergence test.
-    // RDKit❗❌:     double term = std::max(fabs(funcVal) * gradScale, 1.0);
-    // RDKit❗❌:     for (unsigned int i = 0; i < dim; i++) {
-    // RDKit❗❌:       double temp = fabs(grad[i]) * std::max(fabs(pos[i]), 1.0);
-    // RDKit❗❌:       test = std::max(test, temp);
-    // RDKit❗❌:       dGrad[i] = grad[i] - dGrad[i];
-    // RDKit❗❌:     }
-    // RDKit❗❌:     test /= term;
-    // RDKit❗❌:     if (test < gradTol) {
-    // RDKit❗❌:       if (snapshotVect && snapshotFreq) {
-    // RDKit❗❌:         RDKit::Snapshot s(boost::shared_array<double>(newPos.release()), fp);
-    // RDKit❗❌:         snapshotVect->push_back(s);
-    // RDKit❗❌:       }
-    // RDKit❗❌:       return 0;
-    // RDKit❗❌:     }
-    // RDKit❗❌:
-    // RDKit❗❌:     // BFGS inverse Hessian update.
-    // RDKit❗❌:     double fac = 0, fae = 0, sumDGrad = 0, sumXi = 0;
-    // RDKit❌❌: #ifdef RDK_SVE_AVAILABLE
-    // RDKit❌❌:     if (cpuHasSVE()) {
-    // RDKit❌❌:       // SVE path: matrix-vector multiply and all four dot products computed in
-    // RDKit❌❌:       // one vectorised pass, saving two additional O(dim) traversals compared
-    // RDKit❌❌:       // to separate scalar dot-product calls.
-    // RDKit❌❌:       sveHessianVecMul(dim, invHessian.data(), dGrad.data(), hessDGrad.data(),
-    // RDKit❌❌:                        xi.data(), &fac, &fae, &sumDGrad, &sumXi);
-    // RDKit❌❌:     } else
-    // RDKit❌❌: #endif
-    // RDKit❗❌:     {
-    // RDKit❗❌:       // Scalar path: fused matrix-vector multiply and dot-product accumulation.
-    // RDKit❗❌:       // Pointer arithmetic (++ivh, ++dgj) avoids repeated index computations
-    // RDKit❗❌:       // and helps the compiler generate efficient load sequences.
-    // RDKit❗❌:       for (unsigned int i = 0; i < dim; i++) {
-    // RDKit❗❌:         double *ivh = &(invHessian[i * dim]);
-    // RDKit❗❌:         double &hdgradi = hessDGrad[i];
-    // RDKit❗❌:         double *dgj = dGrad.data();
-    // RDKit❗❌:         hdgradi = 0.0;
-    // RDKit❗❌:         for (unsigned int j = 0; j < dim; ++j, ++ivh, ++dgj) {
-    // RDKit❗❌:           hdgradi += *ivh * *dgj;
-    // RDKit❗❌:         }
-    // RDKit❗❌:         fac += dGrad[i] * xi[i];
-    // RDKit❗❌:         fae += dGrad[i] * hessDGrad[i];
-    // RDKit❗❌:         sumDGrad += dGrad[i] * dGrad[i];
-    // RDKit❗❌:         sumXi += xi[i] * xi[i];
-    // RDKit❗❌:       }
-    // RDKit❗❌:     }
-    // RDKit❗❌:     if (fac > sqrt(EPS * sumDGrad * sumXi)) {
-    // RDKit❗❌:       fac = 1.0 / fac;
-    // RDKit❗❌:       double fad = 1.0 / fae;
-    // RDKit❗❌:       for (unsigned int i = 0; i < dim; i++) {
-    // RDKit❗❌:         dGrad[i] = fac * xi[i] - fad * hessDGrad[i];
-    // RDKit❗❌:       }
-    // RDKit❗❌:
-    // RDKit❌❌: #ifdef RDK_SVE_AVAILABLE
-    // RDKit❌❌:       if (cpuHasSVE()) {
-    // RDKit❌❌:         // SVE path: symmetric rank-1 update with FMA, exploiting symmetry to
-    // RDKit❌❌:         // halve memory writes and FLOPs versus a full-matrix update
-    // RDKit❌❌:         sveHessianRank1Update(dim, invHessian.data(), xi.data(),
-    // RDKit❌❌:                               hessDGrad.data(), dGrad.data(), fac, fad, fae);
-    // RDKit❌❌:       } else
-    // RDKit❌❌: #endif
-    // RDKit❗❌:       {
-    // RDKit❗❌:         // Scalar path: upper-triangle-only update (j >= i) followed by
-    // RDKit❗❌:         // explicit symmetrisation. This halves the number of Hessian writes
-    // RDKit❗❌:         // at the cost of one additional pass over a row to mirror elements.
-    // RDKit❗❌:         for (unsigned int i = 0; i < dim; i++) {
-    // RDKit❗❌:           unsigned int itab = i * dim;
-    // RDKit❗❌:           double pxi = fac * xi[i], hdgi = fad * hessDGrad[i],
-    // RDKit❗❌:                  dgi = fae * dGrad[i];
-    // RDKit❗❌:           double *pxj = &(xi[i]), *hdgj = &(hessDGrad[i]), *dgj = &(dGrad[i]);
-    // RDKit❗❌:           for (unsigned int j = i; j < dim; ++j, ++pxj, ++hdgj, ++dgj) {
-    // RDKit❗❌:             invHessian[itab + j] += pxi * *pxj - hdgi * *hdgj + dgi * *dgj;
-    // RDKit❗❌:             invHessian[j * dim + i] = invHessian[itab + j];
-    // RDKit❗❌:           }
-    // RDKit❗❌:         }
-    // RDKit❗❌:       }
-    // RDKit❗❌:     }
-    // RDKit❗❌:
-    // RDKit❌❌: #ifdef RDK_SVE_AVAILABLE
-    // RDKit❌❌:     if (cpuHasSVE()) {
-    // RDKit❌❌:       sveHessianVecMulNeg(dim, invHessian.data(), grad.data(), xi.data());
-    // RDKit❌❌:     } else
-    // RDKit❌❌: #endif
-    // RDKit❗❌:     {
-    // RDKit❗❌:       for (unsigned int i = 0; i < dim; i++) {
-    // RDKit❗❌:         unsigned int itab = i * dim;
-    // RDKit❗❌:         xi[i] = 0.0;
-    // RDKit❗❌:         double &pxi = xi[i];
-    // RDKit❗❌:         double *ivh = &(invHessian[itab]);
-    // RDKit❗❌:         double *gj = grad.data();
-    // RDKit❗❌:         for (unsigned int j = 0; j < dim; ++j, ++ivh, ++gj) {
-    // RDKit❗❌:           pxi -= *ivh * *gj;
-    // RDKit❗❌:         }
-    // RDKit❗❌:       }
-    // RDKit❗❌:     }
-    // RDKit❗❌:     if (snapshotVect && snapshotFreq && !(iter % snapshotFreq)) {
-    // RDKit❗❌:       RDKit::Snapshot s(boost::shared_array<double>(newPos.release()), fp);
-    // RDKit❗❌:       snapshotVect->push_back(s);
-    // RDKit❗❌:       newPos.reset(new double[dim]);
-    // RDKit❗❌:     }
-    // RDKit❗❌:   }
-    // RDKit❗❌:   return 1;
-    // RDKit❗❌: }
-    // END RECOVERY GEO-02 SOURCE minimize
-
-    // BEGIN RDKIT CPP FUNCTION BFGSOpt::minimize snapshot overload (BFGSOpt.h:184-327)
-    // RDKit✔️✔️: const int MAXITS = 200;   //!< Default maximum number of iterations
-    // RDKit✔️✔️: const double EPS = 3e-8;  //!< Default gradient tolerance in the minimizer
-    // RDKit✔️✔️: const double TOLX = 4. * EPS;  //!< Default direction vector tolerance in the minimizer
-    // RDKit✔️✔️: const double MAXSTEP = 100.0;  //!< Default maximum step size in the minimizer
-    // RDKit✔️✔️: template <typename EnergyFunctor, typename GradientFunctor>
-    // RDKit✔️✔️: int minimize(unsigned int dim, double *pos, double gradTol,
-    // RDKit✔️✔️:              unsigned int &numIters, double &funcVal, EnergyFunctor func,
-    // RDKit✔️✔️:              GradientFunctor gradFunc, unsigned int snapshotFreq,
-    // RDKit✔️✔️:              RDKit::SnapshotVect *snapshotVect, double funcTol = TOLX,
-    // RDKit✔️✔️:              unsigned int maxIts = MAXITS) {
-    // RDKit✔️✔️:   RDUNUSED_PARAM(funcTol);
-    // RDKit✔️✔️:   PRECONDITION(pos, "bad input array");
-    // RDKit✔️✔️:   PRECONDITION(gradTol > 0, "bad tolerance");
-    // RDKit✔️✔️:   std::vector<double> grad(dim);
-    // RDKit✔️✔️:   std::vector<double> dGrad(dim);
-    // RDKit✔️✔️:   std::vector<double> hessDGrad(dim);
-    // RDKit✔️✔️:   std::vector<double> xi(dim);
-    // RDKit✔️✔️:   std::vector<double> invHessian(dim * dim, 0);
-    // RDKit✔️✔️:   std::unique_ptr<double[]> newPos(new double[dim]);
-    // RDKit✔️✔️:   snapshotFreq = std::min(snapshotFreq, maxIts);
-    // RDKit✔️✔️:   double fp = func(pos);
-    // RDKit✔️✔️:   gradFunc(pos, grad.data());
-    // RDKit✔️✔️:   double sum = 0.0;
-    // RDKit✔️✔️:   for (unsigned int i = 0; i < dim; i++) {
-    // RDKit✔️✔️:     unsigned int itab = i * dim;
-    // RDKit✔️✔️:     invHessian[itab + i] = 1.0;
-    // RDKit✔️✔️:     xi[i] = -grad[i];
-    // RDKit✔️✔️:     sum += pos[i] * pos[i];
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   double maxStep = MAXSTEP * std::max(sqrt(sum), static_cast<double>(dim));
-    // RDKit✔️✔️:   for (unsigned int iter = 1; iter <= maxIts; ++iter) {
-    // RDKit✔️✔️:     numIters = iter;
-    // RDKit✔️✔️:     int status = -1;
-    // RDKit✔️✔️:     linearSearch(dim, pos, fp, grad.data(), xi.data(), newPos.get(), funcVal, func,
-    // RDKit✔️✔️:                  maxStep, status);
-    // RDKit✔️✔️:     CHECK_INVARIANT(status >= 0, "bad direction in linearSearch");
-    // RDKit✔️✔️:     fp = funcVal;
-    // RDKit✔️✔️:     double test = 0.0;
-    // RDKit✔️✔️:     for (unsigned int i = 0; i < dim; i++) {
-    // RDKit✔️✔️:       xi[i] = newPos[i] - pos[i];
-    // RDKit✔️✔️:       pos[i] = newPos[i];
-    // RDKit✔️✔️:       double temp = fabs(xi[i]) / std::max(fabs(pos[i]), 1.0);
-    // RDKit✔️✔️:       if (temp > test) {
-    // RDKit✔️✔️:         test = temp;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       dGrad[i] = grad[i];
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     if (test < TOLX) {
-    // RDKit✔️✔️:       if (snapshotVect && snapshotFreq) {
-    // RDKit✔️✔️:         RDKit::Snapshot s(boost::shared_array<double>(newPos.release()), fp);
-    // RDKit✔️✔️:         snapshotVect->push_back(s);
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       return 0;
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     double gradScale = gradFunc(pos, grad.data());
-    // RDKit✔️✔️:     test = 0.0;
-    // RDKit✔️✔️:     double term = std::max(fabs(funcVal) * gradScale, 1.0);
-    // RDKit✔️✔️:     for (unsigned int i = 0; i < dim; i++) {
-    // RDKit✔️✔️:       double temp = fabs(grad[i]) * std::max(fabs(pos[i]), 1.0);
-    // RDKit✔️✔️:       test = std::max(test, temp);
-    // RDKit✔️✔️:       dGrad[i] = grad[i] - dGrad[i];
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     test /= term;
-    // RDKit✔️✔️:     if (test < gradTol) {
-    // RDKit✔️✔️:       if (snapshotVect && snapshotFreq) {
-    // RDKit✔️✔️:         RDKit::Snapshot s(boost::shared_array<double>(newPos.release()), fp);
-    // RDKit✔️✔️:         snapshotVect->push_back(s);
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       return 0;
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     // compute hessian*dGrad:
-    // RDKit✔️✔️:     double fac = 0, fae = 0, sumDGrad = 0, sumXi = 0;
-    // RDKit✔️✔️:     for (unsigned int i = 0; i < dim; i++) {
-    // RDKit✔️✔️:       double *ivh = &(invHessian[i * dim]);
-    // RDKit✔️✔️:       double &hdgradi = hessDGrad[i];
-    // RDKit✔️✔️:       double *dgj = dGrad.data();
-    // RDKit✔️✔️:       hdgradi = 0.0;
-    // RDKit✔️✔️:       for (unsigned int j = 0; j < dim; ++j, ++ivh, ++dgj) {
-    // RDKit✔️✔️:         hdgradi += *ivh * *dgj;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       fac += dGrad[i] * xi[i];
-    // RDKit✔️✔️:       fae += dGrad[i] * hessDGrad[i];
-    // RDKit✔️✔️:       sumDGrad += dGrad[i] * dGrad[i];
-    // RDKit✔️✔️:       sumXi += xi[i] * xi[i];
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     if (fac > sqrt(EPS * sumDGrad * sumXi)) {
-    // RDKit✔️✔️:       fac = 1.0 / fac;
-    // RDKit✔️✔️:       double fad = 1.0 / fae;
-    // RDKit✔️✔️:       for (unsigned int i = 0; i < dim; i++) {
-    // RDKit✔️✔️:         dGrad[i] = fac * xi[i] - fad * hessDGrad[i];
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       for (unsigned int i = 0; i < dim; i++) {
-    // RDKit✔️✔️:         unsigned int itab = i * dim;
-    // RDKit✔️✔️:         double pxi = fac * xi[i], hdgi = fad * hessDGrad[i],
-    // RDKit✔️✔️:                dgi = fae * dGrad[i];
-    // RDKit✔️✔️:         double *pxj = &(xi[i]), *hdgj = &(hessDGrad[i]), *dgj = &(dGrad[i]);
-    // RDKit✔️✔️:         for (unsigned int j = i; j < dim; ++j, ++pxj, ++hdgj, ++dgj) {
-    // RDKit✔️✔️:           invHessian[itab + j] += pxi * *pxj - hdgi * *hdgj + dgi * *dgj;
-    // RDKit✔️✔️:           invHessian[j * dim + i] = invHessian[itab + j];
-    // RDKit✔️✔️:         }
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     for (unsigned int i = 0; i < dim; i++) {
-    // RDKit✔️✔️:       unsigned int itab = i * dim;
-    // RDKit✔️✔️:       xi[i] = 0.0;
-    // RDKit✔️✔️:       double &pxi = xi[i];
-    // RDKit✔️✔️:       double *ivh = &(invHessian[itab]);
-    // RDKit✔️✔️:       double *gj = grad.data();
-    // RDKit✔️✔️:       for (unsigned int j = 0; j < dim; ++j, ++ivh, ++gj) {
-    // RDKit✔️✔️:         pxi -= *ivh * *gj;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     if (snapshotVect && snapshotFreq && !(iter % snapshotFreq)) {
-    // RDKit✔️✔️:       RDKit::Snapshot s(boost::shared_array<double>(newPos.release()), fp);
-    // RDKit✔️✔️:       snapshotVect->push_back(s);
-    // RDKit✔️✔️:       newPos.reset(new double[dim]);
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   return 1;
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION BFGSOpt::minimize snapshot overload
+    // RDKit 2026.09.3: scalar BFGS path; optional SVE remains unmodeled.
+    // RDKit❗✔️: template <typename EnergyFunctor, typename GradientFunctor>
+    // RDKit❗✔️: int minimize(unsigned int dim, double *pos, double gradTol,
+    // RDKit❗✔️:              unsigned int &numIters, double &funcVal, EnergyFunctor func,
+    // RDKit❗✔️:              GradientFunctor gradFunc, unsigned int snapshotFreq,
+    // RDKit❗✔️:              RDKit::SnapshotVect *snapshotVect, double funcTol = TOLX,
+    // RDKit❗✔️:              unsigned int maxIts = MAXITS) {
+    // RDKit❗✔️:   RDUNUSED_PARAM(funcTol);
+    // RDKit❗✔️:   PRECONDITION(pos, "bad input array");
+    // RDKit❗✔️:   PRECONDITION(gradTol > 0, "bad tolerance");
+    // RDKit❗✔️:
+    // RDKit❗✔️:   std::vector<double> grad(dim);
+    // RDKit❗✔️:   std::vector<double> dGrad(dim);
+    // RDKit❗✔️:   std::vector<double> hessDGrad(dim);
+    // RDKit❗✔️:   std::vector<double> xi(dim);
+    // RDKit❗✔️:   std::vector<double> invHessian(dim * dim, 0);
+    // RDKit❗✔️:   // scratch space for the scalar inverse Hessian update
+    // RDKit❗✔️:   std::vector<double> scaledXi(dim);
+    // RDKit❗✔️:   std::vector<double> scaledHessDGrad(dim);
+    // RDKit❗✔️:   std::vector<double> scaledDGrad(dim);
+    // RDKit❗✔️:   std::vector<double> newXi(dim);
+    // RDKit❗✔️:   std::unique_ptr<double[]> newPos(new double[dim]);
+    // RDKit❗✔️:   snapshotFreq = std::min(snapshotFreq, maxIts);
+    // RDKit❗✔️:
+    // RDKit❗✔️:   double fp = func(pos);
+    // RDKit❗✔️:   gradFunc(pos, grad.data());
+    // RDKit❗✔️:
+    // RDKit❗✔️:   double sum = 0.0;
+    // RDKit❗✔️: #ifdef RDK_SVE_AVAILABLE
+    // RDKit❗✔️:   if (cpuHasSVE()) {
+    // RDKit❗✔️:     // SVE path: initialise xi = -grad and compute ||pos||^2 in a single
+    // RDKit❗✔️:     // vectorised pass.  The identity inverse Hessian is initialised separately
+    // RDKit❗✔️:     // (scalar, O(dim)) since it is a simple diagonal write and does not benefit
+    // RDKit❗✔️:     // from vectorisation over rows.
+    // RDKit❗✔️:     sveInitXiAndSum(dim, grad.data(), xi.data(), pos, &sum);
+    // RDKit❗✔️:     for (unsigned int i = 0; i < dim; i++) invHessian[i * dim + i] = 1.0;
+    // RDKit❗✔️:   } else
+    // RDKit❗✔️: #endif
+    // RDKit❗✔️:   {
+    // RDKit❗✔️:     // Scalar path: initialise the inverse Hessian to the identity matrix,
+    // RDKit❗✔️:     // set the initial search direction xi = -grad (steepest descent step),
+    // RDKit❗✔️:     // and accumulate ||pos||^2 to set an appropriate maximum step size.
+    // RDKit❗✔️:     for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:       unsigned int itab = i * dim;
+    // RDKit❗✔️:       invHessian[itab + i] = 1.0;
+    // RDKit❗✔️:       xi[i] = -grad[i];
+    // RDKit❗✔️:       sum += pos[i] * pos[i];
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:   }
+    // RDKit❗✔️:   double maxStep = MAXSTEP * std::max(sqrt(sum), static_cast<double>(dim));
+    // RDKit❗✔️:
+    // RDKit❗✔️:   for (unsigned int iter = 1; iter <= maxIts; ++iter) {
+    // RDKit❗✔️:     numIters = iter;
+    // RDKit❗✔️:     int status = -1;
+    // RDKit❗✔️:
+    // RDKit❗✔️:     linearSearch(dim, pos, fp, grad.data(), xi.data(), newPos.get(), funcVal,
+    // RDKit❗✔️:                  func, maxStep, status);
+    // RDKit❗✔️:     CHECK_INVARIANT(status >= 0, "bad direction in linearSearch");
+    // RDKit❗✔️:
+    // RDKit❗✔️:     // save the function value for the next search:
+    // RDKit❗✔️:     fp = funcVal;
+    // RDKit❗✔️:     // set the direction of this line and save the gradient:
+    // RDKit❗✔️:     double test = 0.0;
+    // RDKit❗✔️:     for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:       xi[i] = newPos[i] - pos[i];
+    // RDKit❗✔️:       pos[i] = newPos[i];
+    // RDKit❗✔️:       double temp = fabs(xi[i]) / std::max(fabs(pos[i]), 1.0);
+    // RDKit❗✔️:       if (temp > test) {
+    // RDKit❗✔️:         test = temp;
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:       dGrad[i] = grad[i];
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:     if (test < TOLX) {
+    // RDKit❗✔️:       if (snapshotVect && snapshotFreq) {
+    // RDKit❗✔️:         RDKit::Snapshot s(boost::shared_array<double>(newPos.release()), fp);
+    // RDKit❗✔️:         snapshotVect->push_back(s);
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:       return 0;
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:
+    // RDKit❗✔️:     // update the gradient:
+    // RDKit❗✔️:     double gradScale = gradFunc(pos, grad.data());
+    // RDKit❗✔️:
+    // RDKit❗✔️:     test = 0.0;
+    // RDKit❗✔️:     // Use |funcVal| so that negative energies (which arise routinely
+    // RDKit❗✔️:     // mid-minimization in force fields containing stabilizing
+    // RDKit❗✔️:     // electrostatic or dispersion terms) do not drive
+    // RDKit❗✔️:     // funcVal * gradScale below zero and clamp the denominator to 1.0,
+    // RDKit❗✔️:     // which would artificially tighten the gradient convergence test.
+    // RDKit❗✔️:     double term = std::max(fabs(funcVal) * gradScale, 1.0);
+    // RDKit❗✔️:     for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:       double temp = fabs(grad[i]) * std::max(fabs(pos[i]), 1.0);
+    // RDKit❗✔️:       test = std::max(test, temp);
+    // RDKit❗✔️:       dGrad[i] = grad[i] - dGrad[i];
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:     test /= term;
+    // RDKit❗✔️:     if (test < gradTol) {
+    // RDKit❗✔️:       if (snapshotVect && snapshotFreq) {
+    // RDKit❗✔️:         RDKit::Snapshot s(boost::shared_array<double>(newPos.release()), fp);
+    // RDKit❗✔️:         snapshotVect->push_back(s);
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:       return 0;
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:
+    // RDKit❗✔️:     // BFGS inverse Hessian update.
+    // RDKit❗✔️:     bool haveNewDirection = false;
+    // RDKit❗✔️:     double fac = 0, fae = 0, sumDGrad = 0, sumXi = 0;
+    // RDKit❗✔️: #ifdef RDK_SVE_AVAILABLE
+    // RDKit❗✔️:     if (cpuHasSVE()) {
+    // RDKit❗✔️:       // SVE path: matrix-vector multiply and all four dot products computed in
+    // RDKit❗✔️:       // one vectorised pass, saving two additional O(dim) traversals compared
+    // RDKit❗✔️:       // to separate scalar dot-product calls.
+    // RDKit❗✔️:       sveHessianVecMul(dim, invHessian.data(), dGrad.data(), hessDGrad.data(),
+    // RDKit❗✔️:                        xi.data(), &fac, &fae, &sumDGrad, &sumXi);
+    // RDKit❗✔️:     } else
+    // RDKit❗✔️: #endif
+    // RDKit❗✔️:     {
+    // RDKit❗✔️:       // Scalar path: matrix-vector multiply followed by the dot products.
+    // RDKit❗✔️:       // The inverse Hessian is exactly symmetric, so we can sweep it row by
+    // RDKit❗✔️:       // row (accumulating into all elements of hessDGrad at once) instead of
+    // RDKit❗✔️:       // computing one long dot product per row. Each element of hessDGrad
+    // RDKit❗✔️:       // still sees its terms added in the same order, so the result is
+    // RDKit❗✔️:       // bit-for-bit identical, but the inner loop is now free of a serial
+    // RDKit❗✔️:       // dependency chain and can be vectorized.
+    // RDKit❗✔️:       symmMatVecMul(dim, invHessian.data(), dGrad.data(), hessDGrad.data(),
+    // RDKit❗✔️:                     false);
+    // RDKit❗✔️:       for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:         fac += dGrad[i] * xi[i];
+    // RDKit❗✔️:         fae += dGrad[i] * hessDGrad[i];
+    // RDKit❗✔️:         sumDGrad += dGrad[i] * dGrad[i];
+    // RDKit❗✔️:         sumXi += xi[i] * xi[i];
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:     if (fac > sqrt(EPS * sumDGrad * sumXi)) {
+    // RDKit❗✔️:       fac = 1.0 / fac;
+    // RDKit❗✔️:       double fad = 1.0 / fae;
+    // RDKit❗✔️:       for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:         dGrad[i] = fac * xi[i] - fad * hessDGrad[i];
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:
+    // RDKit❗✔️: #ifdef RDK_SVE_AVAILABLE
+    // RDKit❗✔️:       if (cpuHasSVE()) {
+    // RDKit❗✔️:         // SVE path: symmetric rank-1 update with FMA, exploiting symmetry to
+    // RDKit❗✔️:         // halve memory writes and FLOPs versus a full-matrix update
+    // RDKit❗✔️:         sveHessianRank1Update(dim, invHessian.data(), xi.data(),
+    // RDKit❗✔️:                               hessDGrad.data(), dGrad.data(), fac, fad, fae);
+    // RDKit❗✔️:       } else
+    // RDKit❗✔️: #endif
+    // RDKit❗✔️:       {
+    // RDKit❗✔️:         // Scalar path: element (i, j) of the update is computed with the
+    // RDKit❗✔️:         // factors of row min(i, j), exactly as the upper-triangle-plus-mirror
+    // RDKit❗✔️:         // formulation does, so the matrix stays exactly symmetric and the
+    // RDKit❗✔️:         // results are unchanged. Writing each row contiguously avoids the
+    // RDKit❗✔️:         // cache-unfriendly column writes of the mirror step.
+    // RDKit❗✔️:         // While each updated row is still in cache we also accumulate its
+    // RDKit❗✔️:         // contribution to the new search direction (-invHessian * grad, see
+    // RDKit❗✔️:         // symmMatVecMul), which saves a full pass over the matrix.
+    // RDKit❗✔️:         for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:           scaledXi[i] = fac * xi[i];
+    // RDKit❗✔️:           scaledHessDGrad[i] = fad * hessDGrad[i];
+    // RDKit❗✔️:           scaledDGrad[i] = fae * dGrad[i];
+    // RDKit❗✔️:         }
+    // RDKit❗✔️:         std::fill(newXi.begin(), newXi.end(), 0.0);
+    // RDKit❗✔️:         for (unsigned int i = 0; i < dim; i++) {
+    // RDKit❗✔️:           double *row = &(invHessian[i * dim]);
+    // RDKit❗✔️:           const double xii = xi[i], hdgradi = hessDGrad[i], dgradi = dGrad[i];
+    // RDKit❗✔️:           for (unsigned int j = 0; j < i; ++j) {
+    // RDKit❗✔️:             row[j] += scaledXi[j] * xii - scaledHessDGrad[j] * hdgradi +
+    // RDKit❗✔️:                       scaledDGrad[j] * dgradi;
+    // RDKit❗✔️:           }
+    // RDKit❗✔️:           const double pxi = scaledXi[i], hdgi = scaledHessDGrad[i],
+    // RDKit❗✔️:                        dgi = scaledDGrad[i];
+    // RDKit❗✔️:           for (unsigned int j = i; j < dim; ++j) {
+    // RDKit❗✔️:             row[j] += pxi * xi[j] - hdgi * hessDGrad[j] + dgi * dGrad[j];
+    // RDKit❗✔️:           }
+    // RDKit❗✔️:           const double gradi = grad[i];
+    // RDKit❗✔️:           for (unsigned int j = 0; j < dim; ++j) {
+    // RDKit❗✔️:             newXi[j] -= row[j] * gradi;
+    // RDKit❗✔️:           }
+    // RDKit❗✔️:         }
+    // RDKit❗✔️:         xi.swap(newXi);
+    // RDKit❗✔️:         haveNewDirection = true;
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:
+    // RDKit❗✔️:     if (!haveNewDirection) {
+    // RDKit❗✔️: #ifdef RDK_SVE_AVAILABLE
+    // RDKit❗✔️:       if (cpuHasSVE()) {
+    // RDKit❗✔️:         sveHessianVecMulNeg(dim, invHessian.data(), grad.data(), xi.data());
+    // RDKit❗✔️:       } else
+    // RDKit❗✔️: #endif
+    // RDKit❗✔️:       {
+    // RDKit❗✔️:         // xi = -invHessian * grad, see the comment on symmMatVecMul
+    // RDKit❗✔️:         symmMatVecMul(dim, invHessian.data(), grad.data(), xi.data(), true);
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:     if (snapshotVect && snapshotFreq && !(iter % snapshotFreq)) {
+    // RDKit❗✔️:       RDKit::Snapshot s(boost::shared_array<double>(newPos.release()), fp);
+    // RDKit❗✔️:       snapshotVect->push_back(s);
+    // RDKit❗✔️:       newPos.reset(new double[dim]);
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:   }
+    // RDKit❗✔️:   return 1;
+    // RDKit❗✔️: }
 
     let dim = pos.len();
     if !(grad_tol > 0.0) {
@@ -439,6 +468,7 @@ where
     let mut hess_d_grad = vec![0.0; dim];
     let mut xi = vec![0.0; dim];
     let mut inv_hessian = vec![0.0; dim * dim];
+    let mut hessian_scratch = HessianScratch::new(dim);
     let mut new_pos = vec![0.0; dim];
 
     let mut fp = func(context, pos).map_err(OptimizerError::Evaluation)?;
@@ -533,14 +563,16 @@ where
             return Ok(0);
         }
 
-        update_inverse_hessian(dim, &mut inv_hessian, &mut d_grad, &xi, &mut hess_d_grad);
+        update_inverse_hessian(
+            dim,
+            &mut inv_hessian,
+            &mut d_grad,
+            &mut xi,
+            &mut hess_d_grad,
+            &grad,
+            &mut hessian_scratch,
+        );
 
-        for i in 0..dim {
-            xi[i] = 0.0;
-            for j in 0..dim {
-                xi[i] -= inv_hessian[i * dim + j] * grad[j];
-            }
-        }
         if let Some(snapshots) = snapshot_vect.as_deref_mut()
             && snapshot_freq != 0
             && iter % snapshot_freq == 0
@@ -1356,10 +1388,18 @@ mod tests {
     fn cf3d_f11_guard_not_taken_below_threshold_preserves_matrix_and_delta() {
         let mut inv_hessian = [1.0, 0.0, 0.0, 1.0];
         let mut d_grad = [1.0, 0.0];
-        let xi = [0.0, 1.0];
+        let mut xi = vec![0.0, 1.0];
         let mut hess_d_grad = [9.0, 9.0];
 
-        update_inverse_hessian(2, &mut inv_hessian, &mut d_grad, &xi, &mut hess_d_grad);
+        update_inverse_hessian(
+            2,
+            &mut inv_hessian,
+            &mut d_grad,
+            &mut xi,
+            &mut hess_d_grad,
+            &[0.0; 2],
+            &mut super::HessianScratch::new(2),
+        );
 
         assert_eq!(inv_hessian, [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(d_grad, [1.0, 0.0]);
@@ -1370,7 +1410,7 @@ mod tests {
     fn cf3d_f11_exact_positive_threshold_skips_update() {
         let mut inv_hessian = [1.0, 0.0, 0.0, 1.0];
         let mut d_grad = [1.0, 0.0];
-        let xi = [EPS.sqrt(), (1.0 - EPS).sqrt()];
+        let mut xi = vec![EPS.sqrt(), (1.0 - EPS).sqrt()];
         let mut hess_d_grad = [0.0, 0.0];
 
         let sum_xi = xi[0] * xi[0] + xi[1] * xi[1];
@@ -1379,7 +1419,15 @@ mod tests {
         assert_eq!(sum_xi, 1.0);
         assert_eq!(fac, threshold);
 
-        update_inverse_hessian(2, &mut inv_hessian, &mut d_grad, &xi, &mut hess_d_grad);
+        update_inverse_hessian(
+            2,
+            &mut inv_hessian,
+            &mut d_grad,
+            &mut xi,
+            &mut hess_d_grad,
+            &[0.0; 2],
+            &mut super::HessianScratch::new(2),
+        );
 
         assert_eq!(inv_hessian, [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(d_grad, [1.0, 0.0]);
@@ -1388,30 +1436,47 @@ mod tests {
 
     #[test]
     fn cf3d_f11_guard_taken_matches_reference_matrix_and_enforces_symmetry() {
-        let mut inv_hessian = [1.0, 0.0, 0.5, 1.0];
+        // The 09.3 scalar multiply requires the exact symmetry maintained by BFGS.
+        let mut inv_hessian = [1.0, 0.5, 0.5, 1.0];
         let mut d_grad = [1.0, 1.0];
-        let xi = [1.0, 2.0];
+        let mut xi = vec![1.0, 2.0];
         let mut hess_d_grad = [0.0, 0.0];
 
-        update_inverse_hessian(2, &mut inv_hessian, &mut d_grad, &xi, &mut hess_d_grad);
+        update_inverse_hessian(
+            2,
+            &mut inv_hessian,
+            &mut d_grad,
+            &mut xi,
+            &mut hess_d_grad,
+            &[0.0; 2],
+            &mut super::HessianScratch::new(2),
+        );
 
-        assert_eq!(hess_d_grad, [1.0, 1.5]);
-        assert_close(d_grad[0], -1.0 / 15.0);
-        assert_close(d_grad[1], 1.0 / 15.0);
-        assert_close(inv_hessian[0], 17.0 / 18.0);
-        assert_close(inv_hessian[1], 1.0 / 18.0);
-        assert_close(inv_hessian[2], 1.0 / 18.0);
-        assert_close(inv_hessian[3], 13.0 / 9.0);
+        assert_eq!(hess_d_grad, [1.5, 1.5]);
+        assert_close(d_grad[0], -1.0 / 6.0);
+        assert_close(d_grad[1], 1.0 / 6.0);
+        assert_close(inv_hessian[0], 2.0 / 3.0);
+        assert_close(inv_hessian[1], 1.0 / 3.0);
+        assert_close(inv_hessian[2], 1.0 / 3.0);
+        assert_close(inv_hessian[3], 5.0 / 3.0);
     }
 
     #[test]
     fn cf3d_f11_source_fae_zero_reciprocal_has_no_extra_guard() {
         let mut inv_hessian = [0.0];
         let mut d_grad = [1.0];
-        let xi = [1.0];
+        let mut xi = vec![1.0];
         let mut hess_d_grad = [8.0];
 
-        update_inverse_hessian(1, &mut inv_hessian, &mut d_grad, &xi, &mut hess_d_grad);
+        update_inverse_hessian(
+            1,
+            &mut inv_hessian,
+            &mut d_grad,
+            &mut xi,
+            &mut hess_d_grad,
+            &[0.0],
+            &mut super::HessianScratch::new(1),
+        );
 
         assert!(d_grad[0].is_nan());
         assert!(inv_hessian[0].is_nan());

@@ -27,7 +27,7 @@ fn params_for_branch(branch: &str, atom_count: usize) -> TopologicalFingerprintP
         "n1" => params.num_bits_per_feature = 1,
         "linear" => params.branched_paths = false,
         "no_bond_order" => params.use_bond_order = false,
-        "from_atom_1" => params.from_atoms = Some(vec![1]),
+        "from_atom_1" => params.from_atoms = Some(vec![cosmolkit_model::AtomId::new(1)]),
         "custom_invariants" => {
             params.atom_invariants = Some((1..=atom_count as u32).collect());
         }

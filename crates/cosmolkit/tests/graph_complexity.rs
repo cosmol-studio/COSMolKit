@@ -126,7 +126,7 @@ fn bertz_override_ignores_the_sign_of_exact_zero() {
 }
 
 #[test]
-fn bertz_sorts_nan_distances_after_numbers_before_applying_the_cutoff() {
+fn bertz_nan_distance_keys_follow_source_cpp_sort() {
     let butane = Molecule::from_smiles("CCCC").unwrap();
     let nan = f64::NAN;
     let matrix = [
@@ -136,9 +136,8 @@ fn bertz_sorts_nan_distances_after_numbers_before_applying_the_cutoff() {
         vec![3.0, 1.0, nan, 2.0],
     ];
 
-    // RDKit 2026.09.2: the first sorted column ties all four atoms,
-    // but adding the third column separates the middle atoms.
-    for (cutoff, expected) in [(1, 2.0), (3, 4.0)] {
+    // RDKit 2026.09.3 C++ sorting replaces NumPy NaN-last sorting.
+    for (cutoff, expected) in [(1, 4.0), (3, 4.0)] {
         assert_eq!(
             butane
                 .bertz_ct_with_params(cutoff, Some(&matrix), false, BertzMethod::default())
@@ -149,12 +148,9 @@ fn bertz_sorts_nan_distances_after_numbers_before_applying_the_cutoff() {
 }
 
 #[test]
-fn bertz_rejects_a_graph_whose_connections_all_have_zero_weight() {
+fn bertz_zero_weight_connections_return_the_source_nan() {
     let molecule = Molecule::from_smiles("C~C~C").unwrap();
-    assert!(matches!(
-        molecule.bertz_ct(),
-        Err(GraphComplexityError::ZeroBertzConnections)
-    ));
+    assert!(molecule.bertz_ct().unwrap().is_nan());
 }
 
 #[test]
@@ -210,13 +206,12 @@ fn matrix_dimensions_are_checked_only_for_unforced_overrides() {
 }
 
 #[test]
-fn bertz_cutoff_is_a_slice_stop_not_an_atom_limit() {
+fn bertz_cutoff_limits_sorted_row_entries_not_atom_count() {
     let mol = Molecule::from_smiles("CC(=O)C=CC").unwrap();
     for (cutoff, expected) in [
         (2, 49.47830512692986),
         (0, 49.47830512692986),
-        (-1, 69.2527426377472),
-        (-100, 49.47830512692986),
+        (u32::MAX, 69.2527426377472),
         (100, 69.2527426377472),
     ] {
         assert_eq!(
@@ -231,10 +226,7 @@ fn bertz_cutoff_is_a_slice_stop_not_an_atom_limit() {
 fn zeros_remain_numeric_and_aromatic_bonds_are_fractional() {
     let empty = Molecule::from_smiles("").unwrap();
     assert_eq!(empty.bertz_ct().unwrap(), 0.0);
-    assert!(matches!(
-        empty.balaban_j(),
-        Err(GraphComplexityError::EmptyBalabanGraph)
-    ));
+    assert_eq!(empty.balaban_j().unwrap().to_bits(), 0);
     assert_eq!(
         Molecule::from_smiles("C.C").unwrap().balaban_j().unwrap(),
         0.0

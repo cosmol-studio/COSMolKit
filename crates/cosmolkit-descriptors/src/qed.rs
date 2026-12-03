@@ -1,4 +1,4 @@
-//! QED calculation following pinned RDKit QED.py and CPython 3.13 summation.
+//! RDKit 2026.09.3 native QED score and the separately callable Python ADS helper.
 use crate::{DescriptorError, DescriptorInput, DescriptorResult, reference_math};
 
 /// The eight QED properties calculated on the molecule after hydrogen removal.
@@ -351,77 +351,38 @@ fn rdkit_qed_exp(x: f64, field: &'static str) -> Result<f64, QedScoreError> {
     Ok(result)
 }
 
-fn rdkit_qed_ads(x: f64, p: QedAdsParameter, field: &'static str) -> Result<f64, QedScoreError> {
+fn rdkit_qed_ads<const PYTHON_ERRORS: bool>(
+    x: f64,
+    p: QedAdsParameter,
+    field: &'static str,
+) -> Result<f64, QedScoreError> {
+    // RDKit✔️✔️: double ads(double x, const ADSParameter &p) {
+    // RDKit✔️✔️:   double exp1 = 1 + std::exp(-1 * (x - p.C + p.D / 2) / p.E);
+    // RDKit✔️✔️:   double exp2 = 1 + std::exp(-1 * (x - p.C - p.D / 2) / p.F);
+    // RDKit✔️✔️:   double dx = p.A + p.B / exp1 * (1 - 1 / exp2);
+    // RDKit✔️✔️:   return dx / p.DMAX;
+    // RDKit✔️✔️: }
+    // QED.py::ads remains separately callable in 09.3 and retains Python
+    // overflow errors. The native score uses the same formula with C++ exp.
+    // Monomorphization removes the error-policy branch from each path.
+    let exponential = |value| {
+        if PYTHON_ERRORS {
+            rdkit_qed_exp(value, field)
+        } else {
+            Ok(reference_math::exp(value))
+        }
+    };
     // RDKit✔️✔️: def ads(x, adsParameter):
     // RDKit✔️✔️:   """ ADS function """
     // RDKit✔️✔️:   p = adsParameter
     // RDKit✔️✔️:   exp1 = 1 + math.exp(-1 * (x - p.C + p.D / 2) / p.E)
-    let exp1 = 1.0 + rdkit_qed_exp(-1.0 * (x - p.c + p.d / 2.0) / p.e, field)?;
+    let exp1 = 1.0 + exponential(-1.0 * (x - p.c + p.d / 2.0) / p.e)?;
     // RDKit✔️✔️:   exp2 = 1 + math.exp(-1 * (x - p.C - p.D / 2) / p.F)
-    let exp2 = 1.0 + rdkit_qed_exp(-1.0 * (x - p.c - p.d / 2.0) / p.f, field)?;
+    let exp2 = 1.0 + exponential(-1.0 * (x - p.c - p.d / 2.0) / p.f)?;
     // RDKit✔️✔️:   dx = p.A + p.B / exp1 * (1 - 1 / exp2)
     let dx = p.a + p.b / exp1 * (1.0 - 1.0 / exp2);
     // RDKit✔️✔️:   return dx / p.DMAX
     Ok(dx / p.dmax)
-}
-
-fn rdkit_qed_python313_sum(values: impl IntoIterator<Item = f64>) -> f64 {
-    // The QED reference uses CPython 3.13.12. QED.py delegates both
-    // reductions to builtins.sum(), whose float algorithm changed in 3.12.
-    // CPython✔️✔️: if (PyFloat_CheckExact(result)) {
-    // CPython✔️✔️:     double f_result = PyFloat_AS_DOUBLE(result);
-    // CPython✔️✔️:     double c = 0.0;
-    // CPython✔️✔️:     Py_SETREF(result, NULL);
-    // CPython✔️✔️:     while(result == NULL) {
-    // CPython✔️✔️:         item = PyIter_Next(iter);
-    // CPython✔️✔️:         if (item == NULL) {
-    // CPython✔️✔️:             Py_DECREF(iter);
-    // CPython✔️✔️:             if (PyErr_Occurred())
-    // CPython✔️✔️:                 return NULL;
-    // CPython✔️✔️:             /* Avoid losing the sign on a negative result,
-    // CPython✔️✔️:                and don't let adding the compensation convert
-    // CPython✔️✔️:                an infinite or overflowed sum to a NaN. */
-    // CPython✔️✔️:             if (c && Py_IS_FINITE(c)) {
-    // CPython✔️✔️:                 f_result += c;
-    // CPython✔️✔️:             }
-    // CPython✔️✔️:             return PyFloat_FromDouble(f_result);
-    // CPython✔️✔️:         }
-    // CPython✔️✔️:         if (PyFloat_CheckExact(item)) {
-    // CPython✔️✔️:             // Improved Kahan–Babuška algorithm by Arnold Neumaier
-    // CPython✔️✔️:             double x = PyFloat_AS_DOUBLE(item);
-    // CPython✔️✔️:             double t = f_result + x;
-    // CPython✔️✔️:             if (fabs(f_result) >= fabs(x)) {
-    // CPython✔️✔️:                 c += (f_result - t) + x;
-    // CPython✔️✔️:             } else {
-    // CPython✔️✔️:                 c += (x - t) + f_result;
-    // CPython✔️✔️:             }
-    // CPython✔️✔️:             f_result = t;
-    // CPython✔️✔️:             _Py_DECREF_SPECIALIZED(item, _PyFloat_ExactDealloc);
-    // CPython✔️✔️:             continue;
-    // CPython✔️✔️:         }
-    //
-    // RDKit QED calls sum() with its default integer-zero start and an all-f64
-    // generator. The first float is therefore produced by 0 + item before the
-    // CPython float fast path processes the remaining values.
-    let mut values = values.into_iter();
-    let Some(first) = values.next() else {
-        return 0.0;
-    };
-    let mut result = 0.0 + first;
-    let mut compensation = 0.0;
-    for value in values {
-        let next = result + value;
-        if result.abs() >= value.abs() {
-            compensation += (result - next) + value;
-        } else {
-            compensation += (value - next) + result;
-        }
-        result = next;
-    }
-    if compensation != 0.0 && compensation.is_finite() {
-        result += compensation;
-    }
-    result
 }
 
 fn with_qed_prepared_input<T>(
@@ -639,28 +600,35 @@ fn qed_arom_prepared(
 impl QedProperties {
     /// Calculate each property's desirability using the corresponding RDKit ADS parameters.
     ///
-    /// Reports the first component whose exponential overflows.
+    /// Like the separately callable RDKit QED.ads helper, reports the first
+    /// component whose exponential overflows. Native scoring uses C++ IEEE results.
     pub fn desirabilities(&self) -> Result<QedDesirabilities, QedScoreError> {
+        self.desirabilities_impl::<true>()
+    }
+
+    fn desirabilities_impl<const PYTHON_ERRORS: bool>(
+        &self,
+    ) -> Result<QedDesirabilities, QedScoreError> {
         // RDKit✔️✔️:   d = [ads(pi, adsParameters[name]) for name, pi in qedProperties._asdict().items()]
         let [mw, alogp, hba, hbd, psa, rotb, arom, alerts] = RDKIT_QED_ADS_PARAMETERS;
         Ok(QedDesirabilities {
-            mw: rdkit_qed_ads(self.mw, mw, "MW")?,
-            alogp: rdkit_qed_ads(self.alogp, alogp, "ALOGP")?,
-            hba: rdkit_qed_ads(f64::from(self.hba), hba, "HBA")?,
-            hbd: rdkit_qed_ads(f64::from(self.hbd), hbd, "HBD")?,
-            psa: rdkit_qed_ads(self.psa, psa, "PSA")?,
-            rotb: rdkit_qed_ads(f64::from(self.rotb), rotb, "ROTB")?,
-            arom: rdkit_qed_ads(f64::from(self.arom), arom, "AROM")?,
-            alerts: rdkit_qed_ads(f64::from(self.alerts), alerts, "ALERTS")?,
+            mw: rdkit_qed_ads::<PYTHON_ERRORS>(self.mw, mw, "MW")?,
+            alogp: rdkit_qed_ads::<PYTHON_ERRORS>(self.alogp, alogp, "ALOGP")?,
+            hba: rdkit_qed_ads::<PYTHON_ERRORS>(f64::from(self.hba), hba, "HBA")?,
+            hbd: rdkit_qed_ads::<PYTHON_ERRORS>(f64::from(self.hbd), hbd, "HBD")?,
+            psa: rdkit_qed_ads::<PYTHON_ERRORS>(self.psa, psa, "PSA")?,
+            rotb: rdkit_qed_ads::<PYTHON_ERRORS>(f64::from(self.rotb), rotb, "ROTB")?,
+            arom: rdkit_qed_ads::<PYTHON_ERRORS>(f64::from(self.arom), arom, "AROM")?,
+            alerts: rdkit_qed_ads::<PYTHON_ERRORS>(f64::from(self.alerts), alerts, "ALERTS")?,
         })
     }
 
     /// Score these properties without reading the source molecule.
     ///
-    /// Reports an overflowing exponential or a zero compensated weight sum.
-    /// Signed and nonfinite weights otherwise participate in the calculation.
+    /// Uses the pinned C++ scalar accumulation and IEEE results for overflow,
+    /// zero weight sums, signed weights and nonfinite weights.
     pub fn score(&self, weights: QedWeights) -> Result<f64, QedScoreError> {
-        let d = self.desirabilities()?;
+        let d = self.desirabilities_impl::<false>()?;
         // Pair by field identity, then reduce in RDKit order.
         let terms = [
             (weights.mw, d.mw),
@@ -673,19 +641,28 @@ impl QedProperties {
             (weights.alerts, d.alerts),
         ];
 
-        // RDKit✔️✔️:   t = sum(wi * math.log(di) for wi, di in zip(w, d))
-        let t = rdkit_qed_python313_sum(
-            terms
-                .into_iter()
-                .map(|(wi, di)| wi * reference_math::ln(di)),
-        );
-        // RDKit✔️✔️:   return math.exp(t / sum(w))
-        let total = rdkit_qed_python313_sum(terms.into_iter().map(|(wi, _)| wi));
-        if total == 0.0 {
-            return Err(QedScoreError::ZeroWeightSum);
+        // RDKit✔️✔️: double calcQED(const QEDProperties &props, const QEDProperties &w) {
+        // RDKit✔️✔️:   const double d[8] = {ads(props.MW, adsMW),     ads(props.ALOGP, adsALOGP),
+        // RDKit✔️✔️:                        ads(props.HBA, adsHBA),   ads(props.HBD, adsHBD),
+        // RDKit✔️✔️:                        ads(props.PSA, adsPSA),   ads(props.ROTB, adsROTB),
+        // RDKit✔️✔️:                        ads(props.AROM, adsAROM), ads(props.ALERTS, adsALERTS)};
+        // RDKit✔️✔️:   const double wts[8] = {w.MW,  w.ALOGP, w.HBA,  w.HBD,
+        // RDKit✔️✔️:                          w.PSA, w.ROTB,  w.AROM, w.ALERTS};
+        // RDKit✔️✔️:   double t = 0.0;
+        // RDKit✔️✔️:   double wSum = 0.0;
+        // RDKit✔️✔️:   for (unsigned int i = 0; i < 8; ++i) {
+        // RDKit✔️✔️:     t += wts[i] * std::log(d[i]);
+        // RDKit✔️✔️:     wSum += wts[i];
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   return std::exp(t / wSum);
+        // RDKit✔️✔️: }
+        let mut t = 0.0;
+        let mut total = 0.0;
+        for (weight, desirability) in terms {
+            t += weight * reference_math::ln(desirability);
+            total += weight;
         }
-
-        rdkit_qed_exp(t / total, "QED")
+        Ok(reference_math::exp(t / total))
     }
 }
 
@@ -737,18 +714,12 @@ mod original_condition_tests {
         }
         assert!(rdkit_qed_exp(709.0, "ALOGP").unwrap().is_finite());
         assert_eq!(
-            rdkit_qed_ads(-447.16499999999553, RDKIT_QED_ADS_PARAMETERS[1], "ALOGP"),
+            rdkit_qed_ads::<true>(-447.16499999999553, RDKIT_QED_ADS_PARAMETERS[1], "ALOGP"),
             Err(QedScoreError::Overflow { field: "ALOGP" })
         );
     }
     #[test]
-    fn qed_sum_matches_pinned_cpython_313_compensated_float_sum() {
-        let actual = rdkit_qed_python313_sum([1.0e16, 1.0, -1.0e16]);
-        assert_eq!(actual.to_bits(), 1.0_f64.to_bits());
-    }
-
-    #[test]
-    fn rescoring_distinguishes_component_overflow_from_final_overflow() {
+    fn native_rescoring_uses_cpp_overflow_results_without_python_helper_errors() {
         let weights = QedWeights {
             mw: -1.0,
             alogp: 0.0,
@@ -760,17 +731,19 @@ mod original_condition_tests {
             alerts: 0.0,
         };
         let mut properties = aspirin_properties();
-        assert_eq!(
-            properties.score(weights),
-            Err(QedScoreError::Overflow { field: "QED" })
-        );
+        assert_eq!(properties.score(weights).unwrap(), f64::INFINITY);
         properties.alogp = -447.16499999999553;
         let cancelling = QedWeights {
             hbd: 1.0,
             ..weights
         };
+        assert_eq!(properties.score(cancelling).unwrap(), f64::INFINITY);
         assert_eq!(
-            properties.score(cancelling),
+            properties.score(QedWeights::UNIT).unwrap().to_bits(),
+            0x3fdba163a1522de7
+        );
+        assert_eq!(
+            properties.desirabilities(),
             Err(QedScoreError::Overflow { field: "ALOGP" })
         );
     }
@@ -824,7 +797,7 @@ mod original_condition_tests {
     }
 
     #[test]
-    fn detached_qed_accepts_signed_and_nan_weights_but_errors_on_cancellation() {
+    fn detached_qed_accepts_signed_nan_and_cancelling_weights_like_cpp() {
         let properties = aspirin_properties();
         let cancellation = QedWeights {
             mw: 1.0,
@@ -843,9 +816,11 @@ mod original_condition_tests {
             hbd: -1.0,
             ..cancellation
         };
-        for weights in [cancellation, compensated_cancellation] {
-            assert_eq!(properties.score(weights), Err(QedScoreError::ZeroWeightSum));
-        }
+        assert_eq!(properties.score(cancellation).unwrap().to_bits(), 0);
+        assert_eq!(
+            properties.score(compensated_cancellation).unwrap(),
+            f64::INFINITY
+        );
 
         let negative_unit = QedWeights {
             mw: -1.0,
@@ -1004,15 +979,15 @@ fn qed_delete_substructs<'a>(
             fragment.sort_unstable();
             for row in &mut rows {
                 row.sort_unstable();
-                if fragment == *row {
-                    removed.extend(row.iter().copied());
+                if fragment.iter().copied().eq(row.iter().map(|id| id.index())) {
+                    removed.extend(row.iter().map(|id| id.index()));
                     break;
                 }
             }
         }
     } else {
         for matched in matches {
-            removed.extend(matched.atom_mapping);
+            removed.extend(matched.atom_mapping.into_iter().map(|id| id.index()));
         }
     }
     if removed.is_empty() {

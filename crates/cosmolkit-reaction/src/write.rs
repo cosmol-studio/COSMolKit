@@ -353,7 +353,7 @@ mod template_to_string_source_tests {
     fn rooted_atom_parameter_changes_source_order_before_template_wrapping() {
         let q = graph(&[Element::C, Element::O], &[]);
         let mut p = ReactionWriteParams::default();
-        p.rooted_at_atom = Some(1);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(1));
         let out = template_to_string(&q, ReactionRole::Product, 7, &p).unwrap();
         assert_eq!(out.text, PropertyText::from("([#8].[#6])"));
         assert_eq!(out.atom_order, vec![AtomId::new(1), AtomId::new(0)]);
@@ -391,7 +391,7 @@ mod template_to_string_source_tests {
     fn source_dative_option_and_atom_to_left_order_are_forwarded() {
         let q = graph(&[Element::C, Element::O], &[(0, 1, BondOrder::Dative)]);
         let mut p = ReactionWriteParams::default();
-        p.rooted_at_atom = Some(1);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(1));
         assert_eq!(
             template_to_string(&q, ReactionRole::Reactant, 0, &p)
                 .unwrap()
@@ -693,7 +693,7 @@ mod role_to_string_source_tests {
         .unwrap();
         let r = r(vec![q]);
         let mut p = ReactionWriteParams::default();
-        p.rooted_at_atom = Some(1);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(1));
         let (text, outputs) = write(&r, &p);
         assert_eq!(text, PropertyText::from("([#8].[#6])"));
         assert_eq!(outputs[0].atom_order, vec![AtomId::new(1), AtomId::new(0)]);
@@ -941,7 +941,7 @@ mod reaction_smarts_wrapper_source_tests {
     fn source_wrapper_propagates_role_and_index_of_first_writer_error() {
         let r = Reaction::from_templates(vec![], vec![g(Element::C)], vec![]).unwrap();
         let mut p = ReactionWriteParams::default();
-        p.rooted_at_atom = Some(9);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(9));
         assert!(matches!(
             write_smirks_with_params(&r, &p),
             Err(ReactionWriteError::Template {
@@ -1025,7 +1025,7 @@ mod reaction_cx_wrapper_source_tests {
     fn template_writer_error_precedes_requested_cx_and_leaves_lifecycle_unchanged() {
         let rx = r();
         let mut p = ReactionWriteParams::default();
-        p.rooted_at_atom = Some(7);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(7));
         assert!(matches!(
             write_cx_smirks_with_params(&rx, &p, F::ALL),
             Err(ReactionWriteError::Template {
@@ -1037,7 +1037,7 @@ mod reaction_cx_wrapper_source_tests {
         assert!(!rx.is_initialized());
         assert_eq!(
             rx.reactant_templates()[0]
-                .atom(0)
+                .atom(0.into())
                 .unwrap()
                 .prop("atomLabel"),
             Some(&cosmolkit_model::PropertyValue::String(PropertyText::from(

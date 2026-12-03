@@ -208,7 +208,7 @@ pub(crate) fn pains(m: &Molecule, profile: &Json) -> Result<Value> {
                         found
                             .atom_mapping()
                             .iter()
-                            .map(|&atom| Value::Int(atom as i64))
+                            .map(|&atom| Value::Int(atom.index() as i64))
                             .collect(),
                     ),
                 ])

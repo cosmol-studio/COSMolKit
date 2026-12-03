@@ -14,6 +14,47 @@ use cosmolkit_fingerprints::{
 };
 
 #[test]
+fn dense_exports_preserve_bit_order_length_and_word_ownership() {
+    for size in [0, 1, 63, 64, 65, 129] {
+        let on_bits = [0, 2, 62, 63, 64, 128]
+            .into_iter()
+            .filter(|&bit| bit < size)
+            .collect::<Vec<_>>();
+        let fingerprint = Fingerprint::from_on_bits(size, on_bits.clone()).unwrap();
+        let expected = (0..size)
+            .map(|bit| u8::from(on_bits.contains(&bit)))
+            .collect::<Vec<_>>();
+        assert_eq!(fingerprint.iter().len(), size as usize);
+        assert_eq!(fingerprint.to_vec(), expected);
+        assert_eq!(
+            fingerprint.iter().rev().map(u8::from).collect::<Vec<_>>(),
+            expected.iter().rev().copied().collect::<Vec<_>>()
+        );
+        assert_eq!(
+            fingerprint.to_bit_string(),
+            expected
+                .iter()
+                .map(|&bit| char::from(b'0' + bit))
+                .collect::<String>()
+        );
+        let words = fingerprint.as_words();
+        assert_eq!(words.len(), size.div_ceil(64) as usize);
+        for (bit, &value) in expected.iter().enumerate() {
+            assert_eq!(((words[bit / 64] >> (bit % 64)) & 1) as u8, value);
+        }
+        if size % 64 != 0 {
+            assert_eq!(words.last().unwrap() >> (size % 64), 0);
+        }
+        let pointer = words.as_ptr();
+        assert_eq!(fingerprint.into_words().as_ptr(), pointer);
+        assert_eq!(
+            Fingerprint::new_filled(size).to_vec(),
+            vec![1; size as usize]
+        );
+    }
+}
+
+#[test]
 fn sparse_zero_length_vector_matches_source_defaults() {
     // Oracle: SparseBitVect(0) -> GetNumBits()==0, GetNumOnBits()==0.
     let sbv = SparseBitFingerprint::new(0);

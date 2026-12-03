@@ -328,10 +328,10 @@ pub(crate) fn transform_matches(
                     .iter()
                     .find(|n| n.atom_index == end)
                     .ok_or(TautomerRunError::MissingMappedBond { bond: index })?;
-                bond_mapping.push(target.bond.index());
+                bond_mapping.push(target.bond);
             }
             Ok(SubstructMatchResult {
-                atom_mapping,
+                atom_mapping: atom_mapping.into_iter().map(AtomId::new).collect(),
                 bond_mapping,
             })
         })
@@ -862,17 +862,17 @@ pub(crate) fn apply_tautomer_transform_match(
         });
     }
     for &atom in &match_result.atom_mapping {
-        if atom >= topology.atoms.len() {
+        if atom.index() >= topology.atoms.len() {
             return Err(TautomerRunError::AtomOutOfRange {
-                atom,
+                atom: atom.index(),
                 atom_count: topology.atoms.len(),
             });
         }
     }
     for &bond in &match_result.bond_mapping {
-        if bond >= topology.bonds.len() {
+        if bond.index() >= topology.bonds.len() {
             return Err(TautomerRunError::BondOutOfRange {
-                bond,
+                bond: bond.index(),
                 bond_count: topology.bonds.len(),
             });
         }
@@ -909,8 +909,8 @@ pub(crate) fn apply_tautomer_transform_match(
     // RDKit✔️❌:           Atom *last = product->getAtomWithIdx(lastIdx);
     // RDKit✔️❌:           res.d_modifiedAtoms.set(firstIdx);
     // RDKit✔️❌:           res.d_modifiedAtoms.set(lastIdx);
-    let first = AtomId::new(match_result.atom_mapping[0]);
-    let last = AtomId::new(match_result.atom_mapping[match_result.atom_mapping.len() - 1]);
+    let first = match_result.atom_mapping[0];
+    let last = match_result.atom_mapping[match_result.atom_mapping.len() - 1];
     let mut modified_atoms = current_modified_atoms.clone();
     let mut modified_bonds = current_modified_bonds.clone();
     modified_atoms.insert(first);
@@ -962,8 +962,8 @@ pub(crate) fn apply_tautomer_transform_match(
     // RDKit✔️❌:                 match[tbond->getEndAtomIdx()].second);
     // RDKit✔️❌:             ASSERT_INVARIANT(bond, "required bond not found");
     for (query_bond, &target_bond) in match_result.bond_mapping.iter().enumerate() {
-        let bond_id = BondId::new(target_bond);
-        let bond = &mut topology.bonds[target_bond];
+        let bond_id = target_bond;
+        let bond = &mut topology.bonds[target_bond.index()];
         // RDKit✔️❌:             // check if bonds is specified in tautomer.in file
         // RDKit✔️❌:             if (!transform.BondTypes.empty()) {
         // RDKit✔️❌:               bond->setBondType(transform.BondTypes[bi]);
@@ -1003,14 +1003,14 @@ pub(crate) fn apply_tautomer_transform_match(
     // RDKit✔️❌:             }
     // RDKit✔️❌:           }
     for (&target_atom, &delta) in match_result.atom_mapping.iter().zip(transform.charges()) {
-        let atom_id = AtomId::new(target_atom);
-        let charge = i32::from(topology.atoms[target_atom].formal_charge()) + delta;
+        let atom_id = target_atom;
+        let charge = i32::from(topology.atoms[target_atom.index()].formal_charge()) + delta;
         let charge =
             i8::try_from(charge).map_err(|_| TautomerRunError::FormalChargeOutOfRange {
                 atom: atom_id,
                 charge,
             })?;
-        topology.atoms[target_atom].set_formal_charge(charge);
+        topology.atoms[target_atom.index()].set_formal_charge(charge);
     }
 
     // BEGIN RECOVERY SEARCH04 SOURCE TautomerProductTryCatch

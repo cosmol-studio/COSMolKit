@@ -12,8 +12,16 @@ use pyo3::prelude::*;
 
 pub(crate) fn call_keywords(
     py: Python<'_>,
-    from_atoms: Option<Vec<u32>>,
-    ignore_atoms: Option<Vec<u32>>,
+    from_atoms: Option<
+        crate::parameters::ContainerInput<
+            <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
+    ignore_atoms: Option<
+        crate::parameters::ContainerInput<
+            <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
     custom_atom_invariants: Option<Vec<u32>>,
     custom_bond_invariants: Option<Vec<u32>>,
     use_legacy_stereo_perception: Option<bool>,
@@ -22,8 +30,8 @@ pub(crate) fn call_keywords(
     TopologicalTorsionCallParams::from_rust(
         py,
         ck::TopologicalTorsionCallParams {
-            from_atoms,
-            ignore_atoms,
+            from_atoms: from_atoms.map(|value| value.0),
+            ignore_atoms: ignore_atoms.map(|value| value.0),
             custom_atom_invariants,
             custom_bond_invariants,
             use_legacy_stereo_perception: use_legacy_stereo_perception
@@ -303,7 +311,7 @@ mod tests {
             native.settings().set_include_chirality(true).unwrap();
 
             let options=ck::TopologicalTorsionCallParams{
-                from_atoms:Some(vec![0,4]),ignore_atoms:Some(vec![]),
+                from_atoms:Some(vec![0.into(),4.into()]),ignore_atoms:Some(vec![]),
                 custom_atom_invariants:Some(vec![11,12,13,14,15]),
                 custom_bond_invariants:Some(vec![21,22,23,24]),..Default::default()
             };

@@ -27,7 +27,11 @@ where
 }
 
 fn recursive_query(graph: &QueryGraph) -> &cosmolkit_model::RecursiveStructureQuery {
-    match graph.atom(0).expect("one recursive-query atom").predicate() {
+    match graph
+        .atom(0.into())
+        .expect("one recursive-query atom")
+        .predicate()
+    {
         QueryNode::Predicate(AtomQueryPredicate::RecursiveSmarts(query)) => query,
         other => panic!("expected recursive SMARTS predicate, got {other:?}"),
     }
@@ -54,23 +58,34 @@ fn smarts_builder_returns_canonical_graph_with_stable_row_identity() {
             .collect::<Vec<_>>(),
         [0, 1, 2]
     );
-    assert_eq!(graph.atom(0).unwrap().atom_map(), Some(7));
-    assert_eq!(graph.atom(1).unwrap().atom_map(), Some(8));
-    assert_eq!(graph.atom(2).unwrap().atom_map(), Some(9));
+    assert_eq!(graph.atom(0.into()).unwrap().atom_map(), Some(7));
+    assert_eq!(graph.atom(1.into()).unwrap().atom_map(), Some(8));
+    assert_eq!(graph.atom(2.into()).unwrap().atom_map(), Some(9));
     assert_eq!(
         graph
             .bonds()
             .iter()
-            .map(|bond| (bond.id().index(), bond.endpoints()))
+            .map(|bond| (
+                bond.id().index(),
+                (bond.begin().index(), bond.end().index())
+            ))
             .collect::<Vec<_>>(),
         [(0, (0, 1)), (1, (1, 2))]
     );
     assert_eq!(
-        graph.bond(0).unwrap().bond().prop("_cxsmilesBondIdx"),
+        graph
+            .bond(0.into())
+            .unwrap()
+            .bond()
+            .prop("_cxsmilesBondIdx"),
         Some(&PropertyValue::UInt(0))
     );
     assert_eq!(
-        graph.bond(1).unwrap().bond().prop("_cxsmilesBondIdx"),
+        graph
+            .bond(1.into())
+            .unwrap()
+            .bond()
+            .prop("_cxsmilesBondIdx"),
         Some(&PropertyValue::UInt(1))
     );
     assert_eq!(
@@ -96,7 +111,7 @@ fn smarts_and_reduction_clears_carrier_isotope_without_erasing_query_leaf() {
     // QueryAtom carrier isotope is reset to source value zero.
     let graph = parse_smarts("[13C;N]", &SmartsParseParams::default())
         .expect("valid pinned-source isotope conjunction");
-    let atom = graph.atom(0).expect("one query atom");
+    let atom = graph.atom(0.into()).expect("one query atom");
     assert_eq!(atom.isotope(), None);
     assert!(query_contains(atom.predicate(), |value| {
         *value == AtomQueryPredicate::Isotope(13)
@@ -117,7 +132,7 @@ fn atom_carrier_fields_follow_each_source_reduction_branch() {
     for (smarts, atomic_number, isotope) in cases {
         let graph = parse_smarts(smarts, &SmartsParseParams::default())
             .unwrap_or_else(|error| panic!("pinned-source SMARTS {smarts:?}: {error}"));
-        let atom = graph.atom(0).expect("one query atom");
+        let atom = graph.atom(0.into()).expect("one query atom");
         assert_eq!(atom.atomic_number(), atomic_number, "{smarts}");
         assert_eq!(atom.isotope(), isotope, "{smarts}");
         assert!(
@@ -134,7 +149,7 @@ fn clear_chemical_properties_preserves_no_implicit_and_query_predicates() {
     // ClearAtomChemicalProps resets isotope, formal charge, and explicit H,
     // but not the source noImplicit flag or the independent predicate tree.
     let explicit_h = parse_smarts("[CH3;N]", &SmartsParseParams::default()).unwrap();
-    let atom = explicit_h.atom(0).expect("one query atom");
+    let atom = explicit_h.atom(0.into()).expect("one query atom");
     assert_eq!(atom.atomic_number(), 6);
     assert_eq!(atom.explicit_hydrogens(), 0);
     assert!(atom.no_implicit());
@@ -143,7 +158,7 @@ fn clear_chemical_properties_preserves_no_implicit_and_query_predicates() {
     }));
 
     let charge = parse_smarts("[N+;C]", &SmartsParseParams::default()).unwrap();
-    let atom = charge.atom(0).expect("one query atom");
+    let atom = charge.atom(0.into()).expect("one query atom");
     assert_eq!(atom.formal_charge(), 0);
     assert!(query_contains(atom.predicate(), |value| {
         *value == AtomQueryPredicate::FormalCharge(1)
@@ -155,7 +170,7 @@ fn conflicting_hydrogen_and_charge_queries_clear_only_carrier_values() {
     // The point-query helper retains the source masks and query leaves while
     // clearing a conflicting carrier count/charge according to smarts.yy.
     let hydrogen = parse_smarts("[CH3H2]", &SmartsParseParams::default()).unwrap();
-    let atom = hydrogen.atom(0).expect("one query atom");
+    let atom = hydrogen.atom(0.into()).expect("one query atom");
     assert_eq!(atom.explicit_hydrogens(), 0);
     assert!(atom.no_implicit());
     for count in [2, 3] {
@@ -165,7 +180,7 @@ fn conflicting_hydrogen_and_charge_queries_clear_only_carrier_values() {
     }
 
     let charge = parse_smarts("[N+-]", &SmartsParseParams::default()).unwrap();
-    let atom = charge.atom(0).expect("one query atom");
+    let atom = charge.atom(0.into()).expect("one query atom");
     assert_eq!(atom.formal_charge(), 0);
     for value in [-1, 1] {
         assert!(query_contains(atom.predicate(), |predicate| {
@@ -180,7 +195,7 @@ fn smarts_charge_primitive_is_carried_and_remains_a_query_leaf() {
     // formal-charge predicate in pinned SmilesParse/smarts.yy.
     let graph = parse_smarts("[N+]", &SmartsParseParams::default())
         .expect("valid pinned-source charged query");
-    let atom = graph.atom(0).expect("one query atom");
+    let atom = graph.atom(0.into()).expect("one query atom");
     assert_eq!(atom.formal_charge(), 1);
     assert!(query_contains(atom.predicate(), |value| {
         *value == AtomQueryPredicate::FormalCharge(1)
@@ -193,7 +208,7 @@ fn smarts_explicit_hydrogen_count_and_no_implicit_state_reach_carrier() {
     // the carrier, while retaining the independent H-count query leaf.
     let graph = parse_smarts("[CH3]", &SmartsParseParams::default())
         .expect("valid pinned-source explicit-H query");
-    let atom = graph.atom(0).expect("one query atom");
+    let atom = graph.atom(0.into()).expect("one query atom");
     assert_eq!(atom.explicit_hydrogens(), 3);
     assert!(atom.no_implicit());
     assert!(query_contains(atom.predicate(), |value| {
@@ -217,18 +232,18 @@ fn smarts_bond_boolean_expansion_preserves_source_carrier_bond_type() {
         let graph = parse_smarts(smarts, &SmartsParseParams::default())
             .unwrap_or_else(|error| panic!("pinned-source SMARTS {smarts:?}: {error}"));
         assert_eq!(graph.num_bonds(), 1, "{smarts}");
-        actual_orders.push(graph.bond(0).unwrap().bond().order());
+        actual_orders.push(graph.bond(0.into()).unwrap().bond().order());
     }
     let expected_orders = cases.map(|(_, order)| order);
     assert_eq!(actual_orders, expected_orders);
 
     let ring_bond = parse_smarts("C@=C", &SmartsParseParams::default()).unwrap();
     assert!(query_contains(
-        ring_bond.bond(0).unwrap().predicate(),
+        ring_bond.bond(0.into()).unwrap().predicate(),
         |value| { *value == BondQueryPredicate::IsInRing(true) }
     ));
     assert!(query_contains(
-        ring_bond.bond(0).unwrap().predicate(),
+        ring_bond.bond(0.into()).unwrap().predicate(),
         |value| { *value == BondQueryPredicate::Order(BondOrder::Double) }
     ));
 }
@@ -248,7 +263,7 @@ fn implicit_bond_carrier_order_uses_both_source_atom_aromatic_flags() {
             .unwrap_or_else(|error| panic!("pinned-source SMARTS {smarts:?}: {error}"));
         assert_eq!(graph.num_bonds(), 1, "{smarts}");
         assert_eq!(
-            graph.bond(0).unwrap().bond().order(),
+            graph.bond(0.into()).unwrap().bond().order(),
             expected_order,
             "{smarts}"
         );
@@ -284,7 +299,7 @@ fn bond_query_expansion_preserves_source_predicate_order_and_origin() {
     for (smarts, expected_predicate) in cases {
         let graph = parse_smarts(smarts, &SmartsParseParams::default())
             .unwrap_or_else(|error| panic!("pinned-source SMARTS {smarts:?}: {error}"));
-        let bond = graph.bond(0).expect("one query bond");
+        let bond = graph.bond(0.into()).expect("one query bond");
         assert_eq!(bond.predicate(), &expected_predicate, "{smarts}");
         assert!(!bond.predicate_is_carrier_derived(), "{smarts}");
     }
@@ -293,7 +308,7 @@ fn bond_query_expansion_preserves_source_predicate_order_and_origin() {
 #[test]
 fn parser_rows_keep_explicit_query_origin_separate_from_carrier_derived_rows() {
     let graph = parse_smarts("[N+]-C", &SmartsParseParams::default()).unwrap();
-    let parsed_atom = graph.atom(0).expect("query atom");
+    let parsed_atom = graph.atom(0.into()).expect("query atom");
     assert!(!parsed_atom.predicate_is_carrier_derived());
     let carrier_atom = cosmolkit_model::QueryAtom::from_carrier_parts(
         parsed_atom
@@ -304,7 +319,7 @@ fn parser_rows_keep_explicit_query_origin_separate_from_carrier_derived_rows() {
     assert!(carrier_atom.predicate_is_carrier_derived());
     assert_ne!(parsed_atom, &carrier_atom);
 
-    let parsed_bond = graph.bond(0).expect("query bond");
+    let parsed_bond = graph.bond(0.into()).expect("query bond");
     assert!(!parsed_bond.predicate_is_carrier_derived());
     let carrier_bond = cosmolkit_model::QueryBond::from_carrier_parts(
         parsed_bond.bond().clone(),
@@ -320,7 +335,7 @@ fn recursive_query_keeps_its_owned_graph_default_and_explicit_serials() {
         let graph = parse_smarts(smarts, &SmartsParseParams::default())
             .unwrap_or_else(|error| panic!("pinned-source SMARTS {smarts:?}: {error}"));
         assert_eq!((graph.num_atoms(), graph.num_bonds()), (1, 0));
-        let atom = graph.atom(0).expect("recursive query atom");
+        let atom = graph.atom(0.into()).expect("recursive query atom");
         assert_eq!(atom.atomic_number(), 0);
         assert!(!atom.predicate_is_carrier_derived());
 
@@ -332,11 +347,14 @@ fn recursive_query_keeps_its_owned_graph_default_and_explicit_serials() {
         assert_eq!(recursive.serial_number(), expected_serial);
         let inner = recursive.query_graph().expect("owned recursive graph");
         assert_eq!((inner.num_atoms(), inner.num_bonds()), (2, 1));
-        assert_eq!(inner.atom(0).unwrap().atomic_number(), 6);
-        assert_eq!(inner.atom(1).unwrap().atomic_number(), 8);
-        assert_eq!(inner.bond(0).unwrap().bond().order(), BondOrder::Double);
-        assert!(!inner.atom(0).unwrap().predicate_is_carrier_derived());
-        assert!(!inner.bond(0).unwrap().predicate_is_carrier_derived());
+        assert_eq!(inner.atom(0.into()).unwrap().atomic_number(), 6);
+        assert_eq!(inner.atom(1.into()).unwrap().atomic_number(), 8);
+        assert_eq!(
+            inner.bond(0.into()).unwrap().bond().order(),
+            BondOrder::Double
+        );
+        assert!(!inner.atom(0.into()).unwrap().predicate_is_carrier_derived());
+        assert!(!inner.bond(0.into()).unwrap().predicate_is_carrier_derived());
         inner
             .validate()
             .expect("recursive query graph is canonical");
@@ -369,7 +387,7 @@ fn source_query_atom_carrier_retains_numeric_atomic_number_119() {
     // preserves that raw identity independently from the predicate.
     let graph = parse_smarts("[#119]", &SmartsParseParams::default())
         .expect("pinned RDKit accepts numeric query atom 119");
-    let atom = graph.atom(0).expect("one query atom");
+    let atom = graph.atom(0.into()).expect("one query atom");
     assert_eq!(
         atom.identity(),
         cosmolkit_model::QueryAtomIdentity::AtomicNumber(119)
@@ -387,7 +405,9 @@ fn source_query_atom_carrier_retains_numeric_atomic_number_119() {
     assert_eq!(atom.try_to_atom(), Err(expected_conversion_error));
 
     let cloned = graph.clone();
-    let cloned_atom = cloned.atom(0).expect("cloned raw-identity query atom");
+    let cloned_atom = cloned
+        .atom(0.into())
+        .expect("cloned raw-identity query atom");
     assert_eq!(cloned_atom.identity(), atom.identity());
     assert_eq!(cloned_atom.predicate(), atom.predicate());
     assert_eq!(cloned_atom.try_to_atom(), Err(expected_conversion_error));
@@ -430,7 +450,7 @@ fn each_repeated_not_action_clears_carrier_even_when_negation_cancels() {
     ] {
         let graph = parse_smarts(smarts, &SmartsParseParams::default())
             .unwrap_or_else(|error| panic!("pinned-source SMARTS {smarts:?}: {error}"));
-        let atom = graph.atom(0).expect("one query atom");
+        let atom = graph.atom(0.into()).expect("one query atom");
         assert_carrier_fields(atom, smarts, 0, None, false, 0, 0, false);
         let expected = if negated {
             QueryNode::not(isotopic_carbon.clone())
@@ -444,7 +464,7 @@ fn each_repeated_not_action_clears_carrier_even_when_negation_cancels() {
     // The same source helper clears charge and explicit H on a point query.
     // noImplicit is set by H_TOKEN and is not cleared by ClearAtomChemicalProps.
     let charged = parse_smarts("[!!+]", &SmartsParseParams::default()).unwrap();
-    let atom = charged.atom(0).expect("one charged query atom");
+    let atom = charged.atom(0.into()).expect("one charged query atom");
     assert_carrier_fields(&atom, "[!!+]", 0, None, false, 0, 0, false);
     assert_eq!(
         atom.predicate(),
@@ -453,7 +473,7 @@ fn each_repeated_not_action_clears_carrier_even_when_negation_cancels() {
     assert!(!atom.predicate_is_carrier_derived());
 
     let explicit_h = parse_smarts("[!!H3]", &SmartsParseParams::default()).unwrap();
-    let atom = explicit_h.atom(0).expect("one hydrogen query atom");
+    let atom = explicit_h.atom(0.into()).expect("one hydrogen query atom");
     assert_carrier_fields(&atom, "[!!H3]", 0, None, false, 0, 0, true);
     assert_eq!(
         atom.predicate(),
@@ -502,7 +522,7 @@ fn generic_a_and_aromatic_as_tokens_preserve_carrier_and_predicate_identity() {
     for (smarts, atomic_number, aromatic, expected_predicate) in cases {
         let graph = parse_smarts(smarts, &SmartsParseParams::default())
             .unwrap_or_else(|error| panic!("pinned-source SMARTS {smarts:?}: {error}"));
-        let atom = graph.atom(0).expect("one query atom");
+        let atom = graph.atom(0.into()).expect("one query atom");
         assert_carrier_fields(atom, smarts, atomic_number, None, aromatic, 0, 0, false);
         assert_eq!(atom.predicate(), &expected_predicate, "{smarts}");
         assert!(!atom.predicate_is_carrier_derived(), "{smarts}");
@@ -525,7 +545,7 @@ fn generic_a_aromatic_endpoints_create_aromatic_implicit_bonds() {
             assert!(!atom.predicate_is_carrier_derived(), "{smarts}");
         }
         assert_eq!(
-            graph.bond(0).unwrap().bond().order(),
+            graph.bond(0.into()).unwrap().bond().order(),
             BondOrder::Aromatic,
             "{smarts}"
         );

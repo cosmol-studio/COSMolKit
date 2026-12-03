@@ -188,7 +188,7 @@ impl MatchInvocation {
                                     inner: target.clone(),
                                 },
                             )?,
-                            indices.to_vec(),
+                            ck::AtomId::as_indices(indices).to_vec(),
                         ))?
                         .extract::<bool>()
                 })
@@ -631,7 +631,7 @@ def wrong_type(target, indices):
             let run = |native: &ck::SubstructMatchParams| target.borrow(py).inner.substruct_matches_with_params(&query, native);
             let matches = params.with_callbacks(py, &target, run)?.unwrap();
             assert_eq!(matches.len(), 1);
-            assert_eq!(matches[0].atom_mapping, vec![1, 2]);
+            assert_eq!(ck::AtomId::as_indices(&matches[0].atom_mapping), vec![1, 2]);
             py.run(c_str!("assert seen[0][0] is not target\nassert seen[0][0].to_binary() == target.to_binary()\nassert seen[0][1] == (1, 2)\nassert atoms and bonds"), Some(&callbacks.dict()), None)?;
 
             params.final_match = Some(callbacks.getattr("fail")?.extract()?);

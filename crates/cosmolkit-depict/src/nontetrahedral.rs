@@ -375,7 +375,11 @@ pub(crate) fn embed_nontetrahedral_stereo<'a>(
             ChiralTag::Octahedral => octahedral_points(topology, centre, &ranks),
             _ => continue,
         };
-        fragments.push(EmbeddedFrag::from_coord_map(topology, rings, &points)?);
+        fragments.push(EmbeddedFrag::from_coord_map(
+            topology,
+            rings,
+            points.iter().map(|(&atom, &point)| (atom, point)),
+        )?);
     }
     Ok(fragments)
 }

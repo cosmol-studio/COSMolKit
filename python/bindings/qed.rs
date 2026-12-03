@@ -116,10 +116,10 @@ impl QedProperties {
     /// float
     ///     Weighted QED score.
     ///
-    /// Raises
-    /// ------
-    /// QedScoreError
-    ///     If an ADS or final score exponential overflows, or the weight sum is zero.
+    /// Notes
+    /// -----
+    /// Follows native RDKit C++ arithmetic: overflow and zero-sum weights can
+    /// produce infinity or NaN rather than a Python arithmetic exception.
     fn score(&self, py: Python<'_>, weights: &QedWeights) -> PyResult<f64> {
         self.inner
             .score(weights.to_rust(py)?)

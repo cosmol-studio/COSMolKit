@@ -116,6 +116,7 @@ pub(crate) struct DerivedCacheBlock {
     rings: Option<cosmolkit_core::RingInfo>,
     #[cfg(any(
         feature = "cap-inchi",
+        feature = "cap-transforms",
         feature = "cap-rings",
         feature = "cap-stereo",
         feature = "cap-fingerprints",
@@ -203,6 +204,7 @@ impl DerivedCacheBlock {
                 {
                     #[cfg(any(
                         feature = "cap-inchi",
+                        feature = "cap-transforms",
                         feature = "cap-rings",
                         feature = "cap-stereo",
                         feature = "cap-fingerprints",
@@ -214,6 +216,7 @@ impl DerivedCacheBlock {
                     }
                     #[cfg(not(any(
                         feature = "cap-inchi",
+                        feature = "cap-transforms",
                         feature = "cap-rings",
                         feature = "cap-stereo",
                         feature = "cap-fingerprints",
@@ -316,6 +319,7 @@ impl DerivedCacheBlock {
             },
             #[cfg(any(
                 feature = "cap-inchi",
+                feature = "cap-transforms",
                 feature = "cap-rings",
                 feature = "cap-stereo",
                 feature = "cap-fingerprints",
@@ -382,6 +386,7 @@ impl DerivedCacheBlock {
         }
         #[cfg(any(
             feature = "cap-inchi",
+            feature = "cap-transforms",
             feature = "cap-rings",
             feature = "cap-stereo",
             feature = "cap-fingerprints",
@@ -536,6 +541,7 @@ impl DerivedCacheBlock {
 
     #[cfg(any(
         feature = "cap-inchi",
+        feature = "cap-transforms",
         feature = "cap-rings",
         feature = "cap-stereo",
         feature = "cap-fingerprints",
@@ -548,6 +554,7 @@ impl DerivedCacheBlock {
 
     #[cfg(any(
         feature = "cap-inchi",
+        feature = "cap-transforms",
         feature = "cap-rings",
         feature = "cap-stereo",
         feature = "cap-fingerprints",
@@ -682,16 +689,8 @@ impl DerivedCacheBlock {
                             expected: rings.atom_ring_families().len(),
                         });
                     }
-                    if rings.are_ring_families_initialized()
-                        && rings.persisted_relevant_cycle_count().is_none()
-                    {
-                        return Err(OperationError::InvalidDerivedCache {
-                            state: "rings",
-                            field: "relevant_cycle_count",
-                            actual: 0,
-                            expected: 1,
-                        });
-                    }
+                    // RingInfo owns validated RDL state. Its raw cycle count
+                    // may exceed the unsigned query without invalidating rings.
                     for (atoms, bonds) in rings.atom_rings().iter().zip(rings.bond_rings()) {
                         if atoms.len() != bonds.len() {
                             return Err(OperationError::InvalidDerivedCache {
@@ -753,6 +752,7 @@ impl DerivedCacheBlock {
         }
         #[cfg(any(
             feature = "cap-inchi",
+            feature = "cap-transforms",
             feature = "cap-rings",
             feature = "cap-stereo",
             feature = "cap-serialization",
@@ -767,7 +767,8 @@ impl DerivedCacheBlock {
                     // count, but predate persistent RDL internals. Algorithms
                     // rebuild RDL only when they actually need that state.
                     if !families.is_initialized()
-                        || families.persisted_relevant_cycle_count().is_none()
+                        || (families.persisted_relevant_cycle_count().is_none()
+                            && families.persisted_decomposition().is_none())
                     {
                         return Err(OperationError::InvalidDerivedCache {
                             state: "ring_families",
@@ -820,9 +821,8 @@ impl DerivedCacheBlock {
                             });
                         }
                     }
-                    families
-                        .num_relevant_cycles()
-                        .map_err(OperationError::Rings)?;
+                    // RDL may retain more cycles than the unsigned query can
+                    // represent; the validated decomposition remains usable.
                 }
                 (true, None) => {
                     return Err(OperationError::InvalidDerivedCache {

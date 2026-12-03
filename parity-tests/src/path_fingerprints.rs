@@ -225,14 +225,18 @@ pub fn normalize(task: &str, profile: serde_json::Value) -> Result<serde_json::V
         _ => return Err(format!("invalid {task} profile").into()),
     })
 }
-fn roots(mode: &str, atoms: usize) -> Result<Option<Vec<u32>>> {
+fn roots(mode: &str, atoms: usize) -> Result<Option<Vec<AtomId>>> {
     Ok(match mode {
         "all" => None,
-        "first" => Some(if atoms == 0 { vec![] } else { vec![0] }),
+        "first" => Some(if atoms == 0 {
+            vec![]
+        } else {
+            vec![AtomId::new(0)]
+        }),
         "terminals" => Some(match atoms {
             0 => vec![],
-            1 => vec![0],
-            _ => vec![0, atoms as u32 - 1],
+            1 => vec![AtomId::new(0)],
+            _ => vec![AtomId::new(0), AtomId::new(atoms - 1)],
         }),
         _ => return Err("roots must be all, first or terminals".into()),
     })

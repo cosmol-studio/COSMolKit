@@ -16,9 +16,9 @@ pub struct AtomPairFingerprintParams {
     #[configuration(flatten)]
     pub generator: AtomPairGeneratorParams,
     /// Optional zero-based atom indices restricting fingerprint contributions.
-    pub from_atoms: Option<Vec<u32>>,
+    pub from_atoms: Option<Vec<crate::AtomId>>,
     /// Optional zero-based atom indices excluded from fingerprint generation.
-    pub ignore_atoms: Option<Vec<u32>>,
+    pub ignore_atoms: Option<Vec<crate::AtomId>>,
     /// Optional per-atom invariant overrides in atom-index order.
     pub custom_atom_invariants: Option<Vec<u32>>,
     /// Optional per-bond invariant overrides in bond-index order.

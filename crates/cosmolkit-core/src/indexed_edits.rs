@@ -132,7 +132,8 @@ pub fn renumber_atoms(
     // RDKit❗✔️:     Atom *nAtom = oAtom->copy();
     // RDKit❗✔️:     res->addAtom(nAtom, false, true);
     // reordered_atoms validates the inverse map and copies typed topology. Empty input
-    // follows the public Python precondition. Ring and valence caches are invalidated.
+    // follows the public Python precondition. The runtime projects existing ring
+    // state through renumber_ring_state and invalidates the other derived state.
     if order.is_empty() {
         return Err(IndexedGraphError::EmptyAtomOrder);
     }

@@ -4,7 +4,7 @@ use std::error::Error;
 
 use cosmolkit::{
     DescriptorError, DescriptorReadError, Molecule, MorganDensityReadError, SaScoreError,
-    SaScoreReadError, SpacialScoreError,
+    SaScoreReadError,
 };
 
 #[test]
@@ -97,14 +97,9 @@ fn spacial_score_uses_the_supplied_graph_and_source_stereo_steps() {
     for (smiles, expected) in [("", 0), ("[H][H]", 8)] {
         let molecule = Molecule::from_smiles(smiles).unwrap();
         assert_eq!(molecule.absolute_spacial_score().unwrap(), expected);
-        assert!(matches!(
-            molecule.spacial_score(),
-            Err(DescriptorReadError::Algorithm {
-                source: DescriptorError::SpacialScore {
-                    source: SpacialScoreError::NoHeavyAtoms
-                }
-            })
-        ));
+        // RDKit 2026.09.3 calcSPS returns zero with no heavy atoms,
+        // even when explicit hydrogen atoms have a nonzero absolute score.
+        assert_eq!(molecule.spacial_score().unwrap().to_bits(), 0);
     }
 }
 

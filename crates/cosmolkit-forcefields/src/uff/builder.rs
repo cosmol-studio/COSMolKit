@@ -8223,7 +8223,10 @@ mod tests {
                 let [first, second] = matched.atom_mapping.as_slice() else {
                     panic!("the pinned query has exactly two atom mappings")
                 };
-                (usize::min(*first, *second), usize::max(*first, *second))
+                (
+                    usize::min(first.index(), second.index()),
+                    usize::max(first.index(), second.index()),
+                )
             })
             .collect::<Vec<_>>();
         pairs.sort_unstable();

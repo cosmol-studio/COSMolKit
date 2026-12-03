@@ -3,6 +3,40 @@ use cosmolkit_model::{
     Hybridization, PropertyValue,
 };
 
+#[test]
+fn identifier_slice_views_preserve_words_lifetimes_and_storage() {
+    use cosmolkit_model::BondId;
+
+    for indices in [&[][..], &[0, 7, usize::MAX][..]] {
+        let atoms = AtomId::from_indices(indices);
+        let bonds = BondId::from_indices(indices);
+        assert_eq!(AtomId::as_indices(atoms).as_ptr(), indices.as_ptr());
+        assert_eq!(BondId::as_indices(bonds).as_ptr(), indices.as_ptr());
+        assert_eq!(atoms.as_ptr().cast::<usize>(), indices.as_ptr());
+        assert_eq!(bonds.as_ptr().cast::<usize>(), indices.as_ptr());
+        assert_eq!(AtomId::as_indices(atoms), indices);
+        assert_eq!(BondId::as_indices(bonds), indices);
+        assert!(
+            atoms
+                .iter()
+                .copied()
+                .map(usize::from)
+                .eq(indices.iter().copied())
+        );
+        assert!(
+            bonds
+                .iter()
+                .copied()
+                .map(usize::from)
+                .eq(indices.iter().copied())
+        );
+        for (index, (&atom, &bond)) in indices.iter().zip(atoms.iter().zip(bonds)) {
+            assert_eq!(AtomId::from(*index), atom);
+            assert_eq!(BondId::from(*index), bond);
+        }
+    }
+}
+
 fn string_prop(value: Option<&PropertyValue>) -> Option<&str> {
     value.map(|value| {
         std::str::from_utf8(

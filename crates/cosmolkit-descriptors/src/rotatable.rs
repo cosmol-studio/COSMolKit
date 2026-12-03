@@ -293,6 +293,7 @@ pub(crate) fn strict_linkages_stage(input: &DescriptorInput<'_>) -> DescriptorRe
     for amide_match in &amide_matches {
         let mut distinct = true;
         for &atom in &amide_match.atom_mapping {
+            let atom = atom.index();
             let (word, bit) = (atom / 64, atom % 64);
             if atoms_seen[word] & (1u64 << bit) != 0 {
                 distinct = false;

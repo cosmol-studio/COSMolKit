@@ -2,8 +2,8 @@
 
 `cosmolkit` is the public Rust API and runtime owner for COSMolKit, a Rust-native cheminformatics and structural biology toolkit. It is the sole supported Rust entrypoint for `Molecule`, operation contracts, and domain APIs. Dedicated workspace crates own detached model values and source-backed algorithms behind this facade.
 
-The current chemistry reference is RDKit **2026.09.2** (Python distribution
-`2026.9.2`), revision `f86b7dc9b31e2531200bbd1f54589bcbd968bb05`.
+The current chemistry reference is RDKit **2026.09.3** (Python distribution
+`2026.9.3`), revision `2b54009e0b381fa12447402412dd0701d16f8138`.
 
 ## Feature dependency tree
 

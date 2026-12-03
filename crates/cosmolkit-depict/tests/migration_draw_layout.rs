@@ -82,14 +82,15 @@ fn entry_output_coordinate_constraints_cover_empty_single_many_and_invalid() {
         &graph,
         &absent_properties,
         &Compute2DCoordinatesParams {
-            coordinate_map: BTreeMap::from([(1, [7.0, -3.0])]),
+            coordinate_map: BTreeMap::from([(1.into(), [7.0, -3.0])]),
             ..Default::default()
         },
     )
     .unwrap();
     assert_eq!(singleton.coordinates()[1], [7.0, -3.0]);
 
-    let fixed = BTreeMap::from([(0, [-0.0, 2.0]), (1, [1.5, 2.0])]);
+    let fixed: BTreeMap<AtomId, [f64; 2]> =
+        BTreeMap::from([(0.into(), [-0.0, 2.0]), (1.into(), [1.5, 2.0])]);
     let multiple = compute_2d_coordinates(
         &graph,
         &absent_properties,
@@ -101,11 +102,11 @@ fn entry_output_coordinate_constraints_cover_empty_single_many_and_invalid() {
     .unwrap();
     for (atom, expected) in fixed {
         assert_eq!(
-            multiple.coordinates()[atom][0].to_bits(),
+            multiple.coordinates()[atom.index()][0].to_bits(),
             expected[0].to_bits()
         );
         assert_eq!(
-            multiple.coordinates()[atom][1].to_bits(),
+            multiple.coordinates()[atom.index()][1].to_bits(),
             expected[1].to_bits()
         );
     }
@@ -114,7 +115,7 @@ fn entry_output_coordinate_constraints_cover_empty_single_many_and_invalid() {
         &graph,
         &absent_properties,
         &Compute2DCoordinatesParams {
-            coordinate_map: BTreeMap::from([(3, [0.0, 0.0])]),
+            coordinate_map: BTreeMap::from([(3.into(), [0.0, 0.0])]),
             ..Default::default()
         },
     )
@@ -160,7 +161,7 @@ fn detached_typed_error_chain_preserves_layout_fields() {
         &graph,
         &absent_properties,
         &Compute2DCoordinatesParams {
-            coordinate_map: BTreeMap::from([(3, [0.0, 0.0])]),
+            coordinate_map: BTreeMap::from([(3.into(), [0.0, 0.0])]),
             ..Default::default()
         },
     )
@@ -370,7 +371,12 @@ fn collision_fragment<'a>(
     points: &[(usize, [f64; 2])],
 ) -> embedded_frag::EmbeddedFrag<'a> {
     let map = points.iter().copied().collect::<BTreeMap<_, _>>();
-    embedded_frag::EmbeddedFrag::from_coord_map(graph, rings, &map).unwrap()
+    embedded_frag::EmbeddedFrag::from_coord_map(
+        graph,
+        rings,
+        (&map).iter().map(|(&atom, &point)| (atom, point)),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -643,8 +649,14 @@ fn orientation_shift_absent_and_empty_coordinate_maps_canonicalize_exact_xy() {
     let expected = 1.414_213_562_373_095_f64;
 
     for coordinate_map_size in [None, Some(0)] {
-        let mut fragments =
-            vec![embedded_frag::EmbeddedFrag::from_coord_map(&graph, &rings, &input).unwrap()];
+        let mut fragments = vec![
+            embedded_frag::EmbeddedFrag::from_coord_map(
+                &graph,
+                &rings,
+                (&input).iter().map(|(&atom, &point)| (atom, point)),
+            )
+            .unwrap(),
+        ];
         embedded_frag::orient_and_shift_fragments(&mut fragments, true, coordinate_map_size);
         assert_eq!(fragments[0].atoms[&0].loc, [-expected, 0.0]);
         assert_eq!(fragments[0].atoms[&1].loc, [expected, 0.0]);
@@ -656,8 +668,14 @@ fn orientation_shift_nonempty_coordinate_map_suppresses_canonical_rotation() {
     let graph = topology(vec![AtomSpec::new(Element::C); 2], &[(0, 1)]);
     let rings = source_rings(&graph);
     let input = geometry::PointMap::from([(0, [2.0, 2.0]), (1, [4.0, 4.0])]);
-    let mut fragments =
-        vec![embedded_frag::EmbeddedFrag::from_coord_map(&graph, &rings, &input).unwrap()];
+    let mut fragments = vec![
+        embedded_frag::EmbeddedFrag::from_coord_map(
+            &graph,
+            &rings,
+            (&input).iter().map(|(&atom, &point)| (atom, point)),
+        )
+        .unwrap(),
+    ];
 
     embedded_frag::orient_and_shift_fragments(&mut fragments, true, Some(2));
 
@@ -673,19 +691,25 @@ fn orientation_shift_disconnected_fragments_follow_source_axis_and_spacing() {
         embedded_frag::EmbeddedFrag::from_coord_map(
             &graph,
             &rings,
-            &geometry::PointMap::from([(0, [0.0, -1.0]), (1, [0.0, 1.0])]),
+            (&geometry::PointMap::from([(0, [0.0, -1.0]), (1, [0.0, 1.0])]))
+                .iter()
+                .map(|(&atom, &point)| (atom, point)),
         )
         .unwrap(),
         embedded_frag::EmbeddedFrag::from_coord_map(
             &graph,
             &rings,
-            &geometry::PointMap::from([(2, [-2.0, 0.0]), (3, [2.0, 0.0])]),
+            (&geometry::PointMap::from([(2, [-2.0, 0.0]), (3, [2.0, 0.0])]))
+                .iter()
+                .map(|(&atom, &point)| (atom, point)),
         )
         .unwrap(),
         embedded_frag::EmbeddedFrag::from_coord_map(
             &graph,
             &rings,
-            &geometry::PointMap::from([(4, [0.0, -0.5]), (5, [0.0, 0.5])]),
+            (&geometry::PointMap::from([(4, [0.0, -0.5]), (5, [0.0, 0.5])]))
+                .iter()
+                .map(|(&atom, &point)| (atom, point)),
         )
         .unwrap(),
     ];
@@ -713,19 +737,22 @@ fn constraint_semantics_zero_one_many_seed_and_index_validation() {
         embedded_frag::seed_coordinate_constraints(
             &graph,
             &rings,
-            Some(&geometry::PointMap::new()),
+            Some(&BTreeMap::<AtomId, [f64; 2]>::new()),
         )
         .unwrap()
         .is_none()
     );
-    let singleton = geometry::PointMap::from([(1, [8.0, 9.0])]);
+    let singleton = BTreeMap::<AtomId, [f64; 2]>::from([(AtomId::new(1), [8.0, 9.0])]);
     assert!(
         embedded_frag::seed_coordinate_constraints(&graph, &rings, Some(&singleton))
             .unwrap()
             .is_none()
     );
 
-    let many = geometry::PointMap::from([(2, [-0.0, 4.0]), (0, [2.0, 3.0])]);
+    let many = BTreeMap::<AtomId, [f64; 2]>::from([
+        (AtomId::new(2), [-0.0, 4.0]),
+        (AtomId::new(0), [2.0, 3.0]),
+    ]);
     let seeded = embedded_frag::seed_coordinate_constraints(&graph, &rings, Some(&many))
         .unwrap()
         .expect("multi-row coordinate map seeds the source fragment");
@@ -735,7 +762,7 @@ fn constraint_semantics_zero_one_many_seed_and_index_validation() {
     assert_eq!(seeded.atoms[&2].loc[1], 4.0);
     assert!(seeded.atoms.values().all(|atom| atom.fixed));
 
-    let invalid = geometry::PointMap::from([(3, [0.0, 0.0])]);
+    let invalid = BTreeMap::<AtomId, [f64; 2]>::from([(AtomId::new(3), [0.0, 0.0])]);
     assert_eq!(
         embedded_frag::seed_coordinate_constraints(&graph, &rings, Some(&invalid)).unwrap_err(),
         embedded_frag::FragmentError::AtomIndexOutOfRange {
@@ -750,11 +777,17 @@ fn constraint_semantics_singleton_translates_all_rows_and_repeated_key_uses_last
     let graph = topology(vec![AtomSpec::new(Element::C); 3], &[]);
     let rings = source_rings(&graph);
     let points = geometry::PointMap::from([(0, [1.0, 2.0]), (1, [3.0, 4.0]), (2, [-1.0, -2.0])]);
-    let mut fragments =
-        vec![embedded_frag::EmbeddedFrag::from_coord_map(&graph, &rings, &points).unwrap()];
-    let mut singleton = geometry::PointMap::new();
-    singleton.insert(1, [90.0, 90.0]);
-    singleton.insert(1, [8.0, 9.0]);
+    let mut fragments = vec![
+        embedded_frag::EmbeddedFrag::from_coord_map(
+            &graph,
+            &rings,
+            (&points).iter().map(|(&atom, &point)| (atom, point)),
+        )
+        .unwrap(),
+    ];
+    let mut singleton = BTreeMap::<AtomId, [f64; 2]>::new();
+    singleton.insert(1.into(), [90.0, 90.0]);
+    singleton.insert(1.into(), [8.0, 9.0]);
     embedded_frag::translate_single_coordinate_constraint(&graph, &mut fragments, Some(&singleton))
         .unwrap();
     assert_eq!(fragments[0].atoms[&0].loc, [6.0, 7.0]);
@@ -766,15 +799,18 @@ fn constraint_semantics_singleton_translates_all_rows_and_repeated_key_uses_last
     embedded_frag::translate_single_coordinate_constraint(
         &graph,
         &mut fragments,
-        Some(&geometry::PointMap::new()),
+        Some(&BTreeMap::<AtomId, [f64; 2]>::new()),
     )
     .unwrap();
-    let multiple = geometry::PointMap::from([(0, [0.0, 0.0]), (2, [2.0, 0.0])]);
+    let multiple = BTreeMap::<AtomId, [f64; 2]>::from([
+        (AtomId::new(0), [0.0, 0.0]),
+        (AtomId::new(2), [2.0, 0.0]),
+    ]);
     embedded_frag::translate_single_coordinate_constraint(&graph, &mut fragments, Some(&multiple))
         .unwrap();
     assert_eq!(fragments[0].atoms, after_singleton);
 
-    let invalid = geometry::PointMap::from([(4, [0.0, 0.0])]);
+    let invalid = BTreeMap::<AtomId, [f64; 2]>::from([(AtomId::new(4), [0.0, 0.0])]);
     assert_eq!(
         embedded_frag::translate_single_coordinate_constraint(
             &graph,
@@ -799,7 +835,7 @@ fn constraint_semantics_ring_template_threshold_and_fixed_seed_coordinates() {
     let rows = "[*]1-[*]2-[*]-1-[*]-2 |(10,0,;11,0,;11,1,;10,1,)|\n";
     let mut templates = template_match_registry(rows);
 
-    let one = geometry::PointMap::from([(0, [99.0, 99.0])]);
+    let one = BTreeMap::from([(AtomId::new(0), [99.0, 99.0])]);
     assert!(
         embedded_frag::seed_coordinate_constraints(&graph, &rings, Some(&one))
             .unwrap()
@@ -811,7 +847,7 @@ fn constraint_semantics_ring_template_threshold_and_fixed_seed_coordinates() {
     assert!(allowed[0].atoms.values().all(|atom| atom.fixed));
     assert_eq!(allowed[0].atoms[&0].loc, [10.0, 0.0]);
 
-    let two = geometry::PointMap::from([(0, [-0.0, 5.0]), (1, [2.0, 5.0])]);
+    let two = BTreeMap::from([(AtomId::new(0), [-0.0, 5.0]), (AtomId::new(1), [2.0, 5.0])]);
     let mut seeded = embedded_frag::seed_coordinate_constraints(&graph, &rings, Some(&two))
         .unwrap()
         .expect("two constraints seed before ring-system merge");
@@ -1769,8 +1805,14 @@ fn template_match_fragment<'a>(
     graph: &'a TopologyBlock,
     rings: &'a RingInfo,
 ) -> embedded_frag::EmbeddedFrag<'a> {
-    embedded_frag::EmbeddedFrag::from_coord_map(graph, rings, &geometry::PointMap::new())
-        .expect("empty source fragment")
+    embedded_frag::EmbeddedFrag::from_coord_map(
+        graph,
+        rings,
+        (&geometry::PointMap::new())
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
+    )
+    .expect("empty source fragment")
 }
 
 fn source_rings(graph: &TopologyBlock) -> RingInfo {
@@ -1963,12 +2005,15 @@ fn ring_embed_first_matching_template_places_exact_xy_unless_two_atoms_constrain
     assert_eq!(fragments[0].atoms[&2].loc, [11.0, 1.0]);
     assert_eq!(fragments[0].atoms[&3].loc, [10.0, 1.0]);
 
-    let one = geometry::PointMap::from([(0, [99.0, 99.0])]);
+    let one = BTreeMap::from([(AtomId::new(0), [99.0, 99.0])]);
     let allowed =
         embedded_frag::embed_fused_systems(&graph, &rings, Some(&one), true, &mut templates)
             .unwrap();
     assert!(allowed[0].atoms.values().all(|atom| atom.fixed));
-    let two = geometry::PointMap::from([(0, [99.0, 99.0]), (1, [98.0, 99.0])]);
+    let two = BTreeMap::from([
+        (AtomId::new(0), [99.0, 99.0]),
+        (AtomId::new(1), [98.0, 99.0]),
+    ]);
     let disabled =
         embedded_frag::embed_fused_systems(&graph, &rings, Some(&two), true, &mut templates)
             .unwrap();
@@ -2291,9 +2336,14 @@ fn fragment_seed_neighbors_singleton_and_empty_map_match_source() {
     assert!(seeded.attachment_points.is_empty());
     assert_eq!(seeded.find_neighbor(0).unwrap(), None);
     assert!(!seeded.done);
-    let empty =
-        embedded_frag::EmbeddedFrag::from_coord_map(&graph, &rings, &geometry::PointMap::new())
-            .unwrap();
+    let empty = embedded_frag::EmbeddedFrag::from_coord_map(
+        &graph,
+        &rings,
+        (&geometry::PointMap::new())
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
+    )
+    .unwrap();
     assert!(empty.atoms.is_empty());
     assert!(empty.attachment_points.is_empty());
     assert!(!empty.done);
@@ -2334,7 +2384,9 @@ fn fragment_seed_neighbors_rank_unembedded_rows_and_keep_map_points_fixed() {
     let mapped = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([(0, [2.0, 3.0]), (2, [3.0, 3.0])]),
+        (&geometry::PointMap::from([(0, [2.0, 3.0]), (2, [3.0, 3.0])]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     assert_eq!(mapped.atoms[&0].loc, [2.0, 3.0]);
@@ -2357,7 +2409,9 @@ fn fragment_seed_neighbors_two_and_three_done_neighbors_follow_source_angle_orde
     let two = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]),
+        (&geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     assert_eq!(two.atoms[&0].nbr1, Some(1));
@@ -2367,12 +2421,14 @@ fn fragment_seed_neighbors_two_and_three_done_neighbors_follow_source_angle_orde
     let three = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([
+        (&geometry::PointMap::from([
             (0, [0.0, 0.0]),
             (1, [1.0, 0.0]),
             (2, [0.0, 1.0]),
             (3, [-1.0, 0.0]),
-        ]),
+        ]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     // Candidate consecutive directions give the wraparound gap (3,1), PI.
@@ -2392,7 +2448,9 @@ fn fragment_seed_neighbors_reject_invalid_map_and_coincident_embedded_points() {
         embedded_frag::EmbeddedFrag::from_coord_map(
             &graph,
             &rings,
-            &geometry::PointMap::from([(3, [0.0, 0.0])]),
+            (&geometry::PointMap::from([(3, [0.0, 0.0])]))
+                .iter()
+                .map(|(&atom, &point)| (atom, point)),
         )
         .unwrap_err(),
         embedded_frag::FragmentError::AtomIndexOutOfRange {
@@ -2404,7 +2462,9 @@ fn fragment_seed_neighbors_reject_invalid_map_and_coincident_embedded_points() {
         embedded_frag::EmbeddedFrag::from_coord_map(
             &graph,
             &rings,
-            &geometry::PointMap::from([(0, [0.0, 0.0]), (1, [0.0, 0.0])]),
+            (&geometry::PointMap::from([(0, [0.0, 0.0]), (1, [0.0, 0.0])]))
+                .iter()
+                .map(|(&atom, &point)| (atom, point)),
         )
         .unwrap_err(),
         embedded_frag::FragmentError::CoincidentPoints
@@ -2449,7 +2509,9 @@ fn fragment_nonring_add_positive_angle_uses_source_rotation_and_density_tie() {
     let mut fragment = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]),
+        (&geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     assert_eq!(fragment.atoms[&0].angle, PI / 2.0);
@@ -2531,13 +2593,17 @@ fn fragment_merge_one_common_extends_source_common_order_and_copies_state() {
     let mut left = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]),
+        (&geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     let mut right = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([(0, [0.0, 0.0]), (3, [-1.0, 0.0])]),
+        (&geometry::PointMap::from([(0, [0.0, 0.0]), (3, [-1.0, 0.0])]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     let mut common = left.find_common_atoms(&right);
@@ -2561,13 +2627,17 @@ fn fragment_merge_two_common_reflects_overcrowded_side_and_tracks_attachment() {
     let mut left = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]),
+        (&geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     let mut right = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (3, [0.0, 1.0])]),
+        (&geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (3, [0.0, 1.0])]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     let mut common = left.find_common_atoms(&right);
@@ -2591,18 +2661,22 @@ fn fragment_merge_three_common_uses_third_point_reflection() {
     let mut left = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]),
+        (&geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     let mut right = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([
+        (&geometry::PointMap::from([
             (0, [0.0, 0.0]),
             (1, [1.0, 0.0]),
             (2, [0.0, -1.0]),
             (3, [1.0, -1.0]),
-        ]),
+        ]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     let mut common = left.find_common_atoms(&right);
@@ -2715,13 +2789,17 @@ fn fragment_seed_expand_shared_fragment_merges_before_queue_walk() {
     let mut fragment = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]),
+        (&geometry::PointMap::from([(0, [0.0, 0.0]), (1, [1.0, 0.0]), (2, [0.0, 1.0])]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     let other = embedded_frag::EmbeddedFrag::from_coord_map(
         &graph,
         &rings,
-        &geometry::PointMap::from([(0, [0.0, 0.0]), (3, [-1.0, 0.0])]),
+        (&geometry::PointMap::from([(0, [0.0, 0.0]), (3, [-1.0, 0.0])]))
+            .iter()
+            .map(|(&atom, &point)| (atom, point)),
     )
     .unwrap();
     let mut fragments = vec![other];

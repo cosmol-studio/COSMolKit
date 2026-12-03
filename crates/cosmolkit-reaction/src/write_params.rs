@@ -8,7 +8,7 @@ pub struct ReactionWriteParams {
     /// Include isotope and stereochemical information.
     pub isomeric_smiles: bool,
     /// Optional starting atom index for template output.
-    pub rooted_at_atom: Option<usize>,
+    pub rooted_at_atom: Option<cosmolkit_model::AtomId>,
     /// Write dative bonds using their explicit notation.
     pub include_dative_bonds: bool,
     /// Include the selected CXSMILES extension fields.

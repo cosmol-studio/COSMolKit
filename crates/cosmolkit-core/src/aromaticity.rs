@@ -931,163 +931,110 @@ fn atom_donor_type_with_query_state(
     Ok(donor)
 }
 
-type RingNeighborMap = Vec<Vec<usize>>;
-
-fn pick_fused_rings(
-    current: usize,
-    neighbor_map: &[Vec<usize>],
-    done: &mut [bool],
-) -> Result<Vec<usize>, AromaticityError> {
-    // BEGIN RDKIT CPP FUNCTION RingUtils::pickFusedRings
-    // RDKit✔️✔️: void pickFusedRings(int curr, const INT_INT_VECT_MAP &neighMap, INT_VECT &res,
-    // RDKit✔️✔️:                     boost::dynamic_bitset<> &done, int depth) {
-    // RDKit✔️✔️:   auto pos = neighMap.find(curr);
-    // RDKit✔️✔️:   PRECONDITION(pos != neighMap.end(), "bad argument");
-    // RDKit✔️✔️:   done[curr] = 1;
-    // RDKit✔️✔️:   res.push_back(curr);
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   const auto &neighs = pos->second;
-    // RDKit✔️✔️:   for (int neigh : neighs) {
-    // RDKit✔️✔️:     if (!done[neigh]) {
-    // RDKit✔️✔️:       pickFusedRings(neigh, neighMap, res, done, depth + 1);
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION RingUtils::pickFusedRings
-    if current >= neighbor_map.len() || current >= done.len() {
-        return Err(AromaticityError::UnsupportedState {
-            field: "fused ring index",
-            detail: "ring neighbor map index is out of range",
-        });
-    }
-    done[current] = true;
-    let mut result = vec![current];
-    let mut frames = vec![(current, 0usize)];
-    while let Some((ring, next_neighbor)) = frames.last_mut() {
-        let Some(&neighbor) = neighbor_map[*ring].get(*next_neighbor) else {
-            frames.pop();
-            continue;
-        };
-        *next_neighbor += 1;
-        if neighbor >= done.len() {
-            return Err(AromaticityError::UnsupportedState {
-                field: "fused ring neighbor",
-                detail: "ring neighbor index is out of range",
-            });
-        }
-        if !done[neighbor] {
-            done[neighbor] = true;
-            result.push(neighbor);
-            frames.push((neighbor, 0));
-        }
-    }
-    Ok(result)
-}
-
-fn check_fused(
+fn are_rings_fused(
+    bond_rings: &[Vec<BondId>],
     ring_ids: &[usize],
-    ring_neighbors: &[Vec<usize>],
 ) -> Result<bool, AromaticityError> {
-    // BEGIN RDKIT CPP FUNCTION RingUtils::checkFused
-    // RDKit✔️✔️: bool checkFused(const INT_VECT &rids, INT_INT_VECT_MAP &ringNeighs) {
-    // RDKit✔️✔️:   auto nrings = rdcast<int>(ringNeighs.size());
-    // RDKit✔️✔️:   boost::dynamic_bitset<> done(nrings);
-    // RDKit✔️✔️:   int rid;
-    // RDKit✔️✔️:   INT_VECT fused;
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   // mark all rings in the system other than those in rids as done
-    // RDKit✔️✔️:   for (const auto &nci : ringNeighs) {
-    // RDKit✔️✔️:     rid = nci.first;
-    // RDKit✔️✔️:     if (std::find(rids.begin(), rids.end(), rid) == rids.end()) {
-    // RDKit✔️✔️:       done[rid] = 1;
+    // RDKit✔️✔️: bool areRingsFused(const VECT_INT_VECT &brings, const INT_VECT &ringIds) {
+    // RDKit✔️✔️:   INT_VECT reached{ringIds.front()};
+    // RDKit✔️✔️:   for (size_t i = 0; i < reached.size(); ++i) {
+    // RDKit✔️✔️:     for (auto ringIdx : ringIds) {
+    // RDKit✔️✔️:       if (std::ranges::find(reached, ringIdx) != reached.end()) {
+    // RDKit✔️✔️:         continue;
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       INT_VECT shared;
+    // RDKit✔️✔️:       Intersect(brings[reached[i]], brings[ringIdx], shared);
+    // RDKit✔️✔️:       if (shared.size() == 1) {
+    // RDKit✔️✔️:         reached.push_back(ringIdx);
+    // RDKit✔️✔️:       }
     // RDKit✔️✔️:     }
     // RDKit✔️✔️:   }
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   // then pick a fused system from the remaining (i.e. rids)
-    // RDKit✔️✔️:   // If the rings in rids are fused we should get back all of them
-    // RDKit✔️✔️:   // in fused
-    // RDKit✔️✔️:   // if we get a smaller number in fused then rids are not fused
-    // RDKit✔️✔️:   pickFusedRings(rids.front(), ringNeighs, fused, done);
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   CHECK_INVARIANT(fused.size() <= rids.size(), "");
-    // RDKit✔️✔️:   return (fused.size() == rids.size());
+    // RDKit✔️✔️:   return reached.size() == ringIds.size();
     // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION RingUtils::checkFused
     let Some(&first) = ring_ids.first() else {
         return Ok(false);
     };
-    let mut selected = vec![false; ring_neighbors.len()];
     for &ring in ring_ids {
-        let Some(slot) = selected.get_mut(ring) else {
+        if ring >= bond_rings.len() {
             return Err(AromaticityError::UnsupportedState {
                 field: "fused ring subset",
                 detail: "selected ring index is out of range",
             });
-        };
-        *slot = true;
-    }
-    let mut done: Vec<bool> = selected.iter().map(|is_selected| !is_selected).collect();
-    let fused = pick_fused_rings(first, ring_neighbors, &mut done)?;
-    Ok(fused.len() == ring_ids.len())
-}
-
-fn make_ring_neighbor_map(
-    bond_rings: &[Vec<BondId>],
-    max_size: usize,
-    max_overlap_size: usize,
-) -> RingNeighborMap {
-    // BEGIN RDKIT CPP FUNCTION RingUtils::makeRingNeighborMap
-    // RDKit✔️✔️: void makeRingNeighborMap(const VECT_INT_VECT &brings,
-    // RDKit✔️✔️:                          INT_INT_VECT_MAP &neighMap, unsigned int maxSize,
-    // RDKit✔️✔️:                          unsigned int maxOverlapSize) {
-    // RDKit✔️✔️:   auto nrings = rdcast<int>(brings.size());
-    // RDKit✔️✔️:   int i, j;
-    // RDKit✔️✔️:   INT_VECT ring1;
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   for (i = 0; i < nrings; ++i) {
-    // RDKit✔️✔️:     // create an empty INT_VECT at neighMap[i] if it does not yet exist
-    // RDKit✔️✔️:     neighMap[i];
-    // RDKit✔️✔️:     if (maxSize && brings[i].size() > maxSize) {
-    // RDKit✔️✔️:       continue;
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     ring1 = brings[i];
-    // RDKit✔️✔️:     for (j = i + 1; j < nrings; ++j) {
-    // RDKit✔️✔️:       if (maxSize && brings[j].size() > maxSize) {
-    // RDKit✔️✔️:         continue;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       INT_VECT inter;
-    // RDKit✔️✔️:       Intersect(ring1, brings[j], inter);
-    // RDKit✔️✔️:       if (inter.size() > 0 &&
-    // RDKit✔️✔️:           (!maxOverlapSize || inter.size() <= maxOverlapSize)) {
-    // RDKit✔️✔️:         neighMap[i].push_back(j);
-    // RDKit✔️✔️:         neighMap[j].push_back(i);
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION RingUtils::makeRingNeighborMap
-    let mut neighbors = vec![Vec::new(); bond_rings.len()];
-    for first in 0..bond_rings.len() {
-        if max_size != 0 && bond_rings[first].len() > max_size {
-            continue;
         }
-        for second in first + 1..bond_rings.len() {
-            if max_size != 0 && bond_rings[second].len() > max_size {
+    }
+    let mut reached = vec![first];
+    let mut i = 0;
+    while i < reached.len() {
+        for &ring in ring_ids {
+            if reached.contains(&ring) {
                 continue;
             }
-            let overlap = bond_rings[first]
+            let shared = bond_rings[reached[i]]
                 .iter()
-                .filter(|bond| bond_rings[second].contains(bond))
+                .filter(|bond| bond_rings[ring].contains(bond))
                 .count();
-            if overlap != 0 && (max_overlap_size == 0 || overlap <= max_overlap_size) {
-                neighbors[first].push(second);
-                neighbors[second].push(first);
+            if shared == 1 {
+                reached.push(ring);
             }
         }
+        i += 1;
     }
-    neighbors
+    Ok(reached.len() == ring_ids.len())
 }
 
+fn find_aromatic_fused_systems(
+    bond_rings: &[Vec<BondId>],
+) -> Result<Vec<Vec<usize>>, AromaticityError> {
+    // RDKit✔️✔️: VECT_INT_VECT findAromaticFusedSystems(const VECT_INT_VECT &brings) {
+    // RDKit✔️✔️:   // give each pair of fused rings a shared id, then group the rings by them
+    // RDKit✔️✔️:   VECT_INT_VECT ringsWithBond;
+    // RDKit✔️✔️:   VECT_INT_VECT links(brings.size());
+    // RDKit✔️✔️:   int nLinks = 0;
+    // RDKit✔️✔️:   for (int ringIdx = 0; ringIdx < rdcast<int>(brings.size()); ++ringIdx) {
+    // RDKit✔️✔️:     if (brings[ringIdx].size() > maxFusedAromaticRingSize) {
+    // RDKit✔️✔️:       continue;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     for (auto bondIdx : brings[ringIdx]) {
+    // RDKit✔️✔️:       if (bondIdx >= rdcast<int>(ringsWithBond.size())) {
+    // RDKit✔️✔️:         ringsWithBond.resize(bondIdx + 1);
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       for (auto other : ringsWithBond[bondIdx]) {
+    // RDKit✔️✔️:         if (areRingsFused(brings, {ringIdx, other})) {
+    // RDKit✔️✔️:           links[ringIdx].push_back(nLinks);
+    // RDKit✔️✔️:           links[other].push_back(nLinks++);
+    // RDKit✔️✔️:         }
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       ringsWithBond[bondIdx].push_back(ringIdx);
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   return RingUtils::findFusedRingSystems(links);
+    // RDKit✔️✔️: }
+    let mut rings_with_bond = Vec::<Vec<usize>>::new();
+    let mut links = vec![Vec::new(); bond_rings.len()];
+    let mut link_count = 0;
+    for (ring, bonds) in bond_rings.iter().enumerate() {
+        if bonds.len() > 24 {
+            continue;
+        }
+        for bond in bonds {
+            let index = bond.index();
+            if index >= rings_with_bond.len() {
+                rings_with_bond.resize_with(index + 1, Vec::new);
+            }
+            for &other in &rings_with_bond[index] {
+                if are_rings_fused(bond_rings, &[ring, other])? {
+                    links[ring].push(link_count);
+                    links[other].push(link_count);
+                    link_count += 1;
+                }
+            }
+            rings_with_bond[index].push(ring);
+        }
+    }
+    Ok(crate::rings::find_fused_ring_systems(
+        links.iter().map(|row| row.iter().copied()),
+    ))
+}
 fn convert_to_bonds(
     topology: &TopologyBlock,
     atom_rings: &[Vec<AtomId>],
@@ -1415,21 +1362,25 @@ fn apply_huckel_to_fused(
     bond_rings: &[Vec<BondId>],
     fused: &[usize],
     donors: &[ElectronDonorType],
-    ring_neighbors: &[Vec<usize>],
     max_fused_rings: usize,
     min_ring_size: usize,
 ) -> Result<usize, AromaticityError> {
-    // BEGIN RDKIT CPP FUNCTION applyHuckelToFused
+    // RDKit Release_2026_09_3.
     // RDKit✔️✔️: void applyHuckelToFused(
-    // RDKit✔️✔️:     ROMol &mol,
-    // RDKit✔️✔️:     const VECT_INT_VECT &srings,
-    // RDKit✔️✔️:     const VECT_INT_VECT &brings,
-    // RDKit✔️✔️:     const INT_VECT &fused,
-    // RDKit✔️✔️:     const VECT_EDON_TYPE &edon,
-    // RDKit✔️✔️:     INT_INT_VECT_MAP &ringNeighs,
-    // RDKit✔️✔️:     int &narom,
+    // RDKit✔️✔️:     ROMol &mol,                   // molecule of interest
+    // RDKit✔️✔️:     const VECT_INT_VECT &srings,  // list of all ring as atom IDS
+    // RDKit✔️✔️:     const VECT_INT_VECT &brings,  // list of all rings as bond ids
+    // RDKit✔️✔️:     const INT_VECT &fused,       // list of ring ids in the current fused system
+    // RDKit✔️✔️:     const VECT_EDON_TYPE &edon,  // electron donor state for each atom
+    // RDKit✔️✔️:     int &narom,                  // number of aromatic ring so far
     // RDKit✔️✔️:     unsigned int maxNumFusedRings, const std::vector<Bond *> &bondsByIdx,
     // RDKit✔️✔️:     unsigned int minRingSize) {
+    // RDKit✔️✔️:   // this function check huckel rule on a fused system it starts
+    // RDKit✔️✔️:   // with the individual rings in the system and then proceeds to
+    // RDKit✔️✔️:   // check for larger system i.e. if we have a 3 ring fused system,
+    // RDKit✔️✔️:   // huckel rule checked first on all the 1 ring subsystems then 2
+    // RDKit✔️✔️:   // rung subsystems etc.
+    // RDKit✔️✔️:
     // RDKit✔️✔️:   std::unordered_set<int> aromRings;
     // RDKit✔️✔️:   auto nrings = rdcast<unsigned int>(fused.size());
     // RDKit✔️✔️:   INT_VECT curRs;
@@ -1452,6 +1403,9 @@ fn apply_huckel_to_fused(
     // RDKit✔️✔️:   std::set<unsigned int> doneBonds;
     // RDKit✔️✔️:   while (1) {
     // RDKit✔️✔️:     if (pos == -1) {
+    // RDKit✔️✔️:       // If a ring system has more than 300 rings and a ring combination search
+    // RDKit✔️✔️:       // larger than 2 is reached, the calculation becomes exponentially longer,
+    // RDKit✔️✔️:       // in some case it never completes.
     // RDKit✔️✔️:       if ((curSize == 2) && (nrings > 300)) {
     // RDKit✔️✔️:         BOOST_LOG(rdWarningLog)
     // RDKit✔️✔️:             << "Aromaticity detection halted on some rings due to ring system size."
@@ -1460,6 +1414,13 @@ fn apply_huckel_to_fused(
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:
     // RDKit✔️✔️:       ++curSize;
+    // RDKit✔️✔️:       // check if we are done with all the atoms in the fused
+    // RDKit✔️✔️:       // system, if so quit. This is a fix for Issue252 REVIEW: is
+    // RDKit✔️✔️:       // this check sufficient or should we add an additional
+    // RDKit✔️✔️:       // constraint on the number of combinations of rings in a
+    // RDKit✔️✔️:       // fused system that we will try. The number of combinations
+    // RDKit✔️✔️:       // can obviously be quite large when the number of rings in
+    // RDKit✔️✔️:       // the fused system is large
     // RDKit✔️✔️:       if (curSize > std::min(nrings, maxNumFusedRings) ||
     // RDKit✔️✔️:           doneBonds.size() >= nRingBonds) {
     // RDKit✔️✔️:         break;
@@ -1479,10 +1440,12 @@ fn apply_huckel_to_fused(
     // RDKit✔️✔️:     std::transform(comb.begin(), comb.end(), std::back_inserter(curRs),
     // RDKit✔️✔️:                    [&fused](const int i) { return fused[i]; });
     // RDKit✔️✔️:
-    // RDKit✔️✔️:     if (ringNeighs.size() && !RingUtils::checkFused(curRs, ringNeighs)) {
+    // RDKit✔️✔️:     // check if the picked subsystem is fused
+    // RDKit✔️✔️:     if (!areRingsFused(brings, curRs)) {
     // RDKit✔️✔️:       continue;
     // RDKit✔️✔️:     }
     // RDKit✔️✔️:
+    // RDKit✔️✔️:     // check aromaticity on the current fused system
     // RDKit✔️✔️:     INT_VECT atsInRingSystem(mol.getNumAtoms(), 0);
     // RDKit✔️✔️:     for (auto ridx : curRs) {
     // RDKit✔️✔️:       for (auto rid : srings[ridx]) {
@@ -1491,19 +1454,26 @@ fn apply_huckel_to_fused(
     // RDKit✔️✔️:     }
     // RDKit✔️✔️:     INT_VECT unon;
     // RDKit✔️✔️:     for (i = 0; i < atsInRingSystem.size(); ++i) {
+    // RDKit✔️✔️:       // condition for inclusion of an atom in the aromaticity of a fused ring
+    // RDKit✔️✔️:       // system is that it's present in one or two of the rings. this was #2895:
+    // RDKit✔️✔️:       // the central atom in acepentalene was being included in the count of
+    // RDKit✔️✔️:       // aromatic atoms
     // RDKit✔️✔️:       if (atsInRingSystem[i] == 1 || atsInRingSystem[i] == 2) {
     // RDKit✔️✔️:         unon.push_back(i);
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:     }
     // RDKit✔️✔️:     if (applyHuckel(mol, unon, edon, minRingSize)) {
+    // RDKit✔️✔️:       // mark the atoms and bonds in these rings to be aromatic
     // RDKit✔️✔️:       markAtomsBondsArom(brings, curRs, doneBonds, bondsByIdx);
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:       // add the ring IDs to the aromatic rings found so far
+    // RDKit✔️✔️:       // avoid duplicates
     // RDKit✔️✔️:       std::copy(curRs.begin(), curRs.end(),
     // RDKit✔️✔️:                 std::inserter(aromRings, aromRings.begin()));
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:     }  // end check huckel rule
+    // RDKit✔️✔️:   }    // end while(1)
     // RDKit✔️✔️:   narom += rdcast<int>(aromRings.size());
     // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION applyHuckelToFused
     if fused.is_empty() {
         return Ok(0);
     }
@@ -1530,7 +1500,7 @@ fn apply_huckel_to_fused(
         let mut combination: Vec<usize> = (0..current_size).collect();
         loop {
             let current_rings: Vec<usize> = combination.iter().map(|&index| fused[index]).collect();
-            if ring_neighbors.is_empty() || check_fused(&current_rings, ring_neighbors)? {
+            if are_rings_fused(bond_rings, &current_rings)? {
                 let mut occurrences = vec![0u8; topology.atoms.len()];
                 for &ring_id in &current_rings {
                     let ring =
@@ -1626,164 +1596,115 @@ fn aromaticity_helper_owned(
     query_state: Option<QueryStateRef<'_>>,
     cached_valence: Option<&ValenceAssignment>,
 ) -> Result<AromaticityAssignment, AromaticityError> {
+    // RDKit Release_2026_09_3.
+    // RDKit❗✔️: int aromaticityHelper(RWMol &mol, const VECT_INT_VECT &srings,
+    // RDKit❗✔️:                       unsigned int minRingSize, unsigned int maxRingSize,
+    // RDKit❗✔️:                       bool includeFused) {
+    // RDKit❗✔️:   int narom = 0;
+    // RDKit❗✔️:   // loop over all the atoms in the rings that can be candidates
+    // RDKit❗✔️:   // for aromaticity
+    // RDKit❗✔️:   // Atoms are candidates if
+    // RDKit❗✔️:   //   - it is part of ring
+    // RDKit❗✔️:   //   - has one or more electron to donate or has empty p-orbitals
+    // RDKit❗✔️:   int natoms = mol.getNumAtoms();
+    // RDKit❗✔️:   boost::dynamic_bitset<> acands(natoms);
+    // RDKit❗✔️:   boost::dynamic_bitset<> aseen(natoms);
+    // RDKit❗✔️:   VECT_EDON_TYPE edon(natoms);
+    // RDKit❗✔️:
+    // RDKit❗✔️:   VECT_INT_VECT cRings;  // holder for rings that are candidates for aromaticity
+    // RDKit❗✔️:   for (auto &sring : srings) {
+    // RDKit❗✔️:     size_t ringSz = sring.size();
+    // RDKit❗✔️:     // test ring size:
+    // RDKit❗✔️:     if ((minRingSize && ringSz < minRingSize) ||
+    // RDKit❗✔️:         (maxRingSize && ringSz > maxRingSize)) {
+    // RDKit❗✔️:       continue;
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:     bool allAromatic = true;
+    // RDKit❗✔️:     bool allDummy = true;
+    // RDKit❗✔️:     for (auto firstIdx : sring) {
+    // RDKit❗✔️:       const auto at = mol.getAtomWithIdx(firstIdx);
+    // RDKit❗✔️:
+    // RDKit❗✔️:       if (allDummy && !isAtomDummy(at)) {
+    // RDKit❗✔️:         allDummy = false;
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:
+    // RDKit❗✔️:       if (aseen[firstIdx]) {
+    // RDKit❗✔️:         if (!acands[firstIdx]) {
+    // RDKit❗✔️:           allAromatic = false;
+    // RDKit❗✔️:         }
+    // RDKit❗✔️:         continue;
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:       aseen[firstIdx] = 1;
+    // RDKit❗✔️:
+    // RDKit❗✔️:       // Check if this atom can donate electrons or has empty orbitals.
+    // RDKit❗✔️:       ElectronDonorType donorType = getAtomDonorTypeArom(at);
+    // RDKit❗✔️:
+    // RDKit❗✔️:       // Fix: Prevent aliphatic ether oxygens and sulfurs in macrocycles
+    // RDKit❗✔️:       // (>= 9 members, this is what we use as the definition of macrocycle
+    // RDKit❗✔️:       // elsewhere) from being falsely flagged as aromatic. In these large
+    // RDKit❗✔️:       // rings, they act as simple bridges, not pi donors like in small rings
+    // RDKit❗✔️:       // (e.g., furan).
+    // RDKit❗✔️:       if (donorType == TwoElectronDonorType && ringSz >= 9) {
+    // RDKit❗✔️:         if ((at->getAtomicNum() == 8 || at->getAtomicNum() == 16) &&
+    // RDKit❗✔️:             at->getDegree() == 2 && at->getFormalCharge() == 0) {
+    // RDKit❗✔️:           if (std::ranges::none_of(mol.atomBonds(at), [](const Bond *bond) {
+    // RDKit❗✔️:                 return bond->getBondType() == Bond::DOUBLE ||
+    // RDKit❗✔️:                        bond->getBondType() == Bond::TRIPLE;
+    // RDKit❗✔️:               })) {
+    // RDKit❗✔️:             donorType = NoElectronDonorType;
+    // RDKit❗✔️:           }
+    // RDKit❗✔️:         }
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:       edon[firstIdx] = donorType;
+    // RDKit❗✔️:       acands[firstIdx] = isAtomCandForArom(at, donorType);
+    // RDKit❗✔️:       if (!acands[firstIdx]) {
+    // RDKit❗✔️:         allAromatic = false;
+    // RDKit❗✔️:         // we can't break out of the loop over the rest of the ring here because
+    // RDKit❗✔️:         // we still need to set edon and acands for the other atoms in the ring.
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:     if (allAromatic && !allDummy) {
+    // RDKit❗✔️:       cRings.push_back(sring);
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:   }
+    // RDKit❗✔️:
+    // RDKit❗✔️:   // first convert all rings to bonds ids
+    // RDKit❗✔️:   VECT_INT_VECT brings;
+    // RDKit❗✔️:   RingUtils::convertToBonds(cRings, brings, mol);
+    // RDKit❗✔️:
+    // RDKit❗✔️:   std::vector<Bond *> bondsByIdx;
+    // RDKit❗✔️:   bondsByIdx.reserve(mol.getNumBonds());
+    // RDKit❗✔️:   for (auto b : mol.bonds()) {
+    // RDKit❗✔️:     bondsByIdx.push_back(b);
+    // RDKit❗✔️:   }
+    // RDKit❗✔️:
+    // RDKit❗✔️:   if (!includeFused) {
+    // RDKit❗✔️:     // now loop over all the candidate rings and check the
+    // RDKit❗✔️:     // huckel rule - skipping fused systems
+    // RDKit❗✔️:     for (size_t ri = 0; ri < cRings.size(); ++ri) {
+    // RDKit❗✔️:       INT_VECT fused;
+    // RDKit❗✔️:       fused.push_back(ri);
+    // RDKit❗✔️:       const unsigned int maxFused = 6;
+    // RDKit❗✔️:       const unsigned int minRingSize = 0;
+    // RDKit❗✔️:       applyHuckelToFused(mol, cRings, brings, fused, edon, narom, maxFused,
+    // RDKit❗✔️:                          bondsByIdx, minRingSize);
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:   } else {
+    // RDKit❗✔️:     // now loop over all the candidate rings and check the
+    // RDKit❗✔️:     // huckel rule - of course paying attention to fused systems.
+    // RDKit❗✔️:     for (const auto &fused : findAromaticFusedSystems(brings)) {
+    // RDKit❗✔️:       applyHuckelToFused(mol, cRings, brings, fused, edon, narom, 6,
+    // RDKit❗✔️:                          bondsByIdx);
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:   }
+    // RDKit❗✔️:
+    // RDKit❗✔️:   mol.setProp(common_properties::numArom, narom, true);
+    // RDKit❗✔️:
+    // RDKit❗✔️:   return narom;
+    // RDKit❗✔️: }
     let topology = &owned;
     // BEGIN RDKit 2026.03.6 COMPLETE aromaticityHelper
-    // RDKit❗❌: int aromaticityHelper(RWMol &mol, const VECT_INT_VECT &srings,
-    // RDKit❗❌:                       unsigned int minRingSize, unsigned int maxRingSize,
-    // RDKit❗❌:                       bool includeFused) {
-    // RDKit❗❌:   int narom = 0;
-    // RDKit❗❌:   // loop over all the atoms in the rings that can be candidates
-    // RDKit❗❌:   // for aromaticity
-    // RDKit❗❌:   // Atoms are candidates if
-    // RDKit❗❌:   //   - it is part of ring
-    // RDKit❗❌:   //   - has one or more electron to donate or has empty p-orbitals
-    // RDKit❗❌:   int natoms = mol.getNumAtoms();
-    // RDKit❗❌:   boost::dynamic_bitset<> acands(natoms);
-    // RDKit❗❌:   boost::dynamic_bitset<> aseen(natoms);
-    // RDKit❗❌:   VECT_EDON_TYPE edon(natoms);
-    // RDKit❗❌:
-    // RDKit❗❌:   VECT_INT_VECT cRings;  // holder for rings that are candidates for aromaticity
-    // RDKit❗❌:   for (auto &sring : srings) {
-    // RDKit❗❌:     size_t ringSz = sring.size();
-    // RDKit❗❌:     // test ring size:
-    // RDKit❗❌:     if ((minRingSize && ringSz < minRingSize) ||
-    // RDKit❗❌:         (maxRingSize && ringSz > maxRingSize)) {
-    // RDKit❗❌:       continue;
-    // RDKit❗❌:     }
-    // RDKit❗❌:     bool allAromatic = true;
-    // RDKit❗❌:     bool allDummy = true;
-    // RDKit❗❌:     for (auto firstIdx : sring) {
-    // RDKit❗❌:       const auto at = mol.getAtomWithIdx(firstIdx);
-    // RDKit❗❌:
-    // RDKit❗❌:       if (allDummy && !isAtomDummy(at)) {
-    // RDKit❗❌:         allDummy = false;
-    // RDKit❗❌:       }
-    // RDKit❗❌:
-    // RDKit❗❌:       if (aseen[firstIdx]) {
-    // RDKit❗❌:         if (!acands[firstIdx]) {
-    // RDKit❗❌:           allAromatic = false;
-    // RDKit❗❌:         }
-    // RDKit❗❌:         continue;
-    // RDKit❗❌:       }
-    // RDKit❗❌:       aseen[firstIdx] = 1;
-    // RDKit❗❌:
-    // RDKit❗❌:       // Check if this atom can donate electrons or has empty orbitals.
-    // RDKit❗❌:       ElectronDonorType donorType = getAtomDonorTypeArom(at);
-    // RDKit❗❌:
-    // RDKit❗❌:       // Fix: Prevent aliphatic ether oxygens and sulfurs in macrocycles
-    // RDKit❗❌:       // (>= 9 members, this is what we use as the definition of macrocycle
-    // RDKit❗❌:       // elsewhere) from being falsely flagged as aromatic. In these large
-    // RDKit❗❌:       // rings, they act as simple bridges, not pi donors like in small rings
-    // RDKit❗❌:       // (e.g., furan).
-    // RDKit❗❌:       if (donorType == TwoElectronDonorType && ringSz >= 9) {
-    // RDKit❗❌:         if ((at->getAtomicNum() == 8 || at->getAtomicNum() == 16) &&
-    // RDKit❗❌:             at->getDegree() == 2 && at->getFormalCharge() == 0) {
-    // RDKit❗❌:           if (std::ranges::none_of(mol.atomBonds(at), [](const Bond *bond) {
-    // RDKit❗❌:                 return bond->getBondType() == Bond::DOUBLE ||
-    // RDKit❗❌:                        bond->getBondType() == Bond::TRIPLE;
-    // RDKit❗❌:               })) {
-    // RDKit❗❌:             donorType = NoElectronDonorType;
-    // RDKit❗❌:           }
-    // RDKit❗❌:         }
-    // RDKit❗❌:       }
-    // RDKit❗❌:       edon[firstIdx] = donorType;
-    // RDKit❗❌:       acands[firstIdx] = isAtomCandForArom(at, donorType);
-    // RDKit❗❌:       if (!acands[firstIdx]) {
-    // RDKit❗❌:         allAromatic = false;
-    // RDKit❗❌:         // we can't break out of the loop over the rest of the ring here because
-    // RDKit❗❌:         // we still need to set edon and acands for the other atoms in the ring.
-    // RDKit❗❌:       }
-    // RDKit❗❌:     }
-    // RDKit❗❌:     if (allAromatic && !allDummy) {
-    // RDKit❗❌:       cRings.push_back(sring);
-    // RDKit❗❌:     }
-    // RDKit❗❌:   }
-    // RDKit❗❌:
-    // RDKit❗❌:   // first convert all rings to bonds ids
-    // RDKit❗❌:   VECT_INT_VECT brings;
-    // RDKit❗❌:   RingUtils::convertToBonds(cRings, brings, mol);
-    // RDKit❗❌:
-    // RDKit❗❌:   std::vector<Bond *> bondsByIdx;
-    // RDKit❗❌:   bondsByIdx.reserve(mol.getNumBonds());
-    // RDKit❗❌:   for (auto b : mol.bonds()) {
-    // RDKit❗❌:     bondsByIdx.push_back(b);
-    // RDKit❗❌:   }
-    // RDKit❗❌:
-    // RDKit❗❌:   if (!includeFused) {
-    // RDKit❗❌:     // now loop over all the candidate rings and check the
-    // RDKit❗❌:     // huckel rule - skipping fused systems
-    // RDKit❗❌:     INT_INT_VECT_MAP neighMap;
-    // RDKit❗❌:     for (size_t ri = 0; ri < cRings.size(); ++ri) {
-    // RDKit❗❌:       INT_VECT fused;
-    // RDKit❗❌:       fused.push_back(ri);
-    // RDKit❗❌:       const unsigned int maxFused = 6;
-    // RDKit❗❌:       const unsigned int minRingSize = 0;
-    // RDKit❗❌:       applyHuckelToFused(mol, cRings, brings, fused, edon, neighMap, narom,
-    // RDKit❗❌:                          maxFused, bondsByIdx, minRingSize);
-    // RDKit❗❌:     }
-    // RDKit❗❌:   } else {
-    // RDKit❗❌:     // make the neighbor map for the rings
-    // RDKit❗❌:     // i.e. a ring is a neighbor a another candidate ring if
-    // RDKit❗❌:     // shares at least one bond
-    // RDKit❗❌:     // useful to figure out fused systems
-    // RDKit❗❌:     INT_INT_VECT_MAP neighMap;
-    // RDKit❗❌:     RingUtils::makeRingNeighborMap(brings, neighMap, maxFusedAromaticRingSize,
-    // RDKit❗❌:                                    1);
-    // RDKit❗❌:
-    // RDKit❗❌:     // now loop over all the candidate rings and check the
-    // RDKit❗❌:     // huckel rule - of course paying attention to fused systems.
-    // RDKit❗❌:     INT_VECT doneRs;
-    // RDKit❗❌:     int curr = 0;
-    // RDKit❗❌:     auto cnrs = rdcast<int>(cRings.size());
-    // RDKit❗❌:     boost::dynamic_bitset<> fusDone(cnrs);
-    // RDKit❗❌:     INT_VECT fused;
-    // RDKit❗❌:     while (curr < cnrs) {
-    // RDKit❗❌:       fused.clear();
-    // RDKit❗❌:       RingUtils::pickFusedRings(curr, neighMap, fused, fusDone);
-    // RDKit❗❌:       applyHuckelToFused(mol, cRings, brings, fused, edon, neighMap, narom, 6,
-    // RDKit❗❌:                          bondsByIdx);
-    // RDKit❗❌:
-    // RDKit❗❌:       int rix;
-    // RDKit❗❌:       for (rix = 0; rix < cnrs; ++rix) {
-    // RDKit❗❌:         if (!fusDone[rix]) {
-    // RDKit❗❌:           curr = rix;
-    // RDKit❗❌:           break;
-    // RDKit❗❌:         }
-    // RDKit❗❌:       }
-    // RDKit❗❌:       if (rix == cnrs) {
-    // RDKit❗❌:         break;
-    // RDKit❗❌:       }
-    // RDKit❗❌:     }
-    // RDKit❗❌:   }
-    // RDKit❗❌:
-    // RDKit❗❌:   mol.setProp(common_properties::numArom, narom, true);
-    // RDKit❗❌:
-    // RDKit❗❌:   return narom;
-    // RDKit❗❌: }
     // END RDKit 2026.03.6 COMPLETE aromaticityHelper
-    // BEGIN RDKIT CPP FUNCTION Atom::getValence/getTotalValence
-    // RDKit❗❗: unsigned int Atom::getValence(ValenceType which) const {
-    // RDKit❗❗:   if (!dp_mol) {
-    // RDKit❗❗:     return 0;
-    // RDKit❗❗:   }
-    // RDKit❗❗:   PRECONDITION(
-    // RDKit❗❗:       (which == ValenceType::IMPLICIT || d_explicitValence > -1),
-    // RDKit❗❗:       "getValence(ValenceType::EXPLICIT) called without call to calcExplicitValence()");
-    // RDKit❗❗:   PRECONDITION(
-    // RDKit❗❗:       (which == ValenceType::EXPLICIT || df_noImplicit ||
-    // RDKit❗❗:        d_implicitValence > -1),
-    // RDKit❗❗:       "getValence(ValenceType::IMPLICIT) called without call to calcImplicitValence()");
-    // RDKit❗❗:   if (which == ValenceType::EXPLICIT) {
-    // RDKit❗❗:     return d_explicitValence;
-    // RDKit❗❗:   } else {
-    // RDKit❗❗:     return df_noImplicit ? 0 : d_implicitValence;
-    // RDKit❗❗:   }
-    // RDKit❗❗: }
-    // RDKit❗❗:
-    // RDKit❗❗: unsigned int Atom::getTotalValence() const {
-    // RDKit❗❗:   return getValence(ValenceType::EXPLICIT) + getValence(ValenceType::IMPLICIT);
-    // RDKit❗❗: }
-    // END RDKIT CPP FUNCTION Atom::getValence/getTotalValence
     // Behavior: the source candidate/donor calls above read the property cache
     // already prepared by sanitizer. A supplied cache is validated then
     // borrowed by every existing donor/candidate helper; public cold calls
@@ -1865,10 +1786,7 @@ fn aromaticity_helper_owned(
     let mut working = owned;
     let mut aromatic_ring_count = 0usize;
     if include_fused {
-        let neighbor_map = make_ring_neighbor_map(&bond_rings, 24, 1);
-        let mut done = vec![false; candidate_rings.len()];
-        while let Some(current) = done.iter().position(|is_done| !*is_done) {
-            let fused = pick_fused_rings(current, &neighbor_map, &mut done)?;
+        for fused in find_aromatic_fused_systems(&bond_rings)? {
             aromatic_ring_count = aromatic_ring_count
                 .checked_add(apply_huckel_to_fused(
                     &mut working,
@@ -1876,7 +1794,6 @@ fn aromaticity_helper_owned(
                     &bond_rings,
                     &fused,
                     &donors,
-                    &neighbor_map,
                     6,
                     0,
                 )?)
@@ -1893,7 +1810,6 @@ fn aromaticity_helper_owned(
                     &bond_rings,
                     &[ring_index],
                     &donors,
-                    &[],
                     6,
                     0,
                 )?)
@@ -1962,98 +1878,87 @@ fn mdl_aromaticity_helper_with_query_state(
     rings: &RingInfo,
     query_state: Option<QueryStateRef<'_>>,
 ) -> Result<AromaticityAssignment, AromaticityError> {
-    // BEGIN RDKIT CPP FUNCTION mdlAromaticityHelper
-    // RDKit✔️✔️: int mdlAromaticityHelper(RWMol &mol, const VECT_INT_VECT &srings) {
-    // RDKit✔️✔️:   int narom = 0;
-    // RDKit✔️✔️:   int natoms = mol.getNumAtoms();
-    // RDKit✔️✔️:   boost::dynamic_bitset<> acands(natoms);
-    // RDKit✔️✔️:   boost::dynamic_bitset<> aseen(natoms);
-    // RDKit✔️✔️:   VECT_EDON_TYPE edon(natoms);
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   VECT_INT_VECT cRings;
-    // RDKit✔️✔️:   for (auto &sring : srings) {
-    // RDKit✔️✔️:     bool allAromatic = true;
-    // RDKit✔️✔️:     bool allDummy = true;
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:     for (auto firstIdx : sring) {
-    // RDKit✔️✔️:       const auto at = mol.getAtomWithIdx(firstIdx);
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:       if (allDummy && at->getAtomicNum() != 0) {
-    // RDKit✔️✔️:         allDummy = false;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:       if (aseen[firstIdx]) {
-    // RDKit✔️✔️:         if (!acands[firstIdx]) {
-    // RDKit✔️✔️:           allAromatic = false;
-    // RDKit✔️✔️:         }
-    // RDKit✔️✔️:         continue;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       aseen[firstIdx] = 1;
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:       edon[firstIdx] = getAtomDonorTypeArom(at, false);
-    // RDKit✔️✔️:       if (edon[firstIdx] != OneElectronDonorType) {
-    // RDKit✔️✔️:         allAromatic = false;
-    // RDKit✔️✔️:         continue;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       const bool allowThirdRow = false;
-    // RDKit✔️✔️:       const bool allowTripleBonds = false;
-    // RDKit✔️✔️:       const bool allowHigherExceptions = false;
-    // RDKit✔️✔️:       const bool onlyCorN = true;
-    // RDKit✔️✔️:       const bool allowExocyclicMultipleBonds = false;
-    // RDKit✔️✔️:       acands[firstIdx] = isAtomCandForArom(
-    // RDKit✔️✔️:           at, edon[firstIdx], allowThirdRow, allowTripleBonds,
-    // RDKit✔️✔️:           allowHigherExceptions, onlyCorN, allowExocyclicMultipleBonds);
-    // RDKit✔️✔️:       if (!acands[firstIdx]) {
-    // RDKit✔️✔️:         allAromatic = false;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     if (allAromatic && !allDummy) {
-    // RDKit✔️✔️:       cRings.push_back(sring);
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   VECT_INT_VECT brings;
-    // RDKit✔️✔️:   RingUtils::convertToBonds(cRings, brings, mol);
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   INT_INT_VECT_MAP neighMap;
-    // RDKit✔️✔️:   RingUtils::makeRingNeighborMap(brings, neighMap, maxFusedAromaticRingSize, 1);
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   INT_VECT doneRs;
-    // RDKit✔️✔️:   int curr = 0;
-    // RDKit✔️✔️:   auto cnrs = rdcast<int>(cRings.size());
-    // RDKit✔️✔️:   boost::dynamic_bitset<> fusDone(cnrs);
-    // RDKit✔️✔️:   INT_VECT fused;
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   std::vector<Bond *> bondsByIdx;
-    // RDKit✔️✔️:   bondsByIdx.reserve(mol.getNumBonds());
-    // RDKit✔️✔️:   for (const auto b : mol.bonds()) {
-    // RDKit✔️✔️:     bondsByIdx.push_back(b);
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   while (curr < cnrs) {
-    // RDKit✔️✔️:     fused.clear();
-    // RDKit✔️✔️:     RingUtils::pickFusedRings(curr, neighMap, fused, fusDone);
-    // RDKit✔️✔️:     const unsigned int maxFused = 6;
-    // RDKit✔️✔️:     const unsigned int minRingSize = 6;
-    // RDKit✔️✔️:     applyHuckelToFused(mol, cRings, brings, fused, edon, neighMap, narom,
-    // RDKit✔️✔️:                        maxFused, bondsByIdx, minRingSize);
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:     int rix;
-    // RDKit✔️✔️:     for (rix = 0; rix < cnrs; ++rix) {
-    // RDKit✔️✔️:       if (!fusDone[rix]) {
-    // RDKit✔️✔️:         curr = rix;
-    // RDKit✔️✔️:         break;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     if (rix == cnrs) {
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   mol.setProp(common_properties::numArom, narom, true);
-    // RDKit✔️✔️:   return narom;
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION mdlAromaticityHelper
+    // RDKit Release_2026_09_3.
+    // RDKit❗✔️: int mdlAromaticityHelper(RWMol &mol, const VECT_INT_VECT &srings) {
+    // RDKit❗✔️:   int narom = 0;
+    // RDKit❗✔️:   // loop over all the atoms in the rings that can be candidates
+    // RDKit❗✔️:   // for aromaticity
+    // RDKit❗✔️:   // Atoms are candidates if
+    // RDKit❗✔️:   //   - it is part of ring
+    // RDKit❗✔️:   //   - has one or more electron to donate or has empty p-orbitals
+    // RDKit❗✔️:   int natoms = mol.getNumAtoms();
+    // RDKit❗✔️:   boost::dynamic_bitset<> acands(natoms);
+    // RDKit❗✔️:   boost::dynamic_bitset<> aseen(natoms);
+    // RDKit❗✔️:   VECT_EDON_TYPE edon(natoms);
+    // RDKit❗✔️:
+    // RDKit❗✔️:   VECT_INT_VECT cRings;  // holder for rings that are candidates for aromaticity
+    // RDKit❗✔️:   for (auto &sring : srings) {
+    // RDKit❗✔️:     bool allAromatic = true;
+    // RDKit❗✔️:     bool allDummy = true;
+    // RDKit❗✔️:
+    // RDKit❗✔️:     for (auto firstIdx : sring) {
+    // RDKit❗✔️:       const auto at = mol.getAtomWithIdx(firstIdx);
+    // RDKit❗✔️:
+    // RDKit❗✔️:       if (allDummy && at->getAtomicNum() != 0) {
+    // RDKit❗✔️:         allDummy = false;
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:
+    // RDKit❗✔️:       if (aseen[firstIdx]) {
+    // RDKit❗✔️:         if (!acands[firstIdx]) {
+    // RDKit❗✔️:           allAromatic = false;
+    // RDKit❗✔️:         }
+    // RDKit❗✔️:         continue;
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:       aseen[firstIdx] = 1;
+    // RDKit❗✔️:
+    // RDKit❗✔️:       // now that the atom is part of ring check if it can donate
+    // RDKit❗✔️:       // electron or has empty orbitals. Record the donor type
+    // RDKit❗✔️:       // information in 'edon' - we will need it when we get to
+    // RDKit❗✔️:       // the Huckel rule later
+    // RDKit❗✔️:       edon[firstIdx] = getAtomDonorTypeArom(at, false);
+    // RDKit❗✔️:       // we only accept one electron donors?
+    // RDKit❗✔️:       if (edon[firstIdx] != OneElectronDonorType) {
+    // RDKit❗✔️:         allAromatic = false;
+    // RDKit❗✔️:         continue;
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:       const bool allowThirdRow = false;
+    // RDKit❗✔️:       const bool allowTripleBonds = false;
+    // RDKit❗✔️:       const bool allowHigherExceptions = false;
+    // RDKit❗✔️:       const bool onlyCorN = true;
+    // RDKit❗✔️:       const bool allowExocyclicMultipleBonds = false;
+    // RDKit❗✔️:       acands[firstIdx] = isAtomCandForArom(
+    // RDKit❗✔️:           at, edon[firstIdx], allowThirdRow, allowTripleBonds,
+    // RDKit❗✔️:           allowHigherExceptions, onlyCorN, allowExocyclicMultipleBonds);
+    // RDKit❗✔️:       if (!acands[firstIdx]) {
+    // RDKit❗✔️:         allAromatic = false;
+    // RDKit❗✔️:       }
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:     if (allAromatic && !allDummy) {
+    // RDKit❗✔️:       cRings.push_back(sring);
+    // RDKit❗✔️:     }
+    // RDKit❗✔️:   }
+    // RDKit❗✔️:
+    // RDKit❗✔️:   // first convert all rings to bonds ids
+    // RDKit❗✔️:   VECT_INT_VECT brings;
+    // RDKit❗✔️:   RingUtils::convertToBonds(cRings, brings, mol);
+    // RDKit❗✔️:
+    // RDKit❗✔️:   std::vector<Bond *> bondsByIdx;
+    // RDKit❗✔️:   bondsByIdx.reserve(mol.getNumBonds());
+    // RDKit❗✔️:   for (const auto b : mol.bonds()) {
+    // RDKit❗✔️:     bondsByIdx.push_back(b);
+    // RDKit❗✔️:   }
+    // RDKit❗✔️:
+    // RDKit❗✔️:   for (const auto &fused : findAromaticFusedSystems(brings)) {
+    // RDKit❗✔️:     const unsigned int maxFused = 6;
+    // RDKit❗✔️:     const unsigned int minRingSize = 6;
+    // RDKit❗✔️:     applyHuckelToFused(mol, cRings, brings, fused, edon, narom, maxFused,
+    // RDKit❗✔️:                        bondsByIdx, minRingSize);
+    // RDKit❗✔️:   }
+    // RDKit❗✔️:
+    // RDKit❗✔️:   mol.setProp(common_properties::numArom, narom, true);
+    // RDKit❗✔️:
+    // RDKit❗✔️:   return narom;
+    // RDKit❗✔️: }
     validate_inputs(topology, rings)?;
     let valence = crate::assign_valence_for_topology(topology, crate::ValenceModel::RdkitLike)?;
     validate_valence(topology, &valence)?;
@@ -2112,12 +2017,9 @@ fn mdl_aromaticity_helper_with_query_state(
         }
     }
     let bond_rings = convert_to_bonds(topology, &candidate_rings)?;
-    let neighbor_map = make_ring_neighbor_map(&bond_rings, 24, 1);
     let mut working = topology.clone();
     let mut aromatic_ring_count = 0usize;
-    let mut done = vec![false; candidate_rings.len()];
-    while let Some(current) = done.iter().position(|is_done| !*is_done) {
-        let fused = pick_fused_rings(current, &neighbor_map, &mut done)?;
+    for fused in find_aromatic_fused_systems(&bond_rings)? {
         aromatic_ring_count = aromatic_ring_count
             .checked_add(apply_huckel_to_fused(
                 &mut working,
@@ -2125,7 +2027,6 @@ fn mdl_aromaticity_helper_with_query_state(
                 &bond_rings,
                 &fused,
                 &donors,
-                &neighbor_map,
                 6,
                 6,
             )?)
@@ -3890,23 +3791,20 @@ mod tests {
     }
 
     #[test]
-    fn huckel_neighbor_map_honors_size_overlap_and_subset_connectivity() {
+    fn huckel_fused_systems_honor_size_overlap_and_subset_connectivity() {
         let bond_rings = vec![
             vec![BondId::new(0), BondId::new(1), BondId::new(2)],
             vec![BondId::new(2), BondId::new(3), BondId::new(4)],
             vec![BondId::new(3), BondId::new(4), BondId::new(5)],
             (10..35).map(BondId::new).collect(),
         ];
-        let neighbors = make_ring_neighbor_map(&bond_rings, 24, 1);
-        assert_eq!(neighbors, vec![vec![1], vec![0], vec![], vec![]]);
-        assert!(check_fused(&[0, 1], &neighbors).unwrap());
-        assert!(!check_fused(&[0, 2], &neighbors).unwrap());
-        let mut done = vec![false; neighbors.len()];
         assert_eq!(
-            pick_fused_rings(0, &neighbors, &mut done).unwrap(),
-            vec![0, 1]
+            find_aromatic_fused_systems(&bond_rings).unwrap(),
+            vec![vec![0, 1], vec![2], vec![3]]
         );
-        assert_eq!(done, vec![true, true, false, false]);
+        assert!(are_rings_fused(&bond_rings, &[0, 1]).unwrap());
+        assert!(!are_rings_fused(&bond_rings, &[0, 2]).unwrap());
+        assert!(!are_rings_fused(&bond_rings, &[1, 2]).unwrap());
     }
 
     #[test]

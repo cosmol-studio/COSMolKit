@@ -442,11 +442,10 @@ fn q70_vf2_state_initializes_unequal_graphs_and_disconnected_components() {
     let matches = compiled
         .matches(&target)
         .expect("disconnected query matches a larger detached target");
-    assert!(
-        matches
-            .iter()
-            .any(|matched| { matched.atom_mapping == [0, 1, 2] && matched.bond_mapping == [0] })
-    );
+    assert!(matches.iter().any(|matched| {
+        cosmolkit_model::AtomId::as_indices(&matched.atom_mapping) == [0, 1, 2]
+            && cosmolkit_model::BondId::as_indices(&matched.bond_mapping) == [0]
+    }));
     assert!(matches.iter().all(|matched| {
         matched.atom_mapping.len() == compiled.num_atoms()
             && matched.bond_mapping.len() == compiled.num_bonds()
@@ -463,7 +462,13 @@ fn q71_next_pair_enumerates_target_candidates_in_index_order() {
         .matches(&target)
         .expect("carbon query checks all disconnected target candidates")
         .into_iter()
-        .map(|matched| matched.atom_mapping)
+        .map(|matched| {
+            matched
+                .atom_mapping
+                .into_iter()
+                .map(usize::from)
+                .collect::<Vec<_>>()
+        })
         .collect();
     assert_eq!(mappings, [vec![0], vec![1], vec![2]]);
 }
@@ -479,7 +484,10 @@ fn q71_next_pair_walks_frontiers_and_exhausts_neighbor_candidates() {
         .matches(&target)
         .expect("frontier traversal checks target neighbors in adjacency order");
     assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].atom_mapping, [0, 2, 1]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&matches[0].atom_mapping),
+        [0, 2, 1]
+    );
 
     let exhausted_target = topology(&[Element::C, Element::C], &[(0, 1)]);
     let carbon_oxygen = compile_query(
@@ -505,7 +513,13 @@ fn q71_next_pair_starts_new_query_components_and_exhausts_target_nodes() {
         .matches(&target)
         .expect("all disconnected component candidates are enumerated")
         .into_iter()
-        .map(|matched| matched.atom_mapping)
+        .map(|matched| {
+            matched
+                .atom_mapping
+                .into_iter()
+                .map(usize::from)
+                .collect::<Vec<_>>()
+        })
         .collect();
     assert_eq!(mappings, BTreeSet::from([vec![0, 1], vec![2, 1]]));
 }
@@ -528,7 +542,10 @@ fn q72_degree_short_circuit_and_missing_isotope_mass_follow_source() {
         .matches(&bonded)
         .expect("missing isotope mass uses the pinned isotope-number fallback");
     assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].bond_mapping, [0]);
+    assert_eq!(
+        cosmolkit_model::BondId::as_indices(&matches[0].bond_mapping),
+        [0]
+    );
     assert_eq!(matches[0].atom_mapping.len(), 2);
 }
 
@@ -592,7 +609,20 @@ fn q73_add_pair_tracks_mapping_and_frontier_depth_across_branches() {
         .matches(&target)
         .expect("both query-to-target branch mappings are enumerated")
         .into_iter()
-        .map(|matched| (matched.atom_mapping, matched.bond_mapping))
+        .map(|matched| {
+            (
+                matched
+                    .atom_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+                matched
+                    .bond_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+            )
+        })
         .collect();
     assert_eq!(
         observed,
@@ -611,7 +641,13 @@ fn q73_add_pair_advances_depth_across_disconnected_components() {
         .matches(&target)
         .expect("component candidates advance the same match state")
         .into_iter()
-        .map(|matched| matched.atom_mapping)
+        .map(|matched| {
+            matched
+                .atom_mapping
+                .into_iter()
+                .map(usize::from)
+                .collect::<Vec<_>>()
+        })
         .collect();
     assert_eq!(
         observed,
@@ -642,8 +678,14 @@ fn q74_backtrack_restores_state_after_rejected_sibling_branch() {
         .matches(&target)
         .expect("rejected sibling branch restores the match state");
     assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].atom_mapping, [0, 4, 5, 6, 1, 7]);
-    assert_eq!(matches[0].bond_mapping, [4, 5, 6, 0, 3]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&matches[0].atom_mapping),
+        [0, 4, 5, 6, 1, 7]
+    );
+    assert_eq!(
+        cosmolkit_model::BondId::as_indices(&matches[0].bond_mapping),
+        [4, 5, 6, 0, 3]
+    );
 }
 
 #[test]
@@ -662,7 +704,10 @@ fn q75_first_match_uses_first_disconnected_candidate_and_handles_empty_graphs() 
 
     let first = get_substruct_match(&target, &carbon_query)
         .expect("single-match search returns the first disconnected target candidate");
-    assert_eq!(first.atom_mapping, [0]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&first.atom_mapping),
+        [0]
+    );
     assert!(first.bond_mapping.is_empty());
 
     let empty_target = topology(&[], &[]);
@@ -728,21 +773,60 @@ fn q76_match_all_preserves_source_order_limits_and_exact_completed_mappings() {
     };
     let unlimited = get_substruct_matches_with_params(&target, &query, &params)
         .into_iter()
-        .map(|matched| (matched.atom_mapping, matched.bond_mapping))
+        .map(|matched| {
+            (
+                matched
+                    .atom_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+                matched
+                    .bond_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+            )
+        })
         .collect::<Vec<_>>();
     assert_eq!(unlimited, expected);
 
     params.max_matches = 1;
     let limited_to_one = get_substruct_matches_with_params(&target, &query, &params)
         .into_iter()
-        .map(|matched| (matched.atom_mapping, matched.bond_mapping))
+        .map(|matched| {
+            (
+                matched
+                    .atom_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+                matched
+                    .bond_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+            )
+        })
         .collect::<Vec<_>>();
     assert_eq!(limited_to_one, expected[..1]);
 
     params.max_matches = 2;
     let limited_to_two = get_substruct_matches_with_params(&target, &query, &params)
         .into_iter()
-        .map(|matched| (matched.atom_mapping, matched.bond_mapping))
+        .map(|matched| {
+            (
+                matched
+                    .atom_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+                matched
+                    .bond_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+            )
+        })
         .collect::<Vec<_>>();
     assert_eq!(limited_to_two, expected[..2]);
 
@@ -753,7 +837,18 @@ fn q76_match_all_preserves_source_order_limits_and_exact_completed_mappings() {
     assert_eq!(
         compiled_matches
             .into_iter()
-            .map(|matched| (matched.atom_mapping, matched.bond_mapping))
+            .map(|matched| (
+                matched
+                    .atom_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+                matched
+                    .bond_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>()
+            ))
             .collect::<Vec<_>>(),
         expected
     );
@@ -786,14 +881,40 @@ fn q84_vf2_results_keep_query_to_target_direction_source_order_and_limit() {
 
     let unlimited = get_substruct_matches_with_params(&target, &query, &params)
         .into_iter()
-        .map(|matched| (matched.atom_mapping, matched.bond_mapping))
+        .map(|matched| {
+            (
+                matched
+                    .atom_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+                matched
+                    .bond_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+            )
+        })
         .collect::<Vec<_>>();
     assert_eq!(unlimited, expected);
 
     params.max_matches = 2;
     let limited = get_substruct_matches_with_params(&target, &query, &params)
         .into_iter()
-        .map(|matched| (matched.atom_mapping, matched.bond_mapping))
+        .map(|matched| {
+            (
+                matched
+                    .atom_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+                matched
+                    .bond_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+            )
+        })
         .collect::<Vec<_>>();
     assert_eq!(limited, expected[..2]);
 }
@@ -820,14 +941,40 @@ fn q85_uniquify_keeps_first_mapping_per_target_atom_set_in_vf2_order() {
 
     let unique = get_substruct_matches_with_params(&target, &query, &params)
         .into_iter()
-        .map(|matched| (matched.atom_mapping, matched.bond_mapping))
+        .map(|matched| {
+            (
+                matched
+                    .atom_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+                matched
+                    .bond_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+            )
+        })
         .collect::<Vec<_>>();
     assert_eq!(unique, expected);
 
     params.max_matches = 1;
     let limited = get_substruct_matches_with_params(&target, &query, &params)
         .into_iter()
-        .map(|matched| (matched.atom_mapping, matched.bond_mapping))
+        .map(|matched| {
+            (
+                matched
+                    .atom_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+                matched
+                    .bond_mapping
+                    .into_iter()
+                    .map(usize::from)
+                    .collect::<Vec<_>>(),
+            )
+        })
         .collect::<Vec<_>>();
     assert_eq!(limited, expected[..1]);
 }
@@ -861,7 +1008,10 @@ fn q77_recursive_cache_uses_root_scope_and_reuses_serial_labels() {
         &SubstructMatchParams::default(),
     );
     assert_eq!(rooted_matches.len(), 1);
-    assert_eq!(rooted_matches[0].atom_mapping, [1]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&rooted_matches[0].atom_mapping),
+        [1]
+    );
 
     let carbon_inner =
         parse_smarts("C", &SmartsParseParams::default()).expect("carbon recursive query parses");
@@ -897,8 +1047,14 @@ fn q77_recursive_cache_uses_root_scope_and_reuses_serial_labels() {
         &SubstructMatchParams::default(),
     );
     assert_eq!(serial_matches.len(), 1);
-    assert_eq!(serial_matches[0].atom_mapping, [0, 1]);
-    assert_eq!(serial_matches[0].bond_mapping, [0]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&serial_matches[0].atom_mapping),
+        [0, 1]
+    );
+    assert_eq!(
+        cosmolkit_model::BondId::as_indices(&serial_matches[0].bond_mapping),
+        [0]
+    );
 }
 
 #[test]
@@ -935,7 +1091,10 @@ fn q77_recursive_cache_is_rebuilt_for_each_target_call() {
 
     let carbon_matches = get_substruct_matches_with_params(&carbon_target, &query, &params);
     assert_eq!(carbon_matches.len(), 1);
-    assert_eq!(carbon_matches[0].atom_mapping, [0]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&carbon_matches[0].atom_mapping),
+        [0]
+    );
     assert!(get_substruct_matches_with_params(&nitrogen_target, &query, &params).is_empty());
 }
 
@@ -977,7 +1136,11 @@ fn q78_recursive_matching_walks_nested_query_children() {
     assert_eq!(
         matches
             .into_iter()
-            .map(|matched| matched.atom_mapping)
+            .map(|matched| matched
+                .atom_mapping
+                .into_iter()
+                .map(usize::from)
+                .collect::<Vec<_>>())
             .collect::<Vec<_>>(),
         vec![vec![1]],
     );
@@ -1020,9 +1183,15 @@ fn q78_recursive_match_limit_and_root_projection_follow_source() {
     let one = get_substruct_matches_with_params(&target, &query, &one_recursive_match);
     let two = get_substruct_matches_with_params(&target, &query, &two_recursive_matches);
     assert_eq!(one.len(), 1);
-    assert_eq!(one[0].atom_mapping, [1]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&one[0].atom_mapping),
+        [1]
+    );
     assert_eq!(two.len(), 1);
-    assert_eq!(two[0].atom_mapping, [0]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&two[0].atom_mapping),
+        [0]
+    );
 
     let mut negative_root_inner =
         parse_smarts("C-C", &SmartsParseParams::default()).expect("carbon pair query parses");
@@ -1084,7 +1253,10 @@ fn q79_atom_and_bond_callback_order_follows_source_short_circuits() {
     let override_atom_matches =
         get_substruct_matches_with_params(&atom_target, &oxygen_query, &override_atom_params);
     assert_eq!(override_atom_matches.len(), 1);
-    assert_eq!(override_atom_matches[0].atom_mapping, [0]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&override_atom_matches[0].atom_mapping),
+        [0]
+    );
     assert_eq!(override_atom_calls.load(Ordering::SeqCst), 1);
 
     let chiral_query = QueryGraph::from_parts(
@@ -1155,7 +1327,10 @@ fn q79_atom_and_bond_callback_order_follows_source_short_circuits() {
     let override_bond_matches =
         get_substruct_matches_with_params(&bond_target, &double_bond_query, &override_bond_params);
     assert_eq!(override_bond_matches.len(), 1);
-    assert_eq!(override_bond_matches[0].atom_mapping, [0, 1]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&override_bond_matches[0].atom_mapping),
+        [0, 1]
+    );
     assert_eq!(override_bond_calls.load(Ordering::SeqCst), 1);
 }
 
@@ -1730,7 +1905,11 @@ fn q86_query_target_atom_dispatch_entries_callbacks_and_origins() {
         try_get_substruct_matches_with_params(&target, &query, &query_query)
             .expect("supported atom query-query comparison succeeds")
             .into_iter()
-            .map(|matched| matched.atom_mapping)
+            .map(|matched| matched
+                .atom_mapping
+                .into_iter()
+                .map(usize::from)
+                .collect::<Vec<_>>())
             .collect::<Vec<_>>(),
         vec![vec![0]],
         "the enabled both-explicit path compares predicates instead of stale row carriers"
@@ -2019,7 +2198,10 @@ fn q86_query_target_remap_and_attachment_errors_are_typed() {
     let matches = try_get_substruct_matches_with_params(&target, &nitrogen_query, &params)
         .expect("remapped target query state matches through the real entry point");
     assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].atom_mapping, [1]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&matches[0].atom_mapping),
+        [1]
+    );
 
     let short_topology = topology(&[Element::C], &[]);
     let count_error = old_state

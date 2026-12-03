@@ -41,7 +41,7 @@ The basic property functions are:
 
 Bertz complexity defaults to ``BertzMethod.NormalizeSignedZero``: the two
 signs of an exact zero distance belong to the same symmetry class. To reproduce
-the pinned RDKit/NumPy behavior, select the compatible method explicitly:
+the pinned RDKit behavior, select the compatible method explicitly:
 
 .. code-block:: python
 
@@ -94,23 +94,21 @@ You can also edit a preset before scoring:
    weights.mw = 0.8
    print(properties.score(weights))
 
-All eight properties can be available even when a desirability calculation
-overflows. In that case, ``desirabilities()`` and ``score()`` raise
-``QedScoreError``. The error's ``field`` names the component, for example
-``ALOGP``. Scoring that molecule with ``Molecule.qed()`` raises
-``DescriptorReadError``. Its ``__cause__`` is a ``DescriptorError`` with
-variant ``DescriptorErrorKind.MathOverflow`` and the same ``field``. With
-custom weights, ``score()`` can also report ``ZeroWeightSum`` (with
-``field=None``) or overflow in the final exponential (with ``field="QED"``).
+``desirabilities()`` retains the standalone Python ADS helper's checked
+arithmetic: overflow raises ``QedScoreError`` with the component in ``field``,
+for example ``ALOGP``. ``score()`` and ``Molecule.qed()`` follow RDKit 2026.09.3's
+native C++ scoring path instead. Their floating-point arithmetic can return
+infinity or NaN, including for custom weights whose sum is zero; they do not
+turn those results into overflow or zero-weight errors.
 
 For synthetic accessibility, choose the method that matches the reference
 used by your workflow:
 
-* :meth:`cosmolkit.Molecule.sa_score_legacy` follows RDKit 2026.09.2's
+* :meth:`cosmolkit.Molecule.sa_score_legacy` follows RDKit 2026.09.3's
   Contrib ``sascorer.calculateScore()`` with legacy stereo perception
   enabled. It returns ``None`` for an empty molecule.
 * :meth:`cosmolkit.Molecule.sa_score_core` follows the native C++ score
-  added after RDKit 2026.09.2 (revision ``9fe653b8``). The 2026.09.2
+  from revision ``9fe653b8``. The pinned 2026.09.3
   wheel does not expose that score. This method raises
   ``SaScoreReadError`` for an empty molecule.
 
@@ -292,16 +290,17 @@ counts as a vertex. Neither query needs coordinates or sanitization.
    from cosmolkit import Molecule
 
    molecule = Molecule.from_smiles("CC")
-   assert molecule.ipc() == 2 and molecule.avg_ipc() == 1
+   print(molecule.ipc(), molecule.avg_ipc())  # Approximately 2.0, 1.0
    assert molecule.ipc([[0, 1], [0, 0]]) == 0
    other = Molecule.from_smiles("C.C").distance_matrix()
    assert molecule.avg_ipc(other) == 0
 
 To replace the bonds for one call, supply a square matrix with one row and
 column per atom, in graph order. Every entry exactly equal to one contributes
-to the adjacency matrix; a diagonal one adds a self-loop. An asymmetric input
-remains asymmetric. The default polynomial expands eigenvalues in increasing
-magnitude order, following RDKit 2026.09.2 Python rounding and nonfinite behavior.
+to the adjacency matrix; a diagonal one adds a self-loop. RDKit 2026.09.3's
+native symmetric Eigen solver reads the lower triangle, so entries above the
+diagonal do not affect the result. The default polynomial expands eigenvalues
+in increasing magnitude order with the native C++ rounding and nonfinite behavior.
 Both results are zero for empty or edgeless graphs.
 
 Choose ``IpcMethod.ExactPolynomial`` explicitly to use the integer-coefficient

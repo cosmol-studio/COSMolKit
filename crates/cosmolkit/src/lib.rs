@@ -371,8 +371,7 @@ pub use cosmolkit_core::{
     AdjustHsError, AtropisomerError, CleanupError, ConjugationError, DoubleBondStereoError,
     HybridizationError, LegacyStereoError, PeriodicTableError, PropertyCacheError,
     PropertyIntReadError, PropertyUIntReadError, PropertyULongReadError, RadicalError,
-    RequiredPropertyStringError, RingDecomposerError, RingFindingError, StereoOrderError,
-    UIntLexicalReadError,
+    RequiredPropertyStringError, StereoOrderError, UIntLexicalReadError,
 };
 #[cfg(feature = "cap-transforms")]
 pub use cosmolkit_core::{
@@ -395,6 +394,19 @@ pub use cosmolkit_core::{
     PotentialStereoParams, PotentialStereoSpecified, PotentialStereoType, RingStereoRelation,
     StereoError, StructureTagParams,
 };
+#[cfg(any(
+    feature = "cap-smiles",
+    feature = "cap-inchi",
+    feature = "cap-forcefields",
+    feature = "cap-transforms",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-aromaticity",
+    feature = "cap-fingerprints",
+    feature = "cap-serialization",
+    feature = "cap-io"
+))]
+pub use cosmolkit_core::{RingDecomposerError, RingFindingError};
 #[cfg(feature = "cap-smiles")]
 pub use cosmolkit_core::{
     parser_helpers::ParserCarrierError, parser_stereo_order::ParserStereoOrderError,

@@ -48,29 +48,77 @@ pub fn atom_has_fourth_valence(explicit_hydrogens: u8, implicit_valence_is_one: 
 
 pub fn chiral_atom_needs_tag_inversion(
     degree: usize,
-    explicit_hydrogens: u8,
     is_atom_first: bool,
     has_fourth_valence: bool,
     num_closures: usize,
     is_unsaturated: bool,
 ) -> bool {
-    // BEGIN RDKIT CPP FUNCTION Canon::chiralAtomNeedsTagInversion
+    // BEGIN RDKIT CPP FUNCTION Canon::chiralAtomNeedsTagInversion (Release_2026_09_3)
     // RDKit✔️✔️: bool chiralAtomNeedsTagInversion(const RDKit::ROMol &mol,
     // RDKit✔️✔️:                                  const RDKit::Atom *atom, bool isAtomFirst,
     // RDKit✔️✔️:                                  size_t numClosures) {
     // RDKit✔️✔️:   PRECONDITION(atom, "bad atom");
-    // RDKit✔️✔️:   return atom->getDegree() == 3 &&
-    // RDKit✔️✔️:          ((isAtomFirst && atom->getNumExplicitHs() == 1) ||
-    // RDKit✔️✔️:           (!details::atomHasFourthValence(atom) && numClosures == 1 &&
-    // RDKit✔️✔️:            !details::isUnsaturated(atom, mol)));
+    // RDKit✔️✔️:   bool hasFourthValence = details::atomHasFourthValence(atom);
+    // RDKit✔️✔️:   return atom->getDegree() == 3 && ((isAtomFirst && hasFourthValence) ||
+    // RDKit✔️✔️:                                     (!hasFourthValence && numClosures == 1 &&
+    // RDKit✔️✔️:                                      !details::isUnsaturated(atom, mol)));
     // RDKit✔️✔️: }
     // END RDKIT CPP FUNCTION Canon::chiralAtomNeedsTagInversion
+    // The caller supplies the existing property-cache observation. Parsing
+    // before cache initialization only contributes the explicit-H alternative.
+    // Both predicates are constant-time, with no allocation or extra graph read.
     degree == 3
-        && ((is_atom_first && explicit_hydrogens == 1)
+        && ((is_atom_first && has_fourth_valence)
             || (!has_fourth_valence && num_closures == 1 && !is_unsaturated))
 }
 
 pub fn bond_order_as_double(order: BondOrder) -> f64 {
+    // RDKit Release_2026_09_3, GraphMol/Bond.cpp.
+    // RDKit✔️✔️: double Bond::getBondTypeAsDouble() const {
+    // RDKit✔️✔️:   switch (getBondType()) {
+    // RDKit✔️✔️:     case UNSPECIFIED:
+    // RDKit✔️✔️:     case IONIC:
+    // RDKit✔️✔️:     case ZERO:
+    // RDKit✔️✔️:     case OTHER:
+    // RDKit✔️✔️:       return 0;
+    // RDKit✔️✔️:     case SINGLE:
+    // RDKit✔️✔️:       return 1;
+    // RDKit✔️✔️:     case DOUBLE:
+    // RDKit✔️✔️:       return 2;
+    // RDKit✔️✔️:     case TRIPLE:
+    // RDKit✔️✔️:       return 3;
+    // RDKit✔️✔️:     case QUADRUPLE:
+    // RDKit✔️✔️:       return 4;
+    // RDKit✔️✔️:     case QUINTUPLE:
+    // RDKit✔️✔️:       return 5;
+    // RDKit✔️✔️:     case HEXTUPLE:
+    // RDKit✔️✔️:       return 6;
+    // RDKit✔️✔️:     case ONEANDAHALF:
+    // RDKit✔️✔️:       return 1.5;
+    // RDKit✔️✔️:     case TWOANDAHALF:
+    // RDKit✔️✔️:       return 2.5;
+    // RDKit✔️✔️:     case THREEANDAHALF:
+    // RDKit✔️✔️:       return 3.5;
+    // RDKit✔️✔️:     case FOURANDAHALF:
+    // RDKit✔️✔️:       return 4.5;
+    // RDKit✔️✔️:     case FIVEANDAHALF:
+    // RDKit✔️✔️:       return 5.5;
+    // RDKit✔️✔️:     case AROMATIC:
+    // RDKit✔️✔️:       return 1.5;
+    // RDKit✔️✔️:     case DATIVEONE:
+    // RDKit✔️✔️:       return 1.0;  // FIX: this should probably be different
+    // RDKit✔️✔️:     case DATIVE:
+    // RDKit✔️✔️:     case DATIVEL:
+    // RDKit✔️✔️:     case DATIVER:
+    // RDKit✔️✔️:       return 1.0;  // FIX: again probably wrong
+    // RDKit✔️✔️:     case HYDROGEN:
+    // RDKit✔️✔️:     case THREECENTER:
+    // RDKit✔️✔️:       return 0.0;
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   throw ValueErrorException("invalid bond type");
+    // RDKit✔️✔️: }
+    // Rust enums cannot contain an invalid numeric discriminator. All modeled
+    // variants follow the same constant-time switch, without allocation.
     match order {
         BondOrder::Single
         | BondOrder::Dative
@@ -736,6 +784,24 @@ pub fn merge_cx_stereo_group(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rdkit093_scalar_first_atom_fourth_valence_and_closure_guards() {
+        // Canon.cpp, Release_2026_09_3: first atoms use the same fourth-valence
+        // predicate for initialized implicit H as for explicit H.
+        for fourth in [
+            atom_has_fourth_valence(1, false),
+            atom_has_fourth_valence(0, true),
+        ] {
+            assert!(chiral_atom_needs_tag_inversion(3, true, fourth, 0, false));
+            assert!(chiral_atom_needs_tag_inversion(3, true, fourth, 2, false));
+            assert!(!chiral_atom_needs_tag_inversion(3, false, fourth, 1, false));
+        }
+        assert!(chiral_atom_needs_tag_inversion(3, false, false, 1, false));
+        assert!(!chiral_atom_needs_tag_inversion(3, false, false, 1, true));
+        assert!(!chiral_atom_needs_tag_inversion(3, true, false, 2, false));
+        assert!(!chiral_atom_needs_tag_inversion(4, true, true, 2, false));
+    }
 
     fn bond(index: usize) -> BondId {
         BondId::new(index)

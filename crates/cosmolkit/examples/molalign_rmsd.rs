@@ -13,8 +13,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         atom_map: Some(
             (0..3)
                 .map(|index| AlignmentAtomMap {
-                    probe_atom: index,
-                    reference_atom: index,
+                    probe_atom: index.into(),
+                    reference_atom: index.into(),
                 })
                 .collect(),
         ),

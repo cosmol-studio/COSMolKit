@@ -212,7 +212,7 @@ mod tests {
         let peer = m.clone();
         let r = source(0.);
         let p = AlignmentParameters {
-            atom_map: Some(vec![crate::AlignmentAtomMap::new(99, 0)]),
+            atom_map: Some(vec![crate::AlignmentAtomMap::new(99.into(), 0.into())]),
             ..Default::default()
         };
         assert!(m.align_to_with_params_(&r, &p).is_err());

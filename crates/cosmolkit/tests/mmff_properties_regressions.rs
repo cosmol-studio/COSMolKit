@@ -30,9 +30,9 @@ fn mmff_mol_properties_constructor_assigns_source_atom_types_for_ethanol() {
         .expect("ethanol source atom typing is ported");
 
     assert!(props.is_valid());
-    assert_eq!(props.atom_type(0).unwrap(), 1);
-    assert_eq!(props.atom_type(1).unwrap(), 1);
-    assert_eq!(props.atom_type(2).unwrap(), 6);
+    assert_eq!(props.atom_type(0.into()).unwrap(), 1);
+    assert_eq!(props.atom_type(1.into()).unwrap(), 1);
+    assert_eq!(props.atom_type(2.into()).unwrap(), 6);
 }
 
 #[test]
@@ -106,12 +106,12 @@ fn mmff_mol_properties_types_neutral_nitric_oxide_like_rdkit() {
         .mmff_properties()
         .expect("neutral nitric oxide MMFF properties compute");
 
-    assert_eq!(props.atom_type(0).unwrap(), 8);
-    assert_eq!(props.atom_type(1).unwrap(), 7);
-    assert_eq!(props.formal_charge(0).unwrap(), 0.0);
-    assert_eq!(props.formal_charge(1).unwrap(), 0.0);
-    assert!((props.partial_charge(0).unwrap() - 0.43400000000000005).abs() <= 1.0e-12);
-    assert!((props.partial_charge(1).unwrap() - -0.43400000000000005).abs() <= 1.0e-12);
+    assert_eq!(props.atom_type(0.into()).unwrap(), 8);
+    assert_eq!(props.atom_type(1.into()).unwrap(), 7);
+    assert_eq!(props.formal_charge(0.into()).unwrap(), 0.0);
+    assert_eq!(props.formal_charge(1.into()).unwrap(), 0.0);
+    assert!((props.partial_charge(0.into()).unwrap() - 0.43400000000000005).abs() <= 1.0e-12);
+    assert!((props.partial_charge(1.into()).unwrap() - -0.43400000000000005).abs() <= 1.0e-12);
 }
 
 #[test]
@@ -194,8 +194,11 @@ fn mmff_mol_properties_types_chembl_aromatic_phosphorus_case_like_rdkit() {
             3, 7, 6, 39, 45, 32, 32,
         ]
     );
-    assert_eq!(props.partial_charge(20).unwrap(), 0.4614);
-    assert_eq!(props.partial_charge(23).unwrap(), -0.14900000000000002);
+    assert_eq!(props.partial_charge(20.into()).unwrap(), 0.4614);
+    assert_eq!(
+        props.partial_charge(23.into()).unwrap(),
+        -0.14900000000000002
+    );
 }
 
 #[test]
@@ -211,7 +214,7 @@ fn mmff_mol_properties_atom_types_terminal_s_double_bonded_to_carbon_as_source_t
         .position(|atom| atom.atomic_number() == 16)
         .expect("test molecule has sulfur");
 
-    assert_eq!(props.atom_type(sulfur_idx).unwrap(), 16);
+    assert_eq!(props.atom_type(sulfur_idx.into()).unwrap(), 16);
 }
 
 #[test]

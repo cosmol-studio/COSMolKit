@@ -146,6 +146,7 @@ pub enum OperationError {
     #[cfg(any(
         feature = "cap-inchi",
         feature = "cap-forcefields",
+        feature = "cap-transforms",
         feature = "cap-rings",
         feature = "cap-stereo",
         feature = "cap-aromaticity",
@@ -153,7 +154,7 @@ pub enum OperationError {
         feature = "cap-serialization",
         feature = "cap-io"
     ))]
-    Rings(cosmolkit_core::RingFindingError),
+    Rings(crate::RingFindingError),
     #[cfg(feature = "cap-stereo")]
     PotentialStereo(cosmolkit_core::PotentialStereoError),
     #[cfg(feature = "cap-stereo")]
@@ -362,6 +363,7 @@ impl fmt::Display for OperationError {
             #[cfg(any(
                 feature = "cap-inchi",
                 feature = "cap-forcefields",
+                feature = "cap-transforms",
                 feature = "cap-rings",
                 feature = "cap-stereo",
                 feature = "cap-aromaticity",
@@ -476,6 +478,7 @@ impl std::error::Error for OperationError {
             #[cfg(any(
                 feature = "cap-inchi",
                 feature = "cap-forcefields",
+                feature = "cap-transforms",
                 feature = "cap-rings",
                 feature = "cap-stereo",
                 feature = "cap-aromaticity",

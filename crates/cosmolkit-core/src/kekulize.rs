@@ -209,15 +209,14 @@ struct PreparedKekulizeSelection {
 }
 
 /// Selection-stage results that do not depend on ring state: dimension
-/// validation, query-type filtering, valence work, dummy detection and the
-/// wedge scan, in source order and before any ring acquisition.
+/// validation, query-type filtering, valence work and dummy detection, in
+/// source order before any ring acquisition.
 #[derive(Debug)]
 struct PreparedKekulizeCore {
     atoms_in_play: Vec<bool>,
     bonds_in_play: Vec<bool>,
     original_total_valences: Vec<i32>,
     dummy_atoms: Vec<bool>,
-    wedged_atoms: Vec<bool>,
     found_aromatic: bool,
     valence: ValenceAssignment,
 }
@@ -274,7 +273,6 @@ struct PreparedKekulizeInputs {
     bonds_in_play: Vec<bool>,
     original_total_valences: Vec<i32>,
     dummy_atoms: Vec<bool>,
-    wedged_atoms: Vec<bool>,
     found_aromatic: bool,
 }
 
@@ -391,12 +389,10 @@ fn prepare_kekulize_selection(
     };
     let (candidate_atom_rings, candidate_bond_rings) = if core.found_aromatic {
         collect_kekulize_candidate_rings(
-            topology,
             &rings,
             &core.atoms_in_play,
             &core.bonds_in_play,
             &core.dummy_atoms,
-            &core.wedged_atoms,
         )?
     } else {
         (Vec::new(), Vec::new())
@@ -447,7 +443,6 @@ fn prepare_kekulize_core(
         bonds_in_play: prepared.bonds_in_play,
         original_total_valences: prepared.original_total_valences,
         dummy_atoms: prepared.dummy_atoms,
-        wedged_atoms: prepared.wedged_atoms,
         found_aromatic: prepared.found_aromatic,
         valence,
     })
@@ -479,7 +474,6 @@ fn prepare_kekulize_inputs(
             bonds_in_play: bonds_in_play.to_vec(),
             original_total_valences: vec![0; topology.atoms.len()],
             dummy_atoms: vec![false; topology.atoms.len()],
-            wedged_atoms: vec![false; topology.atoms.len()],
             found_aromatic: false,
         });
     }
@@ -533,214 +527,74 @@ fn prepare_kekulize_inputs(
         dummy_atoms[atom_idx] = topology.atoms[atom_idx].atomic_number() == 0;
     }
 
-    let mut wedged_atoms = vec![false; topology.atoms.len()];
-    for bond in &topology.bonds {
-        if selected_bonds[bond.id().index()]
-            && matches!(
-                bond.direction(),
-                BondDirection::BeginWedge | BondDirection::BeginDash
-            )
-        {
-            wedged_atoms[bond.begin().index()] = true;
-        }
-    }
     let _ = &selected_bonds;
     Ok(PreparedKekulizeInputs {
         atoms_in_play: atoms_in_play.to_vec(),
         bonds_in_play: selected_bonds,
         original_total_valences,
         dummy_atoms,
-        wedged_atoms,
         found_aromatic,
     })
 }
 
 /// Copy the source-defined candidate ring rows from one borrowed assignment.
 ///
-/// Owner of the KekulizeFragment candidate rotation/filter/conversion over a
+/// Owner of the KekulizeFragment aligned candidate-row filter over a
 /// borrowed ring state: the caller supplies the rows it wants read (freshly
 /// acquired SSSR in the cold production caller, or an initialized caller
 /// assignment); only the source-defined candidate row copies are produced.
 fn collect_kekulize_candidate_rings(
-    topology: &TopologyBlock,
     rings: &RingInfo,
     atoms_in_play: &[bool],
     selected_bonds: &[bool],
     dummy_atoms: &[bool],
-    wedged_atoms: &[bool],
 ) -> Result<(Vec<Vec<AtomId>>, Vec<Vec<BondId>>), KekulizeError> {
-    // BEGIN RDKIT CPP FUNCTION: Kekulize.cpp:658-717 candidate rotation, all-row conversion, paired filter (complete)
-    // RDKit✔️✔️:     std::deque<INT_VECT> tmpRings;
+    // RDKit Release_2026_09_3, KekulizeFragment candidate selection.
     // RDKit✔️✔️:     auto containsNonDummy = [&atomsToUse, &dummyAts](const INT_VECT &ring) {
-    // RDKit✔️✔️:     bool ringOk = false;
-    // RDKit✔️✔️:     for (auto ai : ring) {
-    // RDKit✔️✔️:       if (!atomsToUse[ai]) {
-    // RDKit✔️✔️:         return false;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       if (!dummyAts[ai]) {
-    // RDKit✔️✔️:         ringOk = true;
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     return ringOk;
-    // RDKit✔️✔️:   };
-    // RDKit✔️✔️:   // we can't just copy the rings over: we're going to rearrange them so that
-    // RDKit✔️✔️:   // we try to favor starting the traversal of any ring from an atom that is
-    // RDKit✔️✔️:   // at the end of a wedged ring bond. This is part of our attempt to avoid
-    // RDKit✔️✔️:   // assigning double bonds to bonds with wedging
-    // RDKit✔️✔️:   for (const auto &ring : allrings) {
-    // RDKit✔️✔️:     if (containsNonDummy(ring)) {
-    // RDKit✔️✔️:       unsigned int startPos = 0;
-    // RDKit✔️✔️:       bool hasWedge = false;
-    // RDKit✔️✔️:       for (auto ri = 0u; ri < ring.size(); ++ri) {
-    // RDKit✔️✔️:         if (wedgedAtoms[ring[ri]]) {
-    // RDKit✔️✔️:           startPos = ri;
-    // RDKit✔️✔️:           hasWedge = true;
-    // RDKit✔️✔️:           break;
+    // RDKit✔️✔️:       bool ringOk = false;
+    // RDKit✔️✔️:       for (auto ai : ring) {
+    // RDKit✔️✔️:         if (!atomsToUse[ai]) {
+    // RDKit✔️✔️:           return false;
+    // RDKit✔️✔️:         }
+    // RDKit✔️✔️:         if (!dummyAts[ai]) {
+    // RDKit✔️✔️:           ringOk = true;
     // RDKit✔️✔️:         }
     // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       INT_VECT nring(ring.size());
-    // RDKit✔️✔️:       for (auto ri = 0u; ri < ring.size(); ++ri) {
-    // RDKit✔️✔️:         nring[ri] = ring.at((ri + startPos) % ring.size());
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:       if (!hasWedge) {
-    // RDKit✔️✔️:         tmpRings.push_back(nring);
-    // RDKit✔️✔️:       } else {
-    // RDKit✔️✔️:         tmpRings.push_front(nring);
-    // RDKit✔️✔️:       }
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   VECT_INT_VECT arings;
-    // RDKit✔️✔️:   arings.reserve(allrings.size());
-    // RDKit✔️✔️:   arings.insert(arings.end(), tmpRings.begin(), tmpRings.end());
-    // RDKit✔️✔️:   VECT_INT_VECT allbrings;
-    // RDKit✔️✔️:   RingUtils::convertToBonds(arings, allbrings, mol);
-    // RDKit✔️✔️:   VECT_INT_VECT brings;
-    // RDKit✔️✔️:   brings.reserve(allbrings.size());
-    // RDKit✔️✔️:   auto copyBondRingsWithinFragment = [&bondsToUse](const INT_VECT &ring) {
-    // RDKit✔️✔️:     return std::all_of(ring.begin(), ring.end(), [&bondsToUse](const int bi) {
-    // RDKit✔️✔️:       return bondsToUse[bi];
-    // RDKit✔️✔️:     });
-    // RDKit✔️✔️:   };
-    // RDKit✔️✔️:   VECT_INT_VECT aringsRemaining;
-    // RDKit✔️✔️:   aringsRemaining.reserve(arings.size());
-    // RDKit✔️✔️:   for (unsigned i = 0; i < allbrings.size(); ++i) {
-    // RDKit✔️✔️:     if (copyBondRingsWithinFragment(allbrings[i])) {
-    // RDKit✔️✔️:         brings.push_back(allbrings[i]);
-    // RDKit✔️✔️:         aringsRemaining.push_back(arings[i]);
+    // RDKit✔️✔️:       return ringOk;
+    // RDKit✔️✔️:     };
+    // RDKit✔️✔️:     auto copyBondRingsWithinFragment = [&bondsToUse](const auto &ring) {
+    // RDKit✔️✔️:       return std::all_of(ring.begin(), ring.end(), [&bondsToUse](const int bi) {
+    // RDKit✔️✔️:         return bondsToUse[bi];
+    // RDKit✔️✔️:       });
+    // RDKit✔️✔️:     };
+    // RDKit✔️✔️:     VECT_INT_VECT arings;
+    // RDKit✔️✔️:     VECT_INT_VECT brings;
+    // RDKit✔️✔️:     const auto allbrings = mol.getRingInfo()->bondRings();
+    // RDKit✔️✔️:     for (unsigned i = 0; i < allbrings.size(); ++i) {
+    // RDKit✔️✔️:       if (containsNonDummy(allrings[i]) &&
+    // RDKit✔️✔️:           copyBondRingsWithinFragment(allbrings[i])) {
+    // RDKit✔️✔️:         brings.emplace_back(allbrings[i].begin(), allbrings[i].end());
+    // RDKit✔️✔️:         arings.emplace_back(allrings[i].begin(), allrings[i].end());
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     arings = std::move(aringsRemaining);
-    // END RDKIT CPP FUNCTION: Kekulize.cpp:658-717 candidate rotation, all-row conversion, paired filter (complete)
-    // Behavior review: the source queues ONLY rotated ATOM rows selected by
-    // containsNonDummy (all ring atoms selected + at least one non-dummy),
-    // with wedged rows at the deque FRONT; it then derives EVERY candidate
-    // bond row from consecutive graph atom pairs plus the closing edge
-    // (RingUtils::convertToBonds) and only afterwards filters the DERIVED
-    // rows by bondsToUse. Stored bond rows never supply conversion output
-    // or determine the filter; a missing graph edge is detected BEFORE the
-    // bond filter via the existing typed RingFinding cause.
-    // Complexity review: one clone per selected atom row (the source copies
-    // nring identically), ONE reserved output per derived row, no whole
-    // RingInfo clone, no index-staging vector, no duplicate traversal.
-    let mut candidate_rings = VecDeque::new();
-    // RDKit✔️✔️: auto containsNonDummy = [&atomsToUse, &dummyAts](const INT_VECT &ring) {
-    // RDKit✔️✔️:   bool ringOk = false;
-    // RDKit✔️✔️:   for (auto ai : ring) {
-    // RDKit✔️✔️:     if (!atomsToUse[ai]) {
-    // RDKit✔️✔️:       return false;
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     if (!dummyAts[ai]) {
-    // RDKit✔️✔️:       ringOk = true;
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   return ringOk;
-    // RDKit✔️✔️: };
-    // RDKit✔️✔️: auto copyBondRingsWithinFragment = [&bondsToUse](const INT_VECT &ring) {
-    // RDKit✔️✔️:   return std::all_of(ring.begin(), ring.end(), [&bondsToUse](const int bi) {
-    // RDKit✔️✔️:     return bondsToUse[bi];
-    // RDKit✔️✔️:   });
-    // RDKit✔️✔️: };
-    // RDKit✔️✔️: // we can't just copy the rings over: we're going to rearrange them so that
-    // RDKit✔️✔️: // we try to favor starting the traversal of any ring from an atom that is
-    // RDKit✔️✔️: // at the end of a wedged ring bond. This is part of our attempt to avoid
-    // RDKit✔️✔️: // assigning double bonds to bonds with wedging
-    for atom_ring in rings.atom_rings() {
-        let atoms_are_selected = atom_ring.iter().all(|atom| atoms_in_play[atom.index()]);
-        let contains_non_dummy = atom_ring.iter().any(|atom| !dummy_atoms[atom.index()]);
-        if atoms_are_selected && contains_non_dummy {
-            // RDKit✔️✔️:         unsigned int startPos = 0;
-            // RDKit✔️✔️:         bool hasWedge = false;
-            // RDKit✔️✔️:         for (auto ri = 0u; ri < ring.size(); ++ri) {
-            // RDKit✔️✔️:           if (wedgedAtoms[ring[ri]]) {
-            // RDKit✔️✔️:             startPos = ri;
-            // RDKit✔️✔️:             hasWedge = true;
-            // RDKit✔️✔️:             break;
-            // RDKit✔️✔️:           }
-            // RDKit✔️✔️:         }
-            let wedge_start = atom_ring.iter().position(|atom| wedged_atoms[atom.index()]);
-            // RDKit✔️✔️:         INT_VECT nring(ring.size());
-            // RDKit✔️✔️:         for (auto ri = 0u; ri < ring.size(); ++ri) {
-            // RDKit✔️✔️:           nring[ri] = ring.at((ri + startPos) % ring.size());
-            // RDKit✔️✔️:         }
-            // RDKit✔️✔️:         if (!hasWedge) {
-            // RDKit✔️✔️:           tmpRings.push_back(nring);
-            // RDKit✔️✔️:         } else {
-            // RDKit✔️✔️:           tmpRings.push_front(nring);
-            // RDKit✔️✔️:         }
-            let start = wedge_start.unwrap_or(0);
-            let mut rotated_atoms = atom_ring.clone();
-            rotated_atoms.rotate_left(start);
-            if wedge_start.is_some() {
-                candidate_rings.push_front(rotated_atoms);
-            } else {
-                candidate_rings.push_back(rotated_atoms);
-            }
+    // RingInfo owns aligned atom/bond rows. Preserve their order directly;
+    // wedge rotation and graph-edge reconversion were removed upstream.
+    // One membership scan and one copy per retained row, without a deque,
+    // an all-row temporary or per-edge adjacency searches.
+    let mut atoms = Vec::new();
+    let mut bonds = Vec::new();
+    for (atom_row, bond_row) in rings.atom_rings().iter().zip(rings.bond_rings()) {
+        if atom_row.iter().all(|atom| atoms_in_play[atom.index()])
+            && atom_row.iter().any(|atom| !dummy_atoms[atom.index()])
+            && bond_row.iter().all(|bond| selected_bonds[bond.index()])
+        {
+            atoms.push(atom_row.clone());
+            bonds.push(bond_row.clone());
         }
     }
-    // Behavior review (actual three phases): phase 1 rotates each
-    // containsNonDummy-surviving atom row by clone+rotate_left (the source
-    // copy-constructs nring) and places wedged rows at the deque FRONT;
-    // phase 2 materializes ALL rotated rows into ONE owned ordered Vec
-    // (rows MOVED out of the deque, matching arings.insert of tmpRings)
-    // and derives EVERY bond row from the graph BEFORE any bond filtering;
-    // phase 3 filters the completed derived pairs by bondsToUse exactly as
-    // copyBondRingsWithinFragment over allbrings and MOVES surviving paired
-    // rows into the result (the source copies them into brings/
-    // aringsRemaining). No partial result is published; existing
-    // RingFinding errors propagate by ?.
-    // Allocation/complexity review (actual): phase 1 pays one row clone +
-    // one rotate per surviving row (O(row) each); phase 2 pays one reserved
-    // arings Vec + one reserved allbrings Vec, with per-edge neighbor-scan
-    // conversion cost O(sum of degrees over consecutive pairs, including
-    // the closing edge) — NOT O(1) per edge; phase 3 consumes both vectors
-    // by value with an O(members) mask scan. These are actual costs of
-    // this owner; no whole-Kekulize performance acceptance is claimed.
-    let count = candidate_rings.len();
-    let mut arings: Vec<Vec<AtomId>> = Vec::with_capacity(count);
-    while let Some(atom_row) = candidate_rings.pop_front() {
-        arings.push(atom_row);
-    }
-    let mut allbrings: Vec<Vec<BondId>> = Vec::with_capacity(arings.len());
-    for atom_row in &arings {
-        allbrings.push(crate::rings::ring_atom_ids_to_bond_ids(topology, atom_row)?);
-    }
-    // Phase 3 (source copyBondRingsWithinFragment over allbrings): the
-    // paired derived-bond filter consumes both completed vectors by value;
-    // surviving paired rows are MOVED into the result.
-    let mut candidate_atom_rings = Vec::new();
-    let mut candidate_bond_rings = Vec::new();
-    for (atom_row, bond_row) in arings.into_iter().zip(allbrings) {
-        if bond_row.iter().all(|bond| selected_bonds[bond.index()]) {
-            candidate_atom_rings.push(atom_row);
-            candidate_bond_rings.push(bond_row);
-        }
-    }
-    Ok((candidate_atom_rings, candidate_bond_rings))
+    Ok((atoms, bonds))
 }
 
-/// Test-only observation points at the actual rank/SSSR/borrow sites.
-/// Baselines are captured at these sites (the counters are never reset);
-/// production builds contain no counters, probes or exported hooks.
 #[cfg(test)]
 mod ring_transport_probe {
     use std::cell::Cell;
@@ -2231,89 +2085,6 @@ fn permute_dummies_and_kekulize_mut(
     })
 }
 
-fn make_ring_neighbor_map(bond_rings: &[Vec<BondId>]) -> Vec<Vec<usize>> {
-    // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/Aromaticity.cpp :: RingUtils::makeRingNeighborMap
-    // RDKit✔️✔️: void makeRingNeighborMap(const VECT_INT_VECT &brings,
-    // RDKit✔️✔️:                          INT_INT_VECT_MAP &neighMap, unsigned int maxSize,
-    // RDKit✔️✔️:                          unsigned int maxOverlapSize) {
-    // RDKit✔️✔️:   auto nrings = rdcast<int>(brings.size());
-    // RDKit✔️✔️:   int i, j;
-    // RDKit✔️✔️:   INT_VECT ring1;
-    let mut neighbors = vec![Vec::new(); bond_rings.len()];
-    // RDKit✔️✔️:   for (i = 0; i < nrings; ++i) {
-    for first in 0..bond_rings.len() {
-        // RDKit✔️✔️:     // create an empty INT_VECT at neighMap[i] if it does not yet exist
-        // RDKit✔️✔️:     neighMap[i];
-        // RDKit✔️✔️:     if (maxSize && brings[i].size() > maxSize) {
-        // RDKit✔️✔️:       continue;
-        // RDKit✔️✔️:     }
-        // RDKit✔️✔️:     ring1 = brings[i];
-        // The kekulization call uses both source defaults (`maxSize == 0` and
-        // `maxOverlapSize == 0`), so no ring is filtered by either option.
-        // RDKit✔️✔️:     for (j = i + 1; j < nrings; ++j) {
-        for second in first + 1..bond_rings.len() {
-            // RDKit✔️✔️:       if (maxSize && brings[j].size() > maxSize) {
-            // RDKit✔️✔️:         continue;
-            // RDKit✔️✔️:       }
-            // RDKit✔️✔️:       INT_VECT inter;
-            // RDKit✔️✔️:       Intersect(ring1, brings[j], inter);
-            // RDKit✔️✔️:       if (inter.size() > 0 &&
-            // RDKit✔️✔️:           (!maxOverlapSize || inter.size() <= maxOverlapSize)) {
-            if bond_rings[first]
-                .iter()
-                .any(|bond| bond_rings[second].contains(bond))
-            {
-                // RDKit✔️✔️:         neighMap[i].push_back(j);
-                // RDKit✔️✔️:         neighMap[j].push_back(i);
-                neighbors[first].push(second);
-                neighbors[second].push(first);
-                // RDKit✔️✔️:       }
-            }
-            // RDKit✔️✔️:     }
-        }
-        // RDKit✔️✔️:   }
-    }
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/Aromaticity.cpp :: RingUtils::makeRingNeighborMap
-    neighbors
-}
-
-fn pick_fused_rings(current: usize, neighbor_map: &[Vec<usize>], done: &mut [bool]) -> Vec<usize> {
-    // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/Aromaticity.cpp :: RingUtils::pickFusedRings
-    // RDKit✔️✔️: void pickFusedRings(int curr, const INT_INT_VECT_MAP &neighMap, INT_VECT &res,
-    // RDKit✔️✔️:                     boost::dynamic_bitset<> &done, int depth) {
-    // RDKit✔️✔️:   auto pos = neighMap.find(curr);
-    // RDKit✔️✔️:   PRECONDITION(pos != neighMap.end(), "bad argument");
-    // RDKit✔️✔️:   done[curr] = 1;
-    // RDKit✔️✔️:   res.push_back(curr);
-    done[current] = true;
-    let mut result = vec![current];
-    // An explicit frame stack preserves the recursive source's exact DFS
-    // order while avoiding call-stack exhaustion on a large ring graph.
-    let mut frames = vec![(current, 0usize)];
-    // RDKit✔️✔️:   const auto &neighs = pos->second;
-    // RDKit✔️✔️:   for (int neigh : neighs) {
-    // RDKit✔️✔️:     if (!done[neigh]) {
-    // RDKit✔️✔️:       pickFusedRings(neigh, neighMap, res, done, depth + 1);
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
-    while let Some((ring, next_neighbor)) = frames.last_mut() {
-        let Some(&neighbor) = neighbor_map[*ring].get(*next_neighbor) else {
-            frames.pop();
-            continue;
-        };
-        *next_neighbor += 1;
-        if !done[neighbor] {
-            done[neighbor] = true;
-            result.push(neighbor);
-            frames.push((neighbor, 0));
-        }
-    }
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/Aromaticity.cpp :: RingUtils::pickFusedRings
-    result
-}
-
 fn kekulize_fused_system(
     mut topology: TopologyBlock,
     atom_rings: &[Vec<AtomId>],
@@ -2478,13 +2249,12 @@ fn kekulize_fused_components_mut(
     atom_ranks: &[usize],
     max_backtracks: u32,
 ) -> Result<FusedAttempt, KekulizeError> {
-    let neighbor_map = make_ring_neighbor_map(bond_rings);
-    let mut done = vec![false; atom_rings.len()];
-    for current in 0..atom_rings.len() {
-        if done[current] {
-            continue;
-        }
-        let fused = pick_fused_rings(current, &neighbor_map, &mut done);
+    // RDKit✔️✔️: for (const auto &fused : RingUtils::findFusedRingSystems(brings)) {
+    for fused in crate::rings::find_fused_ring_systems(
+        bond_rings
+            .iter()
+            .map(|row| row.iter().map(|bond| bond.index())),
+    ) {
         let fused_atom_rings = fused
             .into_iter()
             .map(|ring| atom_rings[ring].clone())
@@ -2560,7 +2330,7 @@ fn kekulize_fragment_attempt(
     params: &KekulizeParams,
     query_state: Option<QueryStateRef<'_>>,
 ) -> Result<(Vec<AtomId>, bool), KekulizeError> {
-    // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/Kekulize.cpp :: KekulizeFragment (2026.03.6 complete)
+    // BEGIN RDKIT CPP FUNCTION KekulizeFragment (Release_2026_09_3)
     // RDKit❗❌: void KekulizeFragment(RWMol &mol, const boost::dynamic_bitset<> &atomsToUse,
     // RDKit❗❌:                       boost::dynamic_bitset<> bondsToUse, bool markAtomsBonds,
     // RDKit❗❌:                       bool canonical, unsigned int maxBackTracks) {
@@ -2625,16 +2395,6 @@ fn kekulize_fragment_attempt(
     // RDKit❗❌:   }
     // RDKit❗❌:   // if any bonds to kekulize then give it a try:
     // RDKit❗❌:   if (bondsToUse.any()) {
-    // RDKit❗❌:     // mark atoms at the beginning of wedged bonds
-    // RDKit❗❌:     boost::dynamic_bitset<> wedgedAtoms(numAtoms);
-    // RDKit❗❌:     for (const auto bond : mol.bonds()) {
-    // RDKit❗❌:       if (bondsToUse[bond->getIdx()] &&
-    // RDKit❗❌:           (bond->getBondDir() == Bond::BEGINWEDGE ||
-    // RDKit❗❌:            bond->getBondDir() == Bond::BEGINDASH)) {
-    // RDKit❗❌:         wedgedAtoms.set(bond->getBeginAtomIdx());
-    // RDKit❗❌:       }
-    // RDKit❗❌:     }
-    // RDKit❗❌:
     // RDKit❗❌:     // A bit on the state of the molecule at this point
     // RDKit❗❌:     // - aromatic and non aromatic atoms and bonds may be mixed up
     // RDKit❗❌:
@@ -2665,81 +2425,29 @@ fn kekulize_fragment_attempt(
     // RDKit❗❌:       }
     // RDKit❗❌:       return ringOk;
     // RDKit❗❌:     };
-    // RDKit❗❌:     // we can't just copy the rings over: we're going to rearrange them so that
-    // RDKit❗❌:     // we try to favor starting the traversal of any ring from an atom that is
-    // RDKit❗❌:     // at the end of a wedged ring bond. This is part of our attempt to avoid
-    // RDKit❗❌:     // assigning double bonds to bonds with wedging
-    // RDKit❗❌:     for (const auto &ring : allrings) {
-    // RDKit❗❌:       if (containsNonDummy(ring)) {
-    // RDKit❗❌:         unsigned int startPos = 0;
-    // RDKit❗❌:         bool hasWedge = false;
-    // RDKit❗❌:         for (auto ri = 0u; ri < ring.size(); ++ri) {
-    // RDKit❗❌:           if (wedgedAtoms[ring[ri]]) {
-    // RDKit❗❌:             startPos = ri;
-    // RDKit❗❌:             hasWedge = true;
-    // RDKit❗❌:             break;
-    // RDKit❗❌:           }
-    // RDKit❗❌:         }
-    // RDKit❗❌:         INT_VECT nring(ring.size());
-    // RDKit❗❌:         for (auto ri = 0u; ri < ring.size(); ++ri) {
-    // RDKit❗❌:           nring[ri] = ring.at((ri + startPos) % ring.size());
-    // RDKit❗❌:         }
-    // RDKit❗❌:         if (!hasWedge) {
-    // RDKit❗❌:           tmpRings.push_back(nring);
-    // RDKit❗❌:         } else {
-    // RDKit❗❌:           tmpRings.push_front(nring);
-    // RDKit❗❌:         }
-    // RDKit❗❌:       }
-    // RDKit❗❌:     }
-    // RDKit❗❌:     VECT_INT_VECT arings;
-    // RDKit❗❌:     arings.reserve(allrings.size());
-    // RDKit❗❌:     arings.insert(arings.end(), tmpRings.begin(), tmpRings.end());
-    // RDKit❗❌:     VECT_INT_VECT allbrings;
-    // RDKit❗❌:     RingUtils::convertToBonds(arings, allbrings, mol);
-    // RDKit❗❌:     VECT_INT_VECT brings;
-    // RDKit❗❌:     brings.reserve(allbrings.size());
-    // RDKit❗❌:     auto copyBondRingsWithinFragment = [&bondsToUse](const INT_VECT &ring) {
+    // RDKit❗❌:     auto copyBondRingsWithinFragment = [&bondsToUse](const auto &ring) {
     // RDKit❗❌:       return std::all_of(ring.begin(), ring.end(), [&bondsToUse](const int bi) {
     // RDKit❗❌:         return bondsToUse[bi];
     // RDKit❗❌:       });
     // RDKit❗❌:     };
-    // RDKit❗❌:     VECT_INT_VECT aringsRemaining;
-    // RDKit❗❌:     aringsRemaining.reserve(arings.size());
+    // RDKit❗❌:     VECT_INT_VECT arings;
+    // RDKit❗❌:     VECT_INT_VECT brings;
+    // RDKit❗❌:     const auto allbrings = mol.getRingInfo()->bondRings();
     // RDKit❗❌:     for (unsigned i = 0; i < allbrings.size(); ++i) {
-    // RDKit❗❌:       if (copyBondRingsWithinFragment(allbrings[i])) {
-    // RDKit❗❌:         brings.push_back(allbrings[i]);
-    // RDKit❗❌:         aringsRemaining.push_back(arings[i]);
+    // RDKit❗❌:       if (containsNonDummy(allrings[i]) &&
+    // RDKit❗❌:           copyBondRingsWithinFragment(allbrings[i])) {
+    // RDKit❗❌:         brings.emplace_back(allbrings[i].begin(), allbrings[i].end());
+    // RDKit❗❌:         arings.emplace_back(allrings[i].begin(), allrings[i].end());
     // RDKit❗❌:       }
     // RDKit❗❌:     }
-    // RDKit❗❌:     arings = std::move(aringsRemaining);
     // RDKit❗❌:
-    // RDKit❗❌:     // make a neighbor map for the rings i.e. a ring is a
-    // RDKit❗❌:     // neighbor to another candidate ring if it shares at least
-    // RDKit❗❌:     // one bond
-    // RDKit❗❌:     // useful to figure out fused systems
-    // RDKit❗❌:     INT_INT_VECT_MAP neighMap;
-    // RDKit❗❌:     RingUtils::makeRingNeighborMap(brings, neighMap);
-    // RDKit❗❌:
-    // RDKit❗❌:     int curr = 0;
-    // RDKit❗❌:     int cnrs = rdcast<int>(arings.size());
-    // RDKit❗❌:     boost::dynamic_bitset<> fusDone(cnrs);
-    // RDKit❗❌:     while (curr < cnrs) {
-    // RDKit❗❌:       INT_VECT fused;
-    // RDKit❗❌:       RingUtils::pickFusedRings(curr, neighMap, fused, fusDone);
+    // RDKit❗❌:     // group the rings into fused systems, i.e. rings that share at least one
+    // RDKit❗❌:     // bond
+    // RDKit❗❌:     for (const auto &fused : RingUtils::findFusedRingSystems(brings)) {
     // RDKit❗❌:       VECT_INT_VECT frings(fused.size());
     // RDKit❗❌:       std::transform(fused.begin(), fused.end(), frings.begin(),
     // RDKit❗❌:                      [&arings](const int ri) { return arings[ri]; });
     // RDKit❗❌:       kekulizeFused(mol, frings, atomRanks, maxBackTracks);
-    // RDKit❗❌:       int rix;
-    // RDKit❗❌:       for (rix = 0; rix < cnrs; ++rix) {
-    // RDKit❗❌:         if (!fusDone[rix]) {
-    // RDKit❗❌:           curr = rix;
-    // RDKit❗❌:           break;
-    // RDKit❗❌:         }
-    // RDKit❗❌:       }
-    // RDKit❗❌:       if (rix == cnrs) {
-    // RDKit❗❌:         break;
-    // RDKit❗❌:       }
     // RDKit❗❌:     }
     // RDKit❗❌:   }
     // RDKit❗❌:   if (markAtomsBonds) {
@@ -2796,7 +2504,7 @@ fn kekulize_fragment_attempt(
     // RDKit❗❌:     }
     // RDKit❗❌:   }
     // RDKit❗❌: }
-    // END RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/Kekulize.cpp :: KekulizeFragment (2026.03.6 complete)
+    // END RDKIT CPP FUNCTION KekulizeFragment (Release_2026_09_3)
     // ❗❌ qualification applies to unchanged detached validation, Vec<bool>
     // masks and candidate copying vs source packed bitsets, not silent fallback.
     // Graph, valence rows and live ring state are mutated at each source store.
@@ -2823,12 +2531,10 @@ fn kekulize_fragment_attempt(
                 #[cfg(test)]
                 ring_transport_probe::record_borrow(effective);
                 collect_kekulize_candidate_rings(
-                    topology,
                     effective,
                     &prepared.atoms_in_play,
                     &prepared.bonds_in_play,
                     &prepared.dummy_atoms,
-                    &prepared.wedged_atoms,
                 )?
             }
             None => (Vec::new(), Vec::new()),
@@ -3456,12 +3162,11 @@ impl<'a> CanonRankReadView<'a> {
         self.adjacency.neighbors_of(atom.index()).len()
     }
 
-    fn atom_neighbors(&self, atom: AtomId) -> Vec<usize> {
+    fn atom_neighbors(&self, atom: AtomId) -> impl Iterator<Item = usize> + '_ {
         self.adjacency
             .neighbors_of(atom.index())
             .iter()
             .map(|neighbor| neighbor.atom_index)
-            .collect()
     }
 
     fn bond_other_atom_index(&self, bond_id: BondId, atom_id: AtomId) -> Option<usize> {
@@ -4292,7 +3997,7 @@ fn init_canon_atom_storage<'a>(
     bond_symbols: Option<&'a [String]>,
     neighbor_ids: &'a mut [usize],
 ) -> Result<Vec<CanonAtom<'a>>, CanonicalRankError> {
-    // BEGIN RDKit 2026.09.1 init_canon_atom_storage
+    // BEGIN RDKit Release_2026_09_3 initFragmentCanonAtoms
     // RDKit✔️✔️: void initFragmentCanonAtoms(const ROMol &mol,
     // RDKit✔️✔️:                             std::vector<Canon::canon_atom> &atoms,
     // RDKit✔️✔️:                             bool includeChirality,
@@ -4346,10 +4051,12 @@ fn init_canon_atom_storage<'a>(
     // RDKit✔️✔️:       Canon::canon_atom &endAt = atoms[bond->getEndAtomIdx()];
     // RDKit✔️✔️:       begAt.nbrIds[begAt.degree++] = bond->getEndAtomIdx();
     // RDKit✔️✔️:       endAt.nbrIds[endAt.degree++] = bond->getBeginAtomIdx();
-    // RDKit✔️✔️:       begAt.bonds.push_back(
-    // RDKit✔️✔️:           makeBondHolder(bond, bond->getEndAtomIdx(), includeChirality, atoms));
+    // RDKit✔️✔️:       begAt.bonds.push_back(makeBondHolder(bond, bond->getEndAtomIdx(),
+    // RDKit✔️✔️:                                            includeChirality, atoms, &atomsInPlay,
+    // RDKit✔️✔️:                                            &bondsInPlay));
     // RDKit✔️✔️:       endAt.bonds.push_back(makeBondHolder(bond, bond->getBeginAtomIdx(),
-    // RDKit✔️✔️:                                            includeChirality, atoms));
+    // RDKit✔️✔️:                                            includeChirality, atoms, &atomsInPlay,
+    // RDKit✔️✔️:                                            &bondsInPlay));
     // RDKit✔️✔️:       if (bondSymbols) {
     // RDKit✔️✔️:         begAt.bonds.back().p_symbol = &(*bondSymbols)[bond->getIdx()];
     // RDKit✔️✔️:         endAt.bonds.back().p_symbol = &(*bondSymbols)[bond->getIdx()];
@@ -4381,7 +4088,7 @@ fn init_canon_atom_storage<'a>(
     // RDKit✔️✔️:     std::sort(atomsi.bonds.begin(), atomsi.bonds.end(), bondholder::greater);
     // RDKit✔️✔️:   }
     // RDKit✔️✔️: }
-    // END RDKit 2026.09.1 init_canon_atom_storage
+    // END RDKit Release_2026_09_3 initFragmentCanonAtoms
     // Symbol references borrow caller storage without per-atom or per-bond
     // string allocation. Each included bond assigns both holder references
     // in its existing O(B) initialization pass.
@@ -4443,8 +4150,10 @@ fn init_canon_atom_storage<'a>(
         atoms[begin].degree += 1;
         neighbor_ids[atoms[end].nbr_start + atoms[end].degree] = begin;
         atoms[end].degree += 1;
-        let mut begin_holder = make_canon_bond_holder(view, bond_idx, end, include_chirality)?;
-        let mut end_holder = make_canon_bond_holder(view, bond_idx, begin, include_chirality)?;
+        let mut begin_holder =
+            make_canon_bond_holder(view, bond_idx, end, include_chirality, selection)?;
+        let mut end_holder =
+            make_canon_bond_holder(view, bond_idx, begin, include_chirality, selection)?;
         if let Some(symbols) = bond_symbols {
             begin_holder.p_symbol = Some(symbols[bond_idx].as_str());
             end_holder.p_symbol = Some(symbols[bond_idx].as_str());
@@ -4501,11 +4210,14 @@ fn make_canon_bond_holder<'a>(
     bond_idx: usize,
     other_idx: usize,
     include_chirality: bool,
+    selection: Option<(&[bool], &[bool])>,
 ) -> Result<CanonBondHolder<'a>, CanonicalRankError> {
-    // BEGIN RDKIT CPP FUNCTION makeBondHolder
+    // RDKit Release_2026_09_3, GraphMol/new_canon.cpp.
     // RDKit✔️✔️: bondholder makeBondHolder(const Bond *bond, unsigned int otherIdx,
     // RDKit✔️✔️:                           bool includeChirality,
-    // RDKit✔️✔️:                           const std::vector<Canon::canon_atom> &atoms) {
+    // RDKit✔️✔️:                           const std::vector<Canon::canon_atom> &atoms,
+    // RDKit✔️✔️:                           const boost::dynamic_bitset<> *atomsInPlay = nullptr,
+    // RDKit✔️✔️:                           const boost::dynamic_bitset<> *bondsInPlay = nullptr) {
     // RDKit✔️✔️:   PRECONDITION(bond, "bad pointer");
     // RDKit✔️✔️:   Bond::BondStereo stereo = Bond::STEREONONE;
     // RDKit✔️✔️:   if (includeChirality) {
@@ -4514,20 +4226,113 @@ fn make_canon_bond_holder<'a>(
     // RDKit✔️✔️:   Bond::BondType bt =
     // RDKit✔️✔️:       bond->getIsAromatic() ? Bond::AROMATIC : bond->getBondType();
     // RDKit✔️✔️:   bondholder res(bt, stereo, otherIdx, 0, bond->getIdx());
+    // RDKit✔️✔️:   if (includeChirality) {
+    // RDKit✔️✔️:     res.stype = bond->getStereo();
+    // RDKit✔️✔️:     if (res.stype == Bond::BondStereo::STEREOCIS ||
+    // RDKit✔️✔️:         res.stype == Bond::BondStereo::STEREOTRANS) {
+    // RDKit✔️✔️:       // Use the same value for cis and trans so neither sorts first here.
+    // RDKit✔️✔️:       // Either value works: both are above STEREONONE.
+    // RDKit✔️✔️:       res.bondStereo = Bond::STEREOCIS;
+    // RDKit✔️✔️:       res.controllingAtoms[0] = &atoms[bond->getStereoAtoms()[0]];
+    // RDKit✔️✔️:       res.controllingAtoms[2] = &atoms[bond->getStereoAtoms()[1]];
+    // RDKit✔️✔️:       if (bond->getBeginAtom()->getDegree() > 2) {
+    // RDKit✔️✔️:         for (const auto nbr :
+    // RDKit✔️✔️:              bond->getOwningMol().atomNeighbors(bond->getBeginAtom())) {
+    // RDKit✔️✔️:           if (nbr->getIdx() != bond->getEndAtomIdx() &&
+    // RDKit✔️✔️:               nbr->getIdx() !=
+    // RDKit✔️✔️:                   static_cast<unsigned int>(bond->getStereoAtoms()[0])) {
+    // RDKit✔️✔️:             res.controllingAtoms[1] = &atoms[nbr->getIdx()];
+    // RDKit✔️✔️:           }
+    // RDKit✔️✔️:         }
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       if (bond->getEndAtom()->getDegree() > 2) {
+    // RDKit✔️✔️:         for (const auto nbr :
+    // RDKit✔️✔️:              bond->getOwningMol().atomNeighbors(bond->getEndAtom())) {
+    // RDKit✔️✔️:           if (nbr->getIdx() != bond->getBeginAtomIdx() &&
+    // RDKit✔️✔️:               nbr->getIdx() !=
+    // RDKit✔️✔️:                   static_cast<unsigned int>(bond->getStereoAtoms()[1])) {
+    // RDKit✔️✔️:             res.controllingAtoms[3] = &atoms[nbr->getIdx()];
+    // RDKit✔️✔️:           }
+    // RDKit✔️✔️:         }
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       if (atomsInPlay && bondsInPlay) {
+    // RDKit✔️✔️:         for (unsigned int i : {0, 2}) {
+    // RDKit✔️✔️:           auto endIdx = i == 0 ? bond->getBeginAtomIdx() : bond->getEndAtomIdx();
+    // RDKit✔️✔️:           for (auto &ref : std::span(res.controllingAtoms).subspan(i, 2)) {
+    // RDKit✔️✔️:             if (ref) {
+    // RDKit✔️✔️:               auto refIdx = ref->atom->getIdx();
+    // RDKit✔️✔️:               const auto *refBond =
+    // RDKit✔️✔️:                   bond->getOwningMol().getBondBetweenAtoms(endIdx, refIdx);
+    // RDKit✔️✔️:               if (!(*atomsInPlay)[refIdx] || !refBond ||
+    // RDKit✔️✔️:                   !(*bondsInPlay)[refBond->getIdx()]) {
+    // RDKit✔️✔️:                 ref = nullptr;
+    // RDKit✔️✔️:               }
+    // RDKit✔️✔️:             }
+    // RDKit✔️✔️:           }
+    // RDKit✔️✔️:           if (!res.controllingAtoms[i]) {
+    // RDKit✔️✔️:             if (!res.controllingAtoms[i + 1]) {
+    // RDKit✔️✔️:               res.bondStereo = res.stype = Bond::STEREONONE;
+    // RDKit✔️✔️:               break;
+    // RDKit✔️✔️:             }
+    // RDKit✔️✔️:             // Switching to the surviving ligand reverses relative parity.
+    // RDKit✔️✔️:             std::swap(res.controllingAtoms[i], res.controllingAtoms[i + 1]);
+    // RDKit✔️✔️:             res.stype = res.stype == Bond::STEREOCIS ? Bond::STEREOTRANS
+    // RDKit✔️✔️:                                                      : Bond::STEREOCIS;
+    // RDKit✔️✔️:           }
+    // RDKit✔️✔️:         }
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:     if (res.stype == Bond::BondStereo::STEREOATROPCCW ||
+    // RDKit✔️✔️:         res.stype == Bond::BondStereo::STEREOATROPCW) {
+    // RDKit✔️✔️:       Atropisomers::AtropAtomAndBondVec atropAtomAndBondVecs[2];
+    // RDKit✔️✔️:       CHECK_INVARIANT(Atropisomers::getAtropisomerAtomsAndBonds(
+    // RDKit✔️✔️:                           bond, atropAtomAndBondVecs, bond->getOwningMol()),
+    // RDKit✔️✔️:                       "Could not find atropisomer controlling atoms")
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:       res.controllingAtoms[0] =
+    // RDKit✔️✔️:           &atoms[atropAtomAndBondVecs[0]
+    // RDKit✔️✔️:                      .second[0]
+    // RDKit✔️✔️:                      ->getOtherAtom(atropAtomAndBondVecs[0].first)
+    // RDKit✔️✔️:                      ->getIdx()];
+    // RDKit✔️✔️:       res.controllingAtoms[2] =
+    // RDKit✔️✔️:           &atoms[atropAtomAndBondVecs[1]
+    // RDKit✔️✔️:                      .second[0]
+    // RDKit✔️✔️:                      ->getOtherAtom(atropAtomAndBondVecs[1].first)
+    // RDKit✔️✔️:                      ->getIdx()];
+    // RDKit✔️✔️:       if (atropAtomAndBondVecs[0].second.size() > 1) {
+    // RDKit✔️✔️:         res.controllingAtoms[1] =
+    // RDKit✔️✔️:             &atoms[atropAtomAndBondVecs[0]
+    // RDKit✔️✔️:                        .second[1]
+    // RDKit✔️✔️:                        ->getOtherAtom(atropAtomAndBondVecs[0].first)
+    // RDKit✔️✔️:                        ->getIdx()];
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       if (atropAtomAndBondVecs[1].second.size() > 1) {
+    // RDKit✔️✔️:         res.controllingAtoms[3] =
+    // RDKit✔️✔️:             &atoms[atropAtomAndBondVecs[1]
+    // RDKit✔️✔️:                        .second[1]
+    // RDKit✔️✔️:                        ->getOtherAtom(atropAtomAndBondVecs[1].first)
+    // RDKit✔️✔️:                        ->getIdx()];
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   return res;
+    // RDKit✔️✔️: }
     let bond = &view.bonds[bond_idx];
     let bond_type = if bond.is_aromatic() {
         BondOrder::Aromatic
     } else {
         bond.order()
     };
+    let mut stype = if include_chirality {
+        bond.stereo()
+    } else {
+        BondStereo::None
+    };
+    let mut bond_stereo = rdkit_bond_stereo_rank(stype);
     let mut controlling_atoms = [None; 4];
-    // RDKit✔️✔️:   if (includeChirality) {
-    // RDKit✔️✔️:     res.stype = bond->getStereo();
-    // RDKit✔️✔️:     if (res.stype == Bond::BondStereo::STEREOCIS ||
-    // RDKit✔️✔️:         res.stype == Bond::BondStereo::STEREOTRANS) {
-    // RDKit✔️✔️:       res.controllingAtoms[0] = &atoms[bond->getStereoAtoms()[0]];
-    // RDKit✔️✔️:       res.controllingAtoms[2] = &atoms[bond->getStereoAtoms()[1]];
     if include_chirality && matches!(bond.stereo(), BondStereo::Cis | BondStereo::Trans) {
+        bond_stereo = rdkit_bond_stereo_rank(BondStereo::Cis);
         let Some(stereo_atoms) = bond.stereo_atoms() else {
             return Err(CanonicalRankError::ProtocolDebt {
                 branch: "makeBondHolder cis/trans stereo atoms",
@@ -4536,16 +4341,6 @@ fn make_canon_bond_holder<'a>(
         };
         controlling_atoms[0] = Some(stereo_atoms[0].index());
         controlling_atoms[2] = Some(stereo_atoms[1].index());
-        // RDKit✔️✔️:       if (bond->getBeginAtom()->getDegree() > 2) {
-        // RDKit✔️✔️:         for (const auto nbr :
-        // RDKit✔️✔️:              bond->getOwningMol().atomNeighbors(bond->getBeginAtom())) {
-        // RDKit✔️✔️:           if (nbr->getIdx() != bond->getEndAtomIdx() &&
-        // RDKit✔️✔️:               nbr->getIdx() !=
-        // RDKit✔️✔️:                   static_cast<unsigned int>(bond->getStereoAtoms()[0])) {
-        // RDKit✔️✔️:             res.controllingAtoms[1] = &atoms[nbr->getIdx()];
-        // RDKit✔️✔️:           }
-        // RDKit✔️✔️:         }
-        // RDKit✔️✔️:       }
         if view.atom_degree(bond.begin()) > 2 {
             for neighbor in view.atom_neighbors(bond.begin()) {
                 if neighbor != bond.end().index() && neighbor != stereo_atoms[0].index() {
@@ -4553,16 +4348,6 @@ fn make_canon_bond_holder<'a>(
                 }
             }
         }
-        // RDKit✔️✔️:       if (bond->getEndAtom()->getDegree() > 2) {
-        // RDKit✔️✔️:         for (const auto nbr :
-        // RDKit✔️✔️:              bond->getOwningMol().atomNeighbors(bond->getEndAtom())) {
-        // RDKit✔️✔️:           if (nbr->getIdx() != bond->getBeginAtomIdx() &&
-        // RDKit✔️✔️:               nbr->getIdx() !=
-        // RDKit✔️✔️:                   static_cast<unsigned int>(bond->getStereoAtoms()[1])) {
-        // RDKit✔️✔️:             res.controllingAtoms[3] = &atoms[nbr->getIdx()];
-        // RDKit✔️✔️:           }
-        // RDKit✔️✔️:         }
-        // RDKit✔️✔️:       }
         if view.atom_degree(bond.end()) > 2 {
             for neighbor in view.atom_neighbors(bond.end()) {
                 if neighbor != bond.begin().index() && neighbor != stereo_atoms[1].index() {
@@ -4570,59 +4355,60 @@ fn make_canon_bond_holder<'a>(
                 }
             }
         }
+        if let Some((atoms_in_play, bonds_in_play)) = selection {
+            for i in [0, 2] {
+                let end = if i == 0 { bond.begin() } else { bond.end() };
+                for reference in &mut controlling_atoms[i..i + 2] {
+                    if let Some(index) = *reference {
+                        let ref_bond = view
+                            .adjacency
+                            .neighbors_of(end.index())
+                            .iter()
+                            .find(|neighbor| neighbor.atom_index == index);
+                        if !atoms_in_play[index]
+                            || ref_bond.is_none_or(|neighbor| !bonds_in_play[neighbor.bond.index()])
+                        {
+                            *reference = None;
+                        }
+                    }
+                }
+                if controlling_atoms[i].is_none() {
+                    if controlling_atoms[i + 1].is_none() {
+                        stype = BondStereo::None;
+                        bond_stereo = rdkit_bond_stereo_rank(stype);
+                        break;
+                    }
+                    controlling_atoms.swap(i, i + 1);
+                    stype = if stype == BondStereo::Cis {
+                        BondStereo::Trans
+                    } else {
+                        BondStereo::Cis
+                    };
+                }
+            }
+        }
     }
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     if (res.stype == Bond::BondStereo::STEREOATROPCCW ||
-    // RDKit✔️✔️:         res.stype == Bond::BondStereo::STEREOATROPCW) {
     if include_chirality && matches!(bond.stereo(), BondStereo::AtropCcw | BondStereo::AtropCw) {
-        // RDKit✔️✔️:       Atropisomers::AtropAtomAndBondVec atropAtomAndBondVecs[2];
-        // RDKit✔️✔️:       CHECK_INVARIANT(Atropisomers::getAtropisomerAtomsAndBonds(
-        // RDKit✔️✔️:                           bond, atropAtomAndBondVecs, bond->getOwningMol()),
-        // RDKit✔️✔️:                       "Could not find atropisomer controlling atoms")
         let Some(atrop) = atropisomer_atoms_and_bonds_for_canonical_rank(view, bond.id()) else {
             return Err(CanonicalRankError::ProtocolDebt {
                 branch: "Atropisomers::getAtropisomerAtomsAndBonds invariant",
                 reason: "could not find atropisomer controlling atoms",
             });
         };
-        // RDKit✔️✔️:       res.controllingAtoms[0] =
-        // RDKit✔️✔️:           &atoms[atropAtomAndBondVecs[0]
-        // RDKit✔️✔️:                      .second[0]
-        // RDKit✔️✔️:                      ->getOtherAtom(atropAtomAndBondVecs[0].first)
-        // RDKit✔️✔️:                      ->getIdx()];
         controlling_atoms[0] = Some(
             bond_other_atom_index(view, atrop[0].1[0], atrop[0].0)
                 .expect("atropisomer neighbor bond must include focus atom"),
         );
-        // RDKit✔️✔️:       res.controllingAtoms[2] =
-        // RDKit✔️✔️:           &atoms[atropAtomAndBondVecs[1]
-        // RDKit✔️✔️:                      .second[0]
-        // RDKit✔️✔️:                      ->getOtherAtom(atropAtomAndBondVecs[1].first)
-        // RDKit✔️✔️:                      ->getIdx()];
         controlling_atoms[2] = Some(
             bond_other_atom_index(view, atrop[1].1[0], atrop[1].0)
                 .expect("atropisomer neighbor bond must include focus atom"),
         );
-        // RDKit✔️✔️:       if (atropAtomAndBondVecs[0].second.size() > 1) {
-        // RDKit✔️✔️:         res.controllingAtoms[1] =
-        // RDKit✔️✔️:             &atoms[atropAtomAndBondVecs[0]
-        // RDKit✔️✔️:                        .second[1]
-        // RDKit✔️✔️:                        ->getOtherAtom(atropAtomAndBondVecs[0].first)
-        // RDKit✔️✔️:                        ->getIdx()];
-        // RDKit✔️✔️:       }
         if atrop[0].1.len() > 1 {
             controlling_atoms[1] = Some(
                 bond_other_atom_index(view, atrop[0].1[1], atrop[0].0)
                     .expect("atropisomer neighbor bond must include focus atom"),
             );
         }
-        // RDKit✔️✔️:       if (atropAtomAndBondVecs[1].second.size() > 1) {
-        // RDKit✔️✔️:         res.controllingAtoms[3] =
-        // RDKit✔️✔️:             &atoms[atropAtomAndBondVecs[1]
-        // RDKit✔️✔️:                        .second[1]
-        // RDKit✔️✔️:                        ->getOtherAtom(atropAtomAndBondVecs[1].first)
-        // RDKit✔️✔️:                        ->getIdx()];
-        // RDKit✔️✔️:     }
         if atrop[1].1.len() > 1 {
             controlling_atoms[3] = Some(
                 bond_other_atom_index(view, atrop[1].1[1], atrop[1].0)
@@ -4630,18 +4416,11 @@ fn make_canon_bond_holder<'a>(
             );
         }
     }
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   return res;
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION makeBondHolder
-    let stype = if include_chirality {
-        bond.stereo()
-    } else {
-        BondStereo::None
-    };
+    // Source-shaped O(degree) reference filtering; masks and symbols are
+    // borrowed, and no graph or per-holder temporary is cloned.
     Ok(CanonBondHolder {
         bond_type,
-        bond_stereo: rdkit_bond_stereo_rank(stype),
+        bond_stereo,
         stype,
         controlling_atoms,
         nbr_sym_class: 0,
@@ -4677,7 +4456,7 @@ fn rank_with_atom_compare_functor_for_kekulize(
     flags: CanonRankFlags,
     order: &mut [usize],
 ) -> Result<(), CanonicalRankError> {
-    // BEGIN COMPLETE RDKit .6 CHEM31 rankWithFunctor
+    // BEGIN COMPLETE RDKit Release_2026_09_3 rankWithFunctor
     // RDKit❗❌: template <typename T>
     // RDKit❗❌: void rankWithFunctor(T &ftor, bool breakTies, std::vector<int> &order,
     // RDKit❗❌:                      bool useSpecial, bool useChirality, bool includeRingStereo,
@@ -4746,15 +4525,18 @@ fn rank_with_atom_compare_functor_for_kekulize(
     // RDKit❗❌:   unsigned symRingAtoms = 0;
     // RDKit❗❌:   unsigned ringAtoms = 0;
     // RDKit❗❌:   bool branchingRingAtom = false;
-    // RDKit❗❌:   RingInfo *ringInfo = mol.getRingInfo();
+    // RDKit❗❌:   const auto *ringInfo = mol.getRingInfo();
+    // RDKit❗❌:   const bool haveRings = ringInfo->isInitialized();
     // RDKit❗❌:   for (unsigned i = 0; i < nAts; ++i) {
-    // RDKit❗❌:     if (ringInfo->isInitialized() && ringInfo->numAtomRings(order[i])) {
-    // RDKit❗❌:       if (count[order[i]] > 2) {
-    // RDKit❗❌:         symRingAtoms += count[order[i]];
+    // RDKit❗❌:     const auto numRings = haveRings ? ringInfo->numAtomRings(i) : 0;
+    // RDKit❗❌:     if (numRings) {
+    // RDKit❗❌:       // A partition can contain atoms with different ring memberships.
+    // RDKit❗❌:       const auto partitionSize = count[order[atoms[i].index]];
+    // RDKit❗❌:       if (partitionSize > 2) {
+    // RDKit❗❌:         ++symRingAtoms;
     // RDKit❗❌:       }
-    // RDKit❗❌:       ringAtoms++;
-    // RDKit❗❌:       if (ringInfo->isInitialized() && ringInfo->numAtomRings(order[i]) > 1 &&
-    // RDKit❗❌:           count[order[i]] > 1) {
+    // RDKit❗❌:       ++ringAtoms;
+    // RDKit❗❌:       if (numRings > 1 && partitionSize > 1) {
     // RDKit❗❌:         branchingRingAtom = true;
     // RDKit❗❌:       }
     // RDKit❗❌:     }
@@ -4791,7 +4573,7 @@ fn rank_with_atom_compare_functor_for_kekulize(
     // RDKit❗❌: #endif
     // RDKit❗❌:   }
     // RDKit❗❌: }
-    // END COMPLETE RDKit .6 CHEM31 rankWithFunctor
+    // END COMPLETE RDKit Release_2026_09_3 rankWithFunctor
     // Existing comparer/helper allocations and useSpecial/typed-state baseline
     // remain qualified; this delta shares one scratch across all reached modes.
 
@@ -4850,7 +4632,8 @@ fn rank_with_atom_compare_functor_for_kekulize(
             Some(&mut hanoi_temp),
         )?;
     }
-    let use_special_symmetry = special_symmetry_rank_refinement_required(view, order, &count);
+    let use_special_symmetry =
+        special_symmetry_rank_refinement_required(view, atoms, order, &count);
     if use_special_symmetry {
         compare_ring_atoms_concerning_num_neighbors_for_kekulize(view, atoms);
         activate_partitions_for_kekulize(
@@ -7041,25 +6824,53 @@ fn get_atom_ring_nbr_code_for_kekulize(atoms: &[CanonAtom<'_>], atom_idx: usize)
 
 fn special_symmetry_rank_refinement_required(
     view: &CanonRankReadView<'_>,
+    atoms: &[CanonAtom<'_>],
     order: &[usize],
     count: &[usize],
 ) -> bool {
+    // RDKit✔️✔️:   ties = false;
+    // RDKit✔️✔️:   unsigned symRingAtoms = 0;
+    // RDKit✔️✔️:   unsigned ringAtoms = 0;
+    // RDKit✔️✔️:   bool branchingRingAtom = false;
+    // RDKit✔️✔️:   const auto *ringInfo = mol.getRingInfo();
+    // RDKit✔️✔️:   const bool haveRings = ringInfo->isInitialized();
+    // RDKit✔️✔️:   for (unsigned i = 0; i < nAts; ++i) {
+    // RDKit✔️✔️:     const auto numRings = haveRings ? ringInfo->numAtomRings(i) : 0;
+    // RDKit✔️✔️:     if (numRings) {
+    // RDKit✔️✔️:       // A partition can contain atoms with different ring memberships.
+    // RDKit✔️✔️:       const auto partitionSize = count[order[atoms[i].index]];
+    // RDKit✔️✔️:       if (partitionSize > 2) {
+    // RDKit✔️✔️:         ++symRingAtoms;
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       ++ringAtoms;
+    // RDKit✔️✔️:       if (numRings > 1 && partitionSize > 1) {
+    // RDKit✔️✔️:         branchingRingAtom = true;
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     if (!count[i]) {
+    // RDKit✔️✔️:       ties = true;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // Atom IDs select memberships; partition positions select their head's
+    // count. A partition may mix ring and non-ring atoms. One O(V) scan,
+    // no allocation and no repeated ring traversal.
     let mut ties = false;
     let mut sym_ring_atoms = 0usize;
     let mut ring_atoms = 0usize;
     let mut branching_ring_atom = false;
-    for &atom_idx in order.iter().take(view.num_atoms()) {
-        let atom = AtomId::new(atom_idx);
-        if view.rings.num_atom_rings(atom) > 0 {
-            if count[atom_idx] > 2 {
-                sym_ring_atoms += count[atom_idx];
+    for i in 0..view.num_atoms() {
+        let num_rings = view.rings.num_atom_rings(AtomId::new(i));
+        if num_rings != 0 {
+            let partition_size = count[order[atoms[i].index as usize]];
+            if partition_size > 2 {
+                sym_ring_atoms += 1;
             }
             ring_atoms += 1;
-            if view.rings.num_atom_rings(atom) > 1 && count[atom_idx] > 1 {
+            if num_rings > 1 && partition_size > 1 {
                 branching_ring_atom = true;
             }
         }
-        if count[atom_idx] == 0 {
+        if count[i] == 0 {
             ties = true;
         }
     }
@@ -7644,29 +7455,31 @@ fn flip_bond_stereo_if_needed(
     controlling_atoms: [Option<usize>; 4],
     atom_ranks: &[i32],
 ) -> BondStereo {
-    // BEGIN RDKIT CPP FUNCTION flipIfNeeded
+    // RDKit Release_2026_09_3, GraphMol/new_canon.cpp.
     // RDKit✔️✔️: void flipIfNeeded(Bond::BondStereo &st1,
     // RDKit✔️✔️:                   const canon_atom *const *controllingAtoms) {
+    // RDKit✔️✔️:   if (st1 != Bond::STEREOCIS && st1 != Bond::STEREOTRANS) {
+    // RDKit✔️✔️:     return;
+    // RDKit✔️✔️:   }
     // RDKit✔️✔️:   CHECK_INVARIANT(controllingAtoms[0], "missing controlling atom");
     // RDKit✔️✔️:   CHECK_INVARIANT(controllingAtoms[2], "missing controlling atom");
-    let controlling_0 = controlling_atoms[0].expect("missing controlling atom");
-    let controlling_2 = controlling_atoms[2].expect("missing controlling atom");
+    // RDKit✔️✔️:   if ((controllingAtoms[1] &&
+    // RDKit✔️✔️:        controllingAtoms[1]->index == controllingAtoms[0]->index) ||
+    // RDKit✔️✔️:       (controllingAtoms[3] &&
+    // RDKit✔️✔️:        controllingAtoms[3]->index == controllingAtoms[2]->index)) {
+    // RDKit✔️✔️:     // The current partition can't choose a reference on this end yet.
+    // RDKit✔️✔️:     st1 = Bond::STEREONONE;
+    // RDKit✔️✔️:     return;
+    // RDKit✔️✔️:   }
     // RDKit✔️✔️:   bool flip = false;
-    let mut flip = false;
     // RDKit✔️✔️:   if (controllingAtoms[1] &&
     // RDKit✔️✔️:       controllingAtoms[1]->index > controllingAtoms[0]->index) {
     // RDKit✔️✔️:     flip = !flip;
     // RDKit✔️✔️:   }
-    if controlling_atoms[1].is_some_and(|idx| atom_ranks[idx] > atom_ranks[controlling_0]) {
-        flip = !flip;
-    }
     // RDKit✔️✔️:   if (controllingAtoms[3] &&
     // RDKit✔️✔️:       controllingAtoms[3]->index > controllingAtoms[2]->index) {
     // RDKit✔️✔️:     flip = !flip;
     // RDKit✔️✔️:   }
-    if controlling_atoms[3].is_some_and(|idx| atom_ranks[idx] > atom_ranks[controlling_2]) {
-        flip = !flip;
-    }
     // RDKit✔️✔️:   if (flip) {
     // RDKit✔️✔️:     if (st1 == Bond::BondStereo::STEREOCIS) {
     // RDKit✔️✔️:       st1 = Bond::BondStereo::STEREOTRANS;
@@ -7674,6 +7487,24 @@ fn flip_bond_stereo_if_needed(
     // RDKit✔️✔️:       st1 = Bond::BondStereo::STEREOCIS;
     // RDKit✔️✔️:     }
     // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
+    if !matches!(stereo, BondStereo::Cis | BondStereo::Trans) {
+        return stereo;
+    }
+    let controlling_0 = controlling_atoms[0].expect("missing controlling atom");
+    let controlling_2 = controlling_atoms[2].expect("missing controlling atom");
+    if controlling_atoms[1].is_some_and(|idx| atom_ranks[idx] == atom_ranks[controlling_0])
+        || controlling_atoms[3].is_some_and(|idx| atom_ranks[idx] == atom_ranks[controlling_2])
+    {
+        return BondStereo::None;
+    }
+    let mut flip = false;
+    if controlling_atoms[1].is_some_and(|idx| atom_ranks[idx] > atom_ranks[controlling_0]) {
+        flip = !flip;
+    }
+    if controlling_atoms[3].is_some_and(|idx| atom_ranks[idx] > atom_ranks[controlling_2]) {
+        flip = !flip;
+    }
     if flip {
         stereo = match stereo {
             BondStereo::Cis => BondStereo::Trans,
@@ -7681,8 +7512,6 @@ fn flip_bond_stereo_if_needed(
             other => other,
         };
     }
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION flipIfNeeded
     stereo
 }
 
@@ -7775,6 +7604,122 @@ mod tests {
 
     fn topology(atoms: Vec<Atom>, bonds: Vec<Bond>) -> TopologyBlock {
         TopologyBlock::try_from_parts(atoms, bonds, vec![], vec![]).unwrap()
+    }
+
+    #[test]
+    fn rdkit093_canon_relative_stereo_waits_for_distinct_controller_ranks() {
+        for stereo in [
+            BondStereo::None,
+            BondStereo::Any,
+            BondStereo::E,
+            BondStereo::Z,
+            BondStereo::AtropCw,
+            BondStereo::AtropCcw,
+        ] {
+            assert_eq!(flip_bond_stereo_if_needed(stereo, [None; 4], &[]), stereo);
+        }
+        let refs = [Some(0), Some(1), Some(2), Some(3)];
+        for stereo in [BondStereo::Cis, BondStereo::Trans] {
+            assert_eq!(
+                flip_bond_stereo_if_needed(stereo, refs, &[0, 0, 1, 2]),
+                BondStereo::None
+            );
+            assert_eq!(
+                flip_bond_stereo_if_needed(stereo, refs, &[0, 1, 2, 2]),
+                BondStereo::None
+            );
+            let flipped = if stereo == BondStereo::Cis {
+                BondStereo::Trans
+            } else {
+                BondStereo::Cis
+            };
+            assert_eq!(
+                flip_bond_stereo_if_needed(stereo, refs, &[0, 1, 3, 2]),
+                flipped
+            );
+            assert_eq!(
+                flip_bond_stereo_if_needed(stereo, refs, &[0, 1, 2, 3]),
+                stereo
+            );
+        }
+    }
+
+    #[test]
+    fn rdkit093_canon_fragment_control_atoms_and_bonds_preserve_relative_parity() {
+        let atoms = (0..6).map(|i| atom(i, AtomSpec::new(Element::C))).collect();
+        let bonds = vec![
+            bond_with_spec(
+                0,
+                BondSpec::new(AtomId::new(0), AtomId::new(1), BondOrder::Double)
+                    .with_stereo(BondStereo::Trans)
+                    .with_stereo_atoms(AtomId::new(2), AtomId::new(4)),
+            ),
+            bond(1, 0, 2),
+            bond(2, 0, 3),
+            bond(3, 1, 4),
+            bond(4, 1, 5),
+        ];
+        let graph = topology(atoms, bonds);
+        let view = CanonRankReadView::from_topology(&graph).unwrap();
+        let whole = make_canon_bond_holder(&view, 0, 1, true, None).unwrap();
+        assert_eq!(whole.stype, BondStereo::Trans);
+        assert_eq!(whole.bond_stereo, rdkit_bond_stereo_rank(BondStereo::Cis));
+        for excluded_bond in [false, true] {
+            let mut atoms = [true; 6];
+            let mut bonds = [true; 5];
+            if excluded_bond {
+                bonds[1] = false;
+            } else {
+                atoms[2] = false;
+            }
+            let holder = make_canon_bond_holder(&view, 0, 1, true, Some((&atoms, &bonds))).unwrap();
+            assert_eq!(holder.controlling_atoms, [Some(3), None, Some(4), Some(5)]);
+            assert_eq!(holder.stype, BondStereo::Cis);
+            atoms[4] = false;
+            let holder = make_canon_bond_holder(&view, 0, 1, true, Some((&atoms, &bonds))).unwrap();
+            assert_eq!(holder.controlling_atoms, [Some(3), None, Some(5), None]);
+            assert_eq!(holder.stype, BondStereo::Trans);
+            atoms[5] = false;
+            let holder = make_canon_bond_holder(&view, 0, 1, true, Some((&atoms, &bonds))).unwrap();
+            assert_eq!(holder.stype, BondStereo::None);
+            assert_eq!(holder.bond_stereo, rdkit_bond_stereo_rank(BondStereo::None));
+        }
+    }
+
+    #[test]
+    fn rdkit093_canon_special_symmetry_counts_ring_atoms_in_mixed_partitions() {
+        let atoms = (0..6).map(|i| atom(i, AtomSpec::new(Element::C))).collect();
+        let bonds = [(0, 1), (1, 2), (2, 0), (1, 3), (3, 0)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (a, b))| bond(i, a, b))
+            .collect();
+        let graph = topology(atoms, bonds);
+        let view = CanonRankReadView::from_topology(&graph).unwrap();
+        let mut neighbor_ids = vec![0; 2 * graph.bonds.len()];
+        let mut atoms = init_canon_atoms(&view, &graph, true, false, &mut neighbor_ids).unwrap();
+        // The size-three partition contains two of four ring atoms plus an
+        // isolated atom: its size must not count as three symmetric ring atoms.
+        for (atom, index) in atoms.iter_mut().zip([0, 3, 0, 4, 0, 5]) {
+            atom.index = index;
+        }
+        assert!(!special_symmetry_rank_refinement_required(
+            &view,
+            &atoms,
+            &[0, 2, 4, 1, 3, 5],
+            &[3, 1, 0, 1, 0, 1]
+        ));
+        // Three of four ring atoms in a size-four mixed partition satisfy the
+        // strict > 0.5 condition, including a branching ring atom.
+        for (atom, index) in atoms.iter_mut().zip([0, 4, 0, 0, 0, 5]) {
+            atom.index = index;
+        }
+        assert!(special_symmetry_rank_refinement_required(
+            &view,
+            &atoms,
+            &[0, 2, 3, 4, 1, 5],
+            &[4, 1, 0, 0, 0, 1]
+        ));
     }
 
     #[test]
@@ -8652,9 +8597,8 @@ mod tests {
         }
 
         // K02 call 1/2 (all-atoms/all-bonds, wedge bond b0 at ring position 0):
-        // rotation by startPos 0 keeps the stored order; the wedge marks the
-        // row as front-inserted. BEGINWEDGE and BEGINDASH are the same source
-        // wedgedAtoms signal (Kekulize.cpp:634-637).
+        // Release_2026_09_3 preserves stored order for both wedge directions;
+        // wedge priority no longer participates in candidate-row selection.
         #[test]
         fn kekulize_ring_k02_all_selection_rotation_identity_both_directions() {
             for direction in [BondDirection::BeginWedge, BondDirection::BeginDash] {
@@ -8669,15 +8613,9 @@ mod tests {
                 assert!(wedged_atoms[0]);
                 let rings = benzene_rows();
                 let before = rings.clone();
-                let (atom_rows, bond_rows) = collect_kekulize_candidate_rings(
-                    &graph,
-                    &rings,
-                    &selected,
-                    &selected,
-                    &[false; 6],
-                    &wedged_atoms,
-                )
-                .unwrap();
+                let (atom_rows, bond_rows) =
+                    collect_kekulize_candidate_rings(&rings, &selected, &selected, &[false; 6])
+                        .unwrap();
                 assert_eq!(ids(&atom_rows), vec![vec![0, 1, 2, 3, 4, 5]]);
                 assert_eq!(bond_ids(&bond_rows), vec![vec![0, 1, 2, 3, 4, 5]]);
                 // Borrowed assignment is never modified by candidate copying.
@@ -8779,12 +8717,10 @@ mod tests {
                 .unwrap();
                 let before = rings.clone();
                 let (atom_rows, bond_rows) = collect_kekulize_candidate_rings(
-                    &graph,
                     &rings,
                     &atoms_in_play,
                     &bonds_in_play,
                     &[false; 12],
-                    &wedged_atoms,
                 )
                 .unwrap();
                 assert_eq!(ids(&atom_rows), vec![vec![0, 1, 2, 3, 4, 5]]);
@@ -8812,12 +8748,10 @@ mod tests {
                 let rings = benzene_rows();
                 let before = rings.clone();
                 let (atom_rows, bond_rows) = collect_kekulize_candidate_rings(
-                    &graph,
                     &rings,
                     &[true; 6],
                     &bonds_in_play,
                     &[false; 6],
-                    &wedged_atoms,
                 )
                 .unwrap();
                 assert!(atom_rows.is_empty());
@@ -8827,10 +8761,10 @@ mod tests {
         }
 
         // K02 calls 7/8 (wedge start at ring position 2 via bond b2 whose
-        // begin atom is atom 2): the stored row rotates so the wedged atom
-        // leads and the row is front-inserted (Kekulize.cpp:675-688).
+        // begin atom is atom 2): Release_2026_09_3 preserves the stored row
+        // instead of rotating the wedge carrier to the front.
         #[test]
-        fn kekulize_ring_k02_wedge_start_rotates_wedged_atom_to_front() {
+        fn kekulize_ring_k02_wedge_start_preserves_source_ring_order() {
             for direction in [BondDirection::BeginWedge, BondDirection::BeginDash] {
                 let graph = topology(
                     (0..6)
@@ -8843,17 +8777,11 @@ mod tests {
                 assert!(wedged_atoms[2]);
                 let rings = benzene_rows();
                 let before = rings.clone();
-                let (atom_rows, bond_rows) = collect_kekulize_candidate_rings(
-                    &graph,
-                    &rings,
-                    &selected,
-                    &selected,
-                    &[false; 6],
-                    &wedged_atoms,
-                )
-                .unwrap();
-                assert_eq!(ids(&atom_rows), vec![vec![2, 3, 4, 5, 0, 1]]);
-                assert_eq!(bond_ids(&bond_rows), vec![vec![2, 3, 4, 5, 0, 1]]);
+                let (atom_rows, bond_rows) =
+                    collect_kekulize_candidate_rings(&rings, &selected, &selected, &[false; 6])
+                        .unwrap();
+                assert_eq!(ids(&atom_rows), vec![vec![0, 1, 2, 3, 4, 5]]);
+                assert_eq!(bond_ids(&bond_rows), vec![vec![0, 1, 2, 3, 4, 5]]);
                 assert_eq!(rings, before);
             }
         }
@@ -10456,12 +10384,10 @@ mod tests {
                             let wedged_snapshot = wedged.clone();
                             assert!(wedged[wedge_begin], "{label}: graph wedge");
                             let (atom_rows, bond_rows) = collect_kekulize_candidate_rings(
-                                &graph,
                                 &rings,
                                 &atoms_selection,
                                 &bonds_selection,
                                 &dummy_input,
-                                &wedged,
                             )
                             .unwrap();
                             // Census incremented AFTER the real invocation.
@@ -10480,23 +10406,10 @@ mod tests {
                             );
                             assert_eq!(dummy_input, dummy_snapshot, "{label}: dummy mutated");
                             assert_eq!(wedged, wedged_snapshot, "{label}: wedge array mutated");
-                            let (expected_atoms, expected_bonds): (&[usize], &[usize]) =
-                                match (*orientation, wedge_begin) {
-                                    ("F", 0) => (&[0, 1, 2, 3, 4, 5], &[0, 1, 2, 3, 4, 5]),
-                                    ("F", 2) => (&[2, 3, 4, 5, 0, 1], &[2, 3, 4, 5, 0, 1]),
-                                    ("R", 0) => (&[0, 5, 4, 3, 2, 1], &[5, 4, 3, 2, 1, 0]),
-                                    _ => (&[2, 1, 0, 5, 4, 3], &[1, 0, 5, 4, 3, 2]),
-                                };
-                            assert_eq!(
-                                ids(&atom_rows),
-                                vec![expected_atoms.to_vec()],
-                                "{label}: atoms"
-                            );
-                            assert_eq!(
-                                bond_ids(&bond_rows),
-                                vec![expected_bonds.to_vec()],
-                                "{label}: derived bonds"
-                            );
+                            // 09.3 copies aligned stored rows without deriving
+                            // bonds or rotating either row for a wedge.
+                            assert_eq!(ids(&atom_rows), vec![atom_order.to_vec()], "{label}");
+                            assert_eq!(bond_ids(&bond_rows), vec![stored.to_vec()], "{label}");
                         }
                     }
                 }
@@ -10560,11 +10473,10 @@ mod tests {
             wedged
         }
 
-        // C2: 32 wrong-stored-set selection calls. Row include/exclude is
-        // decided by DERIVED graph bonds only; stored bond order never
-        // changes the output.
+        // C2: 32 stored-set selection calls. Release_2026_09_3 filters stored
+        // bond rows directly and preserves their paired atom rows and order.
         #[test]
-        fn kekulize_ring_convert_selection_derived_bond_masks() {
+        fn kekulize_ring_selection_uses_stored_bond_masks() {
             let a_fwd = (0..6).map(AtomId::new).collect::<Vec<_>>();
             let a_bonds = (0..6).map(BondId::new).collect::<Vec<_>>();
             let b_fwd = (6..12).map(AtomId::new).collect::<Vec<_>>();
@@ -10577,26 +10489,6 @@ mod tests {
             a_bonds_rev.reverse();
             let mut b_bonds_rev = b_bonds.clone();
             b_bonds_rev.reverse();
-            struct Expected {
-                atoms: Vec<Vec<usize>>,
-                bonds: Vec<Vec<usize>>,
-            }
-            let f_a = Expected {
-                atoms: vec![vec![0, 1, 2, 3, 4, 5]],
-                bonds: vec![vec![0, 1, 2, 3, 4, 5]],
-            };
-            let f_b = Expected {
-                atoms: vec![vec![6, 7, 8, 9, 10, 11]],
-                bonds: vec![vec![6, 7, 8, 9, 10, 11]],
-            };
-            let r_a = Expected {
-                atoms: vec![vec![5, 4, 3, 2, 1, 0]],
-                bonds: vec![vec![4, 3, 2, 1, 0, 5]],
-            };
-            let r_b = Expected {
-                atoms: vec![vec![11, 10, 9, 8, 7, 6]],
-                bonds: vec![vec![10, 9, 8, 7, 6, 11]],
-            };
             let mut calls = 0usize;
             for rings_ab_first in [true, false] {
                 for reverse_rows in [false, true] {
@@ -10656,12 +10548,10 @@ mod tests {
                                 "ab={rings_ab_first}/rev={reverse_rows}/swap={swapped_stored}/{mask}"
                             );
                             let (atom_rows, bond_rows) = collect_kekulize_candidate_rings(
-                                &graph,
                                 &rings,
                                 &atoms_all,
                                 &bonds_mask,
                                 &dummy,
-                                &wedged,
                             )
                             .unwrap();
                             // Post-invocation six-input comparison for THIS
@@ -10673,47 +10563,35 @@ mod tests {
                             assert_eq!(bonds_mask, mask_snapshot, "{label}: mask");
                             assert_eq!(dummy, dummy_snapshot, "{label}: dummy");
                             assert_eq!(wedged, wedged_snapshot, "{label}: wedged");
-                            let expect_a = if reverse_rows { &r_a } else { &f_a };
-                            let expect_b = if reverse_rows { &r_b } else { &f_b };
-                            match mask {
-                                "onlyA" => {
-                                    assert_eq!(ids(&atom_rows), expect_a.atoms, "{label}");
-                                    assert_eq!(bond_ids(&bond_rows), expect_a.bonds, "{label}");
-                                }
-                                "onlyB" => {
-                                    assert_eq!(ids(&atom_rows), expect_b.atoms, "{label}");
-                                    assert_eq!(bond_ids(&bond_rows), expect_b.bonds, "{label}");
-                                }
-                                "all" => {
-                                    if rings_ab_first {
-                                        assert_eq!(
-                                            ids(&atom_rows),
-                                            [expect_a.atoms.clone(), expect_b.atoms.clone()]
-                                                .concat()
-                                        );
-                                        assert_eq!(
-                                            bond_ids(&bond_rows),
-                                            [expect_a.bonds.clone(), expect_b.bonds.clone()]
-                                                .concat()
-                                        );
+                            let (expected_atoms, expected_bonds) = match mask {
+                                "onlyA" => (
+                                    vec![if swapped_stored {
+                                        row_b.clone()
                                     } else {
-                                        assert_eq!(
-                                            ids(&atom_rows),
-                                            [expect_b.atoms.clone(), expect_a.atoms.clone()]
-                                                .concat()
-                                        );
-                                        assert_eq!(
-                                            bond_ids(&bond_rows),
-                                            [expect_b.bonds.clone(), expect_a.bonds.clone()]
-                                                .concat()
-                                        );
-                                    }
-                                }
-                                _ => {
-                                    assert!(atom_rows.is_empty(), "{label}");
-                                    assert!(bond_rows.is_empty(), "{label}");
-                                }
-                            }
+                                        row_a.clone()
+                                    }],
+                                    vec![a_bonds_rev.clone()],
+                                ),
+                                "onlyB" => (
+                                    vec![if swapped_stored {
+                                        row_a.clone()
+                                    } else {
+                                        row_b.clone()
+                                    }],
+                                    vec![b_bonds_rev.clone()],
+                                ),
+                                "all" if rings_ab_first => (
+                                    vec![row_a.clone(), row_b.clone()],
+                                    vec![stored_a.clone(), stored_b.clone()],
+                                ),
+                                "all" => (
+                                    vec![row_b.clone(), row_a.clone()],
+                                    vec![stored_b.clone(), stored_a.clone()],
+                                ),
+                                _ => (vec![], vec![]),
+                            };
+                            assert_eq!(atom_rows, expected_atoms, "{label}: stored atom rows");
+                            assert_eq!(bond_rows, expected_bonds, "{label}: stored bond masks");
                         }
                     }
                 }
@@ -10721,130 +10599,56 @@ mod tests {
             assert_eq!(calls, 32, "exact census");
         }
 
-        // C3: 8 exact typed errors including REAL engine calls. The broken
-        // atom row is detected at derived conversion BEFORE any bond filter.
+        // 09.3 no longer calls graph-edge conversion during candidate copying.
+        // Preserve its missing-edge error coverage at the conversion owner;
+        // candidate selection separately observes the stored bond rows.
         #[test]
         fn kekulize_ring_convert_errors_missing_edges() {
-            let mut calls = 0usize;
+            let graph = two_cycle_graph(usize::MAX, BondDirection::None);
             for row in [[0usize, 1, 3], [0usize, 1, 2]] {
-                // Frozen stored bond row is the LITERAL [0,1,2] for BOTH
-                // broken atom rows (original contract), never derived from
-                // the atom row.
-                let stored: Vec<BondId> = [0usize, 1, 2].iter().map(|i| BondId::new(*i)).collect();
-                let rings = ring_info_from_selected_rows(
-                    12,
-                    12,
-                    &[row.iter().map(|i| AtomId::new(*i)).collect::<Vec<_>>()],
-                    &[stored],
-                )
-                .unwrap();
-                let rings_snapshot = rings.clone();
-                let expected = match row[2] {
-                    3 => (1usize, 3usize),
-                    _ => (2usize, 0usize),
-                };
-                for exclude_b0 in [false, true] {
-                    let label = format!("row{row:?}/excl{exclude_b0}");
-                    // Route 1: private helper — fresh graph/rings/atom-mask/
-                    // bond-mask snapshots and EVERY argument supplied to THIS
-                    // route (dummy/wedged) captured immediately before the
-                    // call and compared immediately after THIS Result,
-                    // including Err, BEFORE any error check or route 2.
-                    let graph = two_cycle_graph(usize::MAX, BondDirection::None);
-                    let graph_snapshot = graph.clone();
-                    let rings_snapshot = rings.clone();
-                    assert!(rings.is_initialized());
-                    assert_eq!(rings.find_type(), RingFindType::OtherOrUnknown);
-                    assert_eq!(rings.atom_row_count(), 12);
-                    assert_eq!(rings.bond_row_count(), 12);
-                    let atoms_mask = [true; 12];
-                    let atoms_snapshot = atoms_mask;
-                    let mut bonds_mask = [true; 12];
-                    if exclude_b0 {
-                        bonds_mask[0] = false;
+                let atom_row = row.map(AtomId::new).to_vec();
+                let expected = if row[2] == 3 { (1, 3) } else { (2, 0) };
+                assert_eq!(
+                    crate::rings::ring_atom_ids_to_bond_ids(&graph, &atom_row).unwrap_err(),
+                    crate::RingFindingError::ExpectedBondNotFound {
+                        begin: AtomId::new(expected.0),
+                        end: AtomId::new(expected.1),
                     }
-                    let mask_snapshot = bonds_mask;
-                    let dummy_input = [false; 12];
-                    let dummy_snapshot = dummy_input;
-                    let wedged = vec![false; 12];
-                    let wedged_snapshot = wedged.clone();
-                    let helper = collect_kekulize_candidate_rings(
-                        &graph,
-                        &rings,
-                        &atoms_mask,
-                        &bonds_mask,
-                        &dummy_input,
-                        &wedged,
-                    );
-                    calls += 1;
-                    assert_eq!(&graph, &graph_snapshot, "{label}: helper graph");
-                    assert_eq!(rings, rings_snapshot, "{label}: helper rings");
-                    assert_eq!(atoms_mask, atoms_snapshot, "{label}: helper atoms");
-                    assert_eq!(bonds_mask, mask_snapshot, "{label}: helper mask");
-                    assert_eq!(dummy_input, dummy_snapshot, "{label}: helper dummy");
-                    assert_eq!(wedged, wedged_snapshot, "{label}: helper wedged");
+                );
+                let bond_row = [0, 1, 2].map(BondId::new).to_vec();
+                let rings =
+                    ring_info_from_selected_rows(12, 12, &[atom_row.clone()], &[bond_row.clone()])
+                        .unwrap();
+                for exclude_b0 in [false, true] {
+                    let mut mask = [true; 12];
+                    mask[0] = !exclude_b0;
+                    let (atoms, bonds) =
+                        collect_kekulize_candidate_rings(&rings, &[true; 12], &mask, &[false; 12])
+                            .unwrap();
                     assert_eq!(
-                        helper.err(),
-                        Some(KekulizeError::RingFinding(
-                            crate::RingFindingError::ExpectedBondNotFound {
-                                begin: AtomId::new(expected.0),
-                                end: AtomId::new(expected.1),
-                            }
-                        )),
-                        "{label}: helper"
+                        atoms,
+                        if exclude_b0 {
+                            vec![]
+                        } else {
+                            vec![atom_row.clone()]
+                        }
                     );
-                    // Route 2: REAL engine with supplied initialized Other —
-                    // fresh per-route baselines including the params value.
-                    let graph = two_cycle_graph(usize::MAX, BondDirection::None);
-                    let graph_snapshot = graph.clone();
-                    let rings_snapshot = rings.clone();
-                    assert!(rings.is_initialized());
-                    assert_eq!(rings.find_type(), RingFindType::OtherOrUnknown);
-                    assert_eq!(rings.atom_row_count(), 12);
-                    assert_eq!(rings.bond_row_count(), 12);
-                    let atoms_mask = [true; 12];
-                    let atoms_snapshot = atoms_mask;
-                    let mask_snapshot = bonds_mask;
-                    let params = KekulizeParams {
-                        canonical: false,
-                        mark_atoms_bonds: false,
-                        ..KekulizeParams::default()
-                    };
-                    let params_snapshot = params.clone();
-                    let engine = kekulize_fragment(
-                        &graph,
-                        &atoms_mask,
-                        &bonds_mask,
-                        &params,
-                        None,
-                        Some(&rings),
-                        None,
-                    );
-                    calls += 1;
-                    assert_eq!(&graph, &graph_snapshot, "{label}: engine graph");
-                    assert_eq!(rings, rings_snapshot, "{label}: engine rings");
-                    assert_eq!(atoms_mask, atoms_snapshot, "{label}: engine atoms");
-                    assert_eq!(bonds_mask, mask_snapshot, "{label}: engine mask");
-                    assert_eq!(params, params_snapshot, "{label}: engine params");
                     assert_eq!(
-                        engine.err(),
-                        Some(KekulizeError::RingFinding(
-                            crate::RingFindingError::ExpectedBondNotFound {
-                                begin: AtomId::new(expected.0),
-                                end: AtomId::new(expected.1),
-                            }
-                        )),
-                        "{label}: engine"
+                        bonds,
+                        if exclude_b0 {
+                            vec![]
+                        } else {
+                            vec![bond_row.clone()]
+                        }
                     );
                 }
             }
-            assert_eq!(calls, 8, "exact census");
         }
 
-        // C4: 16 deque front-insertion calls. The wedge sits ONLY on the
-        // second graph cycle, so B MUST precede A even for {A,B} input.
+        // C4: 16 order-preservation calls. A wedge on the second graph cycle
+        // no longer changes stored row order in Release_2026_09_3.
         #[test]
-        fn kekulize_ring_convert_front_insertion() {
+        fn kekulize_ring_selection_preserves_order_despite_wedges() {
             let mut calls = 0usize;
             for rings_ab_first in [true, false] {
                 for reverse_rows in [false, true] {
@@ -10919,12 +10723,10 @@ mod tests {
                             );
                             assert!(wedged[wedge_begin], "{label}: graph wedge");
                             let (atom_rows, bond_rows) = collect_kekulize_candidate_rings(
-                                &graph,
                                 &rings,
                                 &atoms_selection,
                                 &bonds_selection,
                                 &dummy_input,
-                                &wedged,
                             )
                             .unwrap();
                             // Fresh six-input comparison immediately after
@@ -10936,36 +10738,35 @@ mod tests {
                             assert_eq!(bonds_selection, bonds_snapshot, "{label}: bonds");
                             assert_eq!(dummy_input, dummy_snapshot, "{label}: dummy");
                             assert_eq!(wedged, wedged_snapshot, "{label}: wedged");
-                            // B (wedged) first, A second.
-                            let (b_atoms, b_bonds_out): (Vec<usize>, Vec<usize>) =
-                                match (reverse_rows, wedge_begin) {
-                                    (false, 6) => {
-                                        (vec![6, 7, 8, 9, 10, 11], vec![6, 7, 8, 9, 10, 11])
-                                    }
-                                    (false, _) => {
-                                        (vec![8, 9, 10, 11, 6, 7], vec![8, 9, 10, 11, 6, 7])
-                                    }
-                                    (true, 6) => {
-                                        (vec![6, 11, 10, 9, 8, 7], vec![11, 10, 9, 8, 7, 6])
-                                    }
-                                    (true, _) => {
-                                        (vec![8, 7, 6, 11, 10, 9], vec![7, 6, 11, 10, 9, 8])
-                                    }
-                                };
-                            let (a_atoms, a_bonds_out): (Vec<usize>, Vec<usize>) = if reverse_rows {
-                                (vec![5, 4, 3, 2, 1, 0], vec![4, 3, 2, 1, 0, 5])
+                            let (a_atoms, b_atoms, a_bonds_out, b_bonds_out) = if reverse_rows {
+                                (
+                                    vec![5, 4, 3, 2, 1, 0],
+                                    vec![11, 10, 9, 8, 7, 6],
+                                    vec![5, 4, 3, 2, 1, 0],
+                                    vec![11, 10, 9, 8, 7, 6],
+                                )
                             } else {
-                                (vec![0, 1, 2, 3, 4, 5], vec![0, 1, 2, 3, 4, 5])
+                                (
+                                    vec![0, 1, 2, 3, 4, 5],
+                                    vec![6, 7, 8, 9, 10, 11],
+                                    vec![0, 1, 2, 3, 4, 5],
+                                    vec![6, 7, 8, 9, 10, 11],
+                                )
+                            };
+                            let (expected_atoms, expected_bonds) = if rings_ab_first {
+                                (vec![a_atoms, b_atoms], vec![a_bonds_out, b_bonds_out])
+                            } else {
+                                (vec![b_atoms, a_atoms], vec![b_bonds_out, a_bonds_out])
                             };
                             assert_eq!(
                                 ids(&atom_rows),
-                                vec![b_atoms.clone(), a_atoms.clone()],
-                                "{label}: atoms"
+                                expected_atoms,
+                                "{label}: unchanged row order"
                             );
                             assert_eq!(
                                 bond_ids(&bond_rows),
-                                vec![b_bonds_out.clone(), a_bonds_out.clone()],
-                                "{label}: bonds"
+                                expected_bonds,
+                                "{label}: stored bonds"
                             );
                         }
                     }
@@ -12343,14 +12144,12 @@ mod tests {
             vec![BondId::new(7), BondId::new(8), BondId::new(9)],
             vec![BondId::new(10), BondId::new(11), BondId::new(12)],
         ];
-        let neighbors = make_ring_neighbor_map(&bond_rings);
-        assert_eq!(neighbors, vec![vec![1], vec![0], vec![3], vec![2], vec![]]);
-
-        let mut done = vec![false; bond_rings.len()];
-        assert_eq!(pick_fused_rings(0, &neighbors, &mut done), vec![0, 1]);
-        assert_eq!(pick_fused_rings(2, &neighbors, &mut done), vec![2, 3]);
-        assert_eq!(pick_fused_rings(4, &neighbors, &mut done), vec![4]);
-        assert_eq!(done, vec![true; 5]);
+        let systems = crate::rings::find_fused_ring_systems(
+            bond_rings
+                .iter()
+                .map(|row| row.iter().map(|bond| bond.index())),
+        );
+        assert_eq!(systems, vec![vec![0, 1], vec![2, 3], vec![4]]);
     }
 
     #[test]
@@ -12432,8 +12231,13 @@ mod tests {
         );
         let selection = prepare_kekulize_selection(&graph, &[true; 16], &[true; 17], None).unwrap();
         assert_eq!(selection.candidate_atom_rings.len(), 3);
-        let neighbors = make_ring_neighbor_map(&selection.candidate_bond_rings);
-        assert_eq!(neighbors.iter().map(Vec::len).sum::<usize>(), 2);
+        let systems = crate::rings::find_fused_ring_systems(
+            selection
+                .candidate_bond_rings
+                .iter()
+                .map(|row| row.iter().map(|bond| bond.index())),
+        );
+        assert_eq!(systems.iter().map(Vec::len).collect::<Vec<_>>(), vec![2, 1]);
 
         let result = kekulize_fused_components(
             graph,

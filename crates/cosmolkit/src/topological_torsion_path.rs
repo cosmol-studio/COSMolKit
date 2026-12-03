@@ -3,7 +3,7 @@ use crate::{Molecule, TopologicalTorsionPathScoreError};
 impl Molecule {
     pub fn topological_torsion_path_score(
         &self,
-        path: &[usize],
+        path: &[crate::AtomId],
         size: usize,
         atom_codes: Option<&[u32]>,
     ) -> Result<u64, TopologicalTorsionPathScoreError> {

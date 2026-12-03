@@ -4,9 +4,18 @@ use std::borrow::Borrow;
 
 /// Owned source text. Every byte, including NUL and non-UTF-8 bytes, is data.
 ///
-/// Chemistry reads and writes bytes. Language projections perform their own
-/// explicit text decoding after chemical storage and notation output.
-#[doc(hidden)]
+/// Use [`Self::as_str`] to borrow UTF-8 text or [`Self::into_string`] to take
+/// ownership of a UTF-8 string. Both validate without copying the byte buffer.
+/// Invalid UTF-8 remains available through the byte accessors or conversion error.
+///
+/// ```
+/// use cosmolkit_model::PropertyText;
+///
+/// let text = PropertyText::from("CCCCN");
+/// assert_eq!(text.as_str()?, "CCCCN");
+/// let string: String = text.try_into()?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PropertyText(Vec<u8>);
 
@@ -48,6 +57,21 @@ impl PropertyText {
         self.0
     }
 
+    /// Borrow this text as UTF-8 without allocating or copying.
+    ///
+    /// Returns an error if the stored bytes are not valid UTF-8.
+    pub fn as_str(&self) -> Result<&str, std::str::Utf8Error> {
+        std::str::from_utf8(self.as_bytes())
+    }
+
+    /// Consume this text, reusing its byte buffer as a UTF-8 string.
+    ///
+    /// On invalid UTF-8, the error retains the original bytes, recoverable with
+    /// [`std::string::FromUtf8Error::into_bytes`]. No replacement characters are inserted.
+    pub fn into_string(self) -> Result<String, std::string::FromUtf8Error> {
+        String::from_utf8(self.into_bytes())
+    }
+
     #[must_use]
     pub const fn len(&self) -> usize {
         self.0.len()
@@ -74,6 +98,22 @@ impl PropertyText {
 impl AsRef<[u8]> for PropertyText {
     fn as_ref(&self) -> &[u8] {
         self.as_bytes()
+    }
+}
+
+impl TryFrom<PropertyText> for String {
+    type Error = std::string::FromUtf8Error;
+
+    fn try_from(text: PropertyText) -> Result<Self, Self::Error> {
+        text.into_string()
+    }
+}
+
+impl<'a> TryFrom<&'a PropertyText> for &'a str {
+    type Error = std::str::Utf8Error;
+
+    fn try_from(text: &'a PropertyText) -> Result<Self, Self::Error> {
+        text.as_str()
     }
 }
 

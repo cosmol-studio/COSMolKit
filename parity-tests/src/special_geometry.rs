@@ -327,8 +327,8 @@ fn alignment_value(r: AlignmentResult) -> Value {
                 .into_iter()
                 .map(|a| {
                     Value::List(vec![
-                        Value::Int(a.probe_atom as i64),
-                        Value::Int(a.reference_atom as i64),
+                        Value::Int(a.probe_atom.index() as i64),
+                        Value::Int(a.reference_atom.index() as i64),
                     ])
                 })
                 .collect(),
@@ -373,8 +373,8 @@ fn focused_alignment(c: &Json) -> Result<Value> {
             .map(|m| {
                 m.into_iter()
                     .map(|a| AlignmentAtomMap {
-                        probe_atom: a[0],
-                        reference_atom: a[1],
+                        probe_atom: a[0].into(),
+                        reference_atom: a[1].into(),
                     })
                     .collect()
             })
@@ -386,8 +386,8 @@ fn focused_alignment(c: &Json) -> Result<Value> {
             .map(|m| {
                 m.into_iter()
                     .map(|a| AlignmentAtomMap {
-                        probe_atom: a[0],
-                        reference_atom: a[1],
+                        probe_atom: a[0].into(),
+                        reference_atom: a[1].into(),
                     })
                     .collect()
             });
@@ -474,7 +474,10 @@ fn focused_alignment(c: &Json) -> Result<Value> {
                 let params = ConformerAlignmentParameters {
                     atom_indices: p
                         .get("atom_indices")
-                        .map(|v| serde_json::from_value(v.clone()))
+                        .map(|v| {
+                            serde_json::from_value::<Vec<usize>>(v.clone())
+                                .map(|indices| indices.into_iter().map(AtomId::new).collect())
+                        })
                         .transpose()?,
                     conformer_ids: p
                         .get("conformer_ids")
@@ -586,7 +589,7 @@ fn coordgen(row: &Json) -> Result<Value> {
         if let Some(map) = call.get("map") {
             for pair in map.as_array().ok_or("invalid explicit CoordGen map")? {
                 p.coordinate_map.insert(
-                    pair[0].as_u64().ok_or("invalid map atom")? as usize,
+                    AtomId::new(pair[0].as_u64().ok_or("invalid map atom")? as usize),
                     serde_json::from_value(pair[1].clone())?,
                 );
             }

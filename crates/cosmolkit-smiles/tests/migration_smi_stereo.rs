@@ -140,19 +140,19 @@ fn swap_counting_and_tetrahedral_helpers_cover_source_boundaries() {
     assert!(!stereo::atom_has_fourth_valence(2, false));
 
     assert!(stereo::chiral_atom_needs_tag_inversion(
-        3, 1, true, true, 0, true
+        3, true, true, 0, true
     ));
     assert!(stereo::chiral_atom_needs_tag_inversion(
-        3, 0, false, false, 1, false
+        3, false, false, 1, false
     ));
     for arguments in [
-        (2, 1, true, false, 1, false),
-        (4, 1, true, false, 1, false),
-        (3, 2, true, false, 0, false),
-        (3, 0, false, true, 1, false),
-        (3, 0, false, false, 0, false),
-        (3, 0, false, false, 2, false),
-        (3, 0, false, false, 1, true),
+        (2, true, false, 1, false),
+        (4, true, false, 1, false),
+        (3, true, false, 0, false),
+        (3, false, true, 1, false),
+        (3, false, false, 0, false),
+        (3, false, false, 2, false),
+        (3, false, false, 1, true),
     ] {
         assert!(!stereo::chiral_atom_needs_tag_inversion(
             arguments.0,
@@ -160,7 +160,6 @@ fn swap_counting_and_tetrahedral_helpers_cover_source_boundaries() {
             arguments.2,
             arguments.3,
             arguments.4,
-            arguments.5,
         ));
     }
 }

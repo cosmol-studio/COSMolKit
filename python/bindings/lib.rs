@@ -2472,7 +2472,7 @@ pub mod native {
             backend: crate::arguments::Argument<Option<Coordinate2DBackend>>,
             coordgen: crate::arguments::Argument<Option<PyRef<'_, CoordGenParams>>>,
             coordinate_map: crate::arguments::Argument<
-                Option<std::collections::BTreeMap<usize, [f64; 2]>>,
+                Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
             >,
             canonical_orientation: crate::arguments::Argument<Option<bool>>,
             clear_existing_2d: crate::arguments::Argument<Option<bool>>,
@@ -2535,7 +2535,7 @@ pub mod native {
             py: Python<'_>,
             backend: Option<Coordinate2DBackend>,
             coordgen: Option<&CoordGenParams>,
-            coordinate_map: Option<std::collections::BTreeMap<usize, [f64; 2]>>,
+            coordinate_map: Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
             canonical_orientation: Option<bool>,
             clear_existing_2d: Option<bool>,
             flips_per_sample: Option<u32>,
@@ -2580,7 +2580,7 @@ pub mod native {
             backend: crate::arguments::Argument<Option<Coordinate2DBackend>>,
             coordgen: crate::arguments::Argument<Option<PyRef<'_, CoordGenParams>>>,
             coordinate_map: crate::arguments::Argument<
-                Option<std::collections::BTreeMap<usize, [f64; 2]>>,
+                Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
             >,
             canonical_orientation: crate::arguments::Argument<Option<bool>>,
             clear_existing_2d: crate::arguments::Argument<Option<bool>>,
@@ -2643,7 +2643,7 @@ pub mod native {
             py: Python<'_>,
             backend: Option<Coordinate2DBackend>,
             coordgen: Option<&CoordGenParams>,
-            coordinate_map: Option<std::collections::BTreeMap<usize, [f64; 2]>>,
+            coordinate_map: Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
             canonical_orientation: Option<bool>,
             clear_existing_2d: Option<bool>,
             flips_per_sample: Option<u32>,
@@ -3377,8 +3377,20 @@ pub mod native {
             include_chirality: crate::arguments::Argument<Option<bool>>,
             fp_size: crate::arguments::Argument<Option<u32>>,
             bits_per_entry: crate::arguments::Argument<Option<u32>>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
-            ignore_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
         ) -> PyResult<Fingerprint> {
             let keyword_form = torsion_atom_count.is_supplied()
@@ -3424,8 +3436,16 @@ pub mod native {
             include_chirality: Option<bool>,
             fp_size: Option<u32>,
             bits_per_entry: Option<u32>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
         ) -> PyResult<Fingerprint> {
             let params = crate::legacy_torsion_calls::keywords(
@@ -3458,8 +3478,20 @@ pub mod native {
             include_chirality: crate::arguments::Argument<Option<bool>>,
             fp_size: crate::arguments::Argument<Option<u32>>,
             bits_per_entry: crate::arguments::Argument<Option<u32>>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
-            ignore_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
         ) -> PyResult<SparseCountFingerprint> {
             let keyword_form = torsion_atom_count.is_supplied()
@@ -3505,8 +3537,16 @@ pub mod native {
             include_chirality: Option<bool>,
             fp_size: Option<u32>,
             bits_per_entry: Option<u32>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
         ) -> PyResult<SparseCountFingerprint> {
             let params = crate::legacy_torsion_calls::keywords(
@@ -3539,8 +3579,20 @@ pub mod native {
             include_chirality: crate::arguments::Argument<Option<bool>>,
             fp_size: crate::arguments::Argument<Option<u32>>,
             bits_per_entry: crate::arguments::Argument<Option<u32>>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
-            ignore_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
         ) -> PyResult<SparseCountFingerprint> {
             let keyword_form = torsion_atom_count.is_supplied()
@@ -3589,8 +3641,16 @@ pub mod native {
             include_chirality: Option<bool>,
             fp_size: Option<u32>,
             bits_per_entry: Option<u32>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
         ) -> PyResult<SparseCountFingerprint> {
             let params = crate::legacy_torsion_calls::keywords(
@@ -3651,8 +3711,20 @@ pub mod native {
             generator: &TopologicalTorsionFingerprintGenerator,
             params: crate::arguments::Argument<Option<PyRef<'_, TopologicalTorsionCallParams>>>,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
-            ignore_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
             custom_bond_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
             use_legacy_stereo_perception: crate::arguments::Argument<Option<bool>>,
@@ -3708,8 +3780,16 @@ pub mod native {
             py: Python<'_>,
             generator: &TopologicalTorsionFingerprintGenerator,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
             custom_bond_invariants: Option<Vec<u32>>,
             use_legacy_stereo_perception: Option<bool>,
@@ -3740,8 +3820,20 @@ pub mod native {
             generator: &TopologicalTorsionFingerprintGenerator,
             params: crate::arguments::Argument<Option<PyRef<'_, TopologicalTorsionCallParams>>>,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
-            ignore_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
             custom_bond_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
             use_legacy_stereo_perception: crate::arguments::Argument<Option<bool>>,
@@ -3797,8 +3889,16 @@ pub mod native {
             py: Python<'_>,
             generator: &TopologicalTorsionFingerprintGenerator,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
             custom_bond_invariants: Option<Vec<u32>>,
             use_legacy_stereo_perception: Option<bool>,
@@ -3829,8 +3929,20 @@ pub mod native {
             generator: &TopologicalTorsionFingerprintGenerator,
             params: crate::arguments::Argument<Option<PyRef<'_, TopologicalTorsionCallParams>>>,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
-            ignore_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
             custom_bond_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
             use_legacy_stereo_perception: crate::arguments::Argument<Option<bool>>,
@@ -3886,8 +3998,16 @@ pub mod native {
             py: Python<'_>,
             generator: &TopologicalTorsionFingerprintGenerator,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
             custom_bond_invariants: Option<Vec<u32>>,
             use_legacy_stereo_perception: Option<bool>,
@@ -3918,8 +4038,20 @@ pub mod native {
             generator: &TopologicalTorsionFingerprintGenerator,
             params: crate::arguments::Argument<Option<PyRef<'_, TopologicalTorsionCallParams>>>,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
-            ignore_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
             custom_bond_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
             use_legacy_stereo_perception: crate::arguments::Argument<Option<bool>>,
@@ -3975,8 +4107,16 @@ pub mod native {
             py: Python<'_>,
             generator: &TopologicalTorsionFingerprintGenerator,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
             custom_bond_invariants: Option<Vec<u32>>,
             use_legacy_stereo_perception: Option<bool>,
@@ -4015,8 +4155,16 @@ pub mod native {
             count_simulation: Argument<FieldInput<Scalar<bool>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             invariants: Argument<FieldInput<ConfigurationField<MorganInvariants>>>,
@@ -4061,7 +4209,7 @@ pub mod native {
             crate::fingerprint_calls::run_morgan(self, py, &effective, additional_output)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_morgan"}"#]
-        #[pyo3(signature=(additional_output=None, *, radius=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_bond_types=FieldInput::<Scalar<bool>>::Default, include_ring_membership=FieldInput::<Scalar<bool>>::Default, only_nonzero_invariants=FieldInput::<Scalar<bool>>::Default, include_redundant_environments=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, invariants=FieldInput::<ConfigurationField<MorganInvariants>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, radius=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_bond_types=FieldInput::<Scalar<bool>>::Default, include_ring_membership=FieldInput::<Scalar<bool>>::Default, only_nonzero_invariants=FieldInput::<Scalar<bool>>::Default, include_redundant_environments=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, invariants=FieldInput::<ConfigurationField<MorganInvariants>>::Default))]
         fn _fingerprint_morgan_keywords(
             &self,
             py: Python<'_>,
@@ -4076,8 +4224,12 @@ pub mod native {
             count_simulation: FieldInput<Scalar<bool>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             invariants: FieldInput<ConfigurationField<MorganInvariants>>,
@@ -4132,8 +4284,16 @@ pub mod native {
             count_simulation: Argument<FieldInput<Scalar<bool>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             invariants: Argument<FieldInput<ConfigurationField<MorganInvariants>>>,
@@ -4178,7 +4338,7 @@ pub mod native {
             crate::fingerprint_calls::run_morgan_count(self, py, &effective, additional_output)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_morgan_count"}"#]
-        #[pyo3(signature=(additional_output=None, *, radius=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_bond_types=FieldInput::<Scalar<bool>>::Default, include_ring_membership=FieldInput::<Scalar<bool>>::Default, only_nonzero_invariants=FieldInput::<Scalar<bool>>::Default, include_redundant_environments=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, invariants=FieldInput::<ConfigurationField<MorganInvariants>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, radius=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_bond_types=FieldInput::<Scalar<bool>>::Default, include_ring_membership=FieldInput::<Scalar<bool>>::Default, only_nonzero_invariants=FieldInput::<Scalar<bool>>::Default, include_redundant_environments=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, invariants=FieldInput::<ConfigurationField<MorganInvariants>>::Default))]
         fn _fingerprint_morgan_count_keywords(
             &self,
             py: Python<'_>,
@@ -4193,8 +4353,12 @@ pub mod native {
             count_simulation: FieldInput<Scalar<bool>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             invariants: FieldInput<ConfigurationField<MorganInvariants>>,
@@ -4249,8 +4413,16 @@ pub mod native {
             count_simulation: Argument<FieldInput<Scalar<bool>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             invariants: Argument<FieldInput<ConfigurationField<MorganInvariants>>>,
@@ -4295,7 +4467,7 @@ pub mod native {
             crate::fingerprint_calls::run_morgan_sparse(self, py, &effective, additional_output)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_morgan_sparse"}"#]
-        #[pyo3(signature=(additional_output=None, *, radius=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_bond_types=FieldInput::<Scalar<bool>>::Default, include_ring_membership=FieldInput::<Scalar<bool>>::Default, only_nonzero_invariants=FieldInput::<Scalar<bool>>::Default, include_redundant_environments=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, invariants=FieldInput::<ConfigurationField<MorganInvariants>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, radius=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_bond_types=FieldInput::<Scalar<bool>>::Default, include_ring_membership=FieldInput::<Scalar<bool>>::Default, only_nonzero_invariants=FieldInput::<Scalar<bool>>::Default, include_redundant_environments=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, invariants=FieldInput::<ConfigurationField<MorganInvariants>>::Default))]
         fn _fingerprint_morgan_sparse_keywords(
             &self,
             py: Python<'_>,
@@ -4310,8 +4482,12 @@ pub mod native {
             count_simulation: FieldInput<Scalar<bool>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             invariants: FieldInput<ConfigurationField<MorganInvariants>>,
@@ -4366,8 +4542,16 @@ pub mod native {
             count_simulation: Argument<FieldInput<Scalar<bool>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             invariants: Argument<FieldInput<ConfigurationField<MorganInvariants>>>,
@@ -4417,7 +4601,7 @@ pub mod native {
             )
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_morgan_sparse_count"}"#]
-        #[pyo3(signature=(additional_output=None, *, radius=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_bond_types=FieldInput::<Scalar<bool>>::Default, include_ring_membership=FieldInput::<Scalar<bool>>::Default, only_nonzero_invariants=FieldInput::<Scalar<bool>>::Default, include_redundant_environments=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, invariants=FieldInput::<ConfigurationField<MorganInvariants>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, radius=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_bond_types=FieldInput::<Scalar<bool>>::Default, include_ring_membership=FieldInput::<Scalar<bool>>::Default, only_nonzero_invariants=FieldInput::<Scalar<bool>>::Default, include_redundant_environments=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, invariants=FieldInput::<ConfigurationField<MorganInvariants>>::Default))]
         fn _fingerprint_morgan_sparse_count_keywords(
             &self,
             py: Python<'_>,
@@ -4432,8 +4616,12 @@ pub mod native {
             count_simulation: FieldInput<Scalar<bool>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             invariants: FieldInput<ConfigurationField<MorganInvariants>>,
@@ -4486,8 +4674,16 @@ pub mod native {
             fp_size: Argument<FieldInput<Scalar<u32>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             conformer_id: Argument<FieldInput<Option<Scalar<usize>>>>,
@@ -4536,7 +4732,7 @@ pub mod native {
             crate::fingerprint_calls::run_atom_pair(self, py, &effective, additional_output)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_atom_pair"}"#]
-        #[pyo3(signature=(additional_output=None, *, min_distance=FieldInput::<Scalar<u32>>::Default, max_distance=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_2d=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, conformer_id=FieldInput::<Option<Scalar<usize>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, min_distance=FieldInput::<Scalar<u32>>::Default, max_distance=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_2d=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, conformer_id=FieldInput::<Option<Scalar<usize>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
         fn _fingerprint_atom_pair_keywords(
             &self,
             py: Python<'_>,
@@ -4549,8 +4745,12 @@ pub mod native {
             fp_size: FieldInput<Scalar<u32>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             conformer_id: FieldInput<Option<Scalar<usize>>>,
@@ -4607,8 +4807,16 @@ pub mod native {
             fp_size: Argument<FieldInput<Scalar<u32>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             conformer_id: Argument<FieldInput<Option<Scalar<usize>>>>,
@@ -4657,7 +4865,7 @@ pub mod native {
             crate::fingerprint_calls::run_atom_pair_count(self, py, &effective, additional_output)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_atom_pair_count"}"#]
-        #[pyo3(signature=(additional_output=None, *, min_distance=FieldInput::<Scalar<u32>>::Default, max_distance=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_2d=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, conformer_id=FieldInput::<Option<Scalar<usize>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, min_distance=FieldInput::<Scalar<u32>>::Default, max_distance=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_2d=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, conformer_id=FieldInput::<Option<Scalar<usize>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
         fn _fingerprint_atom_pair_count_keywords(
             &self,
             py: Python<'_>,
@@ -4670,8 +4878,12 @@ pub mod native {
             fp_size: FieldInput<Scalar<u32>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             conformer_id: FieldInput<Option<Scalar<usize>>>,
@@ -4728,8 +4940,16 @@ pub mod native {
             fp_size: Argument<FieldInput<Scalar<u32>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             conformer_id: Argument<FieldInput<Option<Scalar<usize>>>>,
@@ -4778,7 +4998,7 @@ pub mod native {
             crate::fingerprint_calls::run_atom_pair_sparse(self, py, &effective, additional_output)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_atom_pair_sparse"}"#]
-        #[pyo3(signature=(additional_output=None, *, min_distance=FieldInput::<Scalar<u32>>::Default, max_distance=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_2d=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, conformer_id=FieldInput::<Option<Scalar<usize>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, min_distance=FieldInput::<Scalar<u32>>::Default, max_distance=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_2d=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, conformer_id=FieldInput::<Option<Scalar<usize>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
         fn _fingerprint_atom_pair_sparse_keywords(
             &self,
             py: Python<'_>,
@@ -4791,8 +5011,12 @@ pub mod native {
             fp_size: FieldInput<Scalar<u32>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             conformer_id: FieldInput<Option<Scalar<usize>>>,
@@ -4849,8 +5073,16 @@ pub mod native {
             fp_size: Argument<FieldInput<Scalar<u32>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             conformer_id: Argument<FieldInput<Option<Scalar<usize>>>>,
@@ -4904,7 +5136,7 @@ pub mod native {
             )
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_atom_pair_sparse_count"}"#]
-        #[pyo3(signature=(additional_output=None, *, min_distance=FieldInput::<Scalar<u32>>::Default, max_distance=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_2d=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, conformer_id=FieldInput::<Option<Scalar<usize>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, min_distance=FieldInput::<Scalar<u32>>::Default, max_distance=FieldInput::<Scalar<u32>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, use_2d=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, conformer_id=FieldInput::<Option<Scalar<usize>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
         fn _fingerprint_atom_pair_sparse_count_keywords(
             &self,
             py: Python<'_>,
@@ -4917,8 +5149,12 @@ pub mod native {
             fp_size: FieldInput<Scalar<u32>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             conformer_id: FieldInput<Option<Scalar<usize>>>,
@@ -4979,8 +5215,16 @@ pub mod native {
             fp_size: Argument<FieldInput<Scalar<u32>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             atom_invariants_generator: Argument<
@@ -5031,7 +5275,7 @@ pub mod native {
             )
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_topological_torsion"}"#]
-        #[pyo3(signature=(additional_output=None, *, torsion_atom_count=FieldInput::<Scalar<u32>>::Default, only_shortest_paths=FieldInput::<Scalar<bool>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, torsion_atom_count=FieldInput::<Scalar<u32>>::Default, only_shortest_paths=FieldInput::<Scalar<bool>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
         fn _fingerprint_topological_torsion_keywords(
             &self,
             py: Python<'_>,
@@ -5043,8 +5287,12 @@ pub mod native {
             fp_size: FieldInput<Scalar<u32>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             atom_invariants_generator: FieldInput<
@@ -5097,8 +5345,16 @@ pub mod native {
             fp_size: Argument<FieldInput<Scalar<u32>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             atom_invariants_generator: Argument<
@@ -5153,7 +5409,7 @@ pub mod native {
             )
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_topological_torsion_count"}"#]
-        #[pyo3(signature=(additional_output=None, *, torsion_atom_count=FieldInput::<Scalar<u32>>::Default, only_shortest_paths=FieldInput::<Scalar<bool>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, torsion_atom_count=FieldInput::<Scalar<u32>>::Default, only_shortest_paths=FieldInput::<Scalar<bool>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
         fn _fingerprint_topological_torsion_count_keywords(
             &self,
             py: Python<'_>,
@@ -5165,8 +5421,12 @@ pub mod native {
             fp_size: FieldInput<Scalar<u32>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             atom_invariants_generator: FieldInput<
@@ -5224,8 +5484,16 @@ pub mod native {
             fp_size: Argument<FieldInput<Scalar<u32>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             atom_invariants_generator: Argument<
@@ -5280,7 +5548,7 @@ pub mod native {
             )
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_topological_torsion_sparse"}"#]
-        #[pyo3(signature=(additional_output=None, *, torsion_atom_count=FieldInput::<Scalar<u32>>::Default, only_shortest_paths=FieldInput::<Scalar<bool>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, torsion_atom_count=FieldInput::<Scalar<u32>>::Default, only_shortest_paths=FieldInput::<Scalar<bool>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
         fn _fingerprint_topological_torsion_sparse_keywords(
             &self,
             py: Python<'_>,
@@ -5292,8 +5560,12 @@ pub mod native {
             fp_size: FieldInput<Scalar<u32>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             atom_invariants_generator: FieldInput<
@@ -5351,8 +5623,16 @@ pub mod native {
             fp_size: Argument<FieldInput<Scalar<u32>>>,
             bits_per_feature: Argument<FieldInput<Scalar<u32>>>,
             count_bounds: Argument<FieldInput<Vec<u32>>>,
-            from_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
-            ignore_atoms: Argument<FieldInput<Option<Vec<u32>>>>,
+            from_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Argument<
+                FieldInput<
+                    <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             custom_bond_invariants: Argument<FieldInput<Option<Vec<u32>>>>,
             atom_invariants_generator: Argument<
@@ -5407,7 +5687,7 @@ pub mod native {
             )
         }
         #[doc = r#"{"role":"overload","target":"Molecule.fingerprint_topological_torsion_sparse_count"}"#]
-        #[pyo3(signature=(additional_output=None, *, torsion_atom_count=FieldInput::<Scalar<u32>>::Default, only_shortest_paths=FieldInput::<Scalar<bool>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<Option<Vec<u32>>>::Default, ignore_atoms=FieldInput::<Option<Vec<u32>>>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
+        #[pyo3(signature=(additional_output=None, *, torsion_atom_count=FieldInput::<Scalar<u32>>::Default, only_shortest_paths=FieldInput::<Scalar<bool>>::Default, include_chirality=FieldInput::<Scalar<bool>>::Default, count_simulation=FieldInput::<Scalar<bool>>::Default, fp_size=FieldInput::<Scalar<u32>>::Default, bits_per_feature=FieldInput::<Scalar<u32>>::Default, count_bounds=FieldInput::<Vec<u32>>::Default, from_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, ignore_atoms=FieldInput::<<Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter>::Default, custom_atom_invariants=FieldInput::<Option<Vec<u32>>>::Default, custom_bond_invariants=FieldInput::<Option<Vec<u32>>>::Default, atom_invariants_generator=FieldInput::<Option<ConfigurationField<AtomPairAtomInvariantsGenerator>>>::Default, use_legacy_stereo_perception=FieldInput::<Scalar<bool>>::Default))]
         fn _fingerprint_topological_torsion_sparse_count_keywords(
             &self,
             py: Python<'_>,
@@ -5419,8 +5699,12 @@ pub mod native {
             fp_size: FieldInput<Scalar<u32>>,
             bits_per_feature: FieldInput<Scalar<u32>>,
             count_bounds: FieldInput<Vec<u32>>,
-            from_atoms: FieldInput<Option<Vec<u32>>>,
-            ignore_atoms: FieldInput<Option<Vec<u32>>>,
+            from_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
+            ignore_atoms: FieldInput<
+                <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+            >,
             custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
             custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
             atom_invariants_generator: FieldInput<
@@ -5475,8 +5759,20 @@ pub mod native {
             generator: &MorganFingerprintGenerator,
             params: Argument<Option<PyRef<'_, MorganCallParams>>>,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Argument<Option<Vec<u32>>>,
-            ignore_atoms: Argument<Option<Vec<u32>>>,
+            from_atoms: Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: Argument<Option<Vec<u32>>>,
             custom_bond_invariants: Argument<Option<Vec<u32>>>,
         ) -> PyResult<Fingerprint> {
@@ -5529,8 +5825,16 @@ pub mod native {
             py: Python<'_>,
             generator: &MorganFingerprintGenerator,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
             custom_bond_invariants: Option<Vec<u32>>,
         ) -> PyResult<Fingerprint> {
@@ -5559,8 +5863,20 @@ pub mod native {
             generator: &MorganFingerprintGenerator,
             params: Argument<Option<PyRef<'_, MorganCallParams>>>,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Argument<Option<Vec<u32>>>,
-            ignore_atoms: Argument<Option<Vec<u32>>>,
+            from_atoms: Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: Argument<Option<Vec<u32>>>,
             custom_bond_invariants: Argument<Option<Vec<u32>>>,
         ) -> PyResult<SparseCountFingerprint32> {
@@ -5613,8 +5929,16 @@ pub mod native {
             py: Python<'_>,
             generator: &MorganFingerprintGenerator,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
             custom_bond_invariants: Option<Vec<u32>>,
         ) -> PyResult<SparseCountFingerprint32> {
@@ -5643,8 +5967,20 @@ pub mod native {
             generator: &MorganFingerprintGenerator,
             params: Argument<Option<PyRef<'_, MorganCallParams>>>,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Argument<Option<Vec<u32>>>,
-            ignore_atoms: Argument<Option<Vec<u32>>>,
+            from_atoms: Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: Argument<Option<Vec<u32>>>,
             custom_bond_invariants: Argument<Option<Vec<u32>>>,
         ) -> PyResult<SparseBitFingerprint> {
@@ -5697,8 +6033,16 @@ pub mod native {
             py: Python<'_>,
             generator: &MorganFingerprintGenerator,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
             custom_bond_invariants: Option<Vec<u32>>,
         ) -> PyResult<SparseBitFingerprint> {
@@ -5727,8 +6071,20 @@ pub mod native {
             generator: &MorganFingerprintGenerator,
             params: Argument<Option<PyRef<'_, MorganCallParams>>>,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Argument<Option<Vec<u32>>>,
-            ignore_atoms: Argument<Option<Vec<u32>>>,
+            from_atoms: Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             custom_atom_invariants: Argument<Option<Vec<u32>>>,
             custom_bond_invariants: Argument<Option<Vec<u32>>>,
         ) -> PyResult<SparseCountFingerprint> {
@@ -5781,8 +6137,16 @@ pub mod native {
             py: Python<'_>,
             generator: &MorganFingerprintGenerator,
             additional_output: Option<&mut FingerprintAdditionalOutput>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             custom_atom_invariants: Option<Vec<u32>>,
             custom_bond_invariants: Option<Vec<u32>>,
         ) -> PyResult<SparseCountFingerprint> {
@@ -5809,7 +6173,13 @@ pub mod native {
             include_atom_maps: crate::arguments::Argument<Option<bool>>,
             isomeric_smiles: crate::arguments::Argument<Option<bool>>,
             include_dative_bonds: crate::arguments::Argument<Option<bool>>,
-            rooted_at_atom: crate::arguments::Argument<Option<usize>>,
+            rooted_at_atom: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
         ) -> PyResult<String> {
             let keyword_form = include_atom_maps.is_supplied()
                 || isomeric_smiles.is_supplied()
@@ -5846,7 +6216,11 @@ pub mod native {
             include_atom_maps: Option<bool>,
             isomeric_smiles: Option<bool>,
             include_dative_bonds: Option<bool>,
-            rooted_at_atom: Option<usize>,
+            rooted_at_atom: Option<
+                crate::parameters::ContainerInput<
+                    <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
         ) -> PyResult<String> {
             self._to_smarts_params(Some(&crate::smarts_writer::keywords(
                 include_atom_maps,
@@ -5868,7 +6242,13 @@ pub mod native {
             include_atom_maps: crate::arguments::Argument<Option<bool>>,
             isomeric_smiles: crate::arguments::Argument<Option<bool>>,
             include_dative_bonds: crate::arguments::Argument<Option<bool>>,
-            rooted_at_atom: crate::arguments::Argument<Option<usize>>,
+            rooted_at_atom: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
         ) -> PyResult<String> {
             let keyword_form = include_atom_maps.is_supplied()
                 || isomeric_smiles.is_supplied()
@@ -5905,7 +6285,11 @@ pub mod native {
             include_atom_maps: Option<bool>,
             isomeric_smiles: Option<bool>,
             include_dative_bonds: Option<bool>,
-            rooted_at_atom: Option<usize>,
+            rooted_at_atom: Option<
+                crate::parameters::ContainerInput<
+                    <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
         ) -> PyResult<String> {
             self._to_cx_smarts_params(Some(&crate::smarts_writer::keywords(
                 include_atom_maps,
@@ -6374,8 +6758,20 @@ pub mod native {
             branched_paths: crate::arguments::Argument<Option<bool>>,
             use_bond_order: crate::arguments::Argument<Option<bool>>,
             atom_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
-            ignore_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
         ) -> PyResult<Fingerprint> {
             let keyword_form = min_path.is_supplied()
                 || max_path.is_supplied()
@@ -6436,8 +6832,16 @@ pub mod native {
             branched_paths: Option<bool>,
             use_bond_order: Option<bool>,
             atom_invariants: Option<Vec<u32>>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
         ) -> PyResult<Fingerprint> {
             let params = super::topological_producers::keyword_params(
                 min_path,
@@ -6488,8 +6892,20 @@ pub mod native {
             branched_paths: crate::arguments::Argument<Option<bool>>,
             use_bond_order: crate::arguments::Argument<Option<bool>>,
             atom_invariants: crate::arguments::Argument<Option<Vec<u32>>>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
-            ignore_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
+            ignore_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
         ) -> PyResult<TopologicalFingerprintResult> {
             let request_keyword_form = atom_bits.is_supplied() || bit_info.is_supplied();
             crate::arguments::configuration_arguments!(request; atom_bits, bit_info);
@@ -6582,8 +6998,16 @@ pub mod native {
             branched_paths: Option<bool>,
             use_bond_order: Option<bool>,
             atom_invariants: Option<Vec<u32>>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
         ) -> PyResult<TopologicalFingerprintResult> {
             let params = super::topological_producers::keyword_params(
                 min_path,
@@ -6636,8 +7060,16 @@ pub mod native {
             branched_paths: Option<bool>,
             use_bond_order: Option<bool>,
             atom_invariants: Option<Vec<u32>>,
-            from_atoms: Option<Vec<u32>>,
-            ignore_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+            ignore_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
         ) -> PyResult<TopologicalFingerprintResult> {
             let params = super::topological_producers::keyword_params(
                 min_path,
@@ -6688,7 +7120,13 @@ pub mod native {
             atom_counts: crate::arguments::Argument<Option<Vec<u32>>>,
             set_only_bits: crate::arguments::Argument<Option<PyRef<'_, Fingerprint>>>,
             branched_paths: crate::arguments::Argument<Option<bool>>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
         ) -> PyResult<Fingerprint> {
             let keyword_form = layers.is_supplied()
                 || min_path.is_supplied()
@@ -6739,7 +7177,11 @@ pub mod native {
             atom_counts: Option<Vec<u32>>,
             set_only_bits: Option<&Fingerprint>,
             branched_paths: Option<bool>,
-            from_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
         ) -> PyResult<Fingerprint> {
             let params = super::layered_producers::keyword_params(
                 layers,
@@ -6778,7 +7220,13 @@ pub mod native {
             atom_counts: crate::arguments::Argument<Option<Vec<u32>>>,
             set_only_bits: crate::arguments::Argument<Option<PyRef<'_, Fingerprint>>>,
             branched_paths: crate::arguments::Argument<Option<bool>>,
-            from_atoms: crate::arguments::Argument<Option<Vec<u32>>>,
+            from_atoms: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
         ) -> PyResult<LayeredFingerprintResult> {
             let keyword_form = layers.is_supplied()
                 || min_path.is_supplied()
@@ -6829,7 +7277,11 @@ pub mod native {
             atom_counts: Option<Vec<u32>>,
             set_only_bits: Option<&Fingerprint>,
             branched_paths: Option<bool>,
-            from_atoms: Option<Vec<u32>>,
+            from_atoms: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
         ) -> PyResult<LayeredFingerprintResult> {
             let params = super::layered_producers::keyword_params(
                 layers,
@@ -6976,12 +7428,14 @@ pub mod native {
         /// Calculate the canonical topological torsion score for the supplied atom path.
         fn topological_torsion_path_score(
             &self,
-            path: Vec<usize>,
+            path: crate::parameters::ContainerInput<
+                <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+            >,
             size: usize,
             atom_codes: Option<Vec<u32>>,
         ) -> PyResult<u64> {
             self.inner
-                .topological_torsion_path_score(&path, size, atom_codes.as_deref())
+                .topological_torsion_path_score(&path.0, size, atom_codes.as_deref())
                 .map_err(TopologicalTorsionPathScoreError::from_rust)
         }
         /// Count atoms other than hydrogen.
@@ -15015,7 +15469,13 @@ pub mod native {
             params: crate::arguments::Argument<
                 Option<PyRef<'_, super::numerical_params::ConformerAlignmentParameters>>,
             >,
-            atom_indices: crate::arguments::Argument<Option<Vec<usize>>>,
+            atom_indices: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             conformer_ids: crate::arguments::Argument<Option<Vec<usize>>>,
             weights: crate::arguments::Argument<Option<Vec<f64>>>,
             reflect: crate::arguments::Argument<Option<bool>>,
@@ -15072,7 +15532,11 @@ pub mod native {
         fn _alignment_with_aligned_conformers_keywords(
             &self,
             py: Python<'_>,
-            atom_indices: Option<Vec<usize>>,
+            atom_indices: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             conformer_ids: Option<Vec<usize>>,
             weights: Option<Vec<f64>>,
             reflect: Option<bool>,
@@ -15096,7 +15560,13 @@ pub mod native {
             params: crate::arguments::Argument<
                 Option<PyRef<'_, super::numerical_params::ConformerAlignmentParameters>>,
             >,
-            atom_indices: crate::arguments::Argument<Option<Vec<usize>>>,
+            atom_indices: crate::arguments::Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             conformer_ids: crate::arguments::Argument<Option<Vec<usize>>>,
             weights: crate::arguments::Argument<Option<Vec<f64>>>,
             reflect: crate::arguments::Argument<Option<bool>>,
@@ -15148,7 +15618,11 @@ pub mod native {
         fn _alignment_with_aligned_conformers_inplace_keywords(
             &mut self,
             py: Python<'_>,
-            atom_indices: Option<Vec<usize>>,
+            atom_indices: Option<
+                crate::parameters::ContainerInput<
+                    <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             conformer_ids: Option<Vec<usize>>,
             weights: Option<Vec<f64>>,
             reflect: Option<bool>,
@@ -15695,7 +16169,13 @@ pub mod native {
             kekule: Argument<Option<bool>>,
             canonical: Argument<Option<bool>>,
             clean_stereo: Argument<Option<bool>>,
-            rooted_at_atom: Argument<Option<usize>>,
+            rooted_at_atom: Argument<
+                Option<
+                    crate::parameters::ContainerInput<
+                        <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                    >,
+                >,
+            >,
             all_bonds_explicit: Argument<Option<bool>>,
             all_hydrogens_explicit: Argument<Option<bool>>,
             include_dative_bonds: Argument<Option<bool>>,
@@ -15754,7 +16234,11 @@ pub mod native {
             kekule: Option<bool>,
             canonical: Option<bool>,
             clean_stereo: Option<bool>,
-            rooted_at_atom: Option<usize>,
+            rooted_at_atom: Option<
+                crate::parameters::ContainerInput<
+                    <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
             all_bonds_explicit: Option<bool>,
             all_hydrogens_explicit: Option<bool>,
             include_dative_bonds: Option<bool>,
@@ -16226,11 +16710,17 @@ pub mod native {
         /// Return an independent uint8 array with one entry per fingerprint bit.
         /// Shape is (n_bits,); entries are 0 or 1 in increasing bit-index order.
         fn to_numpy<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray1<u8>>> {
-            let values = (0..self.inner.n_bits())
-                .map(|bit| self.inner.get_bit(bit).map(u8::from))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(errors::FingerprintError::from_rust)?;
+            let values = self.inner.to_vec();
             Ok(values.into_pyarray(py))
+        }
+        /// Return ASCII 0 and 1 characters in increasing bit-index order.
+        fn to_bit_string(&self) -> String {
+            self.inner.to_bit_string()
+        }
+        /// Return a list containing one integer (0 or 1) per bit, in index order.
+        fn to_vec(&self) -> Vec<u32> {
+            // PyO3 projects Vec<u8> as bytes; Python's list form uses integers.
+            self.inner.iter().map(u32::from).collect()
         }
     }
 

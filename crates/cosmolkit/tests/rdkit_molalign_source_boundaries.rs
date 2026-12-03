@@ -49,7 +49,7 @@ fn empty_atom_indices_select_all_atoms_like_source_wrapper() {
         );
         assert_eq!(inplace.conformers_3d(), aligned.conformers_3d());
         let bad = ConformerAlignmentParameters {
-            atom_indices: Some(vec![2]),
+            atom_indices: Some(vec![2.into()]),
             ..Default::default()
         };
         assert!(matches!(
@@ -113,8 +113,8 @@ fn coordinate_negative_weight_is_not_alignment_positive_weight_policy() {
     let m = one();
     let p = CoordinateRmsdParameters {
         atom_maps: vec![vec![
-            AlignmentAtomMap::new(0, 0),
-            AlignmentAtomMap::new(1, 1),
+            AlignmentAtomMap::new(0.into(), 0.into()),
+            AlignmentAtomMap::new(1.into(), 1.into()),
         ]],
         weights: Some(vec![1., -1.]),
         ..Default::default()

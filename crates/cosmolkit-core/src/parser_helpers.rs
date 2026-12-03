@@ -275,7 +275,6 @@ pub fn parser_atom_chirality_assignment<
             });
             if crate::parser_stereo_order::chiral_atom_needs_tag_inversion(
                 neighbors().count(),
-                atom.explicit_hydrogens(),
                 smiles_start,
                 crate::parser_stereo_order::atom_has_fourth_valence(
                     atom.explicit_hydrogens(),

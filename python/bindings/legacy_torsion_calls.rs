@@ -7,8 +7,16 @@ pub(crate) fn keywords(
     include_chirality: Option<bool>,
     fp_size: Option<u32>,
     bits_per_entry: Option<u32>,
-    from_atoms: Option<Vec<u32>>,
-    ignore_atoms: Option<Vec<u32>>,
+    from_atoms: Option<
+        crate::parameters::ContainerInput<
+            <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
+    ignore_atoms: Option<
+        crate::parameters::ContainerInput<
+            <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
     custom_atom_invariants: Option<Vec<u32>>,
 ) -> ck::LegacyTopologicalTorsionParams {
     let defaults = ck::LegacyTopologicalTorsionParams::default();
@@ -17,8 +25,8 @@ pub(crate) fn keywords(
         include_chirality.unwrap_or(defaults.include_chirality),
         fp_size.unwrap_or(defaults.fp_size),
         bits_per_entry.unwrap_or(defaults.bits_per_entry),
-        from_atoms,
-        ignore_atoms,
+        from_atoms.map(|value| value.0),
+        ignore_atoms.map(|value| value.0),
         custom_atom_invariants,
     )
 }
@@ -41,7 +49,7 @@ mod tests {
             let before=source.to_binary().unwrap();
             let molecule=Py::new(py,Molecule{inner:source.clone()})?;
             let options=ck::LegacyTopologicalTorsionParams::new(
-                3,true,256,2,Some(vec![0,3]),Some(vec![]),Some(vec![11,12,13,14]));
+                3,true,256,2,Some(vec![0.into(),3.into()]),Some(vec![]),Some(vec![11,12,13,14]));
             let params=Py::new(py,LegacyTopologicalTorsionParams::from_rust(py, options.clone())?)?;
             let kwargs=PyDict::new(py);
             kwargs.set_item("torsion_atom_count",3)?;

@@ -11,7 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         atom_counts: Some(vec![10; molecule.num_atoms()]),
         set_only_bits: Some(mask),
         branched_paths: true,
-        from_atoms: Some(vec![0]),
+        from_atoms: Some(vec![cosmolkit_model::AtomId::new(0)]),
     };
 
     let before = molecule.clone();

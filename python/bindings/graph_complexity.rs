@@ -75,7 +75,7 @@ impl Molecule {
     /// Parameters
     /// ----------
     /// cutoff : int, optional
-    ///     Slice stop for each sorted distance row. Defaults to 100.
+    ///     Unsigned 32-bit limit on entries per sorted distance row. Defaults to 100.
     /// distance_matrix : sequence of sequences of float or None, optional
     ///     Distances in atom order.
     /// force : bool, optional
@@ -83,7 +83,7 @@ impl Molecule {
     ///     use the supplied matrix or compute unweighted distances.
     /// method : BertzMethod, optional
     ///     NormalizeSignedZero (default) ignores the sign of exact zero.
-    ///     RdkitCompatible preserves the fixed RDKit/NumPy symmetry keys.
+    ///     RdkitCompatible preserves the pinned RDKit C++ symmetry keys.
     ///
     /// Returns
     /// -------
@@ -99,7 +99,7 @@ impl Molecule {
     fn bertz_ct(
         &self,
         py: Python<'_>,
-        cutoff: isize,
+        cutoff: u32,
         distance_matrix: Option<Vec<Vec<f64>>>,
         force: bool,
         method: BertzMethod,

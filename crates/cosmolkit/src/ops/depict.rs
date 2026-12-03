@@ -389,9 +389,9 @@ mod prepared_property_tests {
         let cache = source.derived_cache_runtime().clone();
         let bits = coordinate_bits(&coordinates);
         let mut params = Coordinate2DParams::default();
-        params.coordinate_map.insert(2, [-0.0, 1.0]);
+        params.coordinate_map.insert(2.into(), [-0.0, 1.0]);
         let params_before = params.clone();
-        let map_bits = params.coordinate_map[&2].map(f64::to_bits);
+        let map_bits = params.coordinate_map[&2.into()].map(f64::to_bits);
         let result = source.with_2d_coordinates_with_params(&params);
         for molecule in [&source, &peer] {
             assert_eq!(identities(molecule), ids);
@@ -402,7 +402,7 @@ mod prepared_property_tests {
             assert_eq!(molecule.derived_cache_runtime(), &cache);
         }
         assert_eq!(params, params_before);
-        assert_eq!(params.coordinate_map[&2].map(f64::to_bits), map_bits);
+        assert_eq!(params.coordinate_map[&2.into()].map(f64::to_bits), map_bits);
         assert!(matches!(
             result,
             Err(OperationError::Coordinate2D(

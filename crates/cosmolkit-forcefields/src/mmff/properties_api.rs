@@ -38,14 +38,20 @@ impl MmffProperties {
     pub fn atoms(&self) -> &[MmffAtomProperties] {
         &self.atoms
     }
-    pub fn atom_type(&self, index: usize) -> Result<u8, MmffMolPropertiesError> {
-        Ok(self.atom(index)?.atom_type)
+    pub fn atom_type(&self, index: cosmolkit_model::AtomId) -> Result<u8, MmffMolPropertiesError> {
+        Ok(self.atom(index.index())?.atom_type)
     }
-    pub fn formal_charge(&self, index: usize) -> Result<f64, MmffMolPropertiesError> {
-        Ok(self.atom(index)?.formal_charge)
+    pub fn formal_charge(
+        &self,
+        index: cosmolkit_model::AtomId,
+    ) -> Result<f64, MmffMolPropertiesError> {
+        Ok(self.atom(index.index())?.formal_charge)
     }
-    pub fn partial_charge(&self, index: usize) -> Result<f64, MmffMolPropertiesError> {
-        Ok(self.atom(index)?.partial_charge)
+    pub fn partial_charge(
+        &self,
+        index: cosmolkit_model::AtomId,
+    ) -> Result<f64, MmffMolPropertiesError> {
+        Ok(self.atom(index.index())?.partial_charge)
     }
     fn atom(&self, index: usize) -> Result<&MmffAtomProperties, MmffMolPropertiesError> {
         self.atoms

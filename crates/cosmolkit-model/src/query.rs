@@ -1454,9 +1454,10 @@ impl QueryBond {
         }
     }
 
+    /// Begin and end atom identifiers in this query graph.
     #[must_use]
-    pub fn endpoints(&self) -> (usize, usize) {
-        (self.bond.begin().index(), self.bond.end().index())
+    pub fn endpoints(&self) -> (AtomId, AtomId) {
+        (self.bond.begin(), self.bond.end())
     }
 
     #[must_use]
@@ -1913,8 +1914,8 @@ impl QueryGraph {
     }
 
     #[must_use]
-    pub fn atom(&self, index: usize) -> Option<&QueryAtom> {
-        self.atoms.get(index)
+    pub fn atom(&self, id: AtomId) -> Option<&QueryAtom> {
+        self.atoms.get(id.index())
     }
 
     #[doc(hidden)]
@@ -1933,8 +1934,8 @@ impl QueryGraph {
     }
 
     #[must_use]
-    pub fn bond(&self, index: usize) -> Option<&QueryBond> {
-        self.bonds.get(index)
+    pub fn bond(&self, id: BondId) -> Option<&QueryBond> {
+        self.bonds.get(id.index())
     }
 
     #[doc(hidden)]

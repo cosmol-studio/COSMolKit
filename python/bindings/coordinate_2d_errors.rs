@@ -182,7 +182,7 @@ mod tests {
             let molecule = ck::Molecule::from_smiles("CCO").unwrap();
             let before = molecule.to_binary().unwrap();
             let options = ck::Coordinate2DParams {
-                coordinate_map: BTreeMap::from([(usize::MAX, [1.0, 2.0])]),
+                coordinate_map: BTreeMap::from([(usize::MAX.into(), [1.0, 2.0])]),
                 ..Default::default()
             };
             let native = match molecule

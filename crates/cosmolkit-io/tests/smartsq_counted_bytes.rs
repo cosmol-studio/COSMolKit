@@ -50,7 +50,7 @@ fn smartsq_preserves_counted_recursive_source_and_original_producer() {
     let raw = b"CC source\xff\0\x80";
     let original = source_record("SMARTSQ", raw);
     let result = finish(&original);
-    let atom = result.query.atom(0).expect("original atom retained");
+    let atom = result.query.atom(0.into()).expect("original atom retained");
     let QueryNode::Predicate(AtomQueryPredicate::RecursiveSmarts(recursive)) = atom.predicate()
     else {
         panic!("source multiple-atom SMARTS creates the existing recursive query");
@@ -95,7 +95,7 @@ fn sq_preserves_single_atom_predicate_and_exact_counted_mrv_sma() {
     let raw = b"[#7] source\xff\0\x80";
     let original = source_record("SQ", raw);
     let result = finish(&original);
-    let atom = result.query.atom(0).expect("original atom retained");
+    let atom = result.query.atom(0.into()).expect("original atom retained");
     assert_eq!(
         atom.predicate(),
         &QueryNode::predicate(AtomQueryPredicate::AtomicNumber(7))

@@ -46,7 +46,8 @@ fn q65_compiled_graph_handles_empty_and_disconnected_queries() {
     let compiled_disconnected = compile_query(&disconnected).expect("disconnected query compiles");
     assert_eq!(compiled_disconnected.num_atoms(), 2);
     assert_eq!(compiled_disconnected.num_bonds(), 0);
-    let mut atom_order = compiled_disconnected.atom_order().to_vec();
+    let mut atom_order =
+        cosmolkit_model::AtomId::as_indices(compiled_disconnected.atom_order()).to_vec();
     atom_order.sort_unstable();
     assert_eq!(atom_order, [0, 1]);
 
@@ -56,7 +57,7 @@ fn q65_compiled_graph_handles_empty_and_disconnected_queries() {
             .matches(&target)
             .expect("disconnected query matches detached target")
             .iter()
-            .any(|matched| matched.atom_mapping == [0, 1])
+            .any(|matched| cosmolkit_model::AtomId::as_indices(&matched.atom_mapping) == [0, 1])
     );
 }
 
@@ -72,11 +73,10 @@ fn q65_compiled_graph_keeps_undirected_endpoints_and_bond_indices() {
     let matches = compiled
         .matches(&target)
         .expect("reversed endpoint target is valid");
-    assert!(
-        matches
-            .iter()
-            .any(|matched| { matched.atom_mapping == [0, 1, 2] && matched.bond_mapping == [0, 1] })
-    );
+    assert!(matches.iter().any(|matched| {
+        cosmolkit_model::AtomId::as_indices(&matched.atom_mapping) == [0, 1, 2]
+            && cosmolkit_model::BondId::as_indices(&matched.bond_mapping) == [0, 1]
+    }));
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn q66_compiled_order_prioritizes_rare_degrees_and_keeps_equal_degree_ties() {
     let query =
         parse_smarts("C-O-N.C", &SmartsParseParams::default()).expect("fixed Q66 query parses");
     let compiled = compile_query(&query).expect("query compiles");
-    let order = compiled.atom_order();
+    let order = cosmolkit_model::AtomId::as_indices(compiled.atom_order());
 
     assert_eq!(order.len(), 4);
     assert_eq!(
@@ -115,11 +115,11 @@ fn q67_frequency_order_covers_disconnected_groups_and_source_ties() {
     let mut degrees = vec![0; compiled.num_atoms()];
     for bond in compiled.query().bonds() {
         let (begin, end) = bond.endpoints();
-        degrees[begin] += 1;
-        degrees[end] += 1;
+        degrees[begin.index()] += 1;
+        degrees[end.index()] += 1;
     }
 
-    let order = compiled.atom_order();
+    let order = cosmolkit_model::AtomId::as_indices(compiled.atom_order());
     let mut sorted_ids = order.to_vec();
     sorted_ids.sort_unstable();
     assert_eq!(sorted_ids, (0..compiled.num_atoms()).collect::<Vec<_>>());

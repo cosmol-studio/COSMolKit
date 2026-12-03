@@ -330,7 +330,7 @@ fn template_point(template: &RingTemplate, index: usize) -> Point2 {
 fn check_template_stereo(
     topology: &TopologyBlock,
     template: &RingTemplate,
-    mapping: &[usize],
+    mapping: &[cosmolkit_model::AtomId],
 ) -> bool {
     // BEGIN RDKIT CPP FUNCTION checkStereoChemistry
     // RDKit❗❗: static bool checkStereoChemistry(const RDKit::ROMol &mol,
@@ -480,7 +480,7 @@ fn check_template_stereo(
                     })
             })
             .flatten();
-        let find = |target: usize| mapping.iter().position(|&mapped| mapped == target);
+        let find = |target: usize| mapping.iter().position(|&mapped| mapped.index() == target);
         let Some(template_atom1) = find(atom1) else {
             return false;
         };
@@ -564,84 +564,9 @@ fn ring_union(rings: &[Vec<usize>]) -> Vec<usize> {
 }
 
 pub(crate) fn ring_systems(rings: &[Vec<usize>]) -> Vec<Vec<usize>> {
-    // RDKit❗✔️: void makeRingNeighborMap(const VECT_INT_VECT &brings,
-    // RDKit❗✔️:                          INT_INT_VECT_MAP &neighMap, unsigned int maxSize,
-    // RDKit❗✔️:                          unsigned int maxOverlapSize) {
-    // RDKit❗✔️:   auto nrings = rdcast<int>(brings.size());
-    // RDKit❗✔️:   int i, j;
-    // RDKit❗✔️:   INT_VECT ring1;
-    // RDKit❗✔️:   for (i = 0; i < nrings; ++i) {
-    // RDKit❗✔️:     neighMap[i];
-    // RDKit❗✔️:     if (maxSize && brings[i].size() > maxSize) {
-    // RDKit❗✔️:       continue;
-    // RDKit❗✔️:     }
-    // RDKit❗✔️:     ring1 = brings[i];
-    // RDKit❗✔️:     for (j = i + 1; j < nrings; ++j) {
-    // RDKit❗✔️:       if (maxSize && brings[j].size() > maxSize) {
-    // RDKit❗✔️:         continue;
-    // RDKit❗✔️:       }
-    // RDKit❗✔️:       INT_VECT inter;
-    // RDKit❗✔️:       Intersect(ring1, brings[j], inter);
-    // RDKit❗✔️:       if (inter.size() > 0 &&
-    // RDKit❗✔️:           (!maxOverlapSize || inter.size() <= maxOverlapSize)) {
-    // RDKit❗✔️:         neighMap[i].push_back(j);
-    // RDKit❗✔️:         neighMap[j].push_back(i);
-    // RDKit❗✔️:       }
-    // RDKit❗✔️:     }
-    // RDKit❗✔️:   }
-    // RDKit❗✔️: }
-    // RDKit❗✔️: void pickFusedRings(int curr, const INT_INT_VECT_MAP &neighMap, INT_VECT &res,
-    // RDKit❗✔️:                     boost::dynamic_bitset<> &done, int depth) {
-    // RDKit❗✔️:   auto pos = neighMap.find(curr);
-    // RDKit❗✔️:   PRECONDITION(pos != neighMap.end(), "bad argument");
-    // RDKit❗✔️:   done[curr] = 1;
-    // RDKit❗✔️:   res.push_back(curr);
-    // RDKit❗✔️:   const auto &neighs = pos->second;
-    // RDKit❗✔️:   for (int neigh : neighs) {
-    // RDKit❗✔️:     if (!done[neigh]) {
-    // RDKit❗✔️:       pickFusedRings(neigh, neighMap, res, done, depth + 1);
-    // RDKit❗✔️:     }
-    // RDKit❗✔️:   }
-    // RDKit❗✔️: }
-    // Behavior: no max-size/overlap filtering at this call site; spiro rings
-    // share an atom and therefore belong to one embedding system.
-    // Complexity: pairwise ring scans and one traversal match the source;
-    // explicit DFS stack avoids unbounded Rust call-stack growth.
-    let mut neighbors = vec![Vec::new(); rings.len()];
-    for left in 0..rings.len() {
-        for right in left + 1..rings.len() {
-            if rings[left].iter().any(|atom| rings[right].contains(atom)) {
-                neighbors[left].push(right);
-                neighbors[right].push(left);
-            }
-        }
-    }
-    let mut done = vec![false; rings.len()];
-    let mut systems = Vec::new();
-    for root in 0..rings.len() {
-        if done[root] {
-            continue;
-        }
-        let mut system = Vec::new();
-        let mut stack = vec![(root, 0)];
-        done[root] = true;
-        system.push(root);
-        while let Some((ring, next)) = stack.last_mut() {
-            if *next == neighbors[*ring].len() {
-                stack.pop();
-                continue;
-            }
-            let adjacent = neighbors[*ring][*next];
-            *next += 1;
-            if !done[adjacent] {
-                done[adjacent] = true;
-                system.push(adjacent);
-                stack.push((adjacent, 0));
-            }
-        }
-        systems.push(system);
-    }
-    systems
+    // RDKit✔️✔️: for (const auto &fused : RingUtils::findFusedRingSystems(arings)) {
+    // Ring membership uses atom indices here, so spiro sharing is included.
+    cosmolkit_core::find_fused_ring_systems(rings.iter().map(|row| row.iter().copied()))
 }
 
 fn pick_first_ring_to_embed(topology: &TopologyBlock, rings: &[Vec<usize>]) -> usize {
@@ -1180,7 +1105,7 @@ pub(crate) fn orient_and_shift_fragments(
 pub(crate) fn seed_coordinate_constraints<'a>(
     topology: &'a TopologyBlock,
     rings: &'a RingInfo,
-    coordinate_map: Option<&PointMap>,
+    coordinate_map: Option<&std::collections::BTreeMap<cosmolkit_model::AtomId, Point2>>,
 ) -> Result<Option<EmbeddedFrag<'a>>, FragmentError> {
     // RDKit❗✔️:   // user-specified coordinates exist
     // RDKit❗✔️:   bool preSpec = false;
@@ -1201,14 +1126,22 @@ pub(crate) fn seed_coordinate_constraints<'a>(
     };
     validate_coordinate_constraints(topology, coordinate_map)?;
     (coordinate_map.len() > 1)
-        .then(|| EmbeddedFrag::from_coord_map(topology, rings, coordinate_map))
+        .then(|| {
+            EmbeddedFrag::from_coord_map(
+                topology,
+                rings,
+                coordinate_map
+                    .iter()
+                    .map(|(&atom, &point)| (atom.index(), point)),
+            )
+        })
         .transpose()
 }
 
 pub(crate) fn translate_single_coordinate_constraint(
     topology: &TopologyBlock,
     fragments: &mut [EmbeddedFrag<'_>],
-    coordinate_map: Option<&PointMap>,
+    coordinate_map: Option<&std::collections::BTreeMap<cosmolkit_model::AtomId, Point2>>,
 ) -> Result<(), FragmentError> {
     // RDKit❗✔️:   // special case for a single-atom coordMap template
     // RDKit❗✔️:   if ((params.coordMap) && (params.coordMap->size() == 1)) {
@@ -1241,7 +1174,7 @@ pub(crate) fn translate_single_coordinate_constraint(
     let (&anchor, &target) = coordinate_map.iter().next().expect("singleton map");
     let mut current = [0.0, 0.0];
     for fragment in fragments.iter() {
-        if let Some(atom) = fragment.atoms.get(&anchor) {
+        if let Some(atom) = fragment.atoms.get(&anchor.index()) {
             current = atom.loc;
         }
     }
@@ -1254,7 +1187,7 @@ pub(crate) fn translate_single_coordinate_constraint(
 
 fn validate_coordinate_constraints(
     topology: &TopologyBlock,
-    coordinate_map: &PointMap,
+    coordinate_map: &std::collections::BTreeMap<cosmolkit_model::AtomId, Point2>,
 ) -> Result<(), FragmentError> {
     // RDKit❗✔️:   unsigned int na = mol->getNumAtoms();
     // RDKit❗✔️:   for (const auto &cri : coordMap) {
@@ -1270,6 +1203,7 @@ fn validate_coordinate_constraints(
     // performs no fragment mutation before the complete ordered map validates.
     // Complexity: one ordered map traversal with constant state.
     for &atom in coordinate_map.keys() {
+        let atom = atom.index();
         if atom >= topology.atoms.len() {
             return Err(FragmentError::AtomIndexOutOfRange {
                 atom,
@@ -1716,7 +1650,7 @@ impl<'a> EmbeddedFrag<'a> {
     pub(crate) fn from_coord_map(
         topology: &'a TopologyBlock,
         rings: &'a RingInfo,
-        coord_map: &PointMap,
+        coord_map: impl Iterator<Item = (usize, Point2)>,
     ) -> Result<Self, FragmentError> {
         // RDKit❗✔️: EmbeddedFrag::EmbeddedFrag(const RDKit::ROMol *mol,
         // RDKit❗✔️:                            const RDGeom::INT_POINT2D_MAP &coordMap) {
@@ -1852,7 +1786,7 @@ impl<'a> EmbeddedFrag<'a> {
         // calls retain their own key snapshot, scans, ranking storage, and local
         // attachment/done-neighbor collections. No broader cost claim is made.
         let mut atoms = BTreeMap::new();
-        for (&aid, &loc) in coord_map {
+        for (aid, loc) in coord_map {
             if aid >= topology.atoms.len() {
                 return Err(FragmentError::AtomIndexOutOfRange {
                     atom: aid,
@@ -2474,6 +2408,7 @@ impl<'a> EmbeddedFrag<'a> {
                 continue;
             }
             for (template_index, &target_index) in first.atom_mapping.iter().enumerate() {
+                let target_index = target_index.index();
                 let mut atom =
                     EmbeddedAtom::at(target_index, template_point(template, template_index));
                 atom.fixed = true;
@@ -6112,58 +6047,45 @@ pub(crate) fn embed_cis_trans_systems<'a>(
 pub(crate) fn embed_fused_systems<'a>(
     topology: &'a TopologyBlock,
     rings: &'a RingInfo,
-    coordinate_map: Option<&PointMap>,
+    coordinate_map: Option<&std::collections::BTreeMap<cosmolkit_model::AtomId, Point2>>,
     use_templates: bool,
     templates: &mut CoordinateTemplates,
 ) -> Result<Vec<EmbeddedFrag<'a>>, FragmentError> {
-    // RDKit❗❗: void embedFusedSystems(const RDKit::ROMol &mol,
-    // RDKit❗❗:                        const RDKit::VECT_INT_VECT &arings,
-    // RDKit❗❗:                        std::list<EmbeddedFrag> &efrags,
-    // RDKit❗❗:                        const RDGeom::INT_POINT2D_MAP *coordMap,
-    // RDKit❗❗:                        bool useRingTemplates) {
-    // RDKit❗❗:   RDKit::INT_INT_VECT_MAP neighMap;
-    // RDKit❗❗:   RingUtils::makeRingNeighborMap(arings, neighMap);
-    // RDKit❗❗:   auto cnrs = arings.size();
-    // RDKit❗❗:   boost::dynamic_bitset<> fusDone(cnrs);
-    // RDKit❗❗:   auto curr = 0u;
-    // RDKit❗❗:   while (curr < cnrs) {
-    // RDKit❗❗:     RDKit::INT_VECT fused;
-    // RDKit❗❗:     RingUtils::pickFusedRings(curr, neighMap, fused, fusDone);
-    // RDKit❗❗:     RDKit::VECT_INT_VECT frings;
-    // RDKit❗❗:     frings.reserve(fused.size());
-    // RDKit❗❗:     for (auto rid : fused) {
-    // RDKit❗❗:       frings.push_back(arings.at(rid));
-    // RDKit❗❗:     }
-    // RDKit❗❗:     bool allowRingTemplates = useRingTemplates;
-    // RDKit❗❗:     if (useRingTemplates && coordMap) {
-    // RDKit❗❗:       boost::dynamic_bitset<> coordMapAtoms(mol.getNumAtoms());
-    // RDKit❗❗:       for (const auto &ring : frings) {
-    // RDKit❗❗:         for (const auto &aid : ring) {
-    // RDKit❗❗:           if (coordMap->find(aid) != coordMap->end()) {
-    // RDKit❗❗:             coordMapAtoms.set(aid);
-    // RDKit❗❗:           }
-    // RDKit❗❗:         }
-    // RDKit❗❗:       }
-    // RDKit❗❗:       allowRingTemplates = (coordMapAtoms.count() < 2);
-    // RDKit❗❗:     }
-    // RDKit❗❗:     EmbeddedFrag efrag(&mol, frings, allowRingTemplates);
-    // RDKit❗❗:     efrag.setupNewNeighs();
-    // RDKit❗❗:     efrags.push_back(efrag);
-    // RDKit❗❗:     size_t rix;
-    // RDKit❗❗:     for (rix = 0; rix < cnrs; ++rix) {
-    // RDKit❗❗:       if (!fusDone[rix]) {
-    // RDKit❗❗:         curr = rix;
-    // RDKit❗❗:         break;
-    // RDKit❗❗:       }
-    // RDKit❗❗:     }
-    // RDKit❗❗:     if (rix == cnrs) {
-    // RDKit❗❗:       break;
-    // RDKit❗❗:     }
-    // RDKit❗❗:   }
-    // RDKit❗❗: }
-    // Behavior: DFS source ring order and distinct constrained atoms; this
-    // remains a private detached fragment producer, not final layout.
-    // Complexity: one ring-neighbor graph and one fragment per system.
+    // RDKit Release_2026_09_3.
+    // RDKit✔️✔️: void embedFusedSystems(const RDKit::ROMol &mol,
+    // RDKit✔️✔️:                        const RDKit::VECT_INT_VECT &arings,
+    // RDKit✔️✔️:                        std::list<EmbeddedFrag> &efrags,
+    // RDKit✔️✔️:                        const RDGeom::INT_POINT2D_MAP *coordMap,
+    // RDKit✔️✔️:                        bool useRingTemplates) {
+    // RDKit✔️✔️:   // embed all ring and fused ring systems
+    // RDKit✔️✔️:   for (const auto &fused : RingUtils::findFusedRingSystems(arings)) {
+    // RDKit✔️✔️:     RDKit::VECT_INT_VECT frings;
+    // RDKit✔️✔️:     frings.reserve(fused.size());
+    // RDKit✔️✔️:     for (auto rid : fused) {
+    // RDKit✔️✔️:       frings.push_back(arings.at(rid));
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:     // don't allow ring system templates if >1 atom in this ring system
+    // RDKit✔️✔️:     // has a user-defined coordinate from coordMap
+    // RDKit✔️✔️:     bool allowRingTemplates = useRingTemplates;
+    // RDKit✔️✔️:     if (useRingTemplates && coordMap) {
+    // RDKit✔️✔️:       boost::dynamic_bitset<> coordMapAtoms(mol.getNumAtoms());
+    // RDKit✔️✔️:       for (const auto &ring : frings) {
+    // RDKit✔️✔️:         for (const auto &aid : ring) {
+    // RDKit✔️✔️:           if (coordMap->find(aid) != coordMap->end()) {
+    // RDKit✔️✔️:             coordMapAtoms.set(aid);
+    // RDKit✔️✔️:           }
+    // RDKit✔️✔️:         }
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       allowRingTemplates = (coordMapAtoms.count() < 2);
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     EmbeddedFrag efrag(&mol, frings, allowRingTemplates);
+    // RDKit✔️✔️:     efrag.setupNewNeighs();
+    // RDKit✔️✔️:     efrags.push_back(efrag);
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
+    // Atom-index incidence groups include spiro sharing; constrained-template
+    // eligibility retains the same distinct-atom count.
     let atom_rings: Vec<Vec<usize>> = rings
         .atom_rings()
         .iter()
@@ -6180,7 +6102,7 @@ pub(crate) fn embed_fused_systems<'a>(
             if let Some(map) = coordinate_map {
                 let constrained = ring_union(&fused_rings)
                     .iter()
-                    .filter(|atom| map.contains_key(atom))
+                    .filter(|atom| map.contains_key(&cosmolkit_model::AtomId::new(**atom)))
                     .count();
                 allow_templates = constrained < 2;
             }
@@ -8403,7 +8325,11 @@ mod coord_map_source_assignment_tests {
                 let ring_shape_before = ring_shape(&rings);
                 let coord_map_before = point_map_bits(&coord_map);
 
-                let result = EmbeddedFrag::from_coord_map(&topology, &rings, &coord_map);
+                let result = EmbeddedFrag::from_coord_map(
+                    &topology,
+                    &rings,
+                    coord_map.iter().map(|(&atom, &point)| (atom, point)),
+                );
                 calls += 1;
 
                 // Inputs are checked immediately after the operation, before
@@ -8496,7 +8422,11 @@ mod coord_map_source_assignment_tests {
             let ring_shape_before = ring_shape(&rings);
             let coord_map_before = point_map_bits(&coord_map);
 
-            let result = EmbeddedFrag::from_coord_map(&topology, &rings, &coord_map);
+            let result = EmbeddedFrag::from_coord_map(
+                &topology,
+                &rings,
+                coord_map.iter().map(|(&atom, &point)| (atom, point)),
+            );
             calls += 1;
 
             // Verify all arguments, including the valid map prefix, before

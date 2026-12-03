@@ -65,7 +65,7 @@ mod tests {
                     let expected = molecule
                         .borrow(py)
                         .inner
-                        .topological_torsion_path_score(&path, 4, codes.as_deref())
+                        .topological_torsion_path_score(ck::AtomId::from_indices(&path), 4, codes.as_deref())
                         .unwrap();
                     let actual = molecule
                         .bind(py)
@@ -77,7 +77,7 @@ mod tests {
             let expected = molecule
                 .borrow(py)
                 .inner
-                .topological_torsion_path_score(&[0, 1, 2, 3], 4, None)
+                .topological_torsion_path_score(ck::AtomId::from_indices(&[0, 1, 2, 3]), 4, None)
                 .unwrap();
             assert_eq!(
                 molecule
@@ -96,7 +96,7 @@ mod tests {
                 let native = molecule
                     .borrow(py)
                     .inner
-                    .topological_torsion_path_score(&path, size, codes.as_deref())
+                    .topological_torsion_path_score(ck::AtomId::from_indices(&path), size, codes.as_deref())
                     .unwrap_err();
                 let expected = native.to_string();
                 let error = molecule

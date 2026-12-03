@@ -109,19 +109,19 @@ impl MmffProperties {
     #[wasm_bindgen(js_name=atomType)]
     pub fn atom_type(&self, index: Ts<input::IndexInput>) -> Result<u8, JsValue> {
         self.0
-            .atom_type(input::read::<usize>(index)?)
+            .atom_type(<ck::AtomId as crate::fields::Field>::input(index)?)
             .map_err(MmffMolPropertiesError::from_rust)
     }
     #[wasm_bindgen(js_name=formalCharge)]
     pub fn formal_charge(&self, index: Ts<input::IndexInput>) -> Result<f64, JsValue> {
         self.0
-            .formal_charge(input::read::<usize>(index)?)
+            .formal_charge(<ck::AtomId as crate::fields::Field>::input(index)?)
             .map_err(MmffMolPropertiesError::from_rust)
     }
     #[wasm_bindgen(js_name=partialCharge)]
     pub fn partial_charge(&self, index: Ts<input::IndexInput>) -> Result<f64, JsValue> {
         self.0
-            .partial_charge(input::read::<usize>(index)?)
+            .partial_charge(<ck::AtomId as crate::fields::Field>::input(index)?)
             .map_err(MmffMolPropertiesError::from_rust)
     }
 }

@@ -95,7 +95,7 @@ pub fn profiles(task: &str) -> Result<Vec<Json>> {
         "bertz_ct" => vec![
             json!({"cutoff":100,"force":true}),
             json!({"cutoff":100,"force":false}),
-            json!({"cutoff":-1,"force":false}),
+            json!({"cutoff":0,"force":false}),
         ],
         "sa_score_legacy" => vec![json!({"legacy_stereo":true})],
         "fragment_counts" => [true, false]
@@ -207,10 +207,7 @@ pub fn normalize(task: &str, p: Json) -> Result<Json> {
     }
     for (key, value) in fields {
         let valid = match key.as_str() {
-            "cutoff" => value
-                .as_i64()
-                .and_then(|n| isize::try_from(n).ok())
-                .is_some(),
+            "cutoff" => value.as_u64().and_then(|n| u32::try_from(n).ok()).is_some(),
             "legacy_stereo" => value == true,
             "iterations" => value.as_u64().is_some_and(|n| n <= i32::MAX as u64),
             "distance_matrix" => {
@@ -280,12 +277,15 @@ pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
                 Value::List(vec![
                     Value::float(components.mw),
                     Value::float(components.alogp),
-                    Value::Int(i64::from(components.hba)),
-                    Value::Int(i64::from(components.hbd)),
+                    // 09.3 QEDProperties has eight double fields; the native
+                    // Python tuple therefore uses doubles for counts too.
+                    // Every u32 count converts exactly, without normalization.
+                    Value::float(f64::from(components.hba)),
+                    Value::float(f64::from(components.hbd)),
                     Value::float(components.psa),
-                    Value::Int(i64::from(components.rotb)),
-                    Value::Int(i64::from(components.arom)),
-                    Value::Int(i64::from(components.alerts)),
+                    Value::float(f64::from(components.rotb)),
+                    Value::float(f64::from(components.arom)),
+                    Value::float(f64::from(components.alerts)),
                 ]),
                 floats([
                     desirability.mw,
@@ -306,7 +306,7 @@ pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
             ));
         }
         "bertz_ct" => {
-            let cutoff = isize::try_from(p["cutoff"].as_i64().ok_or("missing cutoff")?)?;
+            let cutoff = u32::try_from(p["cutoff"].as_u64().ok_or("missing unsigned cutoff")?)?;
             return Ok(Value::float(m.bertz_ct_with_params(
                 cutoff,
                 None,
@@ -608,5 +608,13 @@ mod tests {
         assert!(normalize("chi_n_n", json!({"force":false,"order":-1})).is_err());
         assert!(normalize("qed", json!({"ignored":true})).is_err());
         assert!(normalize("slogp_vsa", json!({"force":false,"bins":["bad"]})).is_err());
+        // 09.3 CalcBertzCT takes unsigned int, rather than Python slice stops.
+        for cutoff in [json!(0), json!(u32::MAX)] {
+            let p = json!({"cutoff":cutoff,"force":false});
+            assert_eq!(normalize("bertz_ct", p.clone()).unwrap(), p);
+        }
+        for cutoff in [json!(-1), json!(u64::from(u32::MAX) + 1), json!(1.5)] {
+            assert!(normalize("bertz_ct", json!({"cutoff":cutoff,"force":false})).is_err());
+        }
     }
 }

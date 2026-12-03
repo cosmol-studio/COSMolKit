@@ -90,9 +90,9 @@ pub struct TopologicalFingerprintParams {
     /// Optional caller-provided atom invariants, indexed by atom position.
     pub atom_invariants: Option<Vec<u32>>,
     /// Optional atom indices from which path enumeration starts.
-    pub from_atoms: Option<Vec<u32>>,
+    pub from_atoms: Option<Vec<cosmolkit_model::AtomId>>,
     /// Optional atom indices excluded from path enumeration.
-    pub ignore_atoms: Option<Vec<u32>>,
+    pub ignore_atoms: Option<Vec<cosmolkit_model::AtomId>>,
 }
 
 impl Default for TopologicalFingerprintParams {
@@ -688,7 +688,7 @@ fn generate_rdkit_fp_environments(
         .map(|_| vec![false; atom_count(graph)]);
     if let (Some(indices), Some(mask)) = (params.ignore_atoms.as_ref(), ignore_mask.as_mut()) {
         for &index in indices {
-            let slot = mask.get_mut(index as usize).ok_or(
+            let slot = mask.get_mut(index.index()).ok_or(
                 TopologicalFingerprintError::InvalidArguments {
                     reason: "ignoreAtoms atom out of range",
                 },
@@ -969,8 +969,22 @@ mod tests {
         b: bool,
         roots: Option<&[u32]>,
     ) -> BTreeMap<usize, Vec<Vec<usize>>> {
-        enumerate_fingerprint_paths(m.graph(), a, z, h, b, roots, None)
-            .expect("valid source path arguments")
+        enumerate_fingerprint_paths(
+            m.graph(),
+            a,
+            z,
+            h,
+            b,
+            roots
+                .map(|ids| {
+                    ids.iter()
+                        .map(|&id| cosmolkit_model::AtomId::new(id as usize))
+                        .collect::<Vec<_>>()
+                })
+                .as_deref(),
+            None,
+        )
+        .expect("valid source path arguments")
     }
     #[test]
     fn topological_fingerprint_empty_molecule_matches_source() {
@@ -1343,14 +1357,20 @@ mod tests {
                 assert!(!baseline.on_bits().is_empty());
                 p.ignore_atoms = Some(vec![]);
                 assert_eq!(topological_fingerprint(&m, &p).unwrap(), baseline);
-                p.ignore_atoms = Some(vec![1, 1]);
+                p.ignore_atoms = Some(vec![
+                    cosmolkit_model::AtomId::new(1),
+                    cosmolkit_model::AtomId::new(1),
+                ]);
                 assert!(
                     topological_fingerprint(&m, &p)
                         .unwrap()
                         .on_bits()
                         .is_empty()
                 );
-                p.from_atoms = Some(vec![1, 1]);
+                p.from_atoms = Some(vec![
+                    cosmolkit_model::AtomId::new(1),
+                    cosmolkit_model::AtomId::new(1),
+                ]);
                 assert!(
                     topological_fingerprint(&m, &p)
                         .unwrap()
@@ -1374,7 +1394,7 @@ mod tests {
                     1,
                     true,
                     branched,
-                    Some(&[2, 3, 2]),
+                    Some(&[2.into(), 3.into(), 2.into()]),
                     Some(&mask),
                 )
                 .unwrap();
@@ -1390,7 +1410,7 @@ mod tests {
                         1,
                         true,
                         branched,
-                        Some(&[0]),
+                        Some(&[0.into()]),
                         Some(&mask)
                     )
                     .unwrap()
@@ -1404,7 +1424,7 @@ mod tests {
     fn search01_generator_checks_atom_invariants_before_ignored_index_and_empty_roots() {
         let m = Molecule::from_smiles("CC").unwrap();
         let p = TopologicalFingerprintParams {
-            ignore_atoms: Some(vec![2]),
+            ignore_atoms: Some(vec![cosmolkit_model::AtomId::new(2)]),
             ..Default::default()
         };
         assert!(matches!(
@@ -1421,7 +1441,7 @@ mod tests {
         ));
         let p = TopologicalFingerprintParams {
             from_atoms: Some(vec![]),
-            ignore_atoms: Some(vec![0]),
+            ignore_atoms: Some(vec![cosmolkit_model::AtomId::new(0)]),
             ..Default::default()
         };
         assert!(

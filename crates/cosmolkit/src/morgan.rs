@@ -177,9 +177,9 @@ pub struct MorganFingerprintParams {
     #[configuration(flatten)]
     pub generator: MorganGeneratorParams,
     /// Source atom indices at which to start fingerprint expansion.
-    pub from_atoms: Option<Vec<u32>>,
+    pub from_atoms: Option<Vec<crate::AtomId>>,
     /// Source atom indices to ignore.
-    pub ignore_atoms: Option<Vec<u32>>,
+    pub ignore_atoms: Option<Vec<crate::AtomId>>,
     /// Optional caller-supplied atom invariants.
     pub custom_atom_invariants: Option<Vec<u32>>,
     /// Optional caller-supplied bond invariants.
@@ -2091,7 +2091,12 @@ mod tests {
         for (label, from_atoms, expected) in FROM_ATOM_SHAPES {
             let params = MorganFingerprintParams {
                 generator: radius_zero.clone(),
-                from_atoms: from_atoms.map(|indices| indices.to_vec()),
+                from_atoms: from_atoms.map(|indices| {
+                    indices
+                        .iter()
+                        .map(|&index| cosmolkit_model::AtomId::new(index as usize))
+                        .collect()
+                }),
                 ..MorganFingerprintParams::default()
             };
             assert_outputs(&params, expected, label);
@@ -2099,7 +2104,11 @@ mod tests {
 
         let ignored_arguments = MorganFingerprintParams {
             generator: radius_zero.clone(),
-            ignore_atoms: Some(vec![0, 1, 2]),
+            ignore_atoms: Some(vec![
+                cosmolkit_model::AtomId::new(0),
+                cosmolkit_model::AtomId::new(1),
+                cosmolkit_model::AtomId::new(2),
+            ]),
             ..MorganFingerprintParams::default()
         };
         assert_outputs(

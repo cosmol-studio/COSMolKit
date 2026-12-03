@@ -105,9 +105,7 @@ pub(crate) fn assign_ring_families_impl(
             expected: families.atom_ring_families().len(),
         });
     }
-    families
-        .num_relevant_cycles()
-        .map_err(OperationError::Rings)?;
+    // Finding families does not perform the narrowing numRelevantCycles query.
     let topology = parts.topology()?;
     if let Some(atom) = families
         .atom_ring_families()

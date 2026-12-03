@@ -72,9 +72,14 @@ impl From<SpacialScoreError> for DescriptorError {
 /// Spacial score per heavy atom.
 pub fn spacial_score(input: &DescriptorInput<'_>) -> DescriptorResult<f64> {
     let absolute = absolute_spacial_score(input)?;
+    // RDKit✔️✔️:   auto numHeavy = molCp.getNumHeavyAtoms();
+    // RDKit✔️✔️:   if (!numHeavy) {
+    // RDKit✔️✔️:     return 0.0;
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   return static_cast<double>(score) / numHeavy;
     let heavy = crate::counts::num_heavy_atoms_kernel(input.topology())?;
     if heavy == 0 {
-        return Err(SpacialScoreError::NoHeavyAtoms.into());
+        return Ok(0.0);
     }
     Ok(absolute as f64 / f64::from(heavy))
 }

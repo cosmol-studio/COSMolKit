@@ -27,14 +27,14 @@ fn q26_atom_label_and_value_slots_keep_decoded_text_and_source_indices() {
     let labels = parse_query("CCC |$left&#59;semi;right\\raw;;ignored$|");
     assert_eq!(labels.num_atoms(), 3);
     assert_eq!(
-        labels.atom(0).unwrap().prop("atomLabel"),
+        labels.atom(0.into()).unwrap().prop("atomLabel"),
         Some(&cosmolkit_model::PropertyValue::from("left;semi"))
     );
     assert_eq!(
-        labels.atom(1).unwrap().prop("atomLabel"),
+        labels.atom(1.into()).unwrap().prop("atomLabel"),
         Some(&cosmolkit_model::PropertyValue::from(r"right\raw"))
     );
-    assert_eq!(labels.atom(2).unwrap().prop("atomLabel"), None);
+    assert_eq!(labels.atom(2.into()).unwrap().prop("atomLabel"), None);
     assert!(
         labels
             .atoms()
@@ -44,14 +44,14 @@ fn q26_atom_label_and_value_slots_keep_decoded_text_and_source_indices() {
 
     let values = parse_query("CCC |$_AV:first&#59;middle;second\\raw;;ignored$|");
     assert_eq!(
-        values.atom(0).unwrap().prop("molFileValue"),
+        values.atom(0.into()).unwrap().prop("molFileValue"),
         Some(&cosmolkit_model::PropertyValue::from("first;middle"))
     );
     assert_eq!(
-        values.atom(1).unwrap().prop("molFileValue"),
+        values.atom(1.into()).unwrap().prop("molFileValue"),
         Some(&cosmolkit_model::PropertyValue::from(r"second\raw"))
     );
-    assert_eq!(values.atom(2).unwrap().prop("molFileValue"), None);
+    assert_eq!(values.atom(2.into()).unwrap().prop("molFileValue"), None);
 }
 
 #[test]
@@ -59,8 +59,8 @@ fn q26_atom_properties_keep_decoded_values_overwrite_order_and_skip_invalid_indi
     let graph = parse_query(
         "CC |atomProp:0.escaped.first&#58;part:0.note.before:0.note.after:1.note.right\\raw:9.note.ignored|",
     );
-    let first = graph.atom(0).unwrap();
-    let second = graph.atom(1).unwrap();
+    let first = graph.atom(0.into()).unwrap();
+    let second = graph.atom(1.into()).unwrap();
     assert_eq!(
         first.prop("escaped"),
         Some(&cosmolkit_model::PropertyValue::from("first:part"))
@@ -78,7 +78,7 @@ fn q26_atom_properties_keep_decoded_values_overwrite_order_and_skip_invalid_indi
 #[test]
 fn q26_labels_and_atom_properties_follow_record_order_before_label_processing() {
     let property_after_label = parse_query("C |$Q_e$atomProp:0.atomLabel.final|");
-    let atom = property_after_label.atom(0).unwrap();
+    let atom = property_after_label.atom(0.into()).unwrap();
     assert_eq!(atom.identity(), QueryAtomIdentity::Element(Element::C));
     assert_eq!(
         atom.prop("atomLabel"),
@@ -86,7 +86,7 @@ fn q26_labels_and_atom_properties_follow_record_order_before_label_processing() 
     );
 
     let label_after_property = parse_query("C |atomProp:0.atomLabel.before,$Q_e$|");
-    let atom = label_after_property.atom(0).unwrap();
+    let atom = label_after_property.atom(0.into()).unwrap();
     assert_eq!(atom.identity(), QueryAtomIdentity::Element(Element::DUMMY));
     assert_eq!(
         atom.prop("atomLabel"),
@@ -125,9 +125,9 @@ fn q27_cx_query_predicates_preserve_origin_and_raw_identity() {
         Vec::new(),
     )
     .expect("valid detached query graph");
-    let carrier_before = graph.atom(0).unwrap().try_to_atom().unwrap();
-    assert!(graph.atom(0).unwrap().predicate_is_carrier_derived());
-    assert!(!graph.atom(1).unwrap().predicate_is_carrier_derived());
+    let carrier_before = graph.atom(0.into()).unwrap().try_to_atom().unwrap();
+    assert!(graph.atom(0.into()).unwrap().predicate_is_carrier_derived());
+    assert!(!graph.atom(1.into()).unwrap().predicate_is_carrier_derived());
 
     let parsed = ParsedCxExtensions::new(
         vec![
@@ -145,7 +145,7 @@ fn q27_cx_query_predicates_preserve_origin_and_raw_identity() {
     );
     apply_cx_to_query_graph(&mut graph, &parsed).expect("source query predicate expansion");
 
-    let carrier = graph.atom(0).unwrap();
+    let carrier = graph.atom(0.into()).unwrap();
     assert_eq!(carrier.identity(), QueryAtomIdentity::Element(Element::C));
     assert_eq!(carrier.try_to_atom().unwrap(), carrier_before);
     assert!(!carrier.predicate_is_carrier_derived());
@@ -157,7 +157,7 @@ fn q27_cx_query_predicates_preserve_origin_and_raw_identity() {
         ])
     );
 
-    let explicit = graph.atom(1).unwrap();
+    let explicit = graph.atom(1.into()).unwrap();
     assert_eq!(explicit.identity(), QueryAtomIdentity::AtomicNumber(246));
     assert!(!explicit.predicate_is_carrier_derived());
     assert_eq!(
@@ -171,7 +171,7 @@ fn q27_cx_query_predicates_preserve_origin_and_raw_identity() {
         ])
     );
 
-    let null_query = graph.atom(2).unwrap();
+    let null_query = graph.atom(2.into()).unwrap();
     assert_eq!(null_query.identity(), QueryAtomIdentity::AtomicNumber(247));
     assert!(!null_query.predicate_is_carrier_derived());
     assert_eq!(
@@ -470,7 +470,9 @@ fn q32_variable_attachment_projection_keeps_source_bond_and_endpoint_references(
 
     assert_eq!(graph.num_atoms(), 3);
     assert_eq!(graph.num_bonds(), 2);
-    let attached_bond = graph.bond(0).expect("anchor atom's single incident bond");
+    let attached_bond = graph
+        .bond(0.into())
+        .expect("anchor atom's single incident bond");
     assert_eq!(attached_bond.bond().begin(), AtomId::new(0));
     assert_eq!(attached_bond.bond().end(), AtomId::new(1));
     assert_eq!(
@@ -483,7 +485,7 @@ fn q32_variable_attachment_projection_keeps_source_bond_and_endpoint_references(
     );
     assert_eq!(
         graph
-            .bond(1)
+            .bond(1.into())
             .expect("unrelated bond remains")
             .bond()
             .prop("_MolFileBondEndPts"),

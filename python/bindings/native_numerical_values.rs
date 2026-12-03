@@ -26,6 +26,16 @@ impl DenseMatrix {
         self.inner.dimension()
     }
     #[getter]
+    /// Matrix shape as (rows, columns).
+    fn shape(&self) -> (usize, usize) {
+        let [rows, columns] = self.inner.shape();
+        (rows, columns)
+    }
+    /// Return an independent row as a list, or None if the row is out of range.
+    fn row(&self, index: usize) -> Option<Vec<f64>> {
+        self.inner.row(index).map(<[f64]>::to_vec)
+    }
+    #[getter]
     /// Independent flat list of matrix entries in native storage order.
     fn values(&self) -> Vec<f64> {
         self.inner.values().to_vec()

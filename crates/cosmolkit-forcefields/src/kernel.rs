@@ -499,6 +499,9 @@ impl ConstraintPositions for ForceField<'_> {
 pub(super) struct EvaluationContext<'a> {
     coordinates: &'a [f64],
     distance_matrix: &'a mut [f64],
+    // Standalone contribution fixtures supply an already initialized cache.
+    // Every live ForceField context borrows its owner's reset flag.
+    distance_reset_pending: Option<&'a mut bool>,
     initialized: bool,
     dimension: u32,
     num_points: u32,
@@ -621,6 +624,7 @@ pub(super) struct ForceField<'a> {
     num_points: u32,
     distance_matrix: Vec<f64>,
     matrix_allocated: bool,
+    distance_reset_pending: bool,
     positions: Vec<&'a mut [f64]>,
     contributions: Vec<Box<dyn ForceFieldContribution>>,
     fixed_points: Vec<i32>,
@@ -696,6 +700,13 @@ fn source_distance2(
     Ok(squared_coordinate_distance(dimension, positions, i, j, pos))
 }
 
+fn reset_distance_values(values: &mut [f64]) {
+    // RDKit✔️✔️: for (unsigned int i = 0; i < d_numPoints * (d_numPoints + 1) / 2; i++) {
+    // RDKit✔️✔️:   dp_distMat[i] = -1.0;
+    // RDKit✔️✔️: }
+    values.fill(-1.0);
+}
+
 fn source_distance(
     initialized: bool,
     num_points: u32,
@@ -703,6 +714,7 @@ fn source_distance(
     matrix_size: u32,
     positions: &[&mut [f64]],
     distance_matrix: &mut [f64],
+    reset_pending: Option<&mut bool>,
     i: u32,
     j: u32,
     pos: Option<&[f64]>,
@@ -713,6 +725,22 @@ fn source_distance(
         return Err(ForceFieldKernelError::BadIndex);
     }
 
+    // RDKit✔️✔️: if (df_distMatNeedsReset) {
+    // RDKit✔️✔️:   this->initDistanceMatrix();
+    // RDKit✔️✔️: }
+    if let Some(pending) = reset_pending
+        && *pending
+    {
+        let expected = num_points.wrapping_mul(num_points.wrapping_add(1)) / 2;
+        if expected > matrix_size {
+            return Err(ForceFieldKernelError::MatrixSizeMismatch);
+        }
+        let values = distance_matrix
+            .get_mut(..expected as usize)
+            .ok_or(ForceFieldKernelError::MatrixSizeMismatch)?;
+        reset_distance_values(values);
+        *pending = false;
+    }
     let result = &mut distance_matrix[cache_index as usize];
     if *result < 0.0 {
         *result = squared_coordinate_distance(dimension, positions, i, j, pos).sqrt();
@@ -735,6 +763,7 @@ impl<'a> EvaluationContext<'a> {
         Self {
             coordinates,
             distance_matrix,
+            distance_reset_pending: None,
             initialized: true,
             dimension,
             num_points,
@@ -753,6 +782,7 @@ impl<'a> EvaluationContext<'a> {
         Self {
             coordinates,
             distance_matrix,
+            distance_reset_pending: None,
             initialized: true,
             dimension: 3,
             num_points,
@@ -770,6 +800,7 @@ impl<'a> EvaluationContext<'a> {
         Self {
             coordinates,
             distance_matrix,
+            distance_reset_pending: None,
             initialized: true,
             dimension: 3,
             num_points,
@@ -796,6 +827,7 @@ impl<'a> EvaluationContext<'a> {
             matrix_size,
             &[],
             &mut *self.distance_matrix,
+            self.distance_reset_pending.as_deref_mut(),
             i,
             j,
             Some(coordinates),
@@ -832,6 +864,7 @@ impl<'a> ForceField<'a> {
             num_points: 0,
             distance_matrix: Vec::new(),
             matrix_allocated: false,
+            distance_reset_pending: false,
             positions: Vec::new(),
             contributions: Vec::new(),
             fixed_points: Vec::new(),
@@ -840,26 +873,27 @@ impl<'a> ForceField<'a> {
     }
 
     pub(super) fn copy<'copy>(&self) -> ForceField<'copy> {
-        // BEGIN RDKIT CPP FUNCTION ForceFields::ForceField::ForceField(copy) (ForceField.cpp:159-170)
+        // BEGIN RDKit 2026.09.3 ForceFields::ForceField::ForceField(copy)
         // RDKit✔️✔️: ForceField::ForceField(const ForceField &other)
         // RDKit✔️✔️:     : d_dimension(other.d_dimension),
         // RDKit✔️✔️:       df_init(false),
         // RDKit✔️✔️:       d_numPoints(other.d_numPoints),
-        // RDKit✔️✔️:       dp_distMat(nullptr) {
+        // RDKit✔️✔️:       dp_distMat(nullptr),
+        // RDKit✔️✔️:       d_fixedPoints(other.d_fixedPoints) {
         // RDKit✔️✔️:   d_contribs.clear();
         // RDKit✔️✔️:   for (const auto &contrib : other.d_contribs) {
         // RDKit✔️✔️:     ForceFieldContrib *ncontrib = contrib->copy();
         // RDKit✔️✔️:     ncontrib->dp_forceField = this;
         // RDKit✔️✔️:     d_contribs.push_back(ContribPtr(ncontrib));
         // RDKit✔️✔️:   }
-        // RDKit✔️✔️: };
-        // END RDKIT CPP FUNCTION ForceFields::ForceField::ForceField(copy)
-        // The source leaves positions and fixed points at their default-empty
-        // state. This independent empty borrow vector can later accept only
+        // RDKit✔️✔️: }
+        // END RDKit 2026.09.3 ForceFields::ForceField::ForceField(copy)
+        // The source leaves positions unbound and copies fixed-point indices. This independent empty borrow vector can later accept only
         // caller-supplied positions for the new kernel's chosen lifetime.
         let mut copied = ForceField::<'copy>::new(self.dimension);
         copied.initialized = false;
         copied.num_points = self.num_points;
+        copied.fixed_points = self.fixed_points.clone();
         copied.contributions.reserve(self.contributions.len());
         for contribution in &self.contributions {
             // Source clones each term and rebinds its owner pointer. The Rust
@@ -907,6 +941,7 @@ impl<'a> ForceField<'a> {
             num_points,
             distance_matrix,
             matrix_allocated,
+            distance_reset_pending,
             positions: old_positions,
             contributions,
             fixed_points,
@@ -919,6 +954,7 @@ impl<'a> ForceField<'a> {
             num_points,
             distance_matrix,
             matrix_allocated,
+            distance_reset_pending,
             positions,
             contributions,
             fixed_points,
@@ -941,6 +977,7 @@ impl<'a> ForceField<'a> {
             num_points,
             distance_matrix,
             matrix_allocated,
+            distance_reset_pending,
             positions,
             contributions,
             fixed_points,
@@ -953,6 +990,7 @@ impl<'a> ForceField<'a> {
             num_points,
             distance_matrix,
             matrix_allocated,
+            distance_reset_pending,
             positions,
             contributions,
             fixed_points,
@@ -976,6 +1014,7 @@ impl<'a> ForceField<'a> {
             num_points,
             distance_matrix,
             matrix_allocated,
+            distance_reset_pending,
             positions,
             contributions,
             fixed_points,
@@ -991,6 +1030,7 @@ impl<'a> ForceField<'a> {
             num_points,
             distance_matrix,
             matrix_allocated,
+            distance_reset_pending,
             positions,
             contributions,
             fixed_points,
@@ -1363,6 +1403,7 @@ impl<'a> ForceField<'a> {
         let mut context = EvaluationContext {
             coordinates: &coordinates,
             distance_matrix: &mut self.distance_matrix,
+            distance_reset_pending: Some(&mut self.distance_reset_pending),
             initialized: self.initialized,
             dimension: self.dimension,
             num_points: self.num_points,
@@ -1379,30 +1420,33 @@ impl<'a> ForceField<'a> {
     }
 
     fn calc_energy(&mut self, coordinates: &[f64]) -> Result<f64, ForceFieldKernelError> {
-        // BEGIN RDKIT CPP FUNCTION ForceFields::ForceField::calcEnergy(pos) (ForceField.cpp:310-325)
+        // BEGIN RDKit 2026.09.3 ForceFields::ForceField::calcEnergy(pos)
         // RDKit✔️✔️: double ForceField::calcEnergy(double *pos) {
         // RDKit✔️✔️:   PRECONDITION(df_init, "not initialized");
         // RDKit✔️✔️:   PRECONDITION(pos, "bad position vector");
         // RDKit✔️✔️:   double res = 0.0;
-        // RDKit✔️✔️:   this->initDistanceMatrix();
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:   // the cached distances are no longer valid, they will be cleared the next
+        // RDKit✔️✔️:   // time they are needed
+        // RDKit✔️✔️:   df_distMatNeedsReset = true;
         // RDKit✔️✔️:   if (d_contribs.empty()) {
         // RDKit✔️✔️:     return res;
         // RDKit✔️✔️:   }
+        // RDKit✔️✔️:
         // RDKit✔️✔️:   // now loop over the contribs
-        // RDKit✔️✔️:   for (ContribPtrVect::const_iterator contrib = d_contribs.begin();
-        // RDKit✔️✔️:        contrib != d_contribs.end(); contrib++) {
-        // RDKit✔️✔️:     double E = (*contrib)->getEnergy(pos);
+        // RDKit✔️✔️:   for (const auto &contrib : d_contribs) {
+        // RDKit✔️✔️:     double E = contrib->getEnergy(pos);
         // RDKit✔️✔️:     res += E;
         // RDKit✔️✔️:   }
         // RDKit✔️✔️:   return res;
         // RDKit✔️✔️: }
-        // END RDKIT CPP FUNCTION ForceFields::ForceField::calcEnergy(pos)
+        // END RDKit 2026.09.3 ForceFields::ForceField::calcEnergy(pos)
         if !self.initialized {
             return Err(ForceFieldKernelError::NotInitialized);
         }
         // `&[f64]` cannot be null; an empty slice is not a null-pointer error.
         let mut energy = 0.0;
-        self.init_distance_matrix()?;
+        self.distance_reset_pending = true;
         if self.contributions.is_empty() {
             return Ok(energy);
         }
@@ -1410,6 +1454,7 @@ impl<'a> ForceField<'a> {
         let mut context = EvaluationContext {
             coordinates,
             distance_matrix: &mut self.distance_matrix,
+            distance_reset_pending: Some(&mut self.distance_reset_pending),
             initialized: self.initialized,
             dimension: self.dimension,
             num_points: self.num_points,
@@ -1481,6 +1526,7 @@ impl<'a> ForceField<'a> {
             let mut context = EvaluationContext {
                 coordinates: &coordinates,
                 distance_matrix: &mut self.distance_matrix,
+                distance_reset_pending: Some(&mut self.distance_reset_pending),
                 initialized: self.initialized,
                 dimension: self.dimension,
                 num_points: self.num_points,
@@ -1536,6 +1582,7 @@ impl<'a> ForceField<'a> {
             let mut context = EvaluationContext {
                 coordinates,
                 distance_matrix: &mut self.distance_matrix,
+                distance_reset_pending: Some(&mut self.distance_reset_pending),
                 initialized: self.initialized,
                 dimension: self.dimension,
                 num_points: self.num_points,
@@ -1596,7 +1643,7 @@ impl<'a> ForceField<'a> {
         j: u32,
         pos: Option<&[f64]>,
     ) -> Result<f64, ForceFieldKernelError> {
-        // BEGIN RDKIT CPP FUNCTION ForceFields::ForceField::distance (ForceField.cpp:172-203)
+        // BEGIN RDKit 2026.09.3 ForceFields::ForceField::distance
         // RDKit✔️✔️: double ForceField::distance(unsigned int i, unsigned int j, double *pos) {
         // RDKit✔️✔️:   PRECONDITION(df_init, "not initialized");
         // RDKit✔️✔️:   URANGE_CHECK(i, d_numPoints);
@@ -1608,6 +1655,9 @@ impl<'a> ForceField<'a> {
         // RDKit✔️✔️:   }
         // RDKit✔️✔️:   unsigned int idx = i + j * (j + 1) / 2;
         // RDKit✔️✔️:   CHECK_INVARIANT(idx < d_matSize, "Bad index");
+        // RDKit✔️✔️:   if (df_distMatNeedsReset) {
+        // RDKit✔️✔️:     this->initDistanceMatrix();
+        // RDKit✔️✔️:   }
         // RDKit✔️✔️:   double &res = dp_distMat[idx];
         // RDKit✔️✔️:   if (res < 0.0) {
         // RDKit✔️✔️:     // we need to calculate this distance:
@@ -1630,7 +1680,7 @@ impl<'a> ForceField<'a> {
         // RDKit✔️✔️:   }
         // RDKit✔️✔️:   return res;
         // RDKit✔️✔️: }
-        // END RDKIT CPP FUNCTION ForceFields::ForceField::distance
+        // END RDKit 2026.09.3 ForceFields::ForceField::distance
         source_distance(
             self.initialized,
             self.num_points,
@@ -1638,6 +1688,7 @@ impl<'a> ForceField<'a> {
             self.matrix_size,
             &self.positions,
             &mut self.distance_matrix,
+            Some(&mut self.distance_reset_pending),
             i,
             j,
             pos,
@@ -1736,18 +1787,19 @@ impl<'a> ForceField<'a> {
     }
 
     pub(super) fn init_distance_matrix(&mut self) -> Result<(), ForceFieldKernelError> {
-        // BEGIN RDKIT CPP FUNCTION ForceFields::ForceField::initDistanceMatrix (ForceField.cpp:404-415)
+        // BEGIN RDKit 2026.09.3 ForceFields::ForceField::initDistanceMatrix
         // RDKit✔️✔️: void ForceField::initDistanceMatrix() {
         // RDKit✔️✔️:   PRECONDITION(d_numPoints, "no points");
         // RDKit✔️✔️:   PRECONDITION(dp_distMat, "no distance matrix");
         // RDKit✔️✔️:   PRECONDITION(static_cast<unsigned int>(d_numPoints * (d_numPoints + 1) / 2) <=
         // RDKit✔️✔️:                    d_matSize,
-        // RDKit✔️✔️:                 "matrix size mismatch");
+        // RDKit✔️✔️:                "matrix size mismatch");
         // RDKit✔️✔️:   for (unsigned int i = 0; i < d_numPoints * (d_numPoints + 1) / 2; i++) {
         // RDKit✔️✔️:     dp_distMat[i] = -1.0;
         // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   df_distMatNeedsReset = false;
         // RDKit✔️✔️: }
-        // END RDKIT CPP FUNCTION ForceFields::ForceField::initDistanceMatrix
+        // END RDKit 2026.09.3 ForceFields::ForceField::initDistanceMatrix
         if self.num_points == 0 {
             return Err(ForceFieldKernelError::NoPoints);
         }
@@ -1766,8 +1818,9 @@ impl<'a> ForceField<'a> {
         if self.distance_matrix.len() < expected_len {
             self.distance_matrix.resize(expected_len, -1.0);
         } else {
-            self.distance_matrix[..expected_len].fill(-1.0);
+            reset_distance_values(&mut self.distance_matrix[..expected_len]);
         }
+        self.distance_reset_pending = false;
         Ok(())
     }
 
@@ -1778,6 +1831,7 @@ impl<'a> ForceField<'a> {
         EvaluationContext {
             coordinates,
             distance_matrix: &mut self.distance_matrix,
+            distance_reset_pending: Some(&mut self.distance_reset_pending),
             initialized: self.initialized,
             dimension: self.dimension,
             num_points: self.num_points,
@@ -3171,9 +3225,9 @@ mod tests {
     }
 
     #[test]
-    fn cf3d_f07_empty_contributions_preserve_current_output_and_reset_explicit_cache() {
-        // RDKit source: ForceField.cpp:284-325; empty current calls return
-        // before output mutation, while explicit calls reset before returning.
+    fn cf3d_f07_empty_contributions_preserve_output_and_defer_explicit_cache_reset() {
+        // 09.3 ForceField.cpp: empty explicit calls mark the cache stale;
+        // its bytes remain intact until the first cached-distance request.
         let mut force_field = ForceField::new(2);
         let mut terms = vec![7.0];
         assert_eq!(
@@ -3198,7 +3252,17 @@ mod tests {
         assert_eq!(terms, [7.0]);
         assert_eq!(force_field.distance_matrix[1], 9.0);
         assert_eq!(force_field.calc_energy(&[]), Ok(0.0));
-        assert_eq!(force_field.distance_matrix, [-1.0, -1.0, -1.0]);
+        assert_eq!(force_field.distance_matrix, [-1.0, 9.0, -1.0]);
+        assert!(force_field.distance_reset_pending);
+        {
+            let mut context = force_field.evaluation_context(&[0.0, 0.0, 3.0, 4.0]);
+            assert_eq!(context.distance(0, 1), Ok(5.0));
+        }
+        assert!(!force_field.distance_reset_pending);
+        assert_eq!(force_field.distance_matrix, [-1.0, 5.0, -1.0]);
+        force_field.distance_matrix[2] = 17.0;
+        assert_eq!(force_field.distance(0, 1, None), Ok(5.0));
+        assert_eq!(force_field.distance_matrix[2], 17.0);
     }
 
     #[test]
@@ -3479,7 +3543,7 @@ mod tests {
         assert_eq!(copied.num_points(), 2);
         assert!(!copied.initialized);
         assert!(copied.positions().is_empty());
-        assert!(copied.fixed_points().is_empty());
+        assert_eq!(copied.fixed_points(), [1]);
         assert!(copied.distance_matrix.is_empty());
         assert!(!copied.matrix_allocated);
         assert_eq!(copied.matrix_size, 0);
@@ -3551,7 +3615,7 @@ mod tests {
         assert_eq!(copied.num_points(), 2);
         assert!(!copied.initialized);
         assert!(copied.positions().is_empty());
-        assert!(copied.fixed_points().is_empty());
+        assert_eq!(copied.fixed_points(), [1]);
         assert!(copied.distance_matrix.is_empty());
         assert!(!copied.matrix_allocated);
         assert_eq!(copied.matrix_size, 0);
@@ -3639,7 +3703,7 @@ mod tests {
             assert_eq!(copied.num_points(), 2);
             assert!(!copied.initialized);
             assert!(copied.positions().is_empty());
-            assert!(copied.fixed_points().is_empty());
+            assert_eq!(copied.fixed_points(), [1]);
             assert!(copied.distance_matrix.is_empty());
             assert!(!copied.matrix_allocated);
             assert_eq!(copied.matrix_size, 0);
@@ -3679,7 +3743,7 @@ mod tests {
                     assert_eq!(copied.num_points(), 2);
                     assert!(!copied.initialized);
                     assert!(copied.positions().is_empty());
-                    assert!(copied.fixed_points().is_empty());
+                    assert_eq!(copied.fixed_points(), [1]);
                     assert!(copied.distance_matrix.is_empty());
                     assert_eq!(
                         super::cf3d_frag_accept_contribution_identities(&copied),
@@ -5075,26 +5139,30 @@ mod tests {
     }
 
     #[test]
-    fn cf3d_f17_propagates_typed_context_error_before_gradient_writes() {
-        // RDKit source: ForceField.cpp:206-213 rejects an uninitialized
-        // owner before distance evaluation or this contribution's writes.
-        let mut positions = vec![vec![0.0; 3], vec![1.0, 0.0, 0.0]];
-        let mut force_field = ForceField::default();
-        force_field
-            .positions_mut()
-            .extend(positions.iter_mut().map(Vec::as_mut_slice));
-        let mut contribution = DistanceConstraintContribs::new(&force_field);
-        contribution
-            .add_contrib(&force_field, 0, 1, 2.0, 3.0, 4.0)
-            .unwrap();
-        let coordinates = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-        let context = force_field.evaluation_context(&coordinates);
-        let mut gradient = [1.0; 6];
-
-        assert_eq!(
-            contribution.get_grad(&context, &mut gradient),
-            Err(ForceFieldKernelError::NotInitialized)
-        );
-        assert_eq!(gradient, [1.0; 6]);
+    fn cf3d_f17_direct_constraint_coordinates_do_not_require_distance_cache() {
+        // RDKit 2026.09.3 DistanceConstraints.cpp calls the direct helper,
+        // not ForceField::distance2. Index validation occurs in addContrib;
+        // this private contribution no longer requires an initialized cache.
+        for dim in [3_u32, 4] {
+            let mut positions = vec![vec![0.0; dim as usize]; 2];
+            positions[1][0] = 1.0;
+            let coordinates = positions.concat();
+            let mut force_field = ForceField::new(dim);
+            force_field
+                .positions_mut()
+                .extend(positions.iter_mut().map(Vec::as_mut_slice));
+            let mut contribution = DistanceConstraintContribs::new(&force_field);
+            contribution
+                .add_contrib(&force_field, 0, 1, 2.0, 3.0, 4.0)
+                .unwrap();
+            let context = force_field.evaluation_context(&coordinates);
+            let mut gradient = vec![1.0; coordinates.len()];
+            assert_eq!(contribution.get_grad(&context, &mut gradient), Ok(()));
+            let mut expected = vec![1.0; coordinates.len()];
+            expected[0] = 5.0;
+            expected[dim as usize] = -3.0;
+            assert_eq!(gradient, expected);
+            assert!(force_field.distance_matrix.is_empty());
+        }
     }
 }

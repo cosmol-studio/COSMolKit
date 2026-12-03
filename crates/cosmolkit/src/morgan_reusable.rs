@@ -80,9 +80,9 @@ pub struct MorganSettings {
 #[configuration(factory)]
 pub struct MorganCallParams {
     /// Optional atom indices used as fingerprint centers; None uses all atoms.
-    pub from_atoms: Option<Vec<u32>>,
+    pub from_atoms: Option<Vec<crate::AtomId>>,
     /// Optional atom indices to exclude from fingerprint generation.
-    pub ignore_atoms: Option<Vec<u32>>,
+    pub ignore_atoms: Option<Vec<crate::AtomId>>,
     /// Optional per-atom invariant values overriding the atom provider.
     pub custom_atom_invariants: Option<Vec<u32>>,
     /// Optional per-bond invariant values overriding the bond provider.
@@ -91,8 +91,8 @@ pub struct MorganCallParams {
 impl MorganCallParams {
     #[must_use]
     pub fn new(
-        from_atoms: Option<Vec<u32>>,
-        ignore_atoms: Option<Vec<u32>>,
+        from_atoms: Option<Vec<crate::AtomId>>,
+        ignore_atoms: Option<Vec<crate::AtomId>>,
         custom_atom_invariants: Option<Vec<u32>>,
         custom_bond_invariants: Option<Vec<u32>>,
     ) -> Self {

@@ -121,10 +121,20 @@ impl MorganProfile {
     }
     fn call(&self, atoms: usize, bonds: usize) -> MorganCallParams {
         MorganCallParams::new(
-            self.from_first
-                .then(|| if atoms == 0 { vec![] } else { vec![0] }),
-            self.ignore_first
-                .then(|| if atoms == 0 { vec![] } else { vec![0] }),
+            self.from_first.then(|| {
+                if atoms == 0 {
+                    vec![]
+                } else {
+                    vec![cosmolkit::AtomId::new(0)]
+                }
+            }),
+            self.ignore_first.then(|| {
+                if atoms == 0 {
+                    vec![]
+                } else {
+                    vec![cosmolkit::AtomId::new(0)]
+                }
+            }),
             self.custom_atoms.then(|| {
                 (0..atoms)
                     .map(|index| {

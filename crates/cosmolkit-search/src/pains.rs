@@ -74,7 +74,7 @@ impl Default for PainsParams {
 pub struct PainsMatch {
     family: PainsFamily,
     name: &'static str,
-    atom_mapping: Vec<usize>,
+    atom_mapping: Vec<cosmolkit_model::AtomId>,
 }
 
 impl PainsMatch {
@@ -90,7 +90,7 @@ impl PainsMatch {
     }
     /// Target atom index at each merged-query atom index.
     #[must_use]
-    pub fn atom_mapping(&self) -> &[usize] {
+    pub fn atom_mapping(&self) -> &[cosmolkit_model::AtomId] {
         &self.atom_mapping
     }
 }
@@ -206,7 +206,10 @@ fn rule_match(
     Ok(rows.into_iter().next().map(|atom_mapping| PainsMatch {
         family,
         name: rule.name,
-        atom_mapping,
+        atom_mapping: atom_mapping
+            .into_iter()
+            .map(cosmolkit_model::AtomId::new)
+            .collect(),
     }))
 }
 
@@ -338,7 +341,7 @@ mod tests {
         assert_eq!(first, found[0]);
         assert_eq!(first.name(), "keto_keto_gamma(5)");
         assert_eq!(
-            first.atom_mapping(),
+            cosmolkit_model::AtomId::as_indices(first.atom_mapping()),
             [0, 1, 2, 4, 5, 6, 7, 8, 9, 14, 15, 16]
         );
         assert!(has_pains(&target, &params).unwrap());

@@ -3607,7 +3607,7 @@ fn set_lower_bound_vdw(
     // RDKit❗❌:
     // RDKit❗❌:   boost::dynamic_bitset<> hinHBondDonors(mol.getNumAtoms());
     // RDKit❗❌:   boost::dynamic_bitset<> hBondAcceptors(mol.getNumAtoms());
-    // RDKit❗❌:   for (unsigned int i = 1; i < npt; i++) {
+    // RDKit❗❌:   for (unsigned int i = 0; i < npt; i++) {
     // RDKit❗❌:     const auto atomI = mol.getAtomWithIdx(i);
     // RDKit❗❌:     auto vw1 = PeriodicTable::getTable()->getRvdw(atomI->getAtomicNum());
     // RDKit❗❌:     if (isHinHBondDonor(atomI, mol)) {
@@ -3660,7 +3660,7 @@ fn set_lower_bound_vdw(
     }
     let mut h_in_hbond_donors = vec![false; n];
     let mut hbond_acceptors = vec![false; n];
-    for i in 1..n {
+    for i in 0..n {
         let z1 = mol.atoms[i].atomic_number();
         let vw1 =
             cosmolkit_core::van_der_waals_radius(z1).ok_or(GraphBoundsError::AtomicNumber(z1))?;
@@ -4710,13 +4710,15 @@ mod tests {
             .join(".");
         let mol = fixed_topology(&input, true);
         let rings = fixed_rings(&mol);
+        // 09.3 RingInfo::atomRelevantCycles sorts across components by size
+        // then lexicographically before set14Bounds performs its descending sort.
         assert_eq!(
             rings.bond_rings().iter().map(Vec::len).collect::<Vec<_>>(),
-            sizes
+            [5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 12, 14, 16, 16, 16, 16]
         );
         let (_, accum, _) = run_set14_bounds(&mol, false, true);
         let mut offset = 0;
-        for index in [16, 15, 14, 13, 12, 11, 8, 10, 9, 0, 7, 6, 5, 4, 3, 2, 1] {
+        for index in [16, 15, 14, 13, 12, 11, 8, 10, 9, 7, 6, 5, 4, 3, 2, 1, 0] {
             let ring = &rings.bond_rings()[index];
             for path in &accum.paths14[offset..offset + ring.len()] {
                 assert!(
@@ -6788,6 +6790,40 @@ mod tests {
         set_lower_bound_vdw(&mol, &mut mmat, true, &dmat).expect("setLowerBoundVDW");
 
         assert!((mmat.get_lower(2, 1).unwrap() - H_BOND_LENGTH).abs() < 1e-9);
+        // Github #9850: either a donor H or acceptor may be atom zero.
+        for order in [[2, 0, 1], [1, 0, 2]] {
+            let (reordered, _) = mol.reordered_atoms(&order.map(AtomId::new)).unwrap();
+            let mut bounds = initialized_bounds(3);
+            set_lower_bound_vdw(&reordered, &mut bounds, false, &[6.0; 9]).unwrap();
+            let h = order.iter().position(|&i| i == 1).unwrap();
+            let o = order.iter().position(|&i| i == 2).unwrap();
+            assert_eq!(
+                bounds.get_lower(h, o).unwrap().to_bits(),
+                H_BOND_LENGTH.to_bits()
+            );
+        }
+    }
+
+    #[test]
+    fn rdkit093_vdw_atom_zero_carbonyl_source_case() {
+        // DistGeomHelpers/catch_tests.cpp github #9850: O0 ... donor H14.
+        let topology = cosmolkit_core::add_hydrogens_with_params(
+            fixed_topology("O=Cc1ccccc1O", true),
+            Default::default(),
+            Default::default(),
+            &Default::default(),
+        )
+        .unwrap()
+        .topology;
+        let original = dg_bounds_matrix_with_options(&topology, true, false, true, true).unwrap();
+        assert_eq!(original[14][0].to_bits(), H_BOND_LENGTH.to_bits());
+        let mut order = (0..topology.atoms.len())
+            .map(AtomId::new)
+            .collect::<Vec<_>>();
+        order.swap(0, 1);
+        let (reordered, _) = topology.reordered_atoms(&order).unwrap();
+        let moved = dg_bounds_matrix_with_options(&reordered, true, false, true, true).unwrap();
+        assert_eq!(moved[14][1].to_bits(), H_BOND_LENGTH.to_bits());
     }
 
     #[test]

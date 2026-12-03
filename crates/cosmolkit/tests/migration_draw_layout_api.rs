@@ -224,7 +224,11 @@ fn all_frozen_layout_options_and_constraint_errors() {
     let params = Coordinate2DParams {
         backend: Default::default(),
         coordgen: Default::default(),
-        coordinate_map: BTreeMap::from([(0, [-2.0, 1.0]), (1, [0.0, 1.0]), (2, [2.0, 1.0])]),
+        coordinate_map: BTreeMap::from([
+            (0.into(), [-2.0, 1.0]),
+            (1.into(), [0.0, 1.0]),
+            (2.into(), [2.0, 1.0]),
+        ]),
         canonical_orientation: true,
         clear_existing_2d: false,
         flips_per_sample: 1,
@@ -246,7 +250,7 @@ fn all_frozen_layout_options_and_constraint_errors() {
     );
 
     let mut invalid = Coordinate2DParams::default();
-    invalid.coordinate_map.insert(3, [0.0, 0.0]);
+    invalid.coordinate_map.insert(3.into(), [0.0, 0.0]);
     let error = source
         .with_2d_coordinates_with_params(&invalid)
         .unwrap_err();
@@ -365,7 +369,7 @@ fn value_semantics_unchanged_blocks_and_failure_atomicity() {
 
     let before = source.clone();
     let mut invalid = Coordinate2DParams::default();
-    invalid.coordinate_map.insert(99, [1.0, 2.0]);
+    invalid.coordinate_map.insert(99.into(), [1.0, 2.0]);
     assert!(source.with_2d_coordinates_with_params(&invalid).is_err());
     assert_eq!(source, before);
     assert!(std::ptr::eq(source.topology(), before.topology()));
@@ -378,7 +382,7 @@ fn live_typed_error_chain_preserves_layout_category_and_source_object() {
     let source = chain_molecule();
     let before = source.clone();
     let mut params = Coordinate2DParams::default();
-    params.coordinate_map.insert(3, [0.0, 0.0]);
+    params.coordinate_map.insert(3.into(), [0.0, 0.0]);
 
     let error = source
         .with_2d_coordinates_with_params(&params)

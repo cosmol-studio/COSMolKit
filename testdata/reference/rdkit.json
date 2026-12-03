@@ -1,12 +1,12 @@
 {
   "name": "rdkit",
-  "python_distribution_version": "2026.9.2",
+  "python_distribution_version": "2026.9.3",
   "runtime": {
     "implementation": "cpython",
     "version": "3.13.12"
   },
-  "source_revision": "f86b7dc9b31e2531200bbd1f54589bcbd968bb05",
-  "version": "2026.09.2",
+  "source_revision": "2b54009e0b381fa12447402412dd0701d16f8138",
+  "version": "2026.09.3",
   "numerical_backend": {
     "numpy": "2.5.3",
     "openblas": "0.3.34.106.0",

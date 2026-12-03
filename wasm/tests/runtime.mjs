@@ -14,19 +14,11 @@ const matrixMolecule = ck.Molecule.fromSmiles('CC');
 const matrixInput = matrixMolecule.distanceMatrix();
 assert.equal(matrixMolecule.ipc(matrixInput), matrixMolecule.ipc([[0, 1], [1, 0]]));
 assert.equal(matrixInput.dimension, 2);
+assert.deepEqual(matrixInput.shape, [2, 2]);
+assert.deepEqual(matrixInput.row(0), new Float64Array([0, 1]));
+assert.equal(matrixInput.row(2), undefined);
 matrixInput.free();
 matrixMolecule.free();
-
-// Slice stops use JavaScript's safe integer range, rather than WASM i32.
-const graphScoreMolecule = ck.Molecule.fromSmiles('CC(=O)C=CC');
-const allColumns = graphScoreMolecule.bertzCt(undefined, undefined, false);
-const noColumns = graphScoreMolecule.bertzCt(0, undefined, false);
-assert.notEqual(allColumns, noColumns);
-assert.equal(graphScoreMolecule.bertzCt(2147483648, undefined, false), allColumns);
-assert.equal(graphScoreMolecule.bertzCt(-2147483649, undefined, false), noColumns);
-assert.throws(() => graphScoreMolecule.bertzCt(1.5), TypeError);
-assert.throws(() => graphScoreMolecule.bertzCt(Number.MAX_SAFE_INTEGER + 1), TypeError);
-graphScoreMolecule.free();
 
 const p = new ck.RingSearchParams();
 const m = new ck.Molecule('C1CC1');
@@ -107,6 +99,12 @@ assert.throws(() => ck.roundtrip({...input, indices: [-1]}));
 assert.deepEqual(ck.outcome({kind: 'completed', count: 2}), {kind: 'completed', count: 2});
 assert.throws(() => ck.outcome({kind: 'completed', count: '2'}));
 assert.deepEqual(ck.bytes(new Uint8Array([0, 255])), new Uint8Array([0, 255]));
+// A representative native bit-vector transport, without chemistry calculation.
+const exportedBits = ck.Fingerprint.fromOnBits(3, [0, 2]);
+assert.deepEqual(exportedBits.toVec(), new Uint8Array([1, 0, 1]));
+assert.deepEqual(exportedBits.toUint8Array(), exportedBits.toVec());
+assert.equal(exportedBits.toBitString(), '101');
+exportedBits.free();
 assert.equal(ck.integer(9007199254740993n), 9007199254740993n);
 // One numeric protocol witness, not a per-method validation inventory.
 assert.equal(ck.Element.fromAtomicNumber(6).symbol, 'C');

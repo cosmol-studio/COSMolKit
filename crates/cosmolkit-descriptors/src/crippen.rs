@@ -623,7 +623,7 @@ pub(crate) fn crippen_cold_kernel(
             source: crate::DescriptorSearchCause::Match(source),
         })?;
         for m in &matches {
-            let idx = m.atom_mapping[0];
+            let idx = m.atom_mapping[0].index();
             if atom_needed[idx / 64] & (1u64 << (idx % 64)) != 0 {
                 atom_needed[idx / 64] &= !(1u64 << (idx % 64));
                 logp_rows[idx] = row.logp;

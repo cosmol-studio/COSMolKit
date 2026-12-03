@@ -130,10 +130,10 @@ fn single_transform_application_uses_match_endpoint_order_and_unions_modified_se
     let candidate = kekulized(&source).expect("kekulize candidate");
     let transform = builtin_transform("1,3 (thio)keto/enol f");
     let matched = first_transform_match(&candidate, &transform);
-    let donor = AtomId::new(matched.atom_mapping[0]);
-    let acceptor = AtomId::new(*matched.atom_mapping.last().expect("acceptor"));
-    let retained_atom = AtomId::new(matched.atom_mapping[1]);
-    let retained_bond = BondId::new(matched.bond_mapping[0]);
+    let donor = matched.atom_mapping[0];
+    let acceptor = *matched.atom_mapping.last().expect("acceptor");
+    let retained_atom = matched.atom_mapping[1];
+    let retained_bond = matched.bond_mapping[0];
 
     let attempt = apply_single_transform(
         &source,
@@ -169,7 +169,7 @@ fn single_transform_application_uses_match_endpoint_order_and_unions_modified_se
         matched
             .bond_mapping
             .iter()
-            .all(|&bond| product.modified_bonds.contains(&BondId::new(bond)))
+            .all(|&bond| product.modified_bonds.contains(&bond))
     );
 }
 
@@ -249,11 +249,11 @@ fn single_transform_application_applies_source_ordered_charge_deltas() {
         panic!("isocyanide transform must produce a product");
     };
     assert_eq!(
-        product.tautomer.topology.atoms[matched.atom_mapping[0]].formal_charge(),
+        product.tautomer.topology.atoms[matched.atom_mapping[0].index()].formal_charge(),
         -1
     );
     assert_eq!(
-        product.tautomer.topology.atoms[matched.atom_mapping[1]].formal_charge(),
+        product.tautomer.topology.atoms[matched.atom_mapping[1].index()].formal_charge(),
         1
     );
     assert_eq!(product.canonical_smiles.as_bytes(), b"[C-]#[NH+]");
@@ -275,7 +275,6 @@ fn single_transform_application_records_bonds_changed_only_by_sanitization() {
                 .bond_mapping
                 .iter()
                 .copied()
-                .map(BondId::new)
                 .collect::<BTreeSet<_>>();
             let attempt = apply_single_transform(
                 &source,
@@ -505,8 +504,11 @@ fn single_transform_application_propagates_non_kekulize_sanitize_failures() {
     )
     .expect("construct focused transform");
     let matched = SubstructMatchResult {
-        atom_mapping: vec![0, 1],
-        bond_mapping: vec![0],
+        atom_mapping: vec![
+            cosmolkit_model::AtomId::new(0),
+            cosmolkit_model::AtomId::new(1),
+        ],
+        bond_mapping: vec![cosmolkit_model::BondId::new(0)],
     };
     let source_before = source.clone();
     let candidate_before = candidate.clone();
@@ -545,8 +547,14 @@ fn single_transform_application_rejects_invalid_mappings_without_mutating_inputs
         &candidate,
         &transform,
         &SubstructMatchResult {
-            atom_mapping: vec![0, 1],
-            bond_mapping: vec![0, 1],
+            atom_mapping: vec![
+                cosmolkit_model::AtomId::new(0),
+                cosmolkit_model::AtomId::new(1),
+            ],
+            bond_mapping: vec![
+                cosmolkit_model::BondId::new(0),
+                cosmolkit_model::BondId::new(1),
+            ],
         },
         &BTreeSet::new(),
         &BTreeSet::new(),

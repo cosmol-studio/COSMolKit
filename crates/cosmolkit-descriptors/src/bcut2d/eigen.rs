@@ -13,7 +13,8 @@
 //! Eigen 3.3.4's dynamic, real, column-major/lower self-adjoint solver path.
 //!
 //! Packet2d reductions are expressed as ordered scalar lanes on every target.
-//! This is the Eigen version installed by the Linux RDKit 2026.09.1 wheel build.
+//! The 2026.09.3 manylinux build retains this Eigen 3.3.4 solver; both BCUT
+//! and IPC reuse this private numerical owner.
 //! This preserves the fixed SSE2 reference path rather than choosing a new
 //! reduction order from the host's SIMD width. No Eigen ABI or dependency is used.
 //! Only eigenvalues are observable: construction and rotation of Q are omitted.
@@ -716,7 +717,7 @@ fn diagonalize(w: &mut Workspace) -> bool {
     true
 }
 
-pub(super) fn extrema(matrix: &[f64], w: &mut Workspace) -> Result<(f64, f64), DescriptorError> {
+fn compute(matrix: &[f64], w: &mut Workspace) {
     // Eigen❗✔️: ::compute(const EigenBase<InputType>& a_matrix, int options)
     // Eigen❗✔️: {
     // Eigen❗✔️:   check_template_parameters();
@@ -768,10 +769,11 @@ pub(super) fn extrema(matrix: &[f64], w: &mut Workspace) -> Result<(f64, f64), D
 
     let n = w.dimension;
     if n == 0 {
-        return Ok((0.0, 0.0));
+        return;
     }
     if n == 1 {
-        return Ok((matrix[0], matrix[0]));
+        w.diagonal[0] = matrix[0];
+        return;
     }
     for c in 0..n {
         for r in 0..n {
@@ -798,5 +800,39 @@ pub(super) fn extrema(matrix: &[f64], w: &mut Workspace) -> Result<(f64, f64), D
     for value in &mut w.diagonal {
         *value *= scale;
     }
-    Ok((w.diagonal[n - 1], w.diagonal[0]))
+}
+
+pub(super) fn extrema(matrix: &[f64], w: &mut Workspace) -> Result<(f64, f64), DescriptorError> {
+    compute(matrix, w);
+    Ok(if w.dimension == 0 {
+        (0.0, 0.0)
+    } else {
+        (w.diagonal[w.dimension - 1], w.diagonal[0])
+    })
+}
+
+/// Source dynamic/lower EigenvaluesOnly driver, shared by the two descriptors.
+/// The caller has already checked the dense matrix extent. As in the source,
+/// this returns the solver's eigenvalue buffer without changing its info policy.
+pub(crate) fn eigenvalues(matrix: &[f64], n: usize) -> Vec<f64> {
+    // RDKit✔️✔️:   if (n == 0) {
+    // RDKit✔️✔️:     return {};
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   Eigen::Map<Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic,
+    // RDKit✔️✔️:                            Eigen::RowMajor>>
+    // RDKit✔️✔️:       m(a.data(), n, n);
+    // RDKit✔️✔️:   Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> solver(
+    // RDKit✔️✔️:       m, Eigen::EigenvaluesOnly);
+    // RDKit✔️✔️:   const auto &ev = solver.eigenvalues();
+    // RDKit✔️✔️:   return std::vector<double>(ev.data(), ev.data() + n);
+    let mut workspace = Workspace {
+        dimension: n,
+        matrix: vec![0.0; matrix.len()],
+        diagonal: vec![0.0; n],
+        off_diagonal: vec![0.0; n.saturating_sub(1)],
+        reflector: vec![0.0; n],
+        update: vec![0.0; n],
+    };
+    compute(matrix, &mut workspace);
+    workspace.diagonal
 }

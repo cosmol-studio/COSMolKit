@@ -32,7 +32,9 @@ impl PainsMatch {
     /// Target atom indices in merged query atom order.
     #[wasm_bindgen(getter, js_name = atomMapping)]
     pub fn atom_mapping(&self) -> Result<tsify::Ts<crate::fields::IndexArray>, JsValue> {
-        Vec::<usize>::get(NativeField::owned(self.0.atom_mapping().to_vec()))
+        Vec::<usize>::get(NativeField::owned(
+            ck::AtomId::as_indices(self.0.atom_mapping()).to_vec(),
+        ))
     }
 }
 

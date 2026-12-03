@@ -24,28 +24,34 @@ crate::fields::value_array!(ck::MatchResult, MatchResults, "ReadonlyArray<MatchR
 impl MatchResult {
     #[wasm_bindgen(constructor)]
     pub fn new(
-        atom_mapping: <Vec<usize> as Field>::Input,
-        bond_mapping: <Vec<usize> as Field>::Input,
+        atom_mapping: <Vec<ck::AtomId> as Field>::Input,
+        bond_mapping: <Vec<ck::BondId> as Field>::Input,
     ) -> Result<Self, JsValue> {
         Ok(Self(ck::MatchResult::new(
-            Vec::<usize>::input(atom_mapping)?,
-            Vec::<usize>::input(bond_mapping)?,
+            Vec::<ck::AtomId>::input(atom_mapping)?,
+            Vec::<ck::BondId>::input(bond_mapping)?,
         )))
     }
     #[wasm_bindgen(getter,js_name=atomMapping)]
     pub fn atom_mapping(&self) -> Vec<usize> {
-        self.0.atom_mapping.clone()
+        ck::AtomId::as_indices(&self.0.atom_mapping).to_vec()
     }
     #[wasm_bindgen(getter,js_name=bondMapping)]
     pub fn bond_mapping(&self) -> Vec<usize> {
-        self.0.bond_mapping.clone()
+        ck::BondId::as_indices(&self.0.bond_mapping).to_vec()
     }
     #[wasm_bindgen(js_name=atomPairs)]
     pub fn atom_pairs(&self) -> Result<tsify::Ts<AtomPairs>, JsValue> {
-        AtomPairs(self.0.atom_pairs())
-            .into_ts()
-            .map_err(wasm_bindgen::JsError::from)
-            .map_err(Into::into)
+        AtomPairs(
+            self.0
+                .atom_pairs()
+                .into_iter()
+                .map(|(query, target)| (query.index(), target.index()))
+                .collect(),
+        )
+        .into_ts()
+        .map_err(wasm_bindgen::JsError::from)
+        .map_err(Into::into)
     }
 }
 #[wasm_bindgen]

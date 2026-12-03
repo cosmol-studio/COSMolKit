@@ -29,17 +29,17 @@ impl AlignmentAtomMap {
         reference_atom: Ts<input::IndexInput>,
     ) -> Result<Self, JsValue> {
         Ok(Self(ck::AlignmentAtomMap::new(
-            input::read(probe_atom)?,
-            input::read(reference_atom)?,
+            input::read::<usize>(probe_atom)?.into(),
+            input::read::<usize>(reference_atom)?.into(),
         )))
     }
     #[wasm_bindgen(getter,js_name=probeAtom)]
     pub fn probe_atom(&self) -> usize {
-        self.0.probe_atom
+        self.0.probe_atom.index()
     }
     #[wasm_bindgen(getter,js_name=referenceAtom)]
     pub fn reference_atom(&self) -> usize {
-        self.0.reference_atom
+        self.0.reference_atom.index()
     }
 }
 ck::__ck_configuration_AlignmentParameters!(

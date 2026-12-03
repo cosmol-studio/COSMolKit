@@ -546,8 +546,11 @@ mod tests {
 
     fn expansion_match(tag: usize) -> SubstructMatchResult {
         SubstructMatchResult {
-            atom_mapping: vec![tag, tag],
-            bond_mapping: vec![tag],
+            atom_mapping: vec![
+                cosmolkit_model::AtomId::new(tag),
+                cosmolkit_model::AtomId::new(tag),
+            ],
+            bond_mapping: vec![cosmolkit_model::BondId::new(tag)],
         }
     }
 
@@ -667,7 +670,7 @@ mod tests {
             },
             |_, _, matched, modified_atoms, modified_bonds, existing| {
                 applied += 1;
-                if matched.bond_mapping[0] == 0 {
+                if matched.bond_mapping[0].index() == 0 {
                     Ok::<_, &'static str>(expansion_product("z", 0))
                 } else {
                     assert!(existing(&"z".into()));

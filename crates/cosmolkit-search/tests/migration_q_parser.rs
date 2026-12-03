@@ -48,7 +48,7 @@ fn generic_a_and_as_follow_bracket_lexical_state_and_carrier_identity() {
         let graph = parse_source_case(smarts);
         assert_eq!(graph.num_atoms(), 1, "{smarts}");
         assert_atom(
-            graph.atom(0).expect("generic aromatic query atom"),
+            graph.atom(0.into()).expect("generic aromatic query atom"),
             smarts,
             QueryAtomIdentity::Element(Element::DUMMY),
             generic_a.clone(),
@@ -62,7 +62,9 @@ fn generic_a_and_as_follow_bracket_lexical_state_and_carrier_identity() {
     let bracketed_as = parse_source_case("[as]");
     assert_eq!(bracketed_as.num_atoms(), 1);
     assert_atom(
-        bracketed_as.atom(0).expect("single aromatic arsenic atom"),
+        bracketed_as
+            .atom(0.into())
+            .expect("single aromatic arsenic atom"),
         "[as]",
         QueryAtomIdentity::Element(Element::AS),
         arsenic_query,
@@ -72,13 +74,17 @@ fn generic_a_and_as_follow_bracket_lexical_state_and_carrier_identity() {
     let unbracketed_as = parse_source_case("as");
     assert_eq!(unbracketed_as.num_atoms(), 2);
     assert_atom(
-        unbracketed_as.atom(0).expect("generic aromatic prefix"),
+        unbracketed_as
+            .atom(0.into())
+            .expect("generic aromatic prefix"),
         "as",
         QueryAtomIdentity::Element(Element::DUMMY),
         generic_a,
     );
     assert_atom(
-        unbracketed_as.atom(1).expect("aromatic sulfur suffix"),
+        unbracketed_as
+            .atom(1.into())
+            .expect("aromatic sulfur suffix"),
         "as",
         QueryAtomIdentity::Element(Element::S),
         QueryNode::predicate(AtomQueryPredicate::AtomType {
@@ -167,7 +173,7 @@ fn q07a_element_numeric_and_wildcard_atoms_preserve_identity_and_origin() {
     for (smarts, atomic_number, predicate) in cases {
         let graph = parse_source_case(smarts);
         assert_eq!(graph.num_atoms(), 1, "{smarts}");
-        let atom = graph.atom(0).expect("one source atom");
+        let atom = graph.atom(0.into()).expect("one source atom");
         assert_eq!(
             atom.identity(),
             QueryAtomIdentity::from_atomic_number(atomic_number),
@@ -184,12 +190,12 @@ fn q07a_element_numeric_and_wildcard_atoms_preserve_identity_and_origin() {
     let numeric_zero = parse_source_case("[#0]");
     let wildcard = parse_source_case("*");
     assert_eq!(
-        numeric_zero.atom(0).unwrap().identity(),
-        wildcard.atom(0).unwrap().identity()
+        numeric_zero.atom(0.into()).unwrap().identity(),
+        wildcard.atom(0.into()).unwrap().identity()
     );
     assert_ne!(
-        numeric_zero.atom(0).unwrap().predicate(),
-        wildcard.atom(0).unwrap().predicate()
+        numeric_zero.atom(0.into()).unwrap().predicate(),
+        wildcard.atom(0.into()).unwrap().predicate()
     );
 }
 
@@ -269,7 +275,10 @@ fn q13_branch_stack_restores_attachment_and_rejects_invalid_branch_starts() {
         let graph = parse_source_case(smarts);
         assert_eq!((graph.num_atoms(), graph.num_bonds()), (4, 3), "{smarts}");
         let endpoints = (0..graph.num_bonds())
-            .map(|index| graph.bond(index).expect("branch bond").endpoints())
+            .map(|index| {
+                let (begin, end) = graph.bond(index.into()).expect("branch bond").endpoints();
+                (begin.index(), end.index())
+            })
             .collect::<Vec<_>>();
         assert_eq!(endpoints, expected_endpoints, "{smarts}");
     }
@@ -284,21 +293,21 @@ fn q13_branch_stack_restores_attachment_and_rejects_invalid_branch_starts() {
     );
     assert_eq!(
         explicit_branch_bond
-            .bond(0)
+            .bond(0.into())
             .expect("explicit branch bond")
             .endpoints(),
-        (0, 1)
+        (0.into(), 1.into())
     );
     assert_eq!(
-        explicit_branch_bond.bond(0).unwrap().bond().order(),
+        explicit_branch_bond.bond(0.into()).unwrap().bond().order(),
         BondOrder::Double
     );
     assert_eq!(
         explicit_branch_bond
-            .bond(1)
+            .bond(1.into())
             .expect("post-branch bond")
             .endpoints(),
-        (0, 2)
+        (0.into(), 2.into())
     );
 
     // smarts.yy requires atomd or bond_expr atomd immediately after the
@@ -337,7 +346,7 @@ fn q14_disconnected_components_keep_source_order_and_reject_dangling_tokens() {
     let source_order = (0..disconnected.num_atoms())
         .map(|index| {
             disconnected
-                .atom(index)
+                .atom(index.into())
                 .expect("source ordered component atom")
                 .atomic_number()
         })
@@ -354,13 +363,13 @@ fn q14_disconnected_components_keep_source_order_and_reject_dangling_tokens() {
     );
     assert_eq!(
         continued_component
-            .bond(0)
+            .bond(0.into())
             .expect("bond remains in the component after the separator")
             .endpoints(),
-        (1, 2)
+        (1.into(), 2.into())
     );
     assert_eq!(
-        continued_component.bond(0).unwrap().predicate(),
+        continued_component.bond(0.into()).unwrap().predicate(),
         &QueryNode::predicate(BondQueryPredicate::Order(BondOrder::Single))
     );
 
@@ -430,22 +439,31 @@ fn q15_ring_closures_follow_bookmark_order_priority_and_source_errors() {
     ] {
         let graph = parse_source_case(smarts);
         assert_eq!((graph.num_atoms(), graph.num_bonds()), (3, 3), "{smarts}");
-        let closure = graph.bond(2).expect("ring closure follows chain bonds");
-        assert_eq!(closure.endpoints(), endpoints, "{smarts}");
+        let closure = graph
+            .bond(2.into())
+            .expect("ring closure follows chain bonds");
+        assert_eq!(
+            closure.endpoints(),
+            (
+                cosmolkit_model::AtomId::new(endpoints.0),
+                cosmolkit_model::AtomId::new(endpoints.1)
+            ),
+            "{smarts}"
+        );
         assert_eq!(closure.bond().order(), order, "{smarts}");
         assert_eq!(closure.predicate(), &predicate, "{smarts}");
         assert!(!closure.predicate_is_carrier_derived(), "{smarts}");
     }
 
     let aliphatic_default = parse_source_case("C1CC1");
-    let aliphatic_closure = aliphatic_default.bond(2).expect("aliphatic closure");
-    assert_eq!(aliphatic_closure.endpoints(), (2, 0));
+    let aliphatic_closure = aliphatic_default.bond(2.into()).expect("aliphatic closure");
+    assert_eq!(aliphatic_closure.endpoints(), (2.into(), 0.into()));
     assert_eq!(aliphatic_closure.bond().order(), BondOrder::Single);
     assert_eq!(aliphatic_closure.predicate(), &single_or_aromatic);
 
     let aromatic_default = parse_source_case("c1cc1");
-    let aromatic_closure = aromatic_default.bond(2).expect("aromatic closure");
-    assert_eq!(aromatic_closure.endpoints(), (2, 0));
+    let aromatic_closure = aromatic_default.bond(2.into()).expect("aromatic closure");
+    assert_eq!(aromatic_closure.endpoints(), (2.into(), 0.into()));
     assert_eq!(aromatic_closure.bond().order(), BondOrder::Aromatic);
     assert_eq!(aromatic_closure.predicate(), &single_or_aromatic);
 
@@ -455,7 +473,7 @@ fn q15_ring_closures_follow_bookmark_order_priority_and_source_errors() {
     let endpoints = sorted_labels
         .bonds()
         .iter()
-        .map(|bond| bond.endpoints())
+        .map(|bond| (bond.begin().index(), bond.end().index()))
         .collect::<Vec<_>>();
     assert_eq!(endpoints, [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0), (4, 2)]);
 
@@ -463,7 +481,7 @@ fn q15_ring_closures_follow_bookmark_order_priority_and_source_errors() {
     let repeated_label = parse_source_case("C1CC1C1CC1");
     let closure_endpoints = repeated_label.bonds()[5..]
         .iter()
-        .map(|bond| bond.endpoints())
+        .map(|bond| (bond.begin().index(), bond.end().index()))
         .collect::<Vec<_>>();
     assert_eq!(closure_endpoints, [(2, 0), (5, 3)]);
 
@@ -518,8 +536,17 @@ fn q16_dative_endpoint_orientation_and_source_row_order() {
         (1, (1, 2), BondOrder::Single, &single),
         (2, (3, 2), BondOrder::Dative, &left),
     ] {
-        let bond = direct.bond(index).expect("source-ordered direct bond");
-        assert_eq!(bond.endpoints(), endpoints, "direct bond {index}");
+        let bond = direct
+            .bond(index.into())
+            .expect("source-ordered direct bond");
+        assert_eq!(
+            bond.endpoints(),
+            (
+                cosmolkit_model::AtomId::new(endpoints.0),
+                cosmolkit_model::AtomId::new(endpoints.1)
+            ),
+            "direct bond {index}"
+        );
         assert_eq!(bond.bond().order(), order, "direct bond {index}");
         assert_eq!(bond.predicate(), predicate, "direct bond {index}");
         assert!(!bond.predicate_is_carrier_derived(), "direct bond {index}");
@@ -530,15 +557,22 @@ fn q16_dative_endpoint_orientation_and_source_row_order() {
         let graph = parse_source_case(smarts);
         assert_eq!((graph.num_atoms(), graph.num_bonds()), (3, 2), "{smarts}");
         let branch_bond = graph
-            .bond(0)
+            .bond(0.into())
             .expect("branch dative row precedes continuation");
-        assert_eq!(branch_bond.endpoints(), endpoints, "{smarts}");
+        assert_eq!(
+            branch_bond.endpoints(),
+            (
+                cosmolkit_model::AtomId::new(endpoints.0),
+                cosmolkit_model::AtomId::new(endpoints.1)
+            ),
+            "{smarts}"
+        );
         assert_eq!(branch_bond.bond().order(), BondOrder::Dative, "{smarts}");
         assert_eq!(branch_bond.predicate(), predicate, "{smarts}");
         assert!(!branch_bond.predicate_is_carrier_derived(), "{smarts}");
 
-        let continuation = graph.bond(1).expect("post-branch continuation row");
-        assert_eq!(continuation.endpoints(), (0, 2), "{smarts}");
+        let continuation = graph.bond(1.into()).expect("post-branch continuation row");
+        assert_eq!(continuation.endpoints(), (0.into(), 2.into()), "{smarts}");
         assert_eq!(continuation.bond().order(), BondOrder::Single, "{smarts}");
         assert_eq!(
             continuation.predicate(),
@@ -572,7 +606,7 @@ fn q17_recursive_labels_follow_source_order_and_preserve_explicit_duplicates() {
         }
 
         for atom_index in 0..graph.num_atoms() {
-            let atom = graph.atom(atom_index).expect("query atom index");
+            let atom = graph.atom(atom_index.into()).expect("query atom index");
             visit(atom.predicate(), descend, serials);
         }
     }
@@ -617,31 +651,48 @@ fn q18_recursive_graph_ownership_root_errors_and_source_serial_limit() {
     // The recursive predicate owns its compiled inner graph. Source atom
     // insertion order supplies the graph root at index zero at each nesting.
     let graph = parse_source_case("[$([O;$([N])]-S)]");
-    let (outer_serial, outer_query) =
-        first_recursive_query(graph.atom(0).expect("recursive host atom").predicate())
-            .expect("owned outer recursive query graph");
+    let (outer_serial, outer_query) = first_recursive_query(
+        graph
+            .atom(0.into())
+            .expect("recursive host atom")
+            .predicate(),
+    )
+    .expect("owned outer recursive query graph");
     assert_eq!(outer_serial, 101);
     assert_eq!(outer_query.num_atoms(), 2);
     assert_eq!(
-        outer_query.atom(0).expect("source root atom").identity(),
+        outer_query
+            .atom(0.into())
+            .expect("source root atom")
+            .identity(),
         QueryAtomIdentity::Element(Element::O)
     );
     assert_eq!(
-        outer_query.atom(1).expect("source second atom").identity(),
+        outer_query
+            .atom(1.into())
+            .expect("source second atom")
+            .identity(),
         QueryAtomIdentity::Element(Element::S)
     );
     assert_eq!(
-        outer_query.bond(0).expect("source bond").endpoints(),
-        (0, 1)
+        outer_query.bond(0.into()).expect("source bond").endpoints(),
+        (0.into(), 1.into())
     );
 
-    let (inner_serial, inner_query) =
-        first_recursive_query(outer_query.atom(0).expect("inner root atom").predicate())
-            .expect("owned nested recursive query graph");
+    let (inner_serial, inner_query) = first_recursive_query(
+        outer_query
+            .atom(0.into())
+            .expect("inner root atom")
+            .predicate(),
+    )
+    .expect("owned nested recursive query graph");
     assert_eq!(inner_serial, 100);
     assert_eq!(inner_query.num_atoms(), 1);
     assert_eq!(
-        inner_query.atom(0).expect("nested source root").identity(),
+        inner_query
+            .atom(0.into())
+            .expect("nested source root")
+            .identity(),
         QueryAtomIdentity::Element(Element::N)
     );
 
@@ -657,7 +708,7 @@ fn q18_recursive_graph_ownership_root_errors_and_source_serial_limit() {
     let source_max = parse_source_case("[$(N)_2147483639]");
     let (max_serial, _) = first_recursive_query(
         source_max
-            .atom(0)
+            .atom(0.into())
             .expect("max serial host atom")
             .predicate(),
     )
@@ -704,7 +755,10 @@ fn q19_preprocessing_defaults_replacements_name_delimiter_and_malformed_input() 
     assert_eq!((graph.num_atoms(), graph.num_bonds()), (2, 1));
     for index in 0..2 {
         assert_eq!(
-            graph.atom(index).expect("replacement atom").identity(),
+            graph
+                .atom(index.into())
+                .expect("replacement atom")
+                .identity(),
             QueryAtomIdentity::Element(Element::C)
         );
     }
@@ -729,7 +783,9 @@ fn q19_preprocessing_defaults_replacements_name_delimiter_and_malformed_input() 
 fn q20_wrapper_cx_name_flags_and_error_order() {
     let valid_cx = parse_source_case("C |$label$| note");
     assert_eq!(
-        valid_cx.atom(0).and_then(|atom| atom.prop("atomLabel")),
+        valid_cx
+            .atom(0.into())
+            .and_then(|atom| atom.prop("atomLabel")),
         Some(&PropertyValue::String("label".into()))
     );
     assert_eq!(
@@ -745,7 +801,9 @@ fn q20_wrapper_cx_name_flags_and_error_order() {
     let no_name = parse_smarts("C |$label$| note", &no_name_params)
         .expect("parseName=false still applies valid CX records");
     assert_eq!(
-        no_name.atom(0).and_then(|atom| atom.prop("atomLabel")),
+        no_name
+            .atom(0.into())
+            .and_then(|atom| atom.prop("atomLabel")),
         Some(&PropertyValue::String("label".into()))
     );
     assert_eq!(
@@ -830,7 +888,7 @@ fn q20_lenient_cx_failure_retains_prior_record_effects() {
     // The pinned parser installs the label before parse_substitution fails;
     // its iterator remains at `x`, so the CX data prefix also includes `s:0:`.
     assert_eq!(
-        graph.atom(0).and_then(|atom| atom.prop("atomLabel")),
+        graph.atom(0.into()).and_then(|atom| atom.prop("atomLabel")),
         Some(&PropertyValue::String("label".into()))
     );
     assert_eq!(
@@ -851,11 +909,11 @@ fn q20_lenient_cx_lowering_failure_retains_record_effects_and_cursor() {
     let graph = parse_smarts("C-C |$label$ wU:0.0,1.0| ignored", &params)
         .expect("lenient lowering failure preserves earlier source mutations");
     assert_eq!(
-        graph.atom(0).and_then(|atom| atom.prop("atomLabel")),
+        graph.atom(0.into()).and_then(|atom| atom.prop("atomLabel")),
         Some(&PropertyValue::String("label".into()))
     );
-    let bond = graph.bond(0).expect("first wedge bond remains");
-    assert_eq!(bond.endpoints(), (0, 1));
+    let bond = graph.bond(0.into()).expect("first wedge bond remains");
+    assert_eq!(bond.endpoints(), (0.into(), 1.into()));
     assert_eq!(bond.bond().direction(), BondDirection::BeginWedge);
     assert_eq!(
         bond.bond().prop("_MolFileBondCfg"),
@@ -944,16 +1002,23 @@ fn q03_common_bond_tokens_keep_source_order_and_arrow_endpoints() {
     for (smarts, expected_order, expected_endpoints) in cases {
         let graph = parse_source_case(smarts);
         assert_eq!((graph.num_atoms(), graph.num_bonds()), (2, 1), "{smarts}");
-        let bond = graph.bond(0).expect("one source bond token");
+        let bond = graph.bond(0.into()).expect("one source bond token");
         assert_eq!(bond.bond().order(), expected_order, "{smarts}");
-        assert_eq!(bond.endpoints(), expected_endpoints, "{smarts}");
+        assert_eq!(
+            bond.endpoints(),
+            (
+                cosmolkit_model::AtomId::new(expected_endpoints.0),
+                cosmolkit_model::AtomId::new(expected_endpoints.1)
+            ),
+            "{smarts}"
+        );
     }
 
     // Flex's [\\]{1,2} rule emits one BOND_TOKEN for either spelling.
     // The one-token query carrier and direction are therefore identical.
     let one_backslash = parse_source_case(r"C\N");
     let two_backslashes = parse_source_case(r"C\\N");
-    assert_eq!(one_backslash.bond(0), two_backslashes.bond(0));
+    assert_eq!(one_backslash.bond(0.into()), two_backslashes.bond(0.into()));
 }
 
 #[test]
@@ -962,7 +1027,7 @@ fn q11_bond_boolean_precedence_preserves_left_carrier_and_direction() {
     // each expansion. The parser's adjacent bond_query reduction is also AND.
     let graph = parse_source_case("C-,:&=;@N");
     assert_eq!((graph.num_atoms(), graph.num_bonds()), (2, 1));
-    let bond = graph.bond(0).expect("one Boolean bond query");
+    let bond = graph.bond(0.into()).expect("one Boolean bond query");
     assert_eq!(
         bond.predicate(),
         &QueryNode::and(vec![
@@ -978,14 +1043,14 @@ fn q11_bond_boolean_precedence_preserves_left_carrier_and_direction() {
     );
     assert_eq!(bond.bond().order(), BondOrder::Single);
     assert_eq!(bond.bond().direction(), BondDirection::None);
-    assert_eq!(bond.endpoints(), (0, 1));
+    assert_eq!(bond.endpoints(), (0.into(), 1.into()));
     assert!(!bond.predicate_is_carrier_derived());
 
     // The slash lexer action supplies a single-or-aromatic predicate plus a
     // direction carrier. OR expansion keeps that first carrier when the
     // right-hand aromatic primitive is added.
     let directional = parse_source_case("C/,:N");
-    let directional_bond = directional.bond(0).expect("one directional OR bond");
+    let directional_bond = directional.bond(0.into()).expect("one directional OR bond");
     assert_eq!(
         directional_bond.predicate(),
         &QueryNode::or(vec![
@@ -1001,7 +1066,7 @@ fn q11_bond_boolean_precedence_preserves_left_carrier_and_direction() {
         directional_bond.bond().direction(),
         BondDirection::EndUpRight
     );
-    assert_eq!(directional_bond.endpoints(), (0, 1));
+    assert_eq!(directional_bond.endpoints(), (0.into(), 1.into()));
 
     for (smarts, expected) in [
         (
@@ -1014,7 +1079,7 @@ fn q11_bond_boolean_precedence_preserves_left_carrier_and_direction() {
         ),
     ] {
         let graph = parse_source_case(smarts);
-        let bond = graph.bond(0).expect("one negated bond query");
+        let bond = graph.bond(0.into()).expect("one negated bond query");
         assert_eq!(bond.predicate(), &expected, "{smarts}");
         assert_eq!(bond.bond().order(), BondOrder::Unspecified, "{smarts}");
         assert_eq!(bond.bond().direction(), BondDirection::None, "{smarts}");
@@ -1117,11 +1182,18 @@ fn q12_bond_primitive_predicates_keep_source_carrier_defaults() {
     for (smarts, expected_predicate, order, direction, endpoints) in cases {
         let graph = parse_source_case(smarts);
         assert_eq!((graph.num_atoms(), graph.num_bonds()), (2, 1), "{smarts}");
-        let bond = graph.bond(0).expect("one source bond primitive");
+        let bond = graph.bond(0.into()).expect("one source bond primitive");
         assert_eq!(bond.predicate(), &expected_predicate, "{smarts}");
         assert_eq!(bond.bond().order(), order, "{smarts}");
         assert_eq!(bond.bond().direction(), direction, "{smarts}");
-        assert_eq!(bond.endpoints(), endpoints, "{smarts}");
+        assert_eq!(
+            bond.endpoints(),
+            (
+                cosmolkit_model::AtomId::new(endpoints.0),
+                cosmolkit_model::AtomId::new(endpoints.1)
+            ),
+            "{smarts}"
+        );
         assert!(!bond.predicate_is_carrier_derived(), "{smarts}");
     }
 }
@@ -1272,16 +1344,16 @@ fn q05_number_tokens_preserve_zero_width_and_signed_source_limit() {
     let zero_then_one = parse_source_case("[R01]");
     let one_ring = parse_source_case("[R1]");
     assert_ne!(
-        ring.atom(0).unwrap().predicate(),
-        zero_rings.atom(0).unwrap().predicate()
+        ring.atom(0.into()).unwrap().predicate(),
+        zero_rings.atom(0.into()).unwrap().predicate()
     );
     assert_ne!(
-        zero_rings.atom(0).unwrap().predicate(),
-        zero_then_zero.atom(0).unwrap().predicate()
+        zero_rings.atom(0.into()).unwrap().predicate(),
+        zero_then_zero.atom(0.into()).unwrap().predicate()
     );
     assert_ne!(
-        zero_then_one.atom(0).unwrap().predicate(),
-        one_ring.atom(0).unwrap().predicate()
+        zero_then_one.atom(0.into()).unwrap().predicate(),
+        one_ring.atom(0.into()).unwrap().predicate()
     );
 
     // Each source [0] token reduces as a standalone number. The leading zero
@@ -1289,8 +1361,8 @@ fn q05_number_tokens_preserve_zero_width_and_signed_source_limit() {
     let zero_prefixed_carbon = parse_source_case("[012C]");
     let twelve_carbon = parse_source_case("[12C]");
     assert_ne!(
-        zero_prefixed_carbon.atom(0).unwrap().predicate(),
-        twelve_carbon.atom(0).unwrap().predicate()
+        zero_prefixed_carbon.atom(0.into()).unwrap().predicate(),
+        twelve_carbon.atom(0.into()).unwrap().predicate()
     );
 
     // The pinned int32 guard accepts 1,000,000,000 and 2,147,483,639, then
@@ -1301,7 +1373,7 @@ fn q05_number_tokens_preserve_zero_width_and_signed_source_limit() {
     ] {
         let graph = parse_source_case(smarts);
         assert_eq!(
-            graph.atom(0).unwrap().predicate(),
+            graph.atom(0.into()).unwrap().predicate(),
             &QueryNode::Predicate(AtomQueryPredicate::NumAtomRings(value)),
             "{smarts}"
         );
@@ -1336,13 +1408,13 @@ fn q07e_ring_primitives_keep_source_identity_full_targets_and_defaults() {
         ("[x0]", AtomQueryPredicate::RingBondCount(0), "[x0]"),
     ];
     let baseline_carrier = parse_source_case("[R]")
-        .atom(0)
+        .atom(0.into())
         .expect("default R query atom")
         .try_to_atom()
         .expect("default R carrier projection");
     for (smarts, predicate, expected_writer) in defaults {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("single ring query atom");
+        let atom = graph.atom(0.into()).expect("single ring query atom");
         assert_eq!(
             atom.predicate(),
             &QueryNode::Predicate(predicate),
@@ -1382,7 +1454,9 @@ fn q07e_ring_primitives_keep_source_identity_full_targets_and_defaults() {
             _ => unreachable!("fixed ring token table"),
         };
         let graph = parse_source_case(&smarts);
-        let atom = graph.atom(0).expect("single numeric ring query atom");
+        let atom = graph
+            .atom(0.into())
+            .expect("single numeric ring query atom");
         assert_eq!(
             atom.predicate(),
             &QueryNode::Predicate(predicate),
@@ -1477,7 +1551,7 @@ fn q07e_ring_primitives_keep_source_identity_full_targets_and_defaults() {
 #[test]
 fn q07e_ring_ranges_keep_source_query_classes_bounds_and_matching() {
     let baseline_carrier = parse_source_case("[R]")
-        .atom(0)
+        .atom(0.into())
         .expect("default R query atom")
         .try_to_atom()
         .expect("default R carrier projection");
@@ -1497,7 +1571,7 @@ fn q07e_ring_ranges_keep_source_query_classes_bounds_and_matching() {
                         expected_bounds: AtomRangeBounds,
                         expected_data_function: AtomRangeDataFunction| {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("single ring-range query atom");
+        let atom = graph.atom(0.into()).expect("single ring-range query atom");
         let QueryNode::Predicate(AtomQueryPredicate::Range(range)) = atom.predicate() else {
             panic!("{smarts} must lower to the generic range leaf");
         };
@@ -1511,7 +1585,7 @@ fn q07e_ring_ranges_keep_source_query_classes_bounds_and_matching() {
         assert_eq!(written, smarts, "{smarts}");
         let reparsed = parse_source_case(&written);
         assert_eq!(
-            reparsed.atom(0).unwrap().predicate(),
+            reparsed.atom(0.into()).unwrap().predicate(),
             atom.predicate(),
             "{smarts} source class and k data survive write/reparse"
         );
@@ -1700,13 +1774,13 @@ fn q07e_cx_ring_bond_lowering_keeps_exact_and_scan_targets_and_carrier() {
     }
 
     let baseline_carrier = parse_source_case("C")
-        .atom(0)
+        .atom(0.into())
         .expect("ordinary carbon query atom")
         .try_to_atom()
         .expect("ordinary carbon carrier");
     for (smarts, target) in [("C |rb:0:3|", 3), ("C |rb:0:*|", 0xDEAD_BEEF_u32 as i32)] {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("CX ring-bond query atom");
+        let atom = graph.atom(0.into()).expect("CX ring-bond query atom");
         assert!(
             contains_ring_bond_target(atom.predicate(), target),
             "{smarts}"
@@ -1750,13 +1824,13 @@ fn q08_atom_boolean_precedence_and_not_carrier_reductions() {
         ),
     ] {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("one Boolean-expression atom");
+        let atom = graph.atom(0.into()).expect("one Boolean-expression atom");
         assert_eq!(atom.predicate(), &expected, "{smarts}");
         assert!(!atom.predicate_is_carrier_derived(), "{smarts}");
     }
 
     let isotope_or = parse_source_case("[13C,N&O]");
-    let isotope_or_atom = isotope_or.atom(0).expect("OR-reduced isotope query");
+    let isotope_or_atom = isotope_or.atom(0.into()).expect("OR-reduced isotope query");
     assert_eq!(
         isotope_or_atom.predicate(),
         &QueryNode::or(vec![
@@ -1789,7 +1863,9 @@ fn q08_atom_boolean_precedence_and_not_carrier_reductions() {
     assert!(!isotope_or_atom.predicate_is_carrier_derived());
 
     let isotope_semi = parse_source_case("[13C;N,O]");
-    let isotope_semi_atom = isotope_semi.atom(0).expect("SEMI-reduced isotope query");
+    let isotope_semi_atom = isotope_semi
+        .atom(0.into())
+        .expect("SEMI-reduced isotope query");
     assert_eq!(
         isotope_semi_atom.predicate(),
         &QueryNode::and(vec![
@@ -1854,7 +1930,9 @@ fn q08_atom_boolean_precedence_and_not_carrier_reductions() {
                 base_predicate.clone()
             };
             let graph = parse_source_case(&smarts);
-            let atom = graph.atom(0).expect("one repeatedly negated query atom");
+            let atom = graph
+                .atom(0.into())
+                .expect("one repeatedly negated query atom");
             assert_eq!(atom.predicate(), &expected_predicate, "{smarts}");
             assert_eq!(
                 atom.identity(),
@@ -1898,7 +1976,10 @@ fn q06_range_bounds_cover_inclusive_open_ends_and_malformed_forms() {
         ("[D{-0}]", AtomRangeBounds::GreaterEqual(0)),
     ] {
         let graph = parse_source_case(smarts);
-        let predicate = graph.atom(0).expect("one range-query atom").predicate();
+        let predicate = graph
+            .atom(0.into())
+            .expect("one range-query atom")
+            .predicate();
         let QueryNode::Predicate(AtomQueryPredicate::Range(range)) = predicate else {
             panic!("{smarts} must produce an atom range predicate, got {predicate:?}");
         };
@@ -1963,7 +2044,9 @@ fn q07c_aromatic_flags_and_hybridization_tokens_keep_query_carriers_separate() {
         ),
     ] {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("one aromatic/aliphatic query atom");
+        let atom = graph
+            .atom(0.into())
+            .expect("one aromatic/aliphatic query atom");
         assert_eq!(
             atom.predicate(),
             &QueryNode::predicate(expected),
@@ -1986,7 +2069,7 @@ fn q07c_aromatic_flags_and_hybridization_tokens_keep_query_carriers_separate() {
         ("[^5]", Hybridization::Sp3d2),
     ] {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("one hybridization query atom");
+        let atom = graph.atom(0.into()).expect("one hybridization query atom");
         assert_eq!(
             atom.predicate(),
             &QueryNode::predicate(AtomQueryPredicate::HybridizationMatch(expected)),
@@ -2022,7 +2105,7 @@ fn q07d_degree_targets_keep_full_source_i32_and_default_carriers() {
         for (suffix, target) in targets {
             let smarts = format!("[{token}{suffix}]");
             let graph = parse_source_case(&smarts);
-            let atom = graph.atom(0).expect("one D/X/v query atom");
+            let atom = graph.atom(0.into()).expect("one D/X/v query atom");
             assert_eq!(
                 atom.predicate(),
                 &QueryNode::predicate(make_predicate(target)),
@@ -2064,7 +2147,9 @@ fn q07d_hydrogen_targets_keep_full_source_i32_and_narrow_carriers() {
     // HydrogenCount target while Atom::setNumExplicitHs(unsigned int) stores
     // into its independent uint8_t carrier.
     let implicit_default = parse_source_case("[h]");
-    let implicit_default_atom = implicit_default.atom(0).expect("one implicit-H query atom");
+    let implicit_default_atom = implicit_default
+        .atom(0.into())
+        .expect("one implicit-H query atom");
     assert_eq!(
         implicit_default_atom.predicate(),
         &QueryNode::predicate(AtomQueryPredicate::HasImplicitHydrogen)
@@ -2084,7 +2169,9 @@ fn q07d_hydrogen_targets_keep_full_source_i32_and_narrow_carriers() {
     ] {
         let smarts = format!("[h{suffix}]");
         let graph = parse_source_case(&smarts);
-        let atom = graph.atom(0).expect("one numbered implicit-H query atom");
+        let atom = graph
+            .atom(0.into())
+            .expect("one numbered implicit-H query atom");
         assert_eq!(
             atom.predicate(),
             &QueryNode::predicate(AtomQueryPredicate::ImplicitHydrogenCount(target)),
@@ -2106,7 +2193,9 @@ fn q07d_hydrogen_targets_keep_full_source_i32_and_narrow_carriers() {
     ] {
         let smarts = format!("[H{suffix}]");
         let graph = parse_source_case(&smarts);
-        let atom = graph.atom(0).expect("one numbered H-count query atom");
+        let atom = graph
+            .atom(0.into())
+            .expect("one numbered H-count query atom");
         assert_eq!(
             atom.predicate(),
             &QueryNode::predicate(AtomQueryPredicate::HydrogenCount(target)),
@@ -2128,7 +2217,9 @@ fn q07d_hydrogen_targets_keep_full_source_i32_and_narrow_carriers() {
     ] {
         let smarts = format!("[13H{suffix}]");
         let graph = parse_source_case(&smarts);
-        let atom = graph.atom(0).expect("one isotope-plus-H-count query atom");
+        let atom = graph
+            .atom(0.into())
+            .expect("one isotope-plus-H-count query atom");
         assert_eq!(
             atom.predicate(),
             &QueryNode::and(vec![
@@ -2149,7 +2240,7 @@ fn q07d_hydrogen_targets_keep_full_source_i32_and_narrow_carriers() {
     // bare [H] and [13H] use hydrogen_atom; ordinary [CH] uses H_TOKEN in a
     // point query and therefore has an HCount(1) target plus carrier writes.
     let bare_hydrogen = parse_source_case("[H]");
-    let bare_hydrogen_atom = bare_hydrogen.atom(0).expect("atomic hydrogen");
+    let bare_hydrogen_atom = bare_hydrogen.atom(0.into()).expect("atomic hydrogen");
     assert_eq!(
         bare_hydrogen_atom.predicate(),
         &QueryNode::predicate(AtomQueryPredicate::AtomicNumber(1))
@@ -2158,7 +2249,9 @@ fn q07d_hydrogen_targets_keep_full_source_i32_and_narrow_carriers() {
     assert!(!bare_hydrogen_atom.no_implicit());
 
     let isotopic_hydrogen = parse_source_case("[13H]");
-    let isotopic_hydrogen_atom = isotopic_hydrogen.atom(0).expect("isotopic atomic hydrogen");
+    let isotopic_hydrogen_atom = isotopic_hydrogen
+        .atom(0.into())
+        .expect("isotopic atomic hydrogen");
     assert_eq!(
         isotopic_hydrogen_atom.predicate(),
         &QueryNode::and(vec![
@@ -2170,7 +2263,9 @@ fn q07d_hydrogen_targets_keep_full_source_i32_and_narrow_carriers() {
     assert!(!isotopic_hydrogen_atom.no_implicit());
 
     let ordinary_hydrogen = parse_source_case("[CH]");
-    let ordinary_hydrogen_atom = ordinary_hydrogen.atom(0).expect("ordinary carbon H query");
+    let ordinary_hydrogen_atom = ordinary_hydrogen
+        .atom(0.into())
+        .expect("ordinary carbon H query");
     assert_eq!(
         ordinary_hydrogen_atom.predicate(),
         &QueryNode::and(vec![
@@ -2248,7 +2343,7 @@ fn q09_hydrogen_atom_and_h_count_forms_follow_distinct_source_reductions() {
     ];
     for (smarts, expected_predicate, isotope, formal_charge) in atomic_hydrogen_cases {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("one atomic-hydrogen query");
+        let atom = graph.atom(0.into()).expect("one atomic-hydrogen query");
         assert_eq!(
             atom.identity(),
             QueryAtomIdentity::from_atomic_number(1),
@@ -2281,7 +2376,7 @@ fn q09_hydrogen_atom_and_h_count_forms_follow_distinct_source_reductions() {
         ),
     ] {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("one numbered H-count query");
+        let atom = graph.atom(0.into()).expect("one numbered H-count query");
         assert_eq!(
             atom.identity(),
             QueryAtomIdentity::Element(Element::DUMMY),
@@ -2297,7 +2392,7 @@ fn q09_hydrogen_atom_and_h_count_forms_follow_distinct_source_reductions() {
 
     let carbon_hydrogen = parse_source_case("[CH]");
     let carbon_hydrogen_atom = carbon_hydrogen
-        .atom(0)
+        .atom(0.into())
         .expect("carbon with a hydrogen-count point query");
     assert_eq!(
         carbon_hydrogen_atom.predicate(),
@@ -2337,7 +2432,7 @@ fn q21_hydrogen_atom_and_count_queries_keep_source_classification() {
     let count_query = parse_smarts("[C][H1]", &merge_hs).expect("hydrogen-count query");
     assert_eq!(
         count_query
-            .atom(1)
+            .atom(1.into())
             .expect("hydrogen-count atom")
             .predicate(),
         &QueryNode::predicate(AtomQueryPredicate::HydrogenCount(1))
@@ -2346,7 +2441,7 @@ fn q21_hydrogen_atom_and_count_queries_keep_source_classification() {
         parse_smarts("[C][13H1]", &merge_hs).expect("isotopic hydrogen-count query");
     assert_eq!(
         isotope_count_query
-            .atom(1)
+            .atom(1.into())
             .expect("isotopic hydrogen-count atom")
             .isotope(),
         Some(13)
@@ -2363,7 +2458,10 @@ fn q21_hydrogens_found_through_or_queries_are_unmergeable() {
     let disjunction = parse_smarts("[C][#1,#17]", &merge_hs).expect("hydrogen OR query");
     assert_eq!(disjunction.num_atoms(), 2);
     assert!(matches!(
-        disjunction.atom(1).expect("hydrogen OR atom").predicate(),
+        disjunction
+            .atom(1.into())
+            .expect("hydrogen OR atom")
+            .predicate(),
         QueryNode::Or(_)
     ));
 
@@ -2372,7 +2470,7 @@ fn q21_hydrogens_found_through_or_queries_are_unmergeable() {
     assert_eq!(nested_disjunction.num_atoms(), 2);
     assert!(matches!(
         nested_disjunction
-            .atom(1)
+            .atom(1.into())
             .expect("nested hydrogen OR atom")
             .predicate(),
         QueryNode::And(children)
@@ -2390,7 +2488,10 @@ fn q21_recursive_smarts_hydrogen_predicates_are_not_atom_hydrogens() {
         .unwrap_or_else(|error| panic!("pinned recursive SMARTS: {error}"));
     assert_eq!(graph.num_atoms(), 2);
     assert!(matches!(
-        graph.atom(1).expect("recursive query atom").predicate(),
+        graph
+            .atom(1.into())
+            .expect("recursive query atom")
+            .predicate(),
         QueryNode::Predicate(AtomQueryPredicate::RecursiveSmarts(_))
     ));
 }
@@ -2406,7 +2507,7 @@ fn q22_nonrecursive_merge_counts_mapped_hydrogen_and_retains_isotope_by_default(
 
     assert_eq!(graph.num_atoms(), 2);
     assert_eq!(
-        graph.atom(0).expect("merged carbon").predicate(),
+        graph.atom(0.into()).expect("merged carbon").predicate(),
         &QueryNode::And(vec![
             QueryNode::And(vec![
                 QueryNode::predicate(AtomQueryPredicate::AtomType {
@@ -2424,7 +2525,7 @@ fn q22_nonrecursive_merge_counts_mapped_hydrogen_and_retains_isotope_by_default(
     );
     assert_eq!(
         graph
-            .atom(1)
+            .atom(1.into())
             .expect("isotopic hydrogen retained by default")
             .isotope(),
         Some(2)
@@ -2455,7 +2556,10 @@ fn q22_merge_hydrogen_neighbor_count_uses_source_unsigned_width() {
             ))),
         ]);
     }
-    assert_eq!(graph.atom(0).expect("merged carbon").predicate(), &expected);
+    assert_eq!(
+        graph.atom(0.into()).expect("merged carbon").predicate(),
+        &expected
+    );
 }
 
 #[test]
@@ -2466,7 +2570,7 @@ fn q23_recursive_query_hydrogen_merge_descends_without_aliasing_or_losing_serial
     // so capture all stored fields without invoking that semantic operation.
     let source_before = format!("{source:?}");
     let QueryNode::Predicate(AtomQueryPredicate::RecursiveSmarts(source_outer)) = source
-        .atom(0)
+        .atom(0.into())
         .expect("outer recursive SMARTS atom")
         .predicate()
     else {
@@ -2515,7 +2619,7 @@ fn q23_recursive_query_hydrogen_merge_descends_without_aliasing_or_losing_serial
     assert_eq!(format!("{source:?}"), source_before);
     assert_eq!(merged.num_atoms(), 1);
     let QueryNode::Predicate(AtomQueryPredicate::RecursiveSmarts(outer)) = merged
-        .atom(0)
+        .atom(0.into())
         .expect("merged outer recursive SMARTS atom")
         .predicate()
     else {
@@ -2533,7 +2637,7 @@ fn q23_recursive_query_hydrogen_merge_descends_without_aliasing_or_losing_serial
     assert_eq!(inner.atoms()[0].id(), AtomId::new(0));
     assert_eq!(inner.atoms()[1].id(), AtomId::new(1));
     assert_eq!(inner.bonds()[0].id(), BondId::new(0));
-    assert_eq!(inner.bonds()[0].endpoints(), (0, 1));
+    assert_eq!(inner.bonds()[0].endpoints(), (0.into(), 1.into()));
     assert_eq!(
         inner.atoms()[0].predicate(),
         &QueryNode::And(vec![
@@ -2582,7 +2686,7 @@ fn q24_direction_pairs_missing_neighbors_and_query_carrier_provenance() {
     ] {
         let graph = parse_source_case(smarts);
         assert_eq!((graph.num_atoms(), graph.num_bonds()), (4, 3), "{smarts}");
-        let double_bond = graph.bond(1).expect("central double bond");
+        let double_bond = graph.bond(1.into()).expect("central double bond");
         assert_eq!(double_bond.bond().order(), BondOrder::Double, "{smarts}");
         assert_eq!(double_bond.bond().stereo(), expected_stereo, "{smarts}");
         assert_eq!(
@@ -2597,12 +2701,12 @@ fn q24_direction_pairs_missing_neighbors_and_query_carrier_provenance() {
         );
         assert!(!double_bond.predicate_is_carrier_derived(), "{smarts}");
         assert_eq!(
-            graph.bond(0).unwrap().bond().direction(),
+            graph.bond(0.into()).unwrap().bond().direction(),
             BondDirection::EndUpRight,
             "{smarts}"
         );
         assert_eq!(
-            graph.bond(2).unwrap().bond().direction(),
+            graph.bond(2.into()).unwrap().bond().direction(),
             expected_end_direction,
             "{smarts}"
         );
@@ -2610,12 +2714,12 @@ fn q24_direction_pairs_missing_neighbors_and_query_carrier_provenance() {
 
     for (smarts, double_bond_index, directed_bond_index) in [("C=C/C", 0, 1), ("C/C=C", 1, 0)] {
         let graph = parse_source_case(smarts);
-        let double_bond = graph.bond(double_bond_index).expect("double bond");
+        let double_bond = graph.bond(double_bond_index.into()).expect("double bond");
         assert_eq!(double_bond.bond().stereo(), BondStereo::None, "{smarts}");
         assert_eq!(double_bond.bond().stereo_atoms(), None, "{smarts}");
         assert_eq!(
             graph
-                .bond(directed_bond_index)
+                .bond(directed_bond_index.into())
                 .expect("one directed neighbor")
                 .bond()
                 .direction(),
@@ -2628,7 +2732,7 @@ fn q24_direction_pairs_missing_neighbors_and_query_carrier_provenance() {
     // stereo and no slash direction exists; the finalizer clears its marker
     // while retaining the query bond predicate and CX stereo carrier.
     let cx_stereo = parse_source_case("FC=CF |c:1|");
-    let cx_double_bond = cx_stereo.bond(1).expect("CX double bond");
+    let cx_double_bond = cx_stereo.bond(1.into()).expect("CX double bond");
     assert_eq!(cx_double_bond.bond().stereo(), BondStereo::Cis);
     assert_eq!(
         cx_double_bond.bond().stereo_atoms(),
@@ -2664,7 +2768,7 @@ fn q25_chiral_permutation_boundaries_are_query_native_and_source_ordered() {
     for (smarts, expected_tag, expected_permutation) in valid {
         let graph = parse_source_case(smarts);
         assert_eq!(graph.num_atoms(), 1, "{smarts}");
-        let atom = graph.atom(0).expect("query atom");
+        let atom = graph.atom(0.into()).expect("query atom");
         assert_eq!(
             atom.identity(),
             QueryAtomIdentity::Element(Element::C),
@@ -2799,7 +2903,9 @@ fn q10_source_atom_carriers_compose_across_primitive_reductions() {
 
     for (smarts, expected_predicate, identity, aromatic, isotope, formal_charge) in cases {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("one composed primitive query atom");
+        let atom = graph
+            .atom(0.into())
+            .expect("one composed primitive query atom");
         assert_eq!(atom.predicate(), &expected_predicate, "{smarts}");
         assert_eq!(atom.identity(), identity, "{smarts}");
         assert_eq!(atom.is_aromatic(), aromatic, "{smarts}");
@@ -2823,7 +2929,9 @@ fn q07d_neighbor_targets_keep_full_source_i32_and_distinct_factories() {
     for (token, predicate) in defaults {
         let smarts = format!("[{token}]");
         let graph = parse_source_case(&smarts);
-        let atom = graph.atom(0).expect("one heteroatom-neighbor query atom");
+        let atom = graph
+            .atom(0.into())
+            .expect("one heteroatom-neighbor query atom");
         assert_eq!(
             atom.predicate(),
             &QueryNode::predicate(predicate),
@@ -2838,8 +2946,8 @@ fn q07d_neighbor_targets_keep_full_source_i32_and_distinct_factories() {
         assert!(!atom.predicate_is_carrier_derived(), "{smarts}");
     }
     assert_ne!(
-        parse_source_case("[z]").atom(0).unwrap().predicate(),
-        parse_source_case("[Z]").atom(0).unwrap().predicate()
+        parse_source_case("[z]").atom(0.into()).unwrap().predicate(),
+        parse_source_case("[Z]").atom(0.into()).unwrap().predicate()
     );
 
     let tokens: [(&str, fn(i32) -> AtomQueryPredicate); 2] = [
@@ -2856,7 +2964,9 @@ fn q07d_neighbor_targets_keep_full_source_i32_and_distinct_factories() {
         for (suffix, target) in targets {
             let smarts = format!("[{token}{suffix}]");
             let graph = parse_source_case(&smarts);
-            let atom = graph.atom(0).expect("one numbered neighbor query atom");
+            let atom = graph
+                .atom(0.into())
+                .expect("one numbered neighbor query atom");
             assert_eq!(
                 atom.predicate(),
                 &QueryNode::predicate(make_predicate(target)),
@@ -2913,7 +3023,7 @@ fn q07b_charge_targets_keep_full_i32_value_and_narrow_carrier() {
 
     for (smarts, atomic_number, target, carrier) in cases {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("one charge query atom");
+        let atom = graph.atom(0.into()).expect("one charge query atom");
         let atom_identity = if atomic_number == 1 {
             AtomQueryPredicate::AtomicNumber(1)
         } else {
@@ -2967,7 +3077,7 @@ fn q07b_isotope_targets_keep_i32_value_and_u16_carrier_projection() {
     ] {
         let carbon_smarts = format!("[{value}C]");
         let carbon = parse_source_case(&carbon_smarts);
-        let carbon_atom = carbon.atom(0).expect("isotopic carbon query");
+        let carbon_atom = carbon.atom(0.into()).expect("isotopic carbon query");
         assert_eq!(
             carbon_atom.predicate(),
             &QueryNode::and(vec![
@@ -2987,7 +3097,7 @@ fn q07b_isotope_targets_keep_i32_value_and_u16_carrier_projection() {
 
         let hydrogen_smarts = format!("[{value}H]");
         let hydrogen = parse_source_case(&hydrogen_smarts);
-        let hydrogen_atom = hydrogen.atom(0).expect("isotopic hydrogen query");
+        let hydrogen_atom = hydrogen.atom(0.into()).expect("isotopic hydrogen query");
         assert_eq!(
             hydrogen_atom.predicate(),
             &QueryNode::and(vec![
@@ -3010,7 +3120,7 @@ fn q07b_isotope_targets_keep_i32_value_and_u16_carrier_projection() {
     for value in [0, 65_535, 65_536, 65_537, 2_147_483_639] {
         let smarts = format!("[{value}]");
         let graph = parse_source_case(&smarts);
-        let atom = graph.atom(0).expect("standalone isotope query");
+        let atom = graph.atom(0.into()).expect("standalone isotope query");
         assert_eq!(
             atom.predicate(),
             &QueryNode::predicate(AtomQueryPredicate::Isotope(value)),
@@ -3062,7 +3172,7 @@ fn q07b_isotope_targets_keep_i32_value_and_u16_carrier_projection() {
     ];
     for (smarts, expected_predicate, atomic_number, aromatic) in source_forms {
         let graph = parse_source_case(smarts);
-        let atom = graph.atom(0).expect("numeric isotope query atom");
+        let atom = graph.atom(0.into()).expect("numeric isotope query atom");
         assert_eq!(atom.predicate(), &expected_predicate, "{smarts}");
         assert_eq!(atom.atomic_number(), atomic_number, "{smarts}");
         assert_eq!(atom.is_aromatic(), aromatic, "{smarts}");
@@ -3125,7 +3235,10 @@ fn q01_a_source_indexes_cover_ordinary_branches_disconnected_and_dative() {
     for (text, indexes) in [("C(N)O", vec![0, 1]), ("C.C-C", vec![0]), ("N<-C", vec![0])] {
         assert_eq!(q01_a_indexes(&q01_a_retained(text)), indexes, "{text}");
     }
-    assert_eq!(q01_a_retained("N<-C").bond(0).unwrap().endpoints(), (1, 0));
+    assert_eq!(
+        q01_a_retained("N<-C").bond(0.into()).unwrap().endpoints(),
+        (1.into(), 0.into())
+    );
 }
 
 #[test]
@@ -3149,7 +3262,7 @@ fn q01_a_recursive_queries_share_source_bond_counter() {
         let graph = q01_a_retained(text);
         assert_eq!(q01_a_indexes(&graph), indexes, "{text}");
         let QueryNode::Predicate(AtomQueryPredicate::RecursiveSmarts(recursive)) =
-            graph.atom(atom_index).unwrap().predicate()
+            graph.atom(atom_index.into()).unwrap().predicate()
         else {
             panic!("source recursive query")
         };
@@ -3161,10 +3274,19 @@ fn q01_a_recursive_queries_share_source_bond_counter() {
 fn q01_a_coordinate_consumers_resolve_ring_source_indexes() {
     for (record, order) in [("C:0.2", BondOrder::Dative), ("H:0.2", BondOrder::Hydrogen)] {
         let graph = q01_a_retained(&format!("C1CC1O |{record}|"));
-        assert_eq!(graph.bond(3).unwrap().bond().order(), order);
-        assert_eq!(graph.bond(3).unwrap().endpoints(), (0, 2));
-        assert_eq!(graph.bond(2).unwrap().bond().order(), BondOrder::Single);
-        assert_eq!(graph.bond(2).unwrap().endpoints(), (2, 3));
+        assert_eq!(graph.bond(3.into()).unwrap().bond().order(), order);
+        assert_eq!(
+            graph.bond(3.into()).unwrap().endpoints(),
+            (0.into(), 2.into())
+        );
+        assert_eq!(
+            graph.bond(2.into()).unwrap().bond().order(),
+            BondOrder::Single
+        );
+        assert_eq!(
+            graph.bond(2.into()).unwrap().endpoints(),
+            (2.into(), 3.into())
+        );
         assert_eq!(q01_a_indexes(&graph), [0, 1, 3, 2]);
     }
 }
@@ -3172,8 +3294,14 @@ fn q01_a_coordinate_consumers_resolve_ring_source_indexes() {
 #[test]
 fn q01_a_zero_consumers_resolve_ring_source_indexes() {
     let graph = q01_a_retained("C1CC1O |Z:2|");
-    assert_eq!(graph.bond(3).unwrap().bond().order(), BondOrder::Zero);
-    assert_eq!(graph.bond(2).unwrap().bond().order(), BondOrder::Single);
+    assert_eq!(
+        graph.bond(3.into()).unwrap().bond().order(),
+        BondOrder::Zero
+    );
+    assert_eq!(
+        graph.bond(2.into()).unwrap().bond().order(),
+        BondOrder::Single
+    );
     assert_eq!(q01_a_indexes(&graph), [0, 1, 3, 2]);
 }
 
@@ -3185,21 +3313,27 @@ fn q01_a_wedge_consumers_resolve_ring_source_indexes() {
         ("wD:0.2", BondDirection::BeginDash),
     ] {
         let graph = q01_a_retained(&format!("C1CC1O |{record}|"));
-        assert_eq!(graph.bond(3).unwrap().endpoints(), (0, 2));
-        assert_eq!(graph.bond(3).unwrap().bond().direction(), direction);
         assert_eq!(
-            graph.bond(2).unwrap().bond().direction(),
+            graph.bond(3.into()).unwrap().endpoints(),
+            (0.into(), 2.into())
+        );
+        assert_eq!(graph.bond(3.into()).unwrap().bond().direction(), direction);
+        assert_eq!(
+            graph.bond(2.into()).unwrap().bond().direction(),
             BondDirection::None
         );
         assert!(
             graph
-                .bond(3)
+                .bond(3.into())
                 .unwrap()
                 .bond()
                 .prop("_MolFileBondCfg")
                 .is_some()
         );
-        assert_eq!(graph.bond(2).unwrap().bond().prop("_MolFileBondCfg"), None);
+        assert_eq!(
+            graph.bond(2.into()).unwrap().bond().prop("_MolFileBondCfg"),
+            None
+        );
     }
 }
 
@@ -3211,13 +3345,19 @@ fn q01_a_double_stereo_consumers_resolve_ring_source_indexes() {
         ("ctu:2", BondStereo::Any),
     ] {
         let graph = q01_a_retained(&format!("C1CC=1O |{record}|"));
-        assert_eq!(graph.bond(3).unwrap().bond().order(), BondOrder::Double);
-        assert_eq!(graph.bond(3).unwrap().bond().stereo(), stereo);
         assert_eq!(
-            graph.bond(3).unwrap().bond().stereo_atoms(),
+            graph.bond(3.into()).unwrap().bond().order(),
+            BondOrder::Double
+        );
+        assert_eq!(graph.bond(3.into()).unwrap().bond().stereo(), stereo);
+        assert_eq!(
+            graph.bond(3.into()).unwrap().bond().stereo_atoms(),
             Some([AtomId::new(1), AtomId::new(1)])
         );
-        assert_eq!(graph.bond(2).unwrap().bond().stereo(), BondStereo::None);
+        assert_eq!(
+            graph.bond(2.into()).unwrap().bond().stereo(),
+            BondStereo::None
+        );
     }
 }
 
@@ -3229,7 +3369,7 @@ fn q01_a_missing_explicit_index_uses_source_fallback_and_out_of_window_skips() {
         // .6 uses idx-earlierRingBonds after the explicit-property scan.
         // No property is below zero, so this source hole resolves physical row 0.
         let graph = q01_a_retained(&format!("C-1CC-1O |{record}|"));
-        let bond = graph.bond(0).unwrap().bond();
+        let bond = graph.bond(0.into()).unwrap().bond();
         match record {
             "Z:0" => assert_eq!(bond.order(), BondOrder::Zero),
             "C:0.0" => assert_eq!(bond.order(), BondOrder::Dative),
@@ -3286,7 +3426,7 @@ fn q01_a_source_fallback_completes_both_modes_and_consumes_full_cursor() {
         let text = format!("C-1CC-1O |$kept$ {record}| suppressed");
         let graph = parse_smarts(&text, &params).unwrap();
         assert_eq!(
-            graph.atom(0).unwrap().prop("atomLabel"),
+            graph.atom(0.into()).unwrap().prop("atomLabel"),
             Some(&PropertyValue::String("kept".into()))
         );
         assert_eq!(graph.name().unwrap().map(fixture_text), Some("suppressed"));
@@ -3295,22 +3435,31 @@ fn q01_a_source_fallback_completes_both_modes_and_consumes_full_cursor() {
             Some(format!("|$kept$ {record}|").as_str())
         );
         match record {
-            "Z:1,0" => assert_eq!(graph.bond(0).unwrap().bond().order(), BondOrder::Zero),
-            "C:0.3,0.0" => assert_eq!(graph.bond(3).unwrap().bond().order(), BondOrder::Dative),
-            "H:0.3,0.0" => assert_eq!(graph.bond(3).unwrap().bond().order(), BondOrder::Hydrogen),
+            "Z:1,0" => assert_eq!(
+                graph.bond(0.into()).unwrap().bond().order(),
+                BondOrder::Zero
+            ),
+            "C:0.3,0.0" => assert_eq!(
+                graph.bond(3.into()).unwrap().bond().order(),
+                BondOrder::Dative
+            ),
+            "H:0.3,0.0" => assert_eq!(
+                graph.bond(3.into()).unwrap().bond().order(),
+                BondOrder::Hydrogen
+            ),
             "wU:0.3,0.0" => assert_eq!(
-                graph.bond(3).unwrap().bond().direction(),
+                graph.bond(3.into()).unwrap().bond().direction(),
                 BondDirection::BeginWedge
             ),
             "wD:0.3,0.0" => assert_eq!(
-                graph.bond(3).unwrap().bond().direction(),
+                graph.bond(3.into()).unwrap().bond().direction(),
                 BondDirection::BeginDash
             ),
             "w:0.3,0.0" => assert_eq!(
-                graph.bond(3).unwrap().bond().direction(),
+                graph.bond(3.into()).unwrap().bond().direction(),
                 BondDirection::Unknown
             ),
-            _ => assert!(graph.bond(0).unwrap().bond().stereo() != BondStereo::None),
+            _ => assert!(graph.bond(0.into()).unwrap().bond().stereo() != BondStereo::None),
         }
         let strict = parse_smarts(
             &text,
@@ -3345,7 +3494,10 @@ fn q01_a_detached_cx_lowerer_uses_same_source_lookup() {
     let parsed = cosmolkit_cx::parse_cx_extensions("|Z:0|").unwrap();
     cosmolkit_search::apply_cx_to_query_graph(&mut missing, &parsed)
         .expect(".6 falls back to physical row without explicit metadata");
-    assert_eq!(missing.bond(0).unwrap().bond().order(), BondOrder::Zero);
+    assert_eq!(
+        missing.bond(0.into()).unwrap().bond().order(),
+        BondOrder::Zero
+    );
 
     // Retain structural-error coverage: two earlier explicit slots make the
     // unsigned fallback subtraction wrap; it must never access a physical row.

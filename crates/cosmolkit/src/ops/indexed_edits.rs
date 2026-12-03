@@ -69,10 +69,54 @@ const GRAPH_DERIVED: DerivedState = DerivedState::VALENCE
 
 #[mol_op_body(with_atoms_renumbered, parts)]
 pub(crate) fn with_atoms_renumbered_impl(order: &[crate::AtomId]) -> Result<(), OperationError> {
-    parts.transform_mapped_blocks(|t, c, _p| {
-        core::renumber_atoms(t, c, order).map_err(OperationError::IndexedGraph)
+    let old_to_new = parts
+        .transform_mapped_blocks(|t, c, _p| {
+            core::renumber_atoms(t, c, order).map_err(OperationError::IndexedGraph)
+        })?
+        .atoms
+        .old_to_new
+        .clone();
+    let (rings, families) = parts.with_mutable_candidate_blocks(|topology, _, _, cache| {
+        // The mapped topology is already installed: the scoped checkout moves it
+        // rather than copying it a second time. Bond order/indices are unchanged.
+        let (rings, families) = cosmolkit_core::renumber_ring_state(
+            topology,
+            cache.valid_ring_info(),
+            cache
+                .valid_states()
+                .contains(DerivedState::RING_FAMILIES)
+                .then(|| cache.ring_family_info())
+                .flatten(),
+            &old_to_new,
+        )
+        .map_err(OperationError::Rings)?;
+        let present = (rings.is_some(), families.is_some());
+        if let Some(rings) = rings {
+            cache.install_ring_info(rings);
+        }
+        if let Some(families) = families {
+            cache.install_ring_family_info(families);
+        }
+        Ok(present)
     })?;
-    parts.clear_cache(GRAPH_DERIVED)?;
+    for (state, present) in [
+        (DerivedState::RINGS, rings),
+        (DerivedState::RING_FAMILIES, families),
+    ] {
+        if present {
+            parts.mark_cache_updated(state)?;
+        } else {
+            parts.clear_cache(state)?;
+        }
+    }
+    parts.clear_cache(
+        DerivedState::VALENCE
+            .union(DerivedState::AROMATICITY)
+            .union(DerivedState::STEREO)
+            .union(DerivedState::COORDINATES)
+            .union(DerivedState::DRAWING)
+            .union(DerivedState::FINGERPRINT),
+    )?;
     parts.apply_cip_policy()
 }
 
@@ -149,4 +193,145 @@ pub(crate) fn extract_subgraph_with_params_impl(
     parts.clear_cache(GRAPH_DERIVED)?;
     parts.apply_cip_policy()?;
     Ok(report)
+}
+
+#[cfg(all(test, feature = "cap-smiles", feature = "cap-rings"))]
+mod rdkit093_ring_tests {
+    use super::*;
+    use cosmolkit_core::{RingFindType, RingInfo, RingSearchParams};
+
+    #[test]
+    fn rdkit093_renumber_retains_ring_quality_and_rebuilds_families() {
+        // Renumber.cpp github #9629; identity also has to preserve initialized URFs.
+        let source = Molecule::from_smiles("C1CCN2CCCC2C1")
+            .unwrap()
+            .with_assigned_ring_families()
+            .unwrap();
+        let source_rows = source.derived_cache_runtime().valid_ring_info().unwrap();
+        for quality in [
+            RingFindType::Fast,
+            RingFindType::Sssr,
+            RingFindType::SymmSssr,
+        ] {
+            let mut input = source.clone();
+            let mut rows = RingInfo::new(quality, input.num_atoms(), input.num_bonds());
+            for (atoms, bonds) in source_rows
+                .atom_rings()
+                .iter()
+                .zip(source_rows.bond_rings())
+            {
+                rows.add_ring(
+                    &atoms.iter().map(|a| a.index()).collect::<Vec<_>>(),
+                    &bonds.iter().map(|b| b.index()).collect::<Vec<_>>(),
+                )
+                .unwrap();
+            }
+            let mut cache = input.derived_cache_runtime().clone();
+            cache.install_ring_info(rows.clone());
+            input = Molecule::from_runtime_parts(
+                input.topology_arc_runtime(),
+                input.coordinates_arc_runtime(),
+                input.properties_arc_runtime(),
+                std::sync::Arc::new(cache),
+            )
+            .unwrap();
+            for reverse in [false, true] {
+                let order = (0..input.num_atoms())
+                    .map(|i| {
+                        crate::AtomId::new(if reverse {
+                            input.num_atoms() - 1 - i
+                        } else {
+                            i
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                let output = input.with_atoms_renumbered(&order).unwrap();
+                let cache = output.derived_cache_runtime();
+                let actual = cache.valid_ring_info().unwrap();
+                assert_eq!(actual.find_type(), quality);
+                assert_eq!(actual.bond_rings(), rows.bond_rings());
+                for (old, new) in rows.atom_rings().iter().zip(actual.atom_rings()) {
+                    assert_eq!(
+                        *new,
+                        old.iter()
+                            .map(|a| crate::AtomId::new(if reverse {
+                                input.num_atoms() - 1 - a.index()
+                            } else {
+                                a.index()
+                            }))
+                            .collect::<Vec<_>>()
+                    );
+                }
+                let expected = cosmolkit_core::find_ring_families(
+                    output.topology(),
+                    &RingSearchParams::default(),
+                )
+                .unwrap();
+                assert_eq!(cache.ring_family_info().unwrap(), &expected);
+            }
+        }
+    }
+
+    #[test]
+    fn rdkit093_renumber_recovers_family_bond_selection() {
+        for order in [crate::BondOrder::Dative, crate::BondOrder::Hydrogen] {
+            let topology = crate::TopologyBlock::try_from_parts(
+                (0..4)
+                    .map(|i| {
+                        crate::Atom::from_spec(
+                            crate::AtomId::new(i),
+                            crate::AtomSpec::new(crate::Element::C),
+                        )
+                    })
+                    .collect(),
+                [(0, 1), (1, 2), (2, 3), (3, 0)]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (a, b))| {
+                        crate::Bond::from_spec(
+                            crate::BondId::new(i),
+                            crate::BondSpec::new(
+                                crate::AtomId::new(a),
+                                crate::AtomId::new(b),
+                                if i == 0 {
+                                    order
+                                } else {
+                                    crate::BondOrder::Single
+                                },
+                            ),
+                        )
+                    })
+                    .collect(),
+                Vec::new(),
+                Vec::new(),
+            )
+            .unwrap();
+            let params = RingSearchParams {
+                include_dative_bonds: true,
+                include_hydrogen_bonds: true,
+            };
+            let input = Molecule::from_parts(topology, Default::default(), Default::default())
+                .unwrap()
+                .with_assigned_ring_families_with_params(&params)
+                .unwrap();
+            let output = input
+                .with_atoms_renumbered(&[3, 2, 1, 0].map(crate::AtomId::new))
+                .unwrap();
+            let families = output.derived_cache_runtime().ring_family_info().unwrap();
+            assert_eq!(families.num_ring_families(), 1);
+            assert_eq!(
+                families,
+                &cosmolkit_core::find_ring_families(output.topology(), &params).unwrap()
+            );
+            let without = Molecule::from_parts(
+                input.topology().clone(),
+                Default::default(),
+                Default::default(),
+            )
+            .unwrap()
+            .with_atoms_renumbered(&[0, 1, 2, 3].map(crate::AtomId::new))
+            .unwrap();
+            assert!(without.derived_cache_runtime().ring_family_info().is_none());
+        }
+    }
 }

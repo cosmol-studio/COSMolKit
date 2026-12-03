@@ -227,12 +227,14 @@ fn polycyclic_chiral_hydrogen_preparation_matches_rdkit_regression() {
 
 #[test]
 fn generated_drawing_layout_matches_pinned_rdkit_coordinate_bits() {
-    // Independent native capture: RDKit 2026.09.1, fece8caa860bdf6c9c82bdb9253f22a0cf87150c.
+    // Independent native coordinates: RDKit 2026.09.3 release wheel.
+    // Fused-system/ring ordering changes the overlapping and canonical layouts.
     // PrepareMolForDrawing(kekulize=True, addChiralHs=True, wedgeBonds=True,
     // forceCoords=True) selects canonical orientation (MolDraw2DUtils.cpp).
     // These endpoints exercise the original rendering boundaries on ACTUAL
     // generated layouts; the owner's 48-cell regression checks every XY value.
-    // Native SVG: 300x300, prepareMolsBeforeDrawing=False. No oracle runs in tests.
+    // The SVG endpoints are CK renderer regressions at 300x300; the generated
+    // coordinate bits are the native reference. No oracle runs in tests.
     let cases: [(&str, &[(usize, [u64; 2])], &str); 4] = [
         (
             AROMATIC,
@@ -245,20 +247,20 @@ fn generated_drawing_layout_matches_pinned_rdkit_coordinate_bits() {
         (
             OVERLAPPING,
             &[
-                (4, [13831539710859547413, 4610839563589295723]),
-                (5, [13832707603999115181, 4599699880686433871]),
+                (4, [13832309700491204993, 4608024618402070285]),
+                (5, [13835698657043419293, 13803906092273940458]),
             ],
-            "<path class='bond-4 atom-4 atom-5' d='M 135.4,107.8 L 131.8,128.4'",
+            "<path class='bond-4 atom-4 atom-5' d='M 130.8,128.1 L 120.1,142.6'",
         ),
         (
             CANONICAL,
             &[
-                (0, [13835671506291116628, 13843217216364623430]),
-                (1, [13835632716909517512, 13841528477871995783]),
-                (2, [13838342353362249806, 13840520171656593139]),
-                (3, [13840564083172681700, 13841023575102803764]),
+                (0, [13822050638262986600, 13843586715123072519]),
+                (1, [4589612261711222752, 13841943571298145761]),
+                (2, [4609222908571969158, 13841293471527302969]),
+                (3, [4613338723269322758, 13842172377236589508]),
             ],
-            "<path class='bond-0 atom-0 atom-1' d='M 121.0,246.1 L 121.2,229.5'",
+            "<path class='bond-0 atom-0 atom-1' d='M 150.2,251.8 L 154.3,234.6'",
         ),
         (
             POLYCYCLIC,

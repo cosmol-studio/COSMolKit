@@ -104,7 +104,7 @@ pub enum QueryCompileError {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompiledQuery {
     query: QueryGraph,
-    atom_order: Vec<usize>,
+    atom_order: Vec<AtomId>,
     compiled_graph: matcher::CompiledQueryGraph,
 }
 
@@ -112,7 +112,10 @@ impl CompiledQuery {
     /// Compile a query graph into a deterministic plan.
     pub fn compile(query: QueryGraph) -> Result<Self, QueryCompileError> {
         let compiled_graph = matcher::compile_query_graph(&query);
-        let atom_order = matcher::compile_query_order_from_graph(&compiled_graph);
+        let atom_order = matcher::compile_query_order_from_graph(&compiled_graph)
+            .into_iter()
+            .map(AtomId::new)
+            .collect();
 
         Ok(Self {
             query,
@@ -127,7 +130,7 @@ impl CompiledQuery {
     }
 
     #[must_use]
-    pub fn atom_order(&self) -> &[usize] {
+    pub fn atom_order(&self) -> &[AtomId] {
         &self.atom_order
     }
 
@@ -278,8 +281,8 @@ impl<'a> QueryGraphOperator<'a> {
 /// A query-to-target mapping produced by a matcher.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MatchResult {
-    pub atom_mapping: Vec<usize>,
-    pub bond_mapping: Vec<usize>,
+    pub atom_mapping: Vec<AtomId>,
+    pub bond_mapping: Vec<BondId>,
 }
 
 impl MatchResult {
@@ -287,12 +290,17 @@ impl MatchResult {
     ///
     /// The dense mapping stores each target index at its query index.
     #[must_use]
-    pub fn atom_pairs(&self) -> Vec<(usize, usize)> {
-        self.atom_mapping.iter().copied().enumerate().collect()
+    pub fn atom_pairs(&self) -> Vec<(AtomId, AtomId)> {
+        self.atom_mapping
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(query, target)| (AtomId::new(query), target))
+            .collect()
     }
 
     #[must_use]
-    pub fn new(atom_mapping: Vec<usize>, bond_mapping: Vec<usize>) -> Self {
+    pub fn new(atom_mapping: Vec<AtomId>, bond_mapping: Vec<BondId>) -> Self {
         Self {
             atom_mapping,
             bond_mapping,
@@ -368,8 +376,15 @@ mod tests {
 
     #[test]
     fn match_result_atom_pairs_preserve_query_order() {
-        let result = MatchResult::new(vec![4, 1, 7], vec![2, 5]);
-        assert_eq!(result.atom_pairs(), vec![(0, 4), (1, 1), (2, 7)]);
+        let result = MatchResult::new(vec![4.into(), 1.into(), 7.into()], vec![2.into(), 5.into()]);
+        assert_eq!(
+            result.atom_pairs(),
+            vec![
+                (0.into(), 4.into()),
+                (1.into(), 1.into()),
+                (2.into(), 7.into())
+            ]
+        );
         assert!(MatchResult::new(vec![], vec![]).atom_pairs().is_empty());
     }
 
@@ -406,7 +421,7 @@ mod tests {
     #[test]
     fn compile_query_orders_constrained_atoms_first() {
         let plan = compile_query(&query()).unwrap();
-        assert_eq!(plan.atom_order(), &[1, 0, 2]);
+        assert_eq!(AtomId::as_indices(plan.atom_order()), &[1, 0, 2]);
         assert_eq!(plan.num_atoms(), 3);
         assert_eq!(plan.num_bonds(), 2);
     }
@@ -454,9 +469,21 @@ mod tests {
         };
         let matches = match_query(&query, &topology).unwrap();
         assert_eq!(matches.len(), 2);
-        assert!(matches.iter().any(|value| value.atom_mapping == [0, 1, 2]));
-        assert!(matches.iter().any(|value| value.atom_mapping == [3, 1, 2]));
-        assert!(matches.iter().all(|value| value.bond_mapping[1] == 1));
+        assert!(
+            matches
+                .iter()
+                .any(|value| AtomId::as_indices(&value.atom_mapping) == [0, 1, 2])
+        );
+        assert!(
+            matches
+                .iter()
+                .any(|value| AtomId::as_indices(&value.atom_mapping) == [3, 1, 2])
+        );
+        assert!(
+            matches
+                .iter()
+                .all(|value| value.bond_mapping[1] == 1.into())
+        );
     }
 
     #[test]
@@ -478,7 +505,7 @@ mod tests {
         };
         let plan = compile_query(&query).expect("compile");
         assert!(plan.matches(&topology).expect("match").is_empty());
-        assert_eq!(plan.atom_order(), &[1, 0, 2]);
+        assert_eq!(AtomId::as_indices(plan.atom_order()), &[1, 0, 2]);
     }
 
     #[test]

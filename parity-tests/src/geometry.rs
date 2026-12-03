@@ -268,13 +268,15 @@ fn coordgen_setup(m: &Molecule, p: &Json) -> Result<(Coordinate2DParams, Value)>
         "empty" => {}
         "first_two" => {
             for i in 0..2 {
-                params.coordinate_map.insert(i, [10.0 + i as f64, 10.0]);
+                params
+                    .coordinate_map
+                    .insert(i.into(), [10.0 + i as f64, 10.0]);
             }
         }
         "extra_only" => {
             params
                 .coordinate_map
-                .insert(m.num_atoms() + 7, [10.0, 10.0]);
+                .insert((m.num_atoms() + 7).into(), [10.0, 10.0]);
         }
         _ => return Err("unknown CoordGen map recipe".into()),
     }
@@ -296,7 +298,7 @@ fn coordgen_setup(m: &Molecule, p: &Json) -> Result<(Coordinate2DParams, Value)>
         params
             .coordinate_map
             .iter()
-            .map(|(&i, &xy)| Value::List(vec![Value::Int(i as i64), points(&[xy])]))
+            .map(|(&i, &xy)| Value::List(vec![Value::Int(i.index() as i64), points(&[xy])]))
             .collect(),
     );
     Ok((params, Value::List(vec![map_facts, template_facts])))
@@ -339,8 +341,8 @@ fn alignment(m: &Molecule, p: &Json) -> Result<Value> {
     let map = boolean(p, "explicit_map").then(|| {
         (0..m.num_atoms())
             .map(|i| AlignmentAtomMap {
-                probe_atom: i,
-                reference_atom: i,
+                probe_atom: i.into(),
+                reference_atom: i.into(),
             })
             .collect::<Vec<_>>()
     });
@@ -370,8 +372,8 @@ fn alignment(m: &Molecule, p: &Json) -> Result<Value> {
                     .iter()
                     .map(|a| {
                         Value::List(vec![
-                            Value::Int(a.probe_atom as i64),
-                            Value::Int(a.reference_atom as i64),
+                            Value::Int(a.probe_atom.index() as i64),
+                            Value::Int(a.reference_atom.index() as i64),
                         ])
                     })
                     .collect(),

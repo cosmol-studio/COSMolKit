@@ -86,10 +86,11 @@ impl QedProperties {
     }
 
     /// Compute a weighted QED score from the saved components.
+    /// Native C++ arithmetic can return infinity or NaN for overflow or zero-sum weights.
     pub fn score(&self, weights: &QedWeights) -> Result<f64, JsValue> {
-        weights.inner.read(|weights| {
-            self.0.score(*weights).map_err(QedScoreError::from_rust)
-        })?
+        weights
+            .inner
+            .read(|weights| self.0.score(*weights).map_err(QedScoreError::from_rust))?
     }
 }
 
@@ -148,20 +149,24 @@ impl QedDesirabilities {
 impl QedWeights {
     /// Default RDKit weights.
     pub fn mean() -> QedWeights {
-        Self { inner: crate::storage::NativeField::owned(ck::QedWeights::MEAN) }
+        Self {
+            inner: crate::storage::NativeField::owned(ck::QedWeights::MEAN),
+        }
     }
 
     /// RDKit's WEIGHT_MAX profile.
     pub fn max() -> QedWeights {
-        Self { inner: crate::storage::NativeField::owned(ck::QedWeights::MAX) }
+        Self {
+            inner: crate::storage::NativeField::owned(ck::QedWeights::MAX),
+        }
     }
 
     /// Equal weights (RDKit WEIGHT_NONE).
     pub fn unit() -> QedWeights {
-        Self { inner: crate::storage::NativeField::owned(ck::QedWeights::UNIT) }
+        Self {
+            inner: crate::storage::NativeField::owned(ck::QedWeights::UNIT),
+        }
     }
-
-
 }
 
 #[wasm_bindgen]

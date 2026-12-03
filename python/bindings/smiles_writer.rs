@@ -127,7 +127,11 @@ pub(crate) fn keywords(
     kekule: Option<bool>,
     canonical: Option<bool>,
     clean_stereo: Option<bool>,
-    rooted_at_atom: Option<usize>,
+    rooted_at_atom: Option<
+        crate::parameters::ContainerInput<
+            <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
     all_bonds_explicit: Option<bool>,
     all_hydrogens_explicit: Option<bool>,
     include_dative_bonds: Option<bool>,
@@ -140,7 +144,7 @@ pub(crate) fn keywords(
             kekule: kekule.unwrap_or(defaults.kekule),
             canonical: canonical.unwrap_or(defaults.canonical),
             clean_stereo: clean_stereo.unwrap_or(defaults.clean_stereo),
-            rooted_at_atom: rooted_at_atom.map(ck::AtomId::new),
+            rooted_at_atom: rooted_at_atom.map(|value| value.0),
             all_bonds_explicit: all_bonds_explicit.unwrap_or(defaults.all_bonds_explicit),
             all_hydrogens_explicit: all_hydrogens_explicit
                 .unwrap_or(defaults.all_hydrogens_explicit),

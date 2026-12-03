@@ -48,16 +48,24 @@ molecule_call!(
 
 pub(crate) fn call_keywords(
     py: Python<'_>,
-    from_atoms: Option<Vec<u32>>,
-    ignore_atoms: Option<Vec<u32>>,
+    from_atoms: Option<
+        crate::parameters::ContainerInput<
+            <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
+    ignore_atoms: Option<
+        crate::parameters::ContainerInput<
+            <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
     custom_atom_invariants: Option<Vec<u32>>,
     custom_bond_invariants: Option<Vec<u32>>,
 ) -> PyResult<crate::params::MorganCallParams> {
     crate::params::MorganCallParams::from_rust(
         py,
         ck::MorganCallParams::new(
-            from_atoms,
-            ignore_atoms,
+            from_atoms.map(|value| value.0),
+            ignore_atoms.map(|value| value.0),
             custom_atom_invariants,
             custom_bond_invariants,
         ),
@@ -324,7 +332,7 @@ mod tests {
                 recreated.inner.settings().params().unwrap(),
                 generator.borrow(py).inner.settings().params().unwrap()
             );
-            let call = call_keywords(py, Some(vec![0, 2]), None, None, None)?;
+            let call = call_keywords(py, Some(crate::parameters::ContainerInput(vec![0.into(), 2.into()])), None, None, None)?;
             let call = Py::new(py, call)?;
             let output = Py::new(
                 py,

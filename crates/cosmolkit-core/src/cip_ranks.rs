@@ -316,7 +316,7 @@ fn compute_bond_features(topology: &TopologyBlock) -> Result<BondFeatures, CipRa
                 if phosphorus_special_case {
                     1
                 } else {
-                    twice_bond_type(bond.id(), bond.order())?
+                    twice_bond_type(bond.order())
                 },
                 neighbor.atom_index,
             );
@@ -326,82 +326,14 @@ fn compute_bond_features(topology: &TopologyBlock) -> Result<BondFeatures, CipRa
     Ok(result)
 }
 
-fn twice_bond_type(bond: BondId, order: BondOrder) -> Result<u8, CipRankError> {
+fn twice_bond_type(order: BondOrder) -> u8 {
+    // RDKit Release_2026_09_3, GraphMol/Bond.cpp.
     // RDKit✔️✔️: uint8_t getTwiceBondType(const Bond &b) {
-    // RDKit✔️✔️:   switch (b.getBondType()) {
-    // RDKit✔️✔️:     case Bond::UNSPECIFIED:
-    // RDKit✔️✔️:     case Bond::IONIC:
-    // RDKit✔️✔️:     case Bond::ZERO:
-    // RDKit✔️✔️:       return 0;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::SINGLE:
-    // RDKit✔️✔️:       return 2;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::DOUBLE:
-    // RDKit✔️✔️:       return 4;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::TRIPLE:
-    // RDKit✔️✔️:       return 6;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::QUADRUPLE:
-    // RDKit✔️✔️:       return 8;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::QUINTUPLE:
-    // RDKit✔️✔️:       return 10;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::HEXTUPLE:
-    // RDKit✔️✔️:       return 12;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::ONEANDAHALF:
-    // RDKit✔️✔️:       return 3;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::TWOANDAHALF:
-    // RDKit✔️✔️:       return 5;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::THREEANDAHALF:
-    // RDKit✔️✔️:       return 7;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::FOURANDAHALF:
-    // RDKit✔️✔️:       return 9;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::FIVEANDAHALF:
-    // RDKit✔️✔️:       return 11;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::AROMATIC:
-    // RDKit✔️✔️:       return 3;
-    // RDKit✔️✔️:       break;
-    // RDKit✔️✔️:     case Bond::DATIVEONE:
-    // RDKit✔️✔️:       return 2;
-    // RDKit✔️✔️:       break;  // FIX: this should probably be different
-    // RDKit✔️✔️:     case Bond::DATIVE:
-    // RDKit✔️✔️:       return 2;
-    // RDKit✔️✔️:       break;  // FIX: again probably wrong
-    // RDKit✔️✔️:     case Bond::HYDROGEN:
-    // RDKit✔️✔️:       return 0;
-    // RDKit✔️✔️:       break;
-    // RDKit❌❌:     default:
-    // RDKit❌❌:       UNDER_CONSTRUCTION("Bad bond type");
-    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   return static_cast<uint8_t>(2.0 * b.getBondTypeAsDouble() + 0.01);
     // RDKit✔️✔️: }
-    match order {
-        BondOrder::Unspecified | BondOrder::Ionic | BondOrder::Zero => Ok(0),
-        BondOrder::Single | BondOrder::DativeOne | BondOrder::Dative => Ok(2),
-        BondOrder::Double => Ok(4),
-        BondOrder::Triple => Ok(6),
-        BondOrder::Quadruple => Ok(8),
-        BondOrder::Quintuple => Ok(10),
-        BondOrder::Hextuple => Ok(12),
-        BondOrder::OneAndHalf | BondOrder::Aromatic => Ok(3),
-        BondOrder::TwoAndHalf => Ok(5),
-        BondOrder::ThreeAndHalf => Ok(7),
-        BondOrder::FourAndHalf => Ok(9),
-        BondOrder::FiveAndHalf => Ok(11),
-        BondOrder::Hydrogen => Ok(0),
-        BondOrder::DativeLeft
-        | BondOrder::DativeRight
-        | BondOrder::ThreeCenter
-        | BondOrder::Other => Err(CipRankError::UnsupportedBondOrder { bond, order }),
-    }
+    // The shared conversion exhaustively covers the typed bond vocabulary;
+    // its range is 0..=6, so this narrowing is exact and cannot overflow.
+    (2.0 * crate::parser_stereo_order::bond_order_as_double(order) + 0.01) as u8
 }
 
 fn iterate_cip_ranks(
@@ -778,6 +710,38 @@ mod q05_tests {
 mod source_cached_getter_conditions {
     use super::*;
     use cosmolkit_model::{Atom, AtomSpec, Bond, BondSpec, Element};
+    #[test]
+    fn rdkit093_scalar_twice_bond_type_uses_complete_source_vocabulary() {
+        use BondOrder::*;
+        // Bond.cpp getBondTypeAsDouble/getTwiceBondType, Release_2026_09_3.
+        for (order, expected) in [
+            (Unspecified, 0),
+            (Single, 2),
+            (Double, 4),
+            (Triple, 6),
+            (Quadruple, 8),
+            (Quintuple, 10),
+            (Hextuple, 12),
+            (OneAndHalf, 3),
+            (TwoAndHalf, 5),
+            (ThreeAndHalf, 7),
+            (FourAndHalf, 9),
+            (FiveAndHalf, 11),
+            (Aromatic, 3),
+            (Ionic, 0),
+            (Hydrogen, 0),
+            (ThreeCenter, 0),
+            (DativeOne, 2),
+            (Dative, 2),
+            (DativeLeft, 2),
+            (DativeRight, 2),
+            (Other, 0),
+            (Zero, 0),
+        ] {
+            assert_eq!(twice_bond_type(order), expected, "{order:?}");
+        }
+    }
+
     #[test]
     fn actual_rank_refinement_reads_no_implicit_and_wrapped_source_fields() {
         let atoms = (0..2)

@@ -48,6 +48,35 @@ macro_rules! index_field {
 index_field!(ck::AtomId);
 index_field!(ck::BondId);
 
+impl crate::fields::Field for std::collections::BTreeMap<ck::AtomId, [f64; 2]> {
+    type Input = <std::collections::BTreeMap<usize, [f64; 2]> as crate::fields::Field>::Input;
+    type Output = <std::collections::BTreeMap<usize, [f64; 2]> as crate::fields::Field>::Output;
+    fn input(value: Self::Input) -> Result<Self, JsValue> {
+        <std::collections::BTreeMap<usize, [f64; 2]> as crate::fields::Field>::input(value).map(
+            |values| {
+                values
+                    .into_iter()
+                    .map(|(atom, point)| (ck::AtomId::new(atom), point))
+                    .collect()
+            },
+        )
+    }
+    fn decode(value: &JsValue) -> Result<Self, JsValue> {
+        Self::input(Ts::new_unchecked(value.clone()))
+    }
+    fn get(value: crate::storage::NativeField<Self>) -> Result<Self::Output, JsValue> {
+        let indices = value.read(|values| {
+            values
+                .iter()
+                .map(|(atom, &point)| (atom.index(), point))
+                .collect()
+        })?;
+        <std::collections::BTreeMap<usize, [f64; 2]> as crate::fields::Field>::get(
+            crate::storage::NativeField::owned(indices),
+        )
+    }
+}
+
 #[wasm_bindgen]
 #[derive(Clone)]
 pub struct Element(pub(crate) ck::Element);

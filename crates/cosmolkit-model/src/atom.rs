@@ -9,8 +9,26 @@ use cosmolkit_types::{ChiralTag, Element, Hybridization};
 use crate::PropertyValue;
 use crate::property_value::PropertyStore;
 
-/// Stable atom-table index.
+/// An atom-table index local to a molecule or query graph.
+///
+/// Canonical Rust index rules:
+///
+/// | Meaning | Rust type |
+/// | --- | --- |
+/// | An atom identifier | `AtomId` |
+/// | A bond identifier | [`crate::BondId`] |
+/// | Atom selections and matched target atoms | `Vec<AtomId>` or a borrowed slice |
+/// | Bond selections and matched target bonds | `Vec<BondId>` or a borrowed slice |
+/// | Counts, ordinary collection positions, matrix rows/columns | `usize` |
+/// | Fingerprint bit positions, hashes and invariant values | Their corresponding integer types |
+///
+/// The type distinguishes atoms from bonds; construction does not validate
+/// bounds or molecule identity. Topology edits may change indices: use the
+/// operation's topology mapping to translate between old and new index spaces.
+/// Source-format row numbers/bookmarks and private numerical scratch indices
+/// retain their own meaning. Python/JavaScript projections represent IDs as integers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(transparent)]
 pub struct AtomId(usize);
 
 impl AtomId {
@@ -22,6 +40,36 @@ impl AtomId {
     #[must_use]
     pub const fn index(self) -> usize {
         self.0
+    }
+
+    /// Explicitly view native atom indices as typed IDs without copying.
+    /// This packages their meaning; it does not validate bounds or ownership.
+    #[must_use]
+    pub fn from_indices(indices: &[usize]) -> &[Self] {
+        // SAFETY: repr(transparent) guarantees usize's layout and alignment.
+        // Every usize is a valid AtomId (new imposes no validity invariant).
+        // The immutable view retains the input's lifetime and element count.
+        unsafe { std::slice::from_raw_parts(indices.as_ptr().cast(), indices.len()) }
+    }
+
+    /// Borrow the stored indices without copying or losing their ordering.
+    #[must_use]
+    pub fn as_indices(ids: &[Self]) -> &[usize] {
+        // SAFETY: AtomId is transparent over usize, with identical layout;
+        // immutable borrowing preserves the allocation and reference lifetime.
+        unsafe { std::slice::from_raw_parts(ids.as_ptr().cast(), ids.len()) }
+    }
+}
+
+impl From<usize> for AtomId {
+    fn from(index: usize) -> Self {
+        Self::new(index)
+    }
+}
+
+impl From<AtomId> for usize {
+    fn from(id: AtomId) -> Self {
+        id.index()
     }
 }
 

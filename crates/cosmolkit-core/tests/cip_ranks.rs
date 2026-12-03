@@ -360,7 +360,7 @@ fn every_supported_bond_order_reaches_the_exact_multiplicity_table() {
 }
 
 #[test]
-fn every_unsupported_bond_order_reports_exact_bond_and_order() {
+fn source_defined_special_bond_orders_produce_complete_rank_rows() {
     for order in [
         BondOrder::DativeLeft,
         BondOrder::DativeRight,
@@ -370,10 +370,10 @@ fn every_unsupported_bond_order_reports_exact_bond_and_order() {
         let pair = carbon_topology(2, vec![bond(0, 0, 1, order)]);
         assert_eq!(
             assign_atom_cip_ranks(&pair, &zero_valence(2)),
-            Err(CipRankError::UnsupportedBondOrder {
-                bond: BondId::new(0),
-                order,
-            })
+            // 09.3 Bond::getTwiceBondType delegates to getBondTypeAsDouble:
+            // DativeLeft/Right are one; Other/ThreeCenter are zero.
+            // Neither type is an unsupported case, and the two carbons tie.
+            Ok(vec![0, 0])
         );
     }
 }

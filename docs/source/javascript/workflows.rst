@@ -123,7 +123,7 @@ pyridine. The similarly named ``frArn()`` (RDKit ``fr_ArN``) counts nitrogen
 functional groups attached to aromatic atoms, as in aniline.
 
 ``bertzCt()`` defaults to ``BertzMethod.NormalizeSignedZero``. To retain the
-pinned RDKit/NumPy signed-zero behavior, pass ``ck.BertzMethod.RdkitCompatible``
+pinned RDKit signed-zero behavior, pass ``ck.BertzMethod.RdkitCompatible``
 as its fourth argument, for example
 ``mol.bertzCt(undefined, distances, false, ck.BertzMethod.RdkitCompatible)``.
 For default distances and cutoff, use
@@ -156,17 +156,15 @@ weights, give the ``ck.QedWeights`` constructor an object with all eight fields.
 Preset fields are writable too: ``maxWeights.mw = 0.8`` changes the weights
 used by the next ``properties.score(maxWeights)`` call.
 
-If a component's desirability calculation overflows, the eight properties
-remain available. The detached ``desirabilities()`` and ``score()`` methods
-throw ``QedScoreError`` with the component name in ``error.details.field``.
-With ``qed()``, the component name is in ``error.cause.details.field``.
-When the weights sum to zero, ``score()`` reports ``ZeroWeightSum`` and
-``error.details.field`` is ``undefined``. If the final score exponential
-overflows, that field is ``"QED"``.
+``desirabilities()`` retains the standalone ADS helper's checked arithmetic:
+overflow throws ``QedScoreError`` with the component in ``error.details.field``.
+``score()`` and ``qed()`` follow RDKit 2026.09.3's native C++ scoring instead;
+their arithmetic can return infinity or NaN, including for zero-sum custom
+weights, without throwing overflow or zero-weight errors.
 
-Use ``saScoreLegacy()`` to match RDKit 2026.09.2's Contrib score with
+Use ``saScoreLegacy()`` to match RDKit 2026.09.3's Contrib score with
 legacy stereo perception enabled. Use ``saScoreCore()`` to match the
-native C++ score added after that release. On an empty molecule, the legacy
+native C++ score at revision ``9fe653b8``. On an empty molecule, the legacy
 method returns ``undefined`` and the core method throws ``SaScoreReadError``.
 
 ``gasteigerCharges()`` and ``estateIndices()`` return results in atom order.
@@ -201,7 +199,7 @@ the same Rust algorithm:
    const chain = ck.Molecule.fromSmiles("C".repeat(120));
    try {
      console.log(chain.avgIpcWithMethod(ck.IpcMethod.ExactPolynomial));
-     // 3.7592685780108055; chain.avgIpc() uses the pinned RDKit 2026.09.2 algorithm.
+     // 3.7592685780108055; chain.avgIpc() uses the pinned RDKit 2026.09.3 algorithm.
    } finally {
      chain.free();
    }
@@ -616,7 +614,7 @@ PAINS screening
 
 .. code-block:: javascript
 
-   console.log(mol.hasPains()); // All 480 RDKit 2026.09.2 rules.
+   console.log(mol.hasPains()); // All 480 RDKit 2026.09.3 rules.
    const hits = mol.painsMatches({families: [ck.PainsFamily.A, ck.PainsFamily.B]});
    for (const hit of hits) {
        console.log(hit.family, hit.name, hit.atomMapping);

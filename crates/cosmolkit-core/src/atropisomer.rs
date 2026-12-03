@@ -2081,10 +2081,10 @@ impl SourceStereoGroupGraph for cosmolkit_model::QueryGraph {
         self.num_bonds()
     }
     fn source_atom_id(&self, index: usize) -> Option<AtomId> {
-        self.atom(index).map(|atom| atom.id())
+        self.atom(AtomId::new(index)).map(|atom| atom.id())
     }
     fn source_bond(&self, index: usize) -> Option<&Bond> {
-        self.bond(index).map(|bond| bond.bond())
+        self.bond(BondId::new(index)).map(|bond| bond.bond())
     }
     fn source_adjacent_bonds(&self, index: usize) -> Option<impl Iterator<Item = BondId>> {
         self.adjacency()

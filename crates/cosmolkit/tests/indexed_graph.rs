@@ -107,7 +107,10 @@ fn ranks_are_source_indexed_and_fragment_masks_are_explicit() {
         .unwrap();
     assert_eq!(
         fragment,
-        [10, 10, 8, 12, 12, 8, 5, -1, -1, 5, -1, -1, 5, -1]
+        // 2026.09.3 new_canon.cpp rankWithFunctor counts ring memberships
+        // by atom ID and obtains partition sizes through atoms[i].index.
+        // The corrected special-symmetry trigger separates these ring atoms.
+        [10, 10, 8, 12, 13, 9, 5, -1, -1, 5, -1, -1, 5, -1]
     );
 }
 
@@ -772,7 +775,7 @@ fn raw_valence_ranking_and_stored_hydrogen_queries_use_the_current_graph() {
     let m = Molecule::from_smiles_with_params("[H]CC", &raw).unwrap();
     for (include, expected) in [(false, vec![b(1)]), (true, vec![b(0), b(1)])] {
         let p = SubgraphEnumerationParams {
-            rooted_at_atom: Some(1),
+            rooted_at_atom: Some(cosmolkit_model::AtomId::new(1)),
             use_hydrogens: include,
         };
         assert_eq!(
@@ -792,7 +795,7 @@ fn raw_valence_ranking_and_stored_hydrogen_queries_use_the_current_graph() {
         m.paths_of_length_with_params(
             0,
             &PathEnumerationParams {
-                rooted_at_atom: Some(3),
+                rooted_at_atom: Some(cosmolkit_model::AtomId::new(3)),
                 ..Default::default()
             }
         )

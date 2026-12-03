@@ -284,8 +284,8 @@ macro_rules! numbered_peoe_bins {
 impl Molecule {
     /// Total information content of the current binary molecular graph.
     ///
-    /// Reads topology only and follows RDKit 2026.09.1's floating-point
-    /// characteristic-polynomial recurrence, including nonfinite results.
+    /// Reads topology only and follows RDKit 2026.09.3's symmetric Eigen
+    /// expansion of the characteristic polynomial, including nonfinite results.
     #[cfg(feature = "cap-descriptors")]
     pub fn ipc(&self) -> Result<f64, cosmolkit_descriptors::IpcError> {
         cosmolkit_descriptors::ipc(self.topology())
@@ -320,9 +320,9 @@ impl Molecule {
 
     /// Total information content using a borrowed distance-matrix override.
     ///
-    /// Every entry equal to one supplies a directed adjacency entry;
-    /// a diagonal one supplies a loop. The square matrix dimension must
-    /// equal the current atom count.
+    /// Entries equal to one supply adjacency entries; a diagonal one supplies
+    /// a loop. The symmetric solver reads the lower triangle only, matching
+    /// RDKit 2026.09.3. The square dimension must equal the current atom count.
     #[cfg(feature = "cap-descriptors")]
     pub fn ipc_with_distance_matrix(
         &self,
@@ -3645,16 +3645,16 @@ impl Molecule {
     }
 
     /// Bertz complexity with explicit cutoff, optional distance matrix and
-    /// force setting. The cutoff is a slice stop on each sorted distance row.
+    /// force setting. The cutoff limits entries from each sorted distance row.
     ///
     /// When `force` is true, ignore the supplied matrix and compute
     /// bond-order distances. Otherwise, use the supplied matrix (one row
     /// and column per atom) or compute unweighted distances.
     /// `NormalizeSignedZero` treats both signs of zero as the same distance;
-    /// `RdkitCompatible` preserves the fixed RDKit/NumPy symmetry keys.
+    /// `RdkitCompatible` preserves the pinned RDKit C++ symmetry keys.
     pub fn bertz_ct_with_params(
         &self,
-        cutoff: isize,
+        cutoff: u32,
         distance_matrix: Option<&[Vec<f64>]>,
         force: bool,
         method: crate::BertzMethod,

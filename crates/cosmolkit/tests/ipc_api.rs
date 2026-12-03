@@ -42,7 +42,7 @@ fn default_graph_uses_all_vertices_and_needs_no_preparation() {
             .unwrap();
         assert_eq!(
             (edited.ipc().unwrap(), edited.avg_ipc().unwrap()),
-            (2.0, 1.0)
+            (1.9999999999999996, 1.0)
         );
     }
     let oxygen = Molecule::from_smiles("O").unwrap();
@@ -50,7 +50,7 @@ fn default_graph_uses_all_vertices_and_needs_no_preparation() {
     let two_edges = Molecule::from_smiles("CC.CC").unwrap();
     assert_eq!(
         (two_edges.ipc().unwrap(), two_edges.avg_ipc().unwrap()),
-        (6.0, 1.5)
+        (5.999999999999998, 1.5000000000000002)
     );
 }
 
@@ -58,16 +58,9 @@ fn default_graph_uses_all_vertices_and_needs_no_preparation() {
 #[test]
 fn path_information_uses_the_released_eigenvalue_polynomial() {
     let mol = Molecule::from_smiles("CCCC").unwrap();
-    // RDKit 2026.09.2 Graphs.py eigenvalue expansion, fixed NumPy 2.5.3
-    // single-thread OpenBLAS build: retain the actual rounding residue.
-    assert_eq!(
-        mol.ipc().unwrap().to_bits(),
-        6.854752972273358_f64.to_bits()
-    );
-    assert_eq!(
-        mol.avg_ipc().unwrap().to_bits(),
-        1.3709505944546712_f64.to_bits()
-    );
+    // RDKit 2026.09.3 native Eigen 3.3.4 expansion: preserve its exact residues.
+    assert_eq!(mol.ipc().unwrap().to_bits(), 0x401b6b445cf84ad0_u64);
+    assert_eq!(mol.avg_ipc().unwrap().to_bits(), 0x3ff5ef69e3f9d56e_u64);
 }
 
 #[cfg(feature = "descriptors")]
@@ -85,7 +78,7 @@ fn borrowed_matrices_replace_the_current_graph_without_changing_it() {
         )
     };
 
-    assert_eq!(mol.ipc().unwrap(), 2.0);
+    assert_eq!(mol.ipc().unwrap().to_bits(), 0x3ffffffffffffffe);
     assert_eq!(score((&other).into()), (0.0, 0.0));
     assert_eq!(
         score([vec![0.0, 1.0], vec![0.0, 0.0]].as_slice().into()),
@@ -93,10 +86,10 @@ fn borrowed_matrices_replace_the_current_graph_without_changing_it() {
     );
     assert_eq!(
         score([vec![0.0, f64::NAN], vec![1.0, 0.0]].as_slice().into()),
-        (0.0, 0.0)
+        (1.9999999999999996, 1.0)
     );
     assert_eq!(score((&other).into()), (0.0, 0.0));
-    assert_eq!(mol.ipc().unwrap(), 2.0);
+    assert_eq!(mol.ipc().unwrap().to_bits(), 0x3ffffffffffffffe);
 
     let carbon = Molecule::from_smiles("C").unwrap();
     assert_eq!(

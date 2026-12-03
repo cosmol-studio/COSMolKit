@@ -41,7 +41,10 @@ fn pinned_scalar_properties_match_the_source_string_projection() {
             };
             let matched = try_get_substruct_matches_with_params(&target, &query, &params).unwrap();
             assert_eq!(matched.len(), 1, "value={value:?}, reverse={reverse}");
-            assert_eq!(matched[0].atom_mapping, vec![0]);
+            assert_eq!(
+                cosmolkit_model::AtomId::as_indices(&matched[0].atom_mapping),
+                vec![0]
+            );
             let mut mismatch = query.clone();
             mismatch.atoms_mut()[0]
                 .set_prop("probe", "different")

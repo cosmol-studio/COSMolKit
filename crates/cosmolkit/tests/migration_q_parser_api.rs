@@ -173,7 +173,7 @@ mod enabled {
             ("[#119]", 119, Q::Predicate(A::AtomicNumber(119))),
         ] {
             let graph = parse(text);
-            let atom = graph.atom(0).unwrap();
+            let atom = graph.atom(0.into()).unwrap();
             assert_eq!(
                 atom.identity(),
                 QueryAtomIdentity::from_atomic_number(number)
@@ -182,7 +182,7 @@ mod enabled {
             assert!(!atom.predicate_is_carrier_derived());
         }
         let graph = parse("[13CH2+:7]");
-        let atom = graph.atom(0).unwrap();
+        let atom = graph.atom(0.into()).unwrap();
         assert_eq!(
             atom.predicate(),
             &Q::And(vec![
@@ -199,7 +199,7 @@ mod enabled {
         assert_eq!(atom.explicit_hydrogens(), 2);
         assert_eq!(atom.atom_map(), Some(7));
         assert_eq!(
-            parse("[#6,#7;!H0]").atom(0).unwrap().predicate(),
+            parse("[#6,#7;!H0]").atom(0.into()).unwrap().predicate(),
             &Q::And(vec![
                 Q::Or(vec![
                     Q::Predicate(A::AtomicNumber(6)),
@@ -209,7 +209,7 @@ mod enabled {
             ])
         );
         assert_eq!(
-            parse("[D{2-4}]").atom(0).unwrap().predicate(),
+            parse("[D{2-4}]").atom(0.into()).unwrap().predicate(),
             &Q::Predicate(A::Range(AtomRangeQuery::new(
                 AtomRangeBounds::Inclusive {
                     lower: 2,
@@ -229,7 +229,7 @@ mod enabled {
             branch
                 .bonds()
                 .iter()
-                .map(|bond| bond.endpoints())
+                .map(|bond| (bond.begin().index(), bond.end().index()))
                 .collect::<Vec<_>>(),
             [(0, 1), (0, 2)]
         );
@@ -237,15 +237,21 @@ mod enabled {
         assert_eq!(
             ring.bonds()
                 .iter()
-                .map(|bond| bond.endpoints())
+                .map(|bond| (bond.begin().index(), bond.end().index()))
                 .collect::<Vec<_>>(),
             [(0, 1), (1, 2), (2, 0)]
         );
         let dative = parse("N<-C");
-        assert_eq!(dative.bond(0).unwrap().endpoints(), (1, 0));
-        assert_eq!(dative.bond(0).unwrap().bond().order(), BondOrder::Dative);
         assert_eq!(
-            dative.bond(0).unwrap().predicate(),
+            dative.bond(0.into()).unwrap().endpoints(),
+            (1.into(), 0.into())
+        );
+        assert_eq!(
+            dative.bond(0.into()).unwrap().bond().order(),
+            BondOrder::Dative
+        );
+        assert_eq!(
+            dative.bond(0.into()).unwrap().predicate(),
             &Q::Predicate(B::Order(BondOrder::Dative))
         );
         for (text, predicate) in [
@@ -254,7 +260,7 @@ mod enabled {
             ("C@C", B::IsInRing(true)),
         ] {
             assert_eq!(
-                parse(text).bond(0).unwrap().predicate(),
+                parse(text).bond(0.into()).unwrap().predicate(),
                 &Q::Predicate(predicate)
             );
         }
@@ -263,7 +269,7 @@ mod enabled {
     #[test]
     fn recursive_ids_and_graphs_remain_owned() {
         let graph = parse("[$(C),$(C),$(N)_7]");
-        let Q::Or(children) = graph.atom(0).unwrap().predicate() else {
+        let Q::Or(children) = graph.atom(0.into()).unwrap().predicate() else {
             panic!("ordered recursive OR")
         };
         assert_eq!(
@@ -306,7 +312,7 @@ mod enabled {
             recursive[0]
                 .query_graph()
                 .unwrap()
-                .atom(0)
+                .atom(0.into())
                 .unwrap()
                 .predicate(),
             &atom_type(6, false)
@@ -343,7 +349,7 @@ mod enabled {
         let text = "C |$label$| note";
         let graph = parse(text);
         assert_eq!(
-            graph.atom(0).unwrap().prop("atomLabel"),
+            graph.atom(0.into()).unwrap().prop("atomLabel"),
             Some(&PropertyValue::String("label".into()))
         );
         assert_eq!(
@@ -382,7 +388,7 @@ mod enabled {
             graph.name().unwrap().map(fixture_text),
             Some("|$label$| note")
         );
-        assert_eq!(graph.atom(0).unwrap().prop("atomLabel"), None);
+        assert_eq!(graph.atom(0.into()).unwrap().prop("atomLabel"), None);
         assert!(matches!(
             parse_smarts("C |sense|", &Default::default()),
             Err(SmartsParseError::CxSmiles(_))
@@ -410,7 +416,7 @@ mod enabled {
             );
             assert_eq!(graph.name().unwrap().map(fixture_text), None);
             assert_eq!(
-                graph.atom(0).unwrap().prop("atomLabel"),
+                graph.atom(0.into()).unwrap().prop("atomLabel"),
                 label
                     .map(|value| PropertyValue::String(value.into()))
                     .as_ref()
@@ -422,7 +428,7 @@ mod enabled {
             Some(&PropertyValue::String("|$label$ wU:0.0,1.0".into()))
         );
         assert_eq!(
-            graph.bond(0).unwrap().bond().direction(),
+            graph.bond(0.into()).unwrap().bond().direction(),
             cosmolkit::BondDirection::BeginWedge
         );
         assert_eq!(graph.name().unwrap().map(fixture_text), None);
@@ -437,7 +443,7 @@ mod enabled {
         let graph = parse_smarts("[C]([H])([H:0])([2H])", &params).unwrap();
         assert_eq!((graph.num_atoms(), graph.num_bonds()), (2, 1));
         assert_eq!(
-            graph.atom(0).unwrap().predicate(),
+            graph.atom(0.into()).unwrap().predicate(),
             // QueryAtom::expandQuery creates a binary AND on each call;
             // MolOps::mergeQueryHs does not flatten the preceding query.
             &Q::And(vec![
@@ -448,15 +454,19 @@ mod enabled {
                 Q::Not(Box::new(Q::Predicate(A::HydrogenCount(1))))
             ])
         );
-        assert_eq!(graph.atom(1).unwrap().isotope(), Some(2));
-        assert_eq!(graph.atom(1).unwrap().id(), AtomId::new(1));
-        assert_eq!(graph.bond(0).unwrap().id(), BondId::new(0));
-        assert_eq!(graph.bond(0).unwrap().endpoints(), (0, 1));
+        assert_eq!(graph.atom(1.into()).unwrap().isotope(), Some(2));
+        assert_eq!(graph.atom(1.into()).unwrap().id(), AtomId::new(1));
+        assert_eq!(graph.bond(0.into()).unwrap().id(), BondId::new(0));
+        assert_eq!(
+            graph.bond(0.into()).unwrap().endpoints(),
+            (0.into(), 1.into())
+        );
         #[cfg(feature = "runtime-invariants")]
         graph.validate().unwrap();
         assert_eq!(parse_smarts("[C][#1,#17]", &params).unwrap().num_atoms(), 2);
         let recursive = parse_smarts("[$([C][H])_7]", &params).unwrap();
-        let Q::Predicate(A::RecursiveSmarts(leaf)) = recursive.atom(0).unwrap().predicate() else {
+        let Q::Predicate(A::RecursiveSmarts(leaf)) = recursive.atom(0.into()).unwrap().predicate()
+        else {
             panic!("recursive query")
         };
         assert_eq!(leaf.serial_number(), 7);
@@ -470,7 +480,7 @@ mod enabled {
             ("C/C=C\\C", BondStereo::Cis),
         ] {
             let graph = parse(text);
-            let bond = graph.bond(1).unwrap().bond();
+            let bond = graph.bond(1.into()).unwrap().bond();
             assert_eq!(bond.stereo(), stereo);
             assert_eq!(bond.stereo_atoms(), Some([AtomId::new(0), AtomId::new(3)]));
         }
@@ -497,20 +507,24 @@ mod enabled {
         };
         let graph = parse_smarts("CC.O", &params).unwrap();
         assert_eq!(
-            graph.atom(0).unwrap().prop("_SmilesStart"),
+            graph.atom(0.into()).unwrap().prop("_SmilesStart"),
             Some(&PropertyValue::Int(1))
         );
         assert_eq!(
-            graph.atom(2).unwrap().prop("_SmilesStart"),
+            graph.atom(2.into()).unwrap().prop("_SmilesStart"),
             Some(&PropertyValue::Int(1))
         );
         assert_eq!(
-            graph.bond(0).unwrap().bond().prop("_unspecifiedOrder"),
+            graph
+                .bond(0.into())
+                .unwrap()
+                .bond()
+                .prop("_unspecifiedOrder"),
             Some(&PropertyValue::Int(1))
         );
         assert!(
             graph
-                .bond(0)
+                .bond(0.into())
                 .unwrap()
                 .bond()
                 .prop("_cxsmilesBondIdx")
@@ -547,7 +561,7 @@ mod enabled {
             ("*C |$_AP3$|", None),
         ] {
             assert_eq!(
-                parse(text).atom(0).unwrap().prop("_fromAttchpt"),
+                parse(text).atom(0.into()).unwrap().prop("_fromAttchpt"),
                 value.map(PropertyValue::Int).as_ref(),
                 "{text}"
             );
@@ -555,7 +569,10 @@ mod enabled {
         // types.h spells the common property value _fromAttchpt.
         // Retain the old literal as an explicit absence check.
         for text in ["* |$_AP1$|", "* |$_AP2$|"] {
-            assert_eq!(parse(text).atom(0).unwrap().prop("_fromAttachPoint"), None);
+            assert_eq!(
+                parse(text).atom(0.into()).unwrap().prop("_fromAttachPoint"),
+                None
+            );
         }
         let params = SmartsParseParams {
             skip_cleanup: true,
@@ -564,7 +581,7 @@ mod enabled {
         assert_eq!(
             parse_smarts("*C |$_AP1$|", &params)
                 .unwrap()
-                .atom(0)
+                .atom(0.into())
                 .unwrap()
                 .prop("_fromAttchpt"),
             None
@@ -576,10 +593,22 @@ mod enabled {
         // smarts.yy allocates closing-ring parse index 2 before the oxygen
         // bond. CloseMolRings appends the ring at final bond row 3.
         let graph = parse("C1CC1O |Z:2|");
-        assert_eq!(graph.bond(2).unwrap().endpoints(), (2, 3));
-        assert_eq!(graph.bond(2).unwrap().bond().order(), BondOrder::Single);
-        assert_eq!(graph.bond(3).unwrap().endpoints(), (2, 0));
-        assert_eq!(graph.bond(3).unwrap().bond().order(), BondOrder::Zero);
+        assert_eq!(
+            graph.bond(2.into()).unwrap().endpoints(),
+            (2.into(), 3.into())
+        );
+        assert_eq!(
+            graph.bond(2.into()).unwrap().bond().order(),
+            BondOrder::Single
+        );
+        assert_eq!(
+            graph.bond(3.into()).unwrap().endpoints(),
+            (2.into(), 0.into())
+        );
+        assert_eq!(
+            graph.bond(3.into()).unwrap().bond().order(),
+            BondOrder::Zero
+        );
     }
 
     #[test]
@@ -587,22 +616,25 @@ mod enabled {
         // AdjustAtomChiralityFlags / Canon::chiralAtomNeedsTagInversion: initial
         // explicit H and ring-order permutations contribute distinct swaps.
         assert_eq!(
-            parse("[C@](Cl)(F)C").atom(0).unwrap().chiral_tag(),
+            parse("[C@](Cl)(F)C").atom(0.into()).unwrap().chiral_tag(),
             ChiralTag::TetrahedralCcw
         );
         assert_eq!(
-            parse("[C@H](Cl)(F)C").atom(0).unwrap().chiral_tag(),
+            parse("[C@H](Cl)(F)C").atom(0.into()).unwrap().chiral_tag(),
             ChiralTag::TetrahedralCw
         );
         assert_eq!(
-            parse("F[C@]1(Br)I.Cl1").atom(1).unwrap().chiral_tag(),
+            parse("F[C@]1(Br)I.Cl1")
+                .atom(1.into())
+                .unwrap()
+                .chiral_tag(),
             // GetBondOrdering = [0,3,1,2], storage = [0,1,2,3]: two swaps.
             // Degree four prevents the additional inversion. Keep original
             // input/assertion and correct its source-inconsistent expected tag.
             ChiralTag::TetrahedralCcw
         );
         assert_eq!(
-            parse("F[C@H]1CCCC1").atom(1).unwrap().chiral_tag(),
+            parse("F[C@H]1CCCC1").atom(1.into()).unwrap().chiral_tag(),
             ChiralTag::TetrahedralCw
         );
     }

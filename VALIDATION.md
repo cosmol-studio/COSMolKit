@@ -4,6 +4,66 @@ This document is the single record of measured validation coverage. Each
 section names the tested COSMolKit and reference versions; counts apply to
 that section, independently of the version shown by the current API docs.
 
+## RDKit 2026.09.3 source upgrade
+
+The source target is `2b54009e0b381fa12447402412dd0701d16f8138`.
+The [source-diff inventory](dev/source_provenance/rdkit_2026_09_2_to_2026_09_3.md)
+records all 62 upstream commits, 190 changed paths and owner implementation
+receipts. The RDKit submodule, development wheel and canonical reference
+manifest now point to this release. Fixed Haswell settings and exact non-NaN
+comparisons remain unchanged.
+
+Before the later public-API additions, the upgrade workspace command exited 0:
+10,719 passed, 0 failed,
+84 existing ignored tests. It retained strict runtime contracts and the parity
+package exclusion, with unoptimized debug-disabled profiles and the repository
+Python environment. This includes real-layout privacy checks. Earlier failures
+and their source-backed corrections are retained in the inventory.
+
+Python stub, type, registry and fixed protocol checks passed; existing pytest
+reported 2568 passed and 37 skipped. WASM registry, seven protocol groups,
+TypeScript 5.8.3 and all ten existing preset compilations passed. Standalone
+transforms strict compilation and nine core feature-selection cases passed.
+These checks establish binding/feature integration, not chemical parity.
+
+The complete 152-record small selection plus registered fixed BIO/special
+inputs completed all 150 non-exempt tasks: 183049 values and 15901 source errors
+matched, with zero mismatches, crashes or undefined outcomes. One embedding
+case timed out on both sides and remains unavailable, not a pass. Report:
+`parity-tests/reports/run-u5lEr1/`.
+
+All 70 descriptor tasks on the existing 22-record boundary corpus completed
+with 3334 matching values, 10 matching source errors and zero mismatches or
+unavailable outcomes: `parity-tests/reports/run-kgxPgp/`. QED component counts
+are projected exactly to the new native double tuple; finite comparisons are
+unchanged. Initial failed receipts are retained in the source inventory.
+
+Full 5k comparison completed all 150 non-exempt tasks, including the independent
+fixed BIO/special inputs: 6415505 matching values, 8230 matching source errors,
+zero mismatches, crashes or undefined outcomes. There were 48 timeout cases:
+40 in embedding, seven in r-BRICS decomposition and one in BRICS decomposition.
+Embedding timed out 31 times in CK and 37 times in the reference, with overlap;
+timeouts are unavailable comparisons, not matches. Report:
+`parity-tests/reports/run-EVLrx5/`. Preparation and comparison both exited 0;
+the unchanged runner records timeouts separately from its exit status.
+
+The original million-input selection completed on 2026-12-03: ten original
+100k batches, all 93 selected tasks, 930/930 task/batch comparisons, with no
+missing or duplicate jobs. It matched 1,178,631,324 values and 1,368,676 source
+errors; mismatches, timeouts, crashes and undefined outcomes were all zero.
+Every retained reference manifest identifies RDKit 2026.09.3 and the fixed
+Haswell backend. Matching source errors are reported separately from successful
+values. This result covers the selected tasks and their default profiles, not
+all 150 tasks exercised by the 5k run.
+
+The million run used the frozen comparison executable SHA-256
+`6e4f62d3ff502b19b7c5cf451eb07a5d189e20d9e972f5e76bd33d4159867ddb`.
+Later PropertyText/Fingerprint/DenseMatrix accessors and typed AtomId/BondId
+API/projection changes were validated separately; the million run was not
+rerun after those changes. Verified matching reference payloads were removed
+under the maintainer's cleanup authorization; manifests, per-task reports,
+input identities and SHA-256 removal receipts remain retained.
+
 ## CoordGen comparison exemption — 2026-12-01
 
 The maintainer approved exempting `coordgen_2d` and `coordgen_upstream` from
@@ -1100,3 +1160,38 @@ parity boundary.
   fields requires a new profile directory or file name.
 
 </details>
+
+## Public value access and index semantics — 2026-12-03
+
+PropertyText UTF-8 conversion, fingerprint dense/word exports, DenseMatrix
+row/ownership accessors and canonical atom/bond identifier signatures were
+validated on the final source separately from the frozen chemistry run above.
+Python/JavaScript continue projecting identifiers as integers through existing
+adapters; the Rust signatures now require AtomId/BondId for molecular identities
+and selections. Counts, matrix axes and fingerprint numerical data retain their
+own meanings. See [public API rules](dev/public_api_design.md#atom-and-bond-index-semantics).
+
+The final locked ordinary workspace command with strict facade contracts
+reported 10,725 passed, 0 failed and 84 existing ignored tests, including all
+150 Python-bearing Rust tests. Core check/tests and strict facade compilation
+passed; the core test command reported 1,430 passed and one existing ignored.
+The final parity adapter all-target compilation passed without generating new
+references or claiming a new chemical comparison.
+
+Fresh Python extension/stub generation, fixed protocol samples, public type
+checking and registry checks passed; 86 selected existing pytest cases passed.
+The subsequent complete pre-commit pytest run reported 2,568 passed and 37
+existing skipped tests; editable installation of the freshly built package also
+completed. The freshly rebuilt full WASM package passed its registry, seven existing
+protocol groups and TypeScript checks. Both Rust workspaces passed formatting.
+The initial embedded-Python attempt lacked the virtual environment's NumPy and
+RDKit paths; adding the invoking interpreter's actual site-packages to the test
+environment resolved all seven failures without changing assertions.
+
+The complete existing feature-matrix workflow also passed all ten run steps,
+including all ten WASM presets, twenty leaf/composed Rust feature selections,
+minimal/default facade checks and existing feature-selection tests. This exposed
+an AtomId/BondId conversion omission in the standalone SMARTS writer, excluded
+from full builds; its eight type errors were corrected without changing traversal
+behavior. Its existing focused unit test passed, followed by the complete matrix.
+The WASM feature declaration check and final Rust formatting check also passed.

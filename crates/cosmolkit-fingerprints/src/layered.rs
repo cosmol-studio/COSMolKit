@@ -172,7 +172,7 @@ pub struct LayeredFingerprintParams {
     pub branched_paths: bool,
     /// `None` is an absent source pointer; `Some(Vec::new())` is a present
     /// empty selection and therefore enumerates no paths.
-    pub from_atoms: Option<Vec<u32>>,
+    pub from_atoms: Option<Vec<cosmolkit_model::AtomId>>,
 }
 
 impl Default for LayeredFingerprintParams {
@@ -271,7 +271,7 @@ fn enumerate_fingerprint_paths_for_root(
     upper: usize,
     use_hs: bool,
     branched_paths: bool,
-    root: Option<u32>,
+    root: Option<AtomId>,
     ignore_atoms: Option<&[bool]>,
 ) -> Result<BTreeMap<usize, Vec<Vec<usize>>>, LayeredFingerprintError> {
     // BEGIN RDKIT CPP FUNCTION RDKit::RDKitFPUtils::enumerateAllPaths (Release_2026_03_6)
@@ -329,7 +329,7 @@ fn enumerate_fingerprint_paths_for_root(
     // RDKit❗✔️: }
     // END RDKIT CPP FUNCTION RDKit::RDKitFPUtils::enumerateAllPaths
     // Source enumeration belongs to CORE paths; IDs are moved, never cloned.
-    let rooted_at_atom = root.map(|index| AtomId::new(index as usize));
+    let rooted_at_atom = root;
     if branched_paths {
         let params = SubgraphSearchParams {
             use_hydrogens: use_hs,
@@ -402,7 +402,7 @@ pub(super) fn enumerate_fingerprint_paths(
     max_path: u32,
     use_hs: bool,
     branched_paths: bool,
-    from_atoms: Option<&[u32]>,
+    from_atoms: Option<&[cosmolkit_model::AtomId]>,
     ignore_atoms: Option<&[bool]>,
 ) -> Result<BTreeMap<usize, Vec<Vec<usize>>>, LayeredFingerprintError> {
     // BEGIN RDKIT CPP FUNCTION RDKit::RDKitFPUtils::enumerateAllPaths (Release_2026_03_6)
@@ -1067,11 +1067,11 @@ fn layered_fingerprint_impl(
     params: &LayeredFingerprintParams,
 ) -> Result<LayeredFingerprintResult, LayeredFingerprintError> {
     params.validate()?;
-    if params.from_atoms.as_ref().is_some_and(|roots| {
-        roots
-            .iter()
-            .any(|&root| root as usize >= graph.atom_count())
-    }) {
+    if params
+        .from_atoms
+        .as_ref()
+        .is_some_and(|roots| roots.iter().any(|&root| root.index() >= graph.atom_count()))
+    {
         return Err(LayeredFingerprintError::InvalidArguments {
             reason: "fromAtoms contains atom index out of range",
         });
@@ -1412,7 +1412,7 @@ mod tests {
         assert_eq!(result.atom_counts, Some(vec![0; 3]));
         let linear = LayeredFingerprintParams {
             branched_paths: false,
-            from_atoms: Some(vec![0]),
+            from_atoms: Some(vec![cosmolkit_model::AtomId::new(0)]),
             atom_counts: Some(vec![0; 3]),
             ..Default::default()
         };
@@ -1537,7 +1537,10 @@ mod tests {
         assert_eq!(result.fingerprint.on_bits(), [0]);
         assert_eq!(result.atom_counts, Some(vec![1, 2, 1, 55]));
         let duplicated = LayeredFingerprintParams {
-            from_atoms: Some(vec![0, 0]),
+            from_atoms: Some(vec![
+                cosmolkit_model::AtomId::new(0),
+                cosmolkit_model::AtomId::new(0),
+            ]),
             atom_counts: Some(vec![0; 3]),
             ..Default::default()
         };
@@ -1598,7 +1601,7 @@ mod tests {
             ),
             (
                 LayeredFingerprintParams {
-                    from_atoms: Some(vec![3]),
+                    from_atoms: Some(vec![cosmolkit_model::AtomId::new(3)]),
                     ..Default::default()
                 },
                 "fromAtoms contains atom index out of range",

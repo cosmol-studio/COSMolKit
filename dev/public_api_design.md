@@ -337,6 +337,24 @@ depending on parsers, matchers or runtime machinery. The live `Molecule` is
 owned by the public runtime and exposes domain behavior through thin methods;
 it is not subject to the detached model's dependency restriction.
 
+#### Atom and bond index semantics
+
+Public molecular atom identities and selections use `AtomId`; bond identities
+and selections use `BondId`. Match mappings preserve these types from producer
+to consumer. Counts, ordinary collection positions and matrix axes remain
+`usize`; fingerprint bits, hashes and invariant values retain their numerical
+types. The complete meaning table lives beside `AtomId` in the model definition,
+with a reference beside `BondId`.
+
+IDs are molecule/query-local row identifiers, not validated ownership handles
+or permanent identities across topology edits. Standard conversions to/from
+`usize` are lossless packaging only; accesses and operation boundaries retain
+bounds and state validation. Existing topology mappings translate old/new
+spaces. Do not introduce implicit atom/bond interchange or generic integer-taking
+molecular APIs. Python and JavaScript represent IDs as integers through shared
+scalar/container projections. Private algorithm scratch indices and independent
+source-format namespaces retain their documented representations.
+
 ### 5.2 Inputs
 
 Parameters and options are independently constructible, editable and reusable

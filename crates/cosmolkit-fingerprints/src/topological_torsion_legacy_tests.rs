@@ -9,6 +9,16 @@ fn getTopologicalTorsionFingerprint(
     inv: Option<&[u32]>,
     chiral: bool,
 ) -> Result<SparseCountFingerprint, TopologicalTorsionError> {
+    let from = from.map(|ids| {
+        ids.iter()
+            .map(|&id| cosmolkit_model::AtomId::new(id as usize))
+            .collect::<Vec<_>>()
+    });
+    let ignore = ignore.map(|ids| {
+        ids.iter()
+            .map(|&id| cosmolkit_model::AtomId::new(id as usize))
+            .collect::<Vec<_>>()
+    });
     legacy_topological_torsion_sparse_count(
         &molecule.input(),
         &LegacyTopologicalTorsionParams {
@@ -17,8 +27,8 @@ fn getTopologicalTorsionFingerprint(
             ..Default::default()
         },
         &TopologicalTorsionCall {
-            from_atoms: from,
-            ignore_atoms: ignore,
+            from_atoms: from.as_deref(),
+            ignore_atoms: ignore.as_deref(),
             custom_atom_invariants: inv,
             ..Default::default()
         },
@@ -33,6 +43,16 @@ fn getHashedTopologicalTorsionFingerprint(
     inv: Option<&[u32]>,
     chiral: bool,
 ) -> Result<SparseCountFingerprint, TopologicalTorsionError> {
+    let from = from.map(|ids| {
+        ids.iter()
+            .map(|&id| cosmolkit_model::AtomId::new(id as usize))
+            .collect::<Vec<_>>()
+    });
+    let ignore = ignore.map(|ids| {
+        ids.iter()
+            .map(|&id| cosmolkit_model::AtomId::new(id as usize))
+            .collect::<Vec<_>>()
+    });
     legacy_topological_torsion_count(
         &molecule.input(),
         &LegacyTopologicalTorsionParams {
@@ -42,8 +62,8 @@ fn getHashedTopologicalTorsionFingerprint(
             ..Default::default()
         },
         &TopologicalTorsionCall {
-            from_atoms: from,
-            ignore_atoms: ignore,
+            from_atoms: from.as_deref(),
+            ignore_atoms: ignore.as_deref(),
             custom_atom_invariants: inv,
             ..Default::default()
         },
@@ -59,6 +79,16 @@ fn getHashedTopologicalTorsionFingerprintAsBitVect(
     entry: u32,
     chiral: bool,
 ) -> Result<Fingerprint, TopologicalTorsionError> {
+    let from = from.map(|ids| {
+        ids.iter()
+            .map(|&id| cosmolkit_model::AtomId::new(id as usize))
+            .collect::<Vec<_>>()
+    });
+    let ignore = ignore.map(|ids| {
+        ids.iter()
+            .map(|&id| cosmolkit_model::AtomId::new(id as usize))
+            .collect::<Vec<_>>()
+    });
     legacy_topological_torsion_bits(
         &molecule.input(),
         &LegacyTopologicalTorsionParams {
@@ -68,8 +98,8 @@ fn getHashedTopologicalTorsionFingerprintAsBitVect(
             bits_per_entry: entry,
         },
         &TopologicalTorsionCall {
-            from_atoms: from,
-            ignore_atoms: ignore,
+            from_atoms: from.as_deref(),
+            ignore_atoms: ignore.as_deref(),
             custom_atom_invariants: inv,
             ..Default::default()
         },

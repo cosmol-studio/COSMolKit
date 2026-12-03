@@ -16,18 +16,22 @@ fn pinned_documented_three_atom_scores_reverse_and_explanations() {
     ] {
         let mol = Molecule::from_smiles(smiles).unwrap();
         assert_eq!(
-            mol.topological_torsion_path_score(&[0, 1, 2], 3, None)
+            mol.topological_torsion_path_score(&[0.into(), 1.into(), 2.into()], 3, None)
                 .unwrap(),
             expected
         );
         assert_eq!(
-            mol.topological_torsion_path_score(&[2, 1, 0], 3, None)
+            mol.topological_torsion_path_score(&[2.into(), 1.into(), 0.into()], 3, None)
                 .unwrap(),
             expected
         );
         assert_eq!(
-            mol.topological_torsion_path_score(&[0, 1, 2, 999], 3, Some(&[]))
-                .unwrap(),
+            mol.topological_torsion_path_score(
+                &[0.into(), 1.into(), 2.into(), 999.into()],
+                3,
+                Some(&[])
+            )
+            .unwrap(),
             expected
         );
         assert_eq!(explain_path_score(expected, 3), decoded);
@@ -38,18 +42,18 @@ fn nonconnected_repeated_indices_and_custom_atoms_retain_source_semantics() {
     let mol = Molecule::from_smiles("C.C.O").unwrap();
     let expected = 32 | (96 << 9) | (32 << 18) | (96u64 << 27);
     assert_eq!(
-        mol.topological_torsion_path_score(&[0, 2, 0, 2], 4, None)
+        mol.topological_torsion_path_score(&[0.into(), 2.into(), 0.into(), 2.into()], 4, None)
             .unwrap(),
         expected
     );
     assert_eq!(
-        mol.topological_torsion_path_score(&[2, 0, 2, 0], 4, None)
+        mol.topological_torsion_path_score(&[2.into(), 0.into(), 2.into(), 0.into()], 4, None)
             .unwrap(),
         expected
     );
     let two = Molecule::from_smiles("CC").unwrap();
     assert_eq!(
-        two.topological_torsion_path_score(&[0, 1], 2, Some(&[1, 512]))
+        two.topological_torsion_path_score(&[0.into(), 1.into()], 2, Some(&[1, 512]))
             .unwrap(),
         261632
     );
@@ -66,28 +70,28 @@ fn original_validation_order_and_context_are_structured() {
         Err(E::ZeroSize)
     ));
     assert!(matches!(
-        mol.topological_torsion_path_score(&[0], 2, None),
+        mol.topological_torsion_path_score(&[0.into()], 2, None),
         Err(E::ShortPath {
             actual: 1,
             required: 2
         })
     ));
     assert!(matches!(
-        mol.topological_torsion_path_score(&[9], 1, Some(&[4])),
+        mol.topological_torsion_path_score(&[9.into()], 1, Some(&[4])),
         Err(E::ShortAtomCodes {
             actual: 1,
             required: 3
         })
     ));
     assert!(matches!(
-        mol.topological_torsion_path_score(&[3], 1, Some(&[4; 3])),
+        mol.topological_torsion_path_score(&[3.into()], 1, Some(&[4; 3])),
         Err(E::AtomIndexOutOfRange {
             index: 3,
             atom_count: 3
         })
     ));
     assert!(matches!(
-        mol.topological_torsion_path_score(&[0, 1, 2], 3, Some(&[10, 1, 10])),
+        mol.topological_torsion_path_score(&[0.into(), 1.into(), 2.into()], 3, Some(&[10, 1, 10])),
         Err(E::AtomCodeUnderflow {
             index: 1,
             code: 1,
@@ -95,7 +99,7 @@ fn original_validation_order_and_context_are_structured() {
         })
     ));
     assert!(matches!(
-        mol.topological_torsion_path_score(&[0; 9], 9, Some(&[10; 3])),
+        mol.topological_torsion_path_score(&[0.into(); 9], 9, Some(&[10; 3])),
         Err(E::PackedCode(_))
     ));
 }

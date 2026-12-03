@@ -447,8 +447,8 @@ fn cubane_has_five_sssr_rows_and_six_symmetric_rows() {
     assert_eq!(symmetric.num_rings(), 6);
     assert!(symmetric.atom_rings().iter().all(|ring| ring.len() == 4));
     assert!(symmetric.bond_rings().iter().all(|ring| ring.len() == 4));
-    // Candidate RDL basis is sorted by size/lexical atom rows; relevant cycles
-    // instead retain RCF iteration order and are not an SSSR-prefix append.
+    // RingInfo.cpp 09.3 sorts relevant cycles globally by size then atom rows,
+    // replacing raw RCF iteration order. Basis rings retain their ordering.
     assert_eq!(
         sssr.atom_rings(),
         [
@@ -480,8 +480,8 @@ fn cubane_has_five_sssr_rows_and_six_symmetric_rows() {
         [
             vec![0, 1, 2, 3],
             vec![0, 1, 5, 4],
-            vec![1, 2, 6, 5],
             vec![0, 3, 7, 4],
+            vec![1, 2, 6, 5],
             vec![2, 3, 7, 6],
             vec![4, 5, 6, 7]
         ]
@@ -494,8 +494,8 @@ fn cubane_has_five_sssr_rows_and_six_symmetric_rows() {
         [
             vec![0, 1, 2, 3],
             vec![0, 9, 4, 8],
-            vec![1, 10, 5, 9],
             vec![3, 11, 7, 8],
+            vec![1, 10, 5, 9],
             vec![2, 11, 6, 10],
             vec![4, 5, 6, 7]
         ]

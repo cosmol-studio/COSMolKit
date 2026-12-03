@@ -577,7 +577,10 @@ fn collect_morgan_layer<'a, OutputType: MorganOutput>(
 }
 
 /// Build source includeAtoms once so radius zero and every later layer share it.
-fn selected_atom_mask(atom_count: usize, from_atoms: Option<&[u32]>) -> MorganBondEnvironment {
+fn selected_atom_mask(
+    atom_count: usize,
+    from_atoms: Option<&[cosmolkit_model::AtomId]>,
+) -> MorganBondEnvironment {
     // BEGIN RDKIT CPP FUNCTION MorganEnvGenerator::getEnvironments includeAtoms
     // RDKit❗✔️:   boost::dynamic_bitset<> includeAtoms(nAtoms);
     // RDKit❗✔️:   if (fromAtoms) {
@@ -595,8 +598,7 @@ fn selected_atom_mask(atom_count: usize, from_atoms: Option<&[u32]>) -> MorganBo
     let mut include_atoms = MorganBondEnvironment::new(atom_count);
     if let Some(from_atoms) = from_atoms {
         for &source_index in from_atoms {
-            let atom_index = usize::try_from(source_index)
-                .expect("source atom index fits the platform size type");
+            let atom_index = source_index.index();
             include_atoms.set(atom_index);
         }
     } else {
@@ -610,7 +612,7 @@ fn radius_zero_environments<'a, OutputType: MorganOutput>(
     topology: &'a TopologyBlock,
     current_invariants: &[u32],
     include_atoms: &MorganBondEnvironment,
-    _ignore_atoms: Option<&[u32]>,
+    _ignore_atoms: Option<&[cosmolkit_model::AtomId]>,
     only_nonzero_invariants: bool,
     environments: &mut Vec<MorganAtomEnvironment<'a, OutputType>>,
 ) {
@@ -1383,8 +1385,8 @@ pub struct MorganGeneratorParams {
 /// Per-call Morgan selection and optional source argument overrides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MorganCall<'a> {
-    pub from_atoms: Option<&'a [u32]>,
-    pub ignore_atoms: Option<&'a [u32]>,
+    pub from_atoms: Option<&'a [cosmolkit_model::AtomId]>,
+    pub ignore_atoms: Option<&'a [cosmolkit_model::AtomId]>,
     pub custom_atom_invariants: Option<&'a [u32]>,
     pub custom_bond_invariants: Option<&'a [u32]>,
     pub conformer_id: i32,
@@ -1726,7 +1728,7 @@ pub(crate) fn get_legacy_morgan_fingerprint(
     use_chirality: bool,
     use_bond_types: bool,
     custom_atom_invariants: Option<&[u32]>,
-    from_atoms: Option<&[u32]>,
+    from_atoms: Option<&[cosmolkit_model::AtomId]>,
     use_counts: bool,
     only_nonzero_invariants: bool,
     atoms_setting_bits: Option<&mut BTreeMap<u32, Vec<(u32, u32)>>>,
@@ -1859,7 +1861,7 @@ pub(crate) fn get_legacy_morgan_hashed_fingerprint(
     radius: u32,
     n_bits: u32,
     custom_atom_invariants: Option<&[u32]>,
-    from_atoms: Option<&[u32]>,
+    from_atoms: Option<&[cosmolkit_model::AtomId]>,
     use_chirality: bool,
     use_bond_types: bool,
     only_nonzero_invariants: bool,
@@ -1966,7 +1968,7 @@ pub(crate) fn get_legacy_morgan_fingerprint_as_bit_vector(
     radius: u32,
     n_bits: u32,
     custom_atom_invariants: Option<&[u32]>,
-    from_atoms: Option<&[u32]>,
+    from_atoms: Option<&[cosmolkit_model::AtomId]>,
     use_chirality: bool,
     use_bond_types: bool,
     only_nonzero_invariants: bool,
@@ -2749,7 +2751,7 @@ mod tests {
                 &[(80, 1), (222, 1), (294, 1), (807, 1), (1057, 1), (1410, 1)],
             ],
         ];
-        const CENTER_ZERO: [u32; 1] = [0];
+        const CENTER_ZERO: [AtomId; 1] = [AtomId::new(0)];
 
         let (cco, cco_valence) = fully_prepared_record_with_valence("CCO");
         let cco_rings = fast_find_rings(&cco.topology).expect("CCO ring state");
@@ -3174,7 +3176,7 @@ mod tests {
         // Selected benzene center zero emits the two M09 source codes at
         // radii zero and one; size1 folds them onto one bit but keeps both
         // bitInfo provenance entries in source radius order.
-        const CENTER_ZERO: [u32; 1] = [0];
+        const CENTER_ZERO: [AtomId; 1] = [AtomId::new(0)];
         let (benzene, benzene_valence) = fully_prepared_record_with_valence("c1ccccc1");
         let benzene_rings = fast_find_rings(&benzene.topology).expect("benzene rings");
         let mut bit_info_calls = 0usize;
@@ -3218,7 +3220,7 @@ mod tests {
 
         // Zero size wins over invalid fromAtoms/invariants and leaves the
         // caller's existing map untouched.
-        const INVALID_CENTER: [u32; 1] = [u32::MAX];
+        const INVALID_CENTER: [AtomId; 1] = [AtomId::new(u32::MAX as usize)];
         const SHORT_INVARIANTS: [u32; 1] = [11];
         let mut unchanged_bit_info = BTreeMap::from([(7, vec![(99, 99)])]);
         let zero_error = get_legacy_morgan_fingerprint_as_bit_vector(
@@ -3552,9 +3554,9 @@ mod tests {
             &str,
             usize,
             &[u32],
-            &[u32],
-            &[u32],
-            &[u32],
+            &[usize],
+            &[usize],
+            &[usize],
             [[ExpectedRadiusZero; 5]; 2],
         ); 5] = [
             ("", 0, &[], &[0], &[0, 0], &[], EMPTY),
@@ -3588,9 +3590,9 @@ mod tests {
             ("[Na+].[Cl-]", 2, &[41, 42], &[1], &[1, 0, 1], &[0, 1], SALT),
         ];
         const ONLY_NONZERO: [bool; 2] = [false, true];
-        const IGNORE_ATOMS: [(&str, Option<&[u32]>); 2] = [
+        const IGNORE_ATOMS: [(&str, Option<&[usize]>); 2] = [
             ("absent", None),
-            ("present_out_of_range", Some(&[u32::MAX])),
+            ("present_out_of_range", Some(&[u32::MAX as usize])),
         ];
 
         let mut calls = 0usize;
@@ -3598,7 +3600,7 @@ mod tests {
         for (smiles, atom_count, invariants, single, duplicate, all, expected_by_options) in CASES {
             let record = fully_prepared_record(smiles);
             assert_eq!(record.topology.atoms.len(), atom_count, "{smiles}");
-            let selectors: [(&str, Option<&[u32]>); 5] = [
+            let selectors: [(&str, Option<&[usize]>); 5] = [
                 ("none", None),
                 ("empty", Some(&[])),
                 ("single", Some(single)),
@@ -3614,14 +3616,16 @@ mod tests {
                     for (ignore_name, ignore_atoms) in IGNORE_ATOMS {
                         calls += 1;
                         let actual = catch_unwind(AssertUnwindSafe(|| {
-                            let include_atoms =
-                                selected_atom_mask(record.topology.atoms.len(), from_atoms);
+                            let include_atoms = selected_atom_mask(
+                                record.topology.atoms.len(),
+                                from_atoms.map(|indices| AtomId::from_indices(indices)),
+                            );
                             let mut environments = Vec::with_capacity(atom_count);
                             radius_zero_environments::<u32>(
                                 &record.topology,
                                 invariants,
                                 &include_atoms,
-                                ignore_atoms,
+                                ignore_atoms.map(AtomId::from_indices),
                                 only_nonzero,
                                 &mut environments,
                             );

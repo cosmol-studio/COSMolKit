@@ -79,7 +79,7 @@ fn torsion_collects_every_typed_failure_in_original_order_without_skipping_work(
     let batch = original_batch().with_valid_records();
     let before = batch.to_list();
     let mut options = TopologicalTorsionFingerprintParams::default();
-    options.from_atoms = Some(vec![5]);
+    options.from_atoms = Some(vec![cosmolkit_model::AtomId::new(5)]);
     let ticks = Arc::new(AtomicUsize::new(0));
     let worker = Arc::clone(&ticks);
     let params = BatchQueryParams {

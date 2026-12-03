@@ -124,7 +124,7 @@ fn concrete_smarts_preserves_source_atom_attributes_and_rooting() {
     }
     let molecule = cosmolkit::Molecule::from_smiles("CCO").unwrap();
     let params = cosmolkit::SmartsWriteParams {
-        rooted_at_atom: Some(2),
+        rooted_at_atom: Some(cosmolkit_model::AtomId::new(2)),
         ..Default::default()
     };
     assert_eq!(
@@ -132,7 +132,7 @@ fn concrete_smarts_preserves_source_atom_attributes_and_rooting() {
         b"[#8]-[#6]-[#6]"
     );
     let params = cosmolkit::SmartsWriteParams {
-        rooted_at_atom: Some(3),
+        rooted_at_atom: Some(cosmolkit_model::AtomId::new(3)),
         ..Default::default()
     };
     assert!(matches!(
@@ -163,7 +163,7 @@ fn concrete_smarts_keeps_nonquery_mapping_and_cx_dative_source_branches() {
         b"[#7:7]-[Cu+2] |C:0.0|"
     );
     let params = cosmolkit::SmartsWriteParams {
-        rooted_at_atom: Some(1),
+        rooted_at_atom: Some(cosmolkit_model::AtomId::new(1)),
         ..Default::default()
     };
     assert_eq!(
@@ -211,7 +211,7 @@ fn concrete_smarts_rooted_tetrahedral_order_follows_source_permutation() {
         (3, "[#35]-[#6@H](-[#9])-[#17]"),
     ] {
         let params = cosmolkit::SmartsWriteParams {
-            rooted_at_atom: Some(root),
+            rooted_at_atom: Some(root.into()),
             ..Default::default()
         };
         assert_eq!(
@@ -222,7 +222,7 @@ fn concrete_smarts_rooted_tetrahedral_order_follows_source_permutation() {
     }
     let params = cosmolkit::SmartsWriteParams {
         isomeric_smiles: false,
-        rooted_at_atom: Some(1),
+        rooted_at_atom: Some(cosmolkit_model::AtomId::new(1)),
         ..Default::default()
     };
     assert_eq!(

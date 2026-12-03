@@ -31,6 +31,8 @@ def test_scalar_numpy_preserves_bit_order_width_and_snapshot(width, bits):
     assert actual.dtype == np.uint8
     assert actual.flags.c_contiguous and actual.flags.writeable
     np.testing.assert_array_equal(actual, expected_array(fp))
+    assert fp.to_vec() == actual.tolist()
+    assert fp.to_bit_string() == "".join(map(str, actual.tolist()))
     actual[:] = 0
     np.testing.assert_array_equal(fp.to_numpy(), expected_array(fp))
 

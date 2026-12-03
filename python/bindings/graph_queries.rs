@@ -255,7 +255,13 @@ impl Molecule {
         params: Argument<Option<PyRef<'_, PathEnumerationParams>>>,
         use_atom_indices: Argument<Option<bool>>,
         use_hydrogens: Argument<Option<bool>>,
-        rooted_at_atom: Argument<Option<usize>>,
+        rooted_at_atom: Argument<
+            Option<
+                crate::parameters::ContainerInput<
+                    <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+        >,
         only_shortest_paths: Argument<Option<bool>>,
     ) -> PyResult<Vec<Vec<usize>>> {
         let has_keywords = use_atom_indices.is_supplied()
@@ -301,14 +307,18 @@ impl Molecule {
         length: usize,
         use_atom_indices: Option<bool>,
         use_hydrogens: Option<bool>,
-        rooted_at_atom: Option<usize>,
+        rooted_at_atom: Option<
+            crate::parameters::ContainerInput<
+                <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+            >,
+        >,
         only_shortest_paths: Option<bool>,
     ) -> PyResult<Vec<Vec<usize>>> {
         let defaults = ck::PathEnumerationParams::default();
         let p = ck::PathEnumerationParams {
             use_atom_indices: use_atom_indices.unwrap_or(defaults.use_atom_indices),
             use_hydrogens: use_hydrogens.unwrap_or(defaults.use_hydrogens),
-            rooted_at_atom: rooted_at_atom,
+            rooted_at_atom: rooted_at_atom.map(|value| value.0),
             only_shortest_paths: only_shortest_paths.unwrap_or(defaults.only_shortest_paths),
         };
         self.inner
@@ -336,7 +346,13 @@ impl Molecule {
         length: usize,
         params: Argument<Option<PyRef<'_, SubgraphEnumerationParams>>>,
         use_hydrogens: Argument<Option<bool>>,
-        rooted_at_atom: Argument<Option<usize>>,
+        rooted_at_atom: Argument<
+            Option<
+                crate::parameters::ContainerInput<
+                    <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+        >,
     ) -> PyResult<Vec<Vec<usize>>> {
         let has_keywords = use_hydrogens.is_supplied() || rooted_at_atom.is_supplied();
         configuration_arguments!(params; use_hydrogens, rooted_at_atom);
@@ -371,12 +387,16 @@ impl Molecule {
         &self,
         length: usize,
         use_hydrogens: Option<bool>,
-        rooted_at_atom: Option<usize>,
+        rooted_at_atom: Option<
+            crate::parameters::ContainerInput<
+                <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+            >,
+        >,
     ) -> PyResult<Vec<Vec<usize>>> {
         let defaults = ck::SubgraphEnumerationParams::default();
         let p = ck::SubgraphEnumerationParams {
             use_hydrogens: use_hydrogens.unwrap_or(defaults.use_hydrogens),
-            rooted_at_atom: rooted_at_atom,
+            rooted_at_atom: rooted_at_atom.map(|value| value.0),
         };
         self.inner
             .subgraphs_of_length_with_params(length, &p)
@@ -404,7 +424,13 @@ impl Molecule {
         max: usize,
         params: Argument<Option<PyRef<'_, SubgraphEnumerationParams>>>,
         use_hydrogens: Argument<Option<bool>>,
-        rooted_at_atom: Argument<Option<usize>>,
+        rooted_at_atom: Argument<
+            Option<
+                crate::parameters::ContainerInput<
+                    <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+        >,
     ) -> PyResult<Vec<Vec<Vec<usize>>>> {
         let has_keywords = use_hydrogens.is_supplied() || rooted_at_atom.is_supplied();
         configuration_arguments!(params; use_hydrogens, rooted_at_atom);
@@ -445,12 +471,16 @@ impl Molecule {
         min: usize,
         max: usize,
         use_hydrogens: Option<bool>,
-        rooted_at_atom: Option<usize>,
+        rooted_at_atom: Option<
+            crate::parameters::ContainerInput<
+                <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+            >,
+        >,
     ) -> PyResult<Vec<Vec<Vec<usize>>>> {
         let defaults = ck::SubgraphEnumerationParams::default();
         let p = ck::SubgraphEnumerationParams {
             use_hydrogens: use_hydrogens.unwrap_or(defaults.use_hydrogens),
-            rooted_at_atom: rooted_at_atom,
+            rooted_at_atom: rooted_at_atom.map(|value| value.0),
         };
         self.inner
             .subgraphs_in_range_with_params(min, max, &p)
@@ -482,7 +512,13 @@ impl Molecule {
         length: usize,
         params: Argument<Option<PyRef<'_, UniqueSubgraphSearchParams>>>,
         use_hydrogens: Argument<Option<bool>>,
-        rooted_at_atom: Argument<Option<usize>>,
+        rooted_at_atom: Argument<
+            Option<
+                crate::parameters::ContainerInput<
+                    <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+                >,
+            >,
+        >,
         use_bond_orders: Argument<Option<bool>>,
     ) -> PyResult<Vec<Vec<usize>>> {
         let has_keywords = use_hydrogens.is_supplied()
@@ -525,13 +561,17 @@ impl Molecule {
         &self,
         length: usize,
         use_hydrogens: Option<bool>,
-        rooted_at_atom: Option<usize>,
+        rooted_at_atom: Option<
+            crate::parameters::ContainerInput<
+                <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+            >,
+        >,
         use_bond_orders: Option<bool>,
     ) -> PyResult<Vec<Vec<usize>>> {
         let defaults = ck::UniqueSubgraphSearchParams::default();
         let p = ck::UniqueSubgraphSearchParams {
             use_hydrogens: use_hydrogens.unwrap_or(defaults.use_hydrogens),
-            rooted_at_atom: rooted_at_atom,
+            rooted_at_atom: rooted_at_atom.map(|value| value.0),
             use_bond_orders: use_bond_orders.unwrap_or(defaults.use_bond_orders),
         };
         self.inner

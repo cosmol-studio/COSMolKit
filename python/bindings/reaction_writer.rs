@@ -20,7 +20,11 @@ ck::ReactionWriteError::CoordinateSelectionArity{..}=>None,
 pub(crate) fn keywords(
     canonical: Option<bool>,
     isomeric_smiles: Option<bool>,
-    rooted_at_atom: Option<usize>,
+    rooted_at_atom: Option<
+        crate::parameters::ContainerInput<
+            <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
     include_dative_bonds: Option<bool>,
     include_cx: Option<bool>,
     cx_fields: Option<crate::notation_params::CxSmilesFieldsInput>,
@@ -30,7 +34,7 @@ pub(crate) fn keywords(
     Ok(ck::ReactionWriteParams {
         canonical: canonical.unwrap_or(defaults.canonical),
         isomeric_smiles: isomeric_smiles.unwrap_or(defaults.isomeric_smiles),
-        rooted_at_atom,
+        rooted_at_atom: rooted_at_atom.map(|value| value.0),
         include_dative_bonds: include_dative_bonds.unwrap_or(defaults.include_dative_bonds),
         include_cx: include_cx.unwrap_or(defaults.include_cx),
         cx_fields: cx_fields
@@ -116,7 +120,7 @@ mod tests {
             assert_eq!(actual.borrow(py).inner().agent_templates(), templates.1);
             assert_eq!(actual.borrow(py).inner().product_templates(), templates.2);
             let bad = ck::ReactionWriteParams {
-                rooted_at_atom: Some(usize::MAX),
+                rooted_at_atom: Some(usize::MAX.into()),
                 ..Default::default()
             };
             let expected = source.to_smirks_with_params(&bad).unwrap_err();

@@ -85,8 +85,8 @@ pub(super) fn write(
         }
     }
     if let Some(root) = effective_params.rooted_at_atom {
-        if root >= query.num_atoms() || !atoms.iter().any(|atom| atom.index() == root) {
-            return Err(SmartsWriteError::RootedAtomOutOfRange { atom: root });
+        if root.index() >= query.num_atoms() || !atoms.iter().any(|atom| *atom == root) {
+            return Err(SmartsWriteError::RootedAtomOutOfRange { atom: root.index() });
         }
     }
     let selected = atoms
@@ -150,8 +150,8 @@ pub(super) fn write(
     // once, comparable to the source's repeated O(V) scans across components.
     // The DFS still visits every selected atom and allowed bond once.
     starts.sort_by_key(|atom| {
-        let is_root = effective_params.rooted_at_atom == Some(atom.index());
-        let is_tetrahedral = query.atom(atom.index()).is_some_and(|query_atom| {
+        let is_root = effective_params.rooted_at_atom == Some(*atom);
+        let is_tetrahedral = query.atom(*atom).is_some_and(|query_atom| {
             matches!(
                 query_atom.chiral_tag(),
                 ChiralTag::TetrahedralCw | ChiralTag::TetrahedralCcw
@@ -417,7 +417,7 @@ fn emit_query_graph(
     // RDKit✔️✔️:       }
     visited[atom.index()] = true;
     let query_atom = query
-        .atom(atom.index())
+        .atom(atom)
         .ok_or(SmartsWriteError::FragmentAtomOutOfRange { atom: atom.index() })?;
     let mut atom_params = *params;
     if query.prop("_doIsoSmiles").is_some() {
@@ -435,7 +435,7 @@ fn emit_query_graph(
             result.smarts.extend_bytes(
                 (&query_bond_to_smarts(
                     query
-                        .bond(bond.index())
+                        .bond(*bond)
                         .ok_or(SmartsWriteError::FragmentBondOutOfRange { bond: bond.index() })?,
                     params,
                     Some(atom.index()),
@@ -463,7 +463,7 @@ fn emit_query_graph(
         result.smarts.extend_bytes(
             (&query_bond_to_smarts(
                 query
-                    .bond(bond.index())
+                    .bond(*bond)
                     .ok_or(SmartsWriteError::FragmentBondOutOfRange { bond: bond.index() })?,
                 params,
                 Some(atom.index()),

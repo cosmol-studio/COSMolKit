@@ -4,7 +4,7 @@
 //! Greg Landrum and other RDKit contributors); BSD terms are in LICENSE.
 
 mod burden;
-mod eigen;
+pub(crate) mod eigen;
 
 use cosmolkit_core::{GasteigerChargeParams, RemoveHsParams};
 use cosmolkit_model::{CoordinateBlock, MoleculeProperties, TopologyBlock};

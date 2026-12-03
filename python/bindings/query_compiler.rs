@@ -235,7 +235,7 @@ impl CompiledQuery {
     #[getter]
     /// Query atom visitation order selected by the native query compiler.
     fn atom_order(&self) -> Vec<usize> {
-        self.inner.atom_order().to_vec()
+        ck::AtomId::as_indices(self.inner.atom_order()).to_vec()
     }
     #[getter]
     /// Query graph retained by the compiled matcher.
@@ -270,7 +270,10 @@ mod tests {
             let compiled = compile_query(&query)?;
             assert_eq!(compiled.num_atoms(), expected.num_atoms());
             assert_eq!(compiled.num_bonds(), expected.num_bonds());
-            assert_eq!(compiled.atom_order(), expected.atom_order());
+            assert_eq!(
+                compiled.atom_order(),
+                ck::AtomId::as_indices(expected.atom_order())
+            );
             let view = compiled.query();
             let QueryOwner::Compiled(owner) = &view.owner else {
                 panic!("expected native owner view")
@@ -293,7 +296,7 @@ mod tests {
             let compiled = module.getattr("compile_query")?.call1((view,))?;
             assert_eq!(
                 compiled.getattr("atom_order")?.extract::<Vec<usize>>()?,
-                expected.atom_order()
+                ck::AtomId::as_indices(expected.atom_order())
             );
             Ok(())
         })

@@ -1739,7 +1739,7 @@ pub(crate) fn copy_template_groups(
         let mut keep = true;
         let mut atoms = Vec::new();
         for atom in group.atoms() {
-            let t = template.atom(atom.index()).ok_or_else(|| {
+            let t = template.atom(*atom).ok_or_else(|| {
                 invariant(
                     "copyTemplateStereoGroupsToMol",
                     "template stereo atom missing",

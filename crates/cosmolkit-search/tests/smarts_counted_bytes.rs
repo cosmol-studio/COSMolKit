@@ -22,7 +22,7 @@ fn counted_cx_label_data_and_suffix_are_exact_source_bytes() {
     let graph = parse_smarts(b"C |$\xff$| tail\x80", &SmartsParseParams::default()).unwrap();
     assert_eq!(graph.num_atoms(), 1);
     let label = graph
-        .atom(0)
+        .atom(0.into())
         .unwrap()
         .props()
         .get(b"atomLabel".as_slice())
@@ -58,7 +58,7 @@ fn counted_embedded_nul_is_a_lexer_byte_not_a_c_string_terminator() {
 fn counted_source_signed_char_window_trims_high_edge_bytes() {
     let graph = parse_smarts(b"\xffC\xfe", &SmartsParseParams::default()).unwrap();
     assert_eq!(graph.num_atoms(), 1);
-    assert_eq!(graph.atom(0).unwrap().atomic_number(), 6);
+    assert_eq!(graph.atom(0.into()).unwrap().atomic_number(), 6);
 }
 
 #[test]
@@ -73,8 +73,8 @@ fn counted_replacements_preserve_raw_name_and_nonoverlapping_source_ranges() {
     params.replacements.insert("{X}".into(), "N".into());
     let graph = parse_smarts(b"{X}O name\xff", &params).unwrap();
     assert_eq!(graph.num_atoms(), 2);
-    assert_eq!(graph.atom(0).unwrap().atomic_number(), 7);
-    assert_eq!(graph.atom(1).unwrap().atomic_number(), 8);
+    assert_eq!(graph.atom(0.into()).unwrap().atomic_number(), 7);
+    assert_eq!(graph.atom(1.into()).unwrap().atomic_number(), 8);
     assert_eq!(graph.name().unwrap().unwrap().as_bytes(), b"name\xff");
 }
 

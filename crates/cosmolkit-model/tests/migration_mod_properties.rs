@@ -1,3 +1,32 @@
+#[test]
+fn property_text_utf8_conversions_reuse_storage() {
+    use cosmolkit_model::PropertyText;
+
+    for source in ["", "CCCCN", "分子\0名称"] {
+        let text = PropertyText::from(source);
+        let pointer = text.as_bytes().as_ptr();
+        let borrowed: &str = (&text).try_into().unwrap();
+        assert_eq!(borrowed, source);
+        assert_eq!(borrowed.as_ptr(), pointer);
+        let owned: String = text.try_into().unwrap();
+        assert_eq!(owned, source);
+        assert_eq!(owned.as_ptr(), pointer);
+    }
+}
+
+#[test]
+fn property_text_invalid_utf8_retains_bytes_and_error() {
+    use cosmolkit_model::PropertyText;
+
+    let bytes = vec![b'C', 0xff, 0];
+    let text = PropertyText::from(bytes.clone());
+    assert_eq!(text.as_str().unwrap_err().valid_up_to(), 1);
+    assert_eq!(text.as_bytes(), bytes);
+    let error = text.into_string().unwrap_err();
+    assert_eq!(error.utf8_error().valid_up_to(), 1);
+    assert_eq!(error.into_bytes(), bytes);
+}
+
 fn fixture_text(value: &cosmolkit_model::PropertyText) -> &str {
     std::str::from_utf8(value.as_bytes()).expect("unchanged UTF-8 fixture bytes")
 }

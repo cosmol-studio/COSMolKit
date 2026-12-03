@@ -414,7 +414,11 @@ pub(crate) fn keywords(
     include_atom_maps: Option<bool>,
     isomeric_smiles: Option<bool>,
     include_dative_bonds: Option<bool>,
-    rooted_at_atom: Option<usize>,
+    rooted_at_atom: Option<
+        crate::parameters::ContainerInput<
+            <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
 ) -> SmartsWriteParams {
     let defaults = ck::SmartsWriteParams::default();
     SmartsWriteParams {
@@ -422,7 +426,7 @@ pub(crate) fn keywords(
             include_atom_maps: include_atom_maps.unwrap_or(defaults.include_atom_maps),
             isomeric_smiles: isomeric_smiles.unwrap_or(defaults.isomeric_smiles),
             include_dative_bonds: include_dative_bonds.unwrap_or(defaults.include_dative_bonds),
-            rooted_at_atom,
+            rooted_at_atom: rooted_at_atom.map(|value| value.0),
         }),
     }
 }
@@ -446,7 +450,13 @@ pub fn write_smarts(
     include_atom_maps: crate::arguments::Argument<Option<bool>>,
     isomeric_smiles: crate::arguments::Argument<Option<bool>>,
     include_dative_bonds: crate::arguments::Argument<Option<bool>>,
-    rooted_at_atom: crate::arguments::Argument<Option<usize>>,
+    rooted_at_atom: crate::arguments::Argument<
+        Option<
+            crate::parameters::ContainerInput<
+                <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+            >,
+        >,
+    >,
 ) -> PyResult<String> {
     let keyword_form = include_atom_maps.is_supplied()
         || isomeric_smiles.is_supplied()
@@ -487,7 +497,11 @@ pub fn _write_smarts_keywords(
     include_atom_maps: Option<bool>,
     isomeric_smiles: Option<bool>,
     include_dative_bonds: Option<bool>,
-    rooted_at_atom: Option<usize>,
+    rooted_at_atom: Option<
+        crate::parameters::ContainerInput<
+            <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
 ) -> PyResult<String> {
     _write_smarts_params(
         query,
@@ -508,7 +522,13 @@ pub fn write_cx_smarts(
     include_atom_maps: crate::arguments::Argument<Option<bool>>,
     isomeric_smiles: crate::arguments::Argument<Option<bool>>,
     include_dative_bonds: crate::arguments::Argument<Option<bool>>,
-    rooted_at_atom: crate::arguments::Argument<Option<usize>>,
+    rooted_at_atom: crate::arguments::Argument<
+        Option<
+            crate::parameters::ContainerInput<
+                <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+            >,
+        >,
+    >,
 ) -> PyResult<String> {
     let keyword_form = include_atom_maps.is_supplied()
         || isomeric_smiles.is_supplied()
@@ -549,7 +569,11 @@ pub fn _write_cx_smarts_keywords(
     include_atom_maps: Option<bool>,
     isomeric_smiles: Option<bool>,
     include_dative_bonds: Option<bool>,
-    rooted_at_atom: Option<usize>,
+    rooted_at_atom: Option<
+        crate::parameters::ContainerInput<
+            <ck::AtomId as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
 ) -> PyResult<String> {
     _write_cx_smarts_params(
         query,
@@ -583,7 +607,7 @@ mod tests {
                         Some(flags & 1 != 0),
                         Some(flags & 2 != 0),
                         Some(flags & 4 != 0),
-                        root,
+                        root.map(|id| crate::parameters::ContainerInput(ck::AtomId::new(id))),
                     );
                     let expected = ck::write_smarts(&native_query, &params.to_rust(py)?).unwrap();
                     let expected = String::from_utf8(expected.into_bytes()).unwrap();
@@ -594,7 +618,7 @@ mod tests {
                             Some(flags & 1 != 0),
                             Some(flags & 2 != 0),
                             Some(flags & 4 != 0),
-                            root
+                            root.map(|id| crate::parameters::ContainerInput(ck::AtomId::new(id)))
                         )?,
                         expected
                     );
@@ -608,7 +632,7 @@ mod tests {
                             Some(flags & 1 != 0),
                             Some(flags & 2 != 0),
                             Some(flags & 4 != 0),
-                            root
+                            root.map(|id| crate::parameters::ContainerInput(ck::AtomId::new(id)))
                         )?,
                         expected
                     );
@@ -672,7 +696,7 @@ mod tests {
                 }
             }
             assert_eq!(mol.borrow(py).inner.to_binary().unwrap(), before);
-            let params = keywords(None, None, None, Some(999));
+            let params = keywords(None, None, None, Some(crate::parameters::ContainerInput(ck::AtomId::new(999))));
             let native = ck::write_smarts(&native_query, &params.to_rust(py)?).unwrap_err();
             let error = _write_smarts_params(&query, Some(&params)).unwrap_err();
             assert!(error.is_instance(py, <SmartsWriteError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any()));

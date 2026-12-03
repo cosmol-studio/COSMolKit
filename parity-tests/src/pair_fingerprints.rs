@@ -151,12 +151,20 @@ impl PairProfile {
                 count_bounds: self.count_bounds.clone(),
                 bits_per_feature: self.bits_per_feature,
             },
-            from_atoms: self
-                .from_first
-                .then(|| if atoms == 0 { vec![] } else { vec![0] }),
-            ignore_atoms: self
-                .ignore_first
-                .then(|| if atoms == 0 { vec![] } else { vec![0] }),
+            from_atoms: self.from_first.then(|| {
+                if atoms == 0 {
+                    vec![]
+                } else {
+                    vec![cosmolkit::AtomId::new(0)]
+                }
+            }),
+            ignore_atoms: self.ignore_first.then(|| {
+                if atoms == 0 {
+                    vec![]
+                } else {
+                    vec![cosmolkit::AtomId::new(0)]
+                }
+            }),
             custom_atom_invariants: self
                 .custom_atoms
                 .then(|| (0..atoms as u32).map(|i| i + 11).collect()),
@@ -176,12 +184,20 @@ impl TorsionProfile {
                 count_bounds: self.count_bounds.clone(),
                 bits_per_feature: self.bits_per_feature,
             },
-            from_atoms: self
-                .from_first
-                .then(|| if atoms == 0 { vec![] } else { vec![0] }),
-            ignore_atoms: self
-                .ignore_first
-                .then(|| if atoms == 0 { vec![] } else { vec![0] }),
+            from_atoms: self.from_first.then(|| {
+                if atoms == 0 {
+                    vec![]
+                } else {
+                    vec![cosmolkit::AtomId::new(0)]
+                }
+            }),
+            ignore_atoms: self.ignore_first.then(|| {
+                if atoms == 0 {
+                    vec![]
+                } else {
+                    vec![cosmolkit::AtomId::new(0)]
+                }
+            }),
             custom_atom_invariants: self
                 .custom_atoms
                 .then(|| (0..atoms as u32).map(|i| i + 17).collect()),

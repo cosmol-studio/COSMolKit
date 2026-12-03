@@ -93,12 +93,8 @@ fn defaults_empty_and_nonempty_acyclic_states_are_distinct() {
 
     let plain = RingInfo::new(RingFindType::OtherOrUnknown, 1, 0);
     assert!(!plain.are_ring_families_initialized());
-    assert_eq!(
-        plain.num_relevant_cycles(),
-        Err(RingFindingError::UnsupportedBranch {
-            reason: "URF relevant-cycle data is not modeled"
-        })
-    );
+    // RingInfo.cpp 09.3 explicitly returns zero without URF data.
+    assert_eq!(plain.num_relevant_cycles(), Ok(0));
 }
 
 #[test]

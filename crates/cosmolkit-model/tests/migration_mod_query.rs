@@ -304,15 +304,38 @@ fn q05_query_state_transport_mapping_baseline_preserves_surviving_typed_rows() {
         ]
     );
     assert_eq!(
-        remapped.atom(0).unwrap().predicate(),
+        remapped.atom(0.into()).unwrap().predicate(),
         &QueryNode::predicate(AtomQueryPredicate::AtomicNumber(7))
     );
-    assert!(!remapped.atom(0).unwrap().predicate_is_carrier_derived());
-    assert!(remapped.atom(1).unwrap().predicate_is_carrier_derived());
-    assert!(!remapped.atom(2).unwrap().predicate_is_carrier_derived());
-    assert_eq!(remapped.bond(1).unwrap().predicate(), &compound);
-    assert!(!remapped.bond(1).unwrap().predicate_is_carrier_derived());
-    assert_eq!(remapped.bond(1).unwrap().endpoints(), (1, 2));
+    assert!(
+        !remapped
+            .atom(0.into())
+            .unwrap()
+            .predicate_is_carrier_derived()
+    );
+    assert!(
+        remapped
+            .atom(1.into())
+            .unwrap()
+            .predicate_is_carrier_derived()
+    );
+    assert!(
+        !remapped
+            .atom(2.into())
+            .unwrap()
+            .predicate_is_carrier_derived()
+    );
+    assert_eq!(remapped.bond(1.into()).unwrap().predicate(), &compound);
+    assert!(
+        !remapped
+            .bond(1.into())
+            .unwrap()
+            .predicate_is_carrier_derived()
+    );
+    assert_eq!(
+        remapped.bond(1.into()).unwrap().endpoints(),
+        (1.into(), 2.into())
+    );
     #[cfg(feature = "runtime-invariants")]
     assert_eq!(remapped.validate(), Ok(()));
 }
@@ -595,7 +618,7 @@ fn query_atom_and_bond_cover_default_parts_access_and_mutation() {
         QueryNode::predicate(BondQueryPredicate::Order(BondOrder::Double)),
     );
     assert_eq!(bond.id(), BondId::new(1));
-    assert_eq!(bond.endpoints(), (1, 2));
+    assert_eq!(bond.endpoints(), (1.into(), 2.into()));
     assert_eq!(bond.begin(), AtomId::new(1));
     assert_eq!(bond.end(), AtomId::new(2));
     bond.bond_mut().set_order(BondOrder::Triple);
@@ -691,10 +714,10 @@ fn query_graph_covers_accessors_properties_coordinates_and_stereo_groups() {
     assert_eq!(graph.num_atoms(), 2);
     assert_eq!(graph.num_bonds(), 1);
     assert_eq!(graph.atoms().len(), 2);
-    assert_eq!(graph.atom(0).unwrap().id(), AtomId::new(0));
-    assert!(graph.atom(2).is_none());
+    assert_eq!(graph.atom(0.into()).unwrap().id(), AtomId::new(0));
+    assert!(graph.atom(2.into()).is_none());
     assert_eq!(graph.bonds().len(), 1);
-    assert!(graph.bond(1).is_none());
+    assert!(graph.bond(1.into()).is_none());
     assert_eq!(graph.adjacency(), &[vec![(1, 0)], vec![(0, 0)]]);
     assert_eq!(
         graph.name().unwrap().map(fixture_text),
@@ -1061,7 +1084,9 @@ fn query_graph_retains_raw_identity_and_rejects_concrete_topology_alignment() {
         Vec::new(),
     )
     .unwrap();
-    let carrier = graph.atom(0).expect("raw identity remains a query row");
+    let carrier = graph
+        .atom(0.into())
+        .expect("raw identity remains a query row");
     assert_eq!(carrier.identity(), QueryAtomIdentity::AtomicNumber(119));
     assert_eq!(carrier.atomic_number(), 119);
     assert_eq!(
@@ -1212,7 +1237,7 @@ fn query_atom_identity_change_clone_mapping_and_common_mutation_preserve_carrier
     let cloned_graph = query_graph.clone();
     assert_eq!(cloned_graph, query_graph);
     assert_eq!(
-        cloned_graph.atom(0).unwrap().identity(),
+        cloned_graph.atom(0.into()).unwrap().identity(),
         QueryAtomIdentity::AtomicNumber(119)
     );
 

@@ -41,8 +41,12 @@ pub(crate) fn morgan_keywords(
     count_simulation: FieldInput<Scalar<bool>>,
     bits_per_feature: FieldInput<Scalar<u32>>,
     count_bounds: FieldInput<Vec<u32>>,
-    from_atoms: FieldInput<Option<Vec<u32>>>,
-    ignore_atoms: FieldInput<Option<Vec<u32>>>,
+    from_atoms: FieldInput<
+        <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+    >,
+    ignore_atoms: FieldInput<
+        <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+    >,
     custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
     custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
     invariants: FieldInput<ConfigurationField<MorganInvariants>>,
@@ -105,8 +109,12 @@ pub(crate) fn atom_pair_keywords(
     fp_size: FieldInput<Scalar<u32>>,
     bits_per_feature: FieldInput<Scalar<u32>>,
     count_bounds: FieldInput<Vec<u32>>,
-    from_atoms: FieldInput<Option<Vec<u32>>>,
-    ignore_atoms: FieldInput<Option<Vec<u32>>>,
+    from_atoms: FieldInput<
+        <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+    >,
+    ignore_atoms: FieldInput<
+        <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+    >,
     custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
     custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
     conformer_id: FieldInput<Option<Scalar<usize>>>,
@@ -172,8 +180,12 @@ pub(crate) fn topological_torsion_keywords(
     fp_size: FieldInput<Scalar<u32>>,
     bits_per_feature: FieldInput<Scalar<u32>>,
     count_bounds: FieldInput<Vec<u32>>,
-    from_atoms: FieldInput<Option<Vec<u32>>>,
-    ignore_atoms: FieldInput<Option<Vec<u32>>>,
+    from_atoms: FieldInput<
+        <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+    >,
+    ignore_atoms: FieldInput<
+        <Option<Vec<ck::AtomId>> as crate::configuration::FieldProjection>::Adapter,
+    >,
     custom_atom_invariants: FieldInput<Option<Vec<u32>>>,
     custom_bond_invariants: FieldInput<Option<Vec<u32>>>,
     atom_invariants_generator: FieldInput<
@@ -332,7 +344,7 @@ mod tests {
                 ($name:ident, $params:ident, $generator:ident, $failure:ident) => {{
                     let mut options = ck::$params::default();
                     options.generator.fp_size = 256;
-                    options.from_atoms = Some(vec![0, 2]);
+                    options.from_atoms = Some(vec![0.into(), 2.into()]);
                     options.ignore_atoms = Some(vec![]);
                     options.custom_atom_invariants = Some(vec![11, 12, 13, 14]);
                     options.custom_bond_invariants = Some(vec![21, 22, 23]);

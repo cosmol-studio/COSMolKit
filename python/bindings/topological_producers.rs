@@ -32,8 +32,16 @@ pub(crate) fn keyword_params(
     branched_paths: Option<bool>,
     use_bond_order: Option<bool>,
     atom_invariants: Option<Vec<u32>>,
-    from_atoms: Option<Vec<u32>>,
-    ignore_atoms: Option<Vec<u32>>,
+    from_atoms: Option<
+        crate::parameters::ContainerInput<
+            <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
+    ignore_atoms: Option<
+        crate::parameters::ContainerInput<
+            <Vec<ck::AtomId> as crate::configuration::FieldProjection>::Adapter,
+        >,
+    >,
 ) -> ck::TopologicalFingerprintParams {
     let defaults = ck::TopologicalFingerprintParams::default();
     ck::TopologicalFingerprintParams {
@@ -47,8 +55,8 @@ pub(crate) fn keyword_params(
         branched_paths: branched_paths.unwrap_or(defaults.branched_paths),
         use_bond_order: use_bond_order.unwrap_or(defaults.use_bond_order),
         atom_invariants,
-        from_atoms,
-        ignore_atoms,
+        from_atoms: from_atoms.map(|value| value.0),
+        ignore_atoms: ignore_atoms.map(|value| value.0),
     }
 }
 
@@ -212,8 +220,8 @@ mod tests {
                         ..Default::default()
                     },
                     ck::TopologicalFingerprintParams {
-                        from_atoms: Some(vec![0, 0]),
-                        ignore_atoms: Some(vec![1, 1]),
+                        from_atoms: Some(vec![0.into(), 0.into()]),
+                        ignore_atoms: Some(vec![1.into(), 1.into()]),
                         ..Default::default()
                     },
                 ] {
@@ -241,8 +249,8 @@ mod tests {
                         kwargs.set_item("branched_paths", p.branched_paths)?;
                         kwargs.set_item("use_bond_order", p.use_bond_order)?;
                         kwargs.set_item("atom_invariants", p.atom_invariants.clone())?;
-                        kwargs.set_item("from_atoms", p.from_atoms.clone())?;
-                        kwargs.set_item("ignore_atoms", p.ignore_atoms.clone())?;
+                        kwargs.set_item("from_atoms", p.from_atoms.as_deref().map(ck::AtomId::as_indices))?;
+                        kwargs.set_item("ignore_atoms", p.ignore_atoms.as_deref().map(ck::AtomId::as_indices))?;
                     }
                     for actual in [
                         molecule
@@ -423,7 +431,7 @@ mod tests {
                     ..Default::default()
                 },
                 ck::TopologicalFingerprintParams {
-                    ignore_atoms: Some(vec![u32::MAX]),
+                    ignore_atoms: Some(vec![ck::AtomId::new(u32::MAX as usize)]),
                     ..Default::default()
                 },
                 ck::TopologicalFingerprintParams {

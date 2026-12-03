@@ -6,7 +6,9 @@ use std::borrow::Cow;
 use thiserror::Error;
 
 use cosmolkit_core::{RingInfo, ValenceAssignment, align_points, alignment_transform_point};
-use cosmolkit_model::{Conformer3D, CoordinateBlock, CoordinateValidationError, TopologyBlock};
+use cosmolkit_model::{
+    AtomId, Conformer3D, CoordinateBlock, CoordinateValidationError, TopologyBlock,
+};
 use cosmolkit_search::{SearchTarget, SubstructMatchParams};
 
 type Transform3D = [[f64; 4]; 4];
@@ -44,9 +46,9 @@ const DEFAULT_MAX_MATCHES: i32 = 1_000_000;
 /// One correspondence between probe and reference atom indices.
 pub struct AlignmentAtomMap {
     /// Zero-based atom index in the probe molecule.
-    pub probe_atom: usize,
+    pub probe_atom: AtomId,
     /// Zero-based atom index in the reference molecule.
-    pub reference_atom: usize,
+    pub reference_atom: AtomId,
 }
 
 #[derive(Debug, Clone, PartialEq, cosmolkit_macros::Configuration)]
@@ -253,7 +255,7 @@ pub enum AlignmentError {
 /// Atom selection, conformer selection and numerical settings for aligning stored conformers.
 pub struct ConformerAlignmentParameters {
     /// Optional zero-based atom indices used by alignment.
-    pub atom_indices: Option<Vec<usize>>,
+    pub atom_indices: Option<Vec<AtomId>>,
     /// Optional stored conformer identifiers to align.
     pub conformer_ids: Option<Vec<usize>>,
     /// Optional alignment weights in selected-atom order.
@@ -394,7 +396,7 @@ fn first_alignment_map(
         .into_iter()
         .enumerate()
         .map(|(probe_atom, reference_atom)| AlignmentAtomMap {
-            probe_atom,
+            probe_atom: AtomId::new(probe_atom),
             reference_atom,
         })
         .collect())
@@ -411,15 +413,15 @@ fn validate_map(
         return Err(AlignmentError::EmptyAtomMap);
     }
     for entry in map {
-        if entry.probe_atom >= probe.coordinates().len() {
+        if entry.probe_atom.index() >= probe.coordinates().len() {
             return Err(AlignmentError::ProbeAtomOutOfRange {
-                index: entry.probe_atom,
+                index: entry.probe_atom.index(),
                 atom_count: probe.coordinates().len(),
             });
         }
-        if entry.reference_atom >= reference.coordinates().len() {
+        if entry.reference_atom.index() >= reference.coordinates().len() {
             return Err(AlignmentError::ReferenceAtomOutOfRange {
-                index: entry.reference_atom,
+                index: entry.reference_atom.index(),
                 atom_count: reference.coordinates().len(),
             });
         }
@@ -524,7 +526,7 @@ fn automatic_maps(
                 !ignore_hydrogens || probe.atoms()[*probe_atom].atomic_number() != 1
             })
             .map(|(probe_atom, reference_atom)| AlignmentAtomMap {
-                probe_atom,
+                probe_atom: AtomId::new(probe_atom),
                 reference_atom,
             })
             .collect::<Vec<_>>()
@@ -590,11 +592,11 @@ fn aligned_result_with_msd(
     validate_map(map, probe, reference, weights, true)?;
     let probe_points: Vec<_> = map
         .iter()
-        .map(|entry| probe.coordinates()[entry.probe_atom])
+        .map(|entry| probe.coordinates()[entry.probe_atom.index()])
         .collect();
     let reference_points: Vec<_> = map
         .iter()
-        .map(|entry| reference.coordinates()[entry.reference_atom])
+        .map(|entry| reference.coordinates()[entry.reference_atom.index()])
         .collect();
     let (ssr, matrix) = align_points(
         &reference_points,
@@ -844,8 +846,8 @@ fn coordinate_rmsd(
     validate_map(map, probe, reference, weights, false)?;
     let mut sum = 0.0;
     for (index, entry) in map.iter().enumerate() {
-        let p = probe.coordinates()[entry.probe_atom];
-        let r = reference.coordinates()[entry.reference_atom];
+        let p = probe.coordinates()[entry.probe_atom.index()];
+        let r = reference.coordinates()[entry.reference_atom.index()];
         let weight = weights.map_or(1.0, |weights| weights[index]);
         sum += weight * ((p[0] - r[0]).powi(2) + (p[1] - r[1]).powi(2) + (p[2] - r[2]).powi(2));
     }
@@ -976,15 +978,18 @@ pub fn align_conformers(
     // RDKit✔️✔️:   }
     // RDKit✔️✔️: }
     // translateIntSeq([]) returns nullptr: both None and [] select all atoms.
-    let atoms: Vec<usize> = match &params.atom_indices {
+    let atoms: Vec<AtomId> = match &params.atom_indices {
         Some(indices) if !indices.is_empty() => indices.clone(),
-        _ => (0..atom_count).collect(),
+        _ => (0..atom_count).map(AtomId::new).collect(),
     };
     if atoms.is_empty() {
         return Err(AlignmentError::EmptyAtomMap);
     }
-    if let Some(&index) = atoms.iter().find(|&&index| index >= atom_count) {
-        return Err(AlignmentError::ProbeAtomOutOfRange { index, atom_count });
+    if let Some(&index) = atoms.iter().find(|&&index| index.index() >= atom_count) {
+        return Err(AlignmentError::ProbeAtomOutOfRange {
+            index: index.index(),
+            atom_count,
+        });
     }
     let selected: Vec<usize> = match &params.conformer_ids {
         None => (0..coordinates.conformers_3d.len()).collect(),
@@ -1019,13 +1024,13 @@ pub fn align_conformers(
     }
     let reference_points: Vec<_> = atoms
         .iter()
-        .map(|&atom| coordinates.conformers_3d[selected[0]].coordinates()[atom])
+        .map(|&atom| coordinates.conformers_3d[selected[0]].coordinates()[atom.index()])
         .collect();
     let mut rmsds = Vec::with_capacity(selected.len().saturating_sub(1));
     for &conformer_index in selected.iter().skip(1) {
         let probe_points: Vec<_> = atoms
             .iter()
-            .map(|&atom| coordinates.conformers_3d[conformer_index].coordinates()[atom])
+            .map(|&atom| coordinates.conformers_3d[conformer_index].coordinates()[atom.index()])
             .collect();
         let (ssr, transform) = align_points(
             &reference_points,
@@ -1419,7 +1424,7 @@ impl ConformerAlignmentReport {
 }
 
 impl AlignmentAtomMap {
-    pub const fn new(probe_atom: usize, reference_atom: usize) -> Self {
+    pub const fn new(probe_atom: AtomId, reference_atom: AtomId) -> Self {
         Self {
             probe_atom,
             reference_atom,
@@ -1513,7 +1518,7 @@ impl AllConformerRmsdParameters {
 }
 impl ConformerAlignmentParameters {
     pub fn new(
-        atom_indices: Option<Vec<usize>>,
+        atom_indices: Option<Vec<AtomId>>,
         conformer_ids: Option<Vec<usize>>,
         weights: Option<Vec<f64>>,
         reflect: bool,

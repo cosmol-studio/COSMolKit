@@ -226,7 +226,7 @@ molecule_ops! {
         impl_fn: crate::ops::indexed_edits::with_atoms_renumbered_impl,
         domain: topology, kind: strong, access: {read: [], write:[topology, coordinates, properties, derived_cache]},
         may_mutate:[topology, coordinates, properties, derived_cache], auto_remap:[],
-        derived_effects:{ recompute:[], preserve:[], invalidate:[valence,rings,ring_families,aromaticity,stereo,coordinates,drawing,fingerprint], operation_defined:[] },
+        derived_effects:{ recompute:[rings,ring_families], preserve:[], invalidate:[valence,aromaticity,stereo,coordinates,drawing,fingerprint], operation_defined:[] },
         cip_state:indexed_graph_source_transition, requires_mapping:required, feature:crate::ops::runtime::registry::TRANSFORMS_FEATURE,
         parity:required_when_supported, parity_profile:"with_atoms_renumbered_rdkit_indexed", invariant_profile:"indexed_graph_mapping_coordinates_and_cow",
         inplace:true, inplace_method:renumber_atoms_,

@@ -32,7 +32,7 @@ impl PainsMatch {
     /// Target atom indices in merged query atom order.
     #[getter]
     fn atom_mapping(&self) -> Vec<usize> {
-        self.inner.atom_mapping().to_vec()
+        ck::AtomId::as_indices(self.inner.atom_mapping()).to_vec()
     }
 }
 

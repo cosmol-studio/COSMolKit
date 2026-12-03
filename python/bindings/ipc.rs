@@ -98,7 +98,7 @@ impl Molecule {
         }
     }
 
-    /// Use every matrix entry equal to one, including the diagonal.
+    /// Use unit entries in the lower triangle, including the diagonal, as adjacency.
     fn ipc_with_distance_matrix(&self, py: Python<'_>, matrix: IpcMatrixInput) -> PyResult<f64> {
         matrix
             .with_matrix(py, |matrix| {

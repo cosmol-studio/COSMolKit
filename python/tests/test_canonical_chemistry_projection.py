@@ -18,6 +18,9 @@ def test_matrix_parameters_reach_the_owner():
     ordinary = molecule.distance_matrix()
     weighted = molecule.distance_matrix_with_params(ck.DistanceMatrixParams(use_bond_order=True))
     assert ordinary.dimension == 2
+    assert ordinary.shape == (2, 2)
+    assert ordinary.row(0) == [0.0, 1.0]
+    assert ordinary.row(2) is None
     assert ordinary.get(0, 1) == 1.0
     assert weighted.get(0, 1) == 0.5
     assert weighted.values == [0.0, 0.5, 0.5, 0.0]

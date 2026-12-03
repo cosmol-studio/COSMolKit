@@ -12,7 +12,7 @@ pub struct PathEnumerationParams {
     /// Include stored hydrogen atoms when enumerating paths.
     pub use_hydrogens: bool,
     /// Start at this source atom, or search the whole graph when absent.
-    pub rooted_at_atom: Option<usize>,
+    pub rooted_at_atom: Option<crate::AtomId>,
     /// Keep only paths that are shortest between their endpoints.
     pub only_shortest_paths: bool,
 }
@@ -24,7 +24,7 @@ pub struct SubgraphEnumerationParams {
     /// Include bonds to stored hydrogen atoms.
     pub use_hydrogens: bool,
     /// Require the connected bond set to contain this source atom when specified.
-    pub rooted_at_atom: Option<usize>,
+    pub rooted_at_atom: Option<crate::AtomId>,
 }
 
 /// Selection and equivalence rules for unique connected bond sets.
@@ -34,7 +34,7 @@ pub struct UniqueSubgraphSearchParams {
     /// Include bonds to stored hydrogen atoms.
     pub use_hydrogens: bool,
     /// Restrict enumeration to this source atom when specified.
-    pub rooted_at_atom: Option<usize>,
+    pub rooted_at_atom: Option<crate::AtomId>,
     /// Distinguish bond orders when choosing unique representatives.
     pub use_bond_orders: bool,
 }
@@ -97,10 +97,8 @@ impl Molecule {
         }
     }
 
-    fn traversal_root(&self, index: Option<usize>) -> Result<Option<AtomId>, PathError> {
-        index
-            .map(|i| self.traversal_atom(AtomId::new(i), "root"))
-            .transpose()
+    fn traversal_root(&self, index: Option<AtomId>) -> Result<Option<AtomId>, PathError> {
+        index.map(|i| self.traversal_atom(i, "root")).transpose()
     }
 
     pub fn bond_between_atoms(

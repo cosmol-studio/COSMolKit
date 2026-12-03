@@ -468,6 +468,53 @@ pub(crate) fn rdkit_vector_set_to_random(
     Ok(data)
 }
 
+fn fill_dense_symmetric(mat: &SymmMatrix, dense: &mut [f64]) {
+    // RDKit✔️✔️: void fillDense(const DoubleSymmMatrix &mat, std::vector<double> &dense) {
+    // RDKit✔️✔️:   const unsigned int N = mat.numRows();
+    // RDKit✔️✔️:   const double *data = mat.getData();
+    // RDKit✔️✔️:   for (unsigned int i = 0; i < N; i++) {
+    // RDKit✔️✔️:     const unsigned int id = i * (i + 1) / 2;
+    // RDKit✔️✔️:     for (unsigned int j = 0; j <= i; j++) {
+    // RDKit✔️✔️:       dense[static_cast<std::size_t>(i) * N + j] = data[id + j];
+    // RDKit✔️✔️:       dense[static_cast<std::size_t>(j) * N + i] = data[id + j];
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
+    let n = mat.num_rows();
+    for i in 0..n {
+        let offset = i * (i + 1) / 2;
+        for j in 0..=i {
+            dense[i * n + j] = mat.data[offset + j];
+            dense[j * n + i] = mat.data[offset + j];
+        }
+    }
+}
+fn dense_symmetric_multiply(dense: &[f64], x: &[f64], y: &mut [f64]) {
+    // RDKit✔️✔️: void denseSymmMultiply(const std::vector<double> &dense, const DoubleVector &x,
+    // RDKit✔️✔️:                        DoubleVector &y) {
+    // RDKit✔️✔️:   const unsigned int N = x.size();
+    // RDKit✔️✔️:   const double *xData = x.getData();
+    // RDKit✔️✔️:   double *yData = y.getData();
+    // RDKit✔️✔️:   std::fill(yData, yData + N, 0.0);
+    // RDKit✔️✔️:   for (unsigned int j = 0; j < N; j++) {
+    // RDKit✔️✔️:     const double *row = dense.data() + static_cast<std::size_t>(j) * N;
+    // RDKit✔️✔️:     const double xj = xData[j];
+    // RDKit✔️✔️:     for (unsigned int i = 0; i < N; i++) {
+    // RDKit✔️✔️:       yData[i] += (row[i] * xj);
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
+    let n = x.len();
+    y.fill(0.0);
+    for j in 0..n {
+        let row = &dense[j * n..(j + 1) * n];
+        let xj = x[j];
+        for i in 0..n {
+            y[i] += row[i] * xj;
+        }
+    }
+}
+
 fn power_eigen_solver(
     num_eig: usize,
     mat: &mut SymmMatrix,
@@ -521,6 +568,8 @@ fn power_eigen_solver(
     let mut effective_seed = if seed > 0 { seed } else { rdkit_clock_seed()? };
     let mut converged = false;
     let mut z = vec![0.0; n];
+    // RDKit✔️✔️:   std::vector<double> dense(static_cast<std::size_t>(N) * N);
+    let mut dense = vec![0.0; n * n];
     for (ei, eig_value_slot) in eigen_values.iter_mut().enumerate().take(num_eig) {
         // RDKit✔️✔️:   for (ei = 0; ei < numEig; ei++) {
         // RDKit✔️✔️:     eigVal = -HUGE_EIGVAL;
@@ -529,16 +578,18 @@ fn power_eigen_solver(
         let mut eig_val = -HUGE_EIGVAL;
         effective_seed += ei as i32;
         let mut v = rdkit_vector_set_to_random(n, effective_seed)?;
+        // RDKit✔️✔️:     fillDense(mat, dense);
+        fill_dense_symmetric(mat, &mut dense);
 
         converged = false;
         for _iter in 0..MAX_ITERATIONS {
             // RDKit✔️✔️:     for (iter = 0; iter < MAX_ITERATIONS; iter++) {
             // RDKit✔️✔️:       // z = mat*v
-            // RDKit✔️✔️:       multiply(mat, v, z);
+            // RDKit✔️✔️:       denseSymmMultiply(dense, v, z);
             // RDKit✔️✔️:       prevVal = eigVal;
             // RDKit✔️✔️:       evalId = z.largestAbsValId();
             // RDKit✔️✔️:       eigVal = z.getVal(evalId);
-            rdkit_symm_matrix_vector_multiply(mat, &v, &mut z);
+            dense_symmetric_multiply(&dense, &v, &mut z);
             let prev_val = eig_val;
             let eval_id = rdkit_vector_largest_abs_val_id(&z);
             eig_val = z[eval_id];

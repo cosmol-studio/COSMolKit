@@ -63,7 +63,7 @@ fn stereo_query_writes_accept_the_source_empty_ring_cache() {
             ..Default::default()
         },
         SmartsWriteParams {
-            rooted_at_atom: Some(0),
+            rooted_at_atom: Some(cosmolkit_model::AtomId::new(0)),
             ..Default::default()
         },
     ];
@@ -385,7 +385,7 @@ fn q94_recursive_serialization_uses_owned_graph_root_and_map_options() {
         "[$([#6]-[#8])]"
     );
     let rooted_at_oxygen = SmartsWriteParams {
-        rooted_at_atom: Some(1),
+        rooted_at_atom: Some(cosmolkit_model::AtomId::new(1)),
         ..SmartsWriteParams::default()
     };
     assert_eq!(
@@ -751,7 +751,7 @@ fn q98_query_traversal_classification_preserves_roots_components_and_ring_edges(
         "[#8].[#6@@]"
     );
     let rooted = SmartsWriteParams {
-        rooted_at_atom: Some(0),
+        rooted_at_atom: Some(cosmolkit_model::AtomId::new(0)),
         ..SmartsWriteParams::default()
     };
     assert_eq!(
@@ -795,7 +795,7 @@ fn q98_query_traversal_classification_preserves_roots_components_and_ring_edges(
         "[#6]1-[#8]-[#7]-1.[#9]"
     );
     let rooted_ring = SmartsWriteParams {
-        rooted_at_atom: Some(2),
+        rooted_at_atom: Some(cosmolkit_model::AtomId::new(2)),
         ..SmartsWriteParams::default()
     };
     assert_eq!(
@@ -876,7 +876,7 @@ fn q100_graph_emission_preserves_branches_components_and_output_identity() {
         "[#6:10](-[#8:11])(-[#7:12])-[#9:13].[#17:14]"
     );
     let rooted = SmartsWriteParams {
-        rooted_at_atom: Some(3),
+        rooted_at_atom: Some(cosmolkit_model::AtomId::new(3)),
         ..SmartsWriteParams::default()
     };
     assert_eq!(
@@ -927,7 +927,7 @@ fn q101_fragment_selection_validates_indices_and_retains_query_state() {
     .expect("fixed fragment query is valid");
     let before = query.clone();
     let rooted = SmartsWriteParams {
-        rooted_at_atom: Some(2),
+        rooted_at_atom: Some(cosmolkit_model::AtomId::new(2)),
         ..SmartsWriteParams::default()
     };
 
@@ -1040,7 +1040,7 @@ fn q102_cx_query_output_maps_properties_coordinates_stereo_and_supported_bonds()
     .expect("fixed CX query graph is valid");
     let before = query.clone();
     let rooted = SmartsWriteParams {
-        rooted_at_atom: Some(2),
+        rooted_at_atom: Some(cosmolkit_model::AtomId::new(2)),
         ..SmartsWriteParams::default()
     };
 

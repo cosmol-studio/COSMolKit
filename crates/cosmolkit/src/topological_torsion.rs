@@ -16,9 +16,9 @@ pub struct TopologicalTorsionFingerprintParams {
     #[configuration(flatten)]
     pub generator: TopologicalTorsionGeneratorParams,
     /// Optional zero-based atom indices restricting fingerprint contributions.
-    pub from_atoms: Option<Vec<u32>>,
+    pub from_atoms: Option<Vec<crate::AtomId>>,
     /// Optional zero-based atom indices excluded from fingerprint generation.
-    pub ignore_atoms: Option<Vec<u32>>,
+    pub ignore_atoms: Option<Vec<crate::AtomId>>,
     /// Optional per-atom invariant overrides in atom-index order.
     pub custom_atom_invariants: Option<Vec<u32>>,
     /// Optional per-bond invariant overrides in bond-index order.
@@ -247,9 +247,9 @@ pub struct TopologicalTorsionSettings {
 #[derive(Debug, Clone, PartialEq, Eq, cosmolkit_macros::Configuration)]
 pub struct TopologicalTorsionCallParams {
     /// Optional atom indices restricting torsion endpoints.
-    pub from_atoms: Option<Vec<u32>>,
+    pub from_atoms: Option<Vec<crate::AtomId>>,
     /// Optional atom indices excluded from torsion paths.
-    pub ignore_atoms: Option<Vec<u32>>,
+    pub ignore_atoms: Option<Vec<crate::AtomId>>,
     /// Optional per-atom invariant values overriding the atom provider.
     pub custom_atom_invariants: Option<Vec<u32>>,
     /// Optional per-bond invariant values supplied to the generator.

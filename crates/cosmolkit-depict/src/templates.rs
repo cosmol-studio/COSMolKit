@@ -793,8 +793,8 @@ mod tests {
             let actual = &loaded[&3][0].query;
             assert_eq!(actual, &expected);
             assert_eq!(
-                actual.atom(0).unwrap().predicate(),
-                expected.atom(0).unwrap().predicate()
+                actual.atom(0.into()).unwrap().predicate(),
+                expected.atom(0.into()).unwrap().predicate()
             );
             assert!(loaded[&7][0].rings.num_rings() >= 2);
             assert!(!actual.conformers_3d()[0].is_3d());

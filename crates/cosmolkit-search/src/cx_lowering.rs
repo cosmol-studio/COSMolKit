@@ -1211,7 +1211,7 @@ fn append_atom_predicate(
     // carrier also copies its old non-source derived tree before discarding it,
     // an explicit overhead vs the source ordinary Atom. No graph clone/reparse.
     let source = graph
-        .atom(atom)
+        .atom(cosmolkit_model::AtomId::new(atom))
         .ok_or(CxQueryLoweringError::AtomIndex { index: atom })?;
     if source.predicate_is_carrier_derived() {
         let source_query = crate::query_behavior::query_from_plain_atom_carrier(
@@ -1626,7 +1626,7 @@ pub(crate) fn process_cx_smiles_labels(graph: &mut QueryGraph) -> Result<(), CxQ
 
     for atom_index in 0..graph.num_atoms() {
         let label = graph
-            .atom(atom_index)
+            .atom(cosmolkit_model::AtomId::new(atom_index))
             .and_then(|atom| atom.prop("atomLabel"))
             .map(cosmolkit_core::property_value_to_string)
             .transpose()?;
@@ -3144,7 +3144,7 @@ fn replace_query_atom_like_rdkit(
     // stereo memberships). PropertyStore's tree uses per-key allocations versus
     // the source contiguous Dict vector, hence a conservative cost-loss marker.
     let source = graph
-        .atom(atom_index)
+        .atom(cosmolkit_model::AtomId::new(atom_index))
         .ok_or(CxQueryLoweringError::AtomIndex { index: atom_index })?;
     let mut replacement = incoming.clone().with_id(AtomId::new(atom_index));
     if preserve_props {
@@ -3998,7 +3998,7 @@ mod tests {
             );
             apply_cx_to_query_graph(&mut query, &parsed).expect("source CX label lowering");
 
-            let atom = query.atom(0).expect("replacement query atom");
+            let atom = query.atom(0.into()).expect("replacement query atom");
             assert_eq!(
                 atom.identity(),
                 QueryAtomIdentity::Element(Element::DUMMY),
@@ -4055,7 +4055,7 @@ mod tests {
 
             apply_cx_to_query_graph(&mut query, &parsed).expect("source CX label lowering");
 
-            let atom = query.atom(0).expect("unreplaced query atom");
+            let atom = query.atom(0.into()).expect("unreplaced query atom");
             assert_eq!(atom.identity(), source_identity, "{label}");
             assert_eq!(atom.predicate(), &source_predicate, "{label}");
             assert_eq!(atom.formal_charge(), 1, "{label}");
@@ -4079,7 +4079,11 @@ mod tests {
     #[test]
     fn query_sgroups_cx_labels_apply_atomprop_precedence_after_label_records() {
         let mut query = graph();
-        let original_predicate = query.atom(0).expect("first atom").predicate().clone();
+        let original_predicate = query
+            .atom(0.into())
+            .expect("first atom")
+            .predicate()
+            .clone();
         query
             .atom_mut(0)
             .expect("first atom")
@@ -4099,7 +4103,7 @@ mod tests {
 
         apply_cx_to_query_graph(&mut query, &parsed).expect("source property ordering");
 
-        let atom = query.atom(0).expect("first atom");
+        let atom = query.atom(0.into()).expect("first atom");
         assert_eq!(
             atom.prop("atomLabel"),
             Some(&cosmolkit_model::PropertyValue::String(
@@ -4120,7 +4124,11 @@ mod tests {
             .set_prop("atomLabel", "Q_e")
             .expect("special label");
         process_cx_smiles_labels(&mut query).expect("first source label pass");
-        let first_predicate = query.atom(0).expect("replacement atom").predicate().clone();
+        let first_predicate = query
+            .atom(0.into())
+            .expect("replacement atom")
+            .predicate()
+            .clone();
         assert_eq!(first_predicate, crate::query_behavior::make_q_atom_query());
 
         let atom = query.atom_mut(0).expect("replacement atom");
@@ -4130,7 +4138,7 @@ mod tests {
             .expect("later dummy label");
         process_cx_smiles_labels(&mut query).expect("guarded repeated source pass");
 
-        let atom = query.atom(0).expect("guarded atom");
+        let atom = query.atom(0.into()).expect("guarded atom");
         assert_eq!(
             atom.prop("atomLabel"),
             Some(&cosmolkit_model::PropertyValue::String(
@@ -4188,7 +4196,7 @@ mod tests {
 
         assert_eq!(query_substance_groups(&query), groups);
         assert_eq!(
-            query.atom(0).unwrap().predicate(),
+            query.atom(0.into()).unwrap().predicate(),
             &crate::query_behavior::make_atom_null_query()
         );
     }
@@ -4216,7 +4224,7 @@ mod tests {
 
         apply_cx_to_query_graph(&mut query, &parsed).expect("source fallback label pass");
 
-        let atom = query.atom(0).expect("fallback query atom");
+        let atom = query.atom(0.into()).expect("fallback query atom");
         assert_eq!(atom.identity(), QueryAtomIdentity::Element(Element::DUMMY));
         assert_eq!(
             atom.predicate(),
@@ -4241,15 +4249,15 @@ mod tests {
         let mut query = graph();
         apply_cx_to_query_graph(&mut query, &parsed).unwrap();
         assert_eq!(
-            query.atom(0).unwrap().prop("atomLabel"),
+            query.atom(0.into()).unwrap().prop("atomLabel"),
             Some(&PropertyValue::String("left".to_owned().into()))
         );
         assert!(matches!(
-            query.atom(0).unwrap().predicate(),
+            query.atom(0.into()).unwrap().predicate(),
             QueryNode::And(children) if children.len() == 2
         ));
         assert!(matches!(
-            query.atom(1).unwrap().predicate(),
+            query.atom(1.into()).unwrap().predicate(),
             QueryNode::And(children) if children.len() == 2
         ));
     }
@@ -4278,12 +4286,12 @@ mod tests {
         );
         apply_cx_to_query_graph(&mut query, &coordinate).unwrap();
         assert_eq!(query.bonds_mut()[0].bond().order(), BondOrder::Dative);
-        assert_eq!(query.bonds_mut()[0].endpoints(), (1, 0));
+        assert_eq!(query.bonds_mut()[0].endpoints(), (1.into(), 0.into()));
 
         let zero = ParsedCxExtensions::new(vec![CxRecord::ZeroBonds(vec![0, 9])], 0);
         apply_cx_to_query_graph(&mut query, &zero).unwrap();
         assert_eq!(query.bonds_mut()[0].bond().order(), BondOrder::Zero);
-        assert_eq!(query.bonds_mut()[0].endpoints(), (1, 0));
+        assert_eq!(query.bonds_mut()[0].endpoints(), (1.into(), 0.into()));
     }
 
     #[test]
@@ -4330,7 +4338,7 @@ mod tests {
         }
 
         let mut query = graph();
-        let carrier_before = query.atom(0).unwrap().try_to_atom().unwrap();
+        let carrier_before = query.atom(0.into()).unwrap().try_to_atom().unwrap();
         let parsed = ParsedCxExtensions::new(
             vec![CxRecord::RingBonds(vec![
                 CxRingBond {
@@ -4350,7 +4358,7 @@ mod tests {
         );
         apply_cx_to_query_graph(&mut query, &parsed).unwrap();
 
-        let atom_zero = query.atom(0).unwrap();
+        let atom_zero = query.atom(0.into()).unwrap();
         assert!(contains_predicate(
             atom_zero.predicate(),
             &AtomQueryPredicate::RingBondCount(3)
@@ -4362,7 +4370,7 @@ mod tests {
         assert_eq!(atom_zero.try_to_atom().unwrap(), carrier_before);
         assert!(!atom_zero.predicate_is_carrier_derived());
         assert!(contains_predicate(
-            query.atom(1).unwrap().predicate(),
+            query.atom(1.into()).unwrap().predicate(),
             &AtomQueryPredicate::RingBondCountLessEqual(4)
         ));
     }
@@ -4490,8 +4498,8 @@ mod tests {
         );
         let mut query = graph();
         apply_cx_to_query_graph(&mut query, &parsed).expect("source-skipped radical index");
-        assert_eq!(query.atom(0).unwrap().radical_electrons(), 2);
-        assert_eq!(query.atom(1).unwrap().radical_electrons(), 0);
+        assert_eq!(query.atom(0.into()).unwrap().radical_electrons(), 2);
+        assert_eq!(query.atom(1.into()).unwrap().radical_electrons(), 0);
     }
 
     #[test]

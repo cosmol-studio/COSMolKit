@@ -642,7 +642,7 @@ pub struct Compute2DCoordinatesParams {
     pub coordgen: CoordGenParams,
     #[configuration(none_default)]
     /// Fixed atom positions keyed by zero-based atom index.
-    pub coordinate_map: BTreeMap<usize, [f64; 2]>,
+    pub coordinate_map: BTreeMap<cosmolkit_model::AtomId, [f64; 2]>,
     /// Orient the generated layout canonically.
     pub canonical_orientation: bool,
     /// Replace existing 2D conformers rather than retaining them.
@@ -715,7 +715,7 @@ fn largest_unfinished_fragment(fragments: &[EmbeddedFrag<'_>]) -> Option<usize> 
 fn compute_initial_coordinates<'a>(
     topology: &'a TopologyBlock,
     rings: &'a cosmolkit_core::RingInfo,
-    coordinate_map: Option<&PointMap>,
+    coordinate_map: Option<&BTreeMap<cosmolkit_model::AtomId, [f64; 2]>>,
     use_ring_templates: bool,
 ) -> Result<Vec<EmbeddedFrag<'a>>, DepictError> {
     // BEGIN RECOVERY DEP-04 SOURCE compute_initial_coordinates

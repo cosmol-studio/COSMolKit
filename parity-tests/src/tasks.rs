@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
 
-pub const RDKIT: &str = "2026.09.2";
+pub const RDKIT: &str = "2026.09.3";
 // Maintainer-approved exemption; see dev/source_provenance/coordgen_3_0_2_known_differences.md.
 const COORDGEN_EXEMPTION: &str = "CoordGen layout depends on upstream atom-address ordering; see dev/source_provenance/coordgen_3_0_2_known_differences.md";
 

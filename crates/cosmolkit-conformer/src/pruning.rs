@@ -187,10 +187,11 @@ pub fn pruning_self_matches_with_deadline(
             let mut mapped = Vec::with_capacity(matched.atom_mapping.len());
             for index in matched.atom_mapping {
                 mapped.push(
-                    *stripped_match[0]
+                    stripped_match[0]
                         .atom_mapping
-                        .get(index)
-                        .ok_or(PruningError::Input("stripped match atom out of range"))?,
+                        .get(index.index())
+                        .ok_or(PruningError::Input("stripped match atom out of range"))?
+                        .index(),
                 );
             }
             result.push(mapped);

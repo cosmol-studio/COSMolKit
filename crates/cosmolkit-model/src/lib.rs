@@ -40,7 +40,6 @@ pub use mapping::{AtomMapping, BondMapping, MappingValidationError, TopologyMapp
 pub use properties::{
     MoleculeProperties, MoleculePropertyError, SdfPropertyList, SdfPropertyListTarget,
 };
-#[doc(hidden)]
 pub use property_text::PropertyText;
 #[doc(hidden)]
 pub use property_value::{MissingPropertyError, PropertyStore, PropertyStoreError};

@@ -43,13 +43,13 @@ impl Molecule {
     #[wasm_bindgen(js_name=topologicalTorsionPathScore)]
     pub fn topological_torsion_path_score(
         &self,
-        path: <Vec<usize> as Field>::Input,
+        path: <Vec<ck::AtomId> as Field>::Input,
         size: tsify::Ts<input::IndexInput>,
         atom_codes: Option<<Vec<u32> as Field>::Input>,
     ) -> Result<u64, JsValue> {
         self.0
             .topological_torsion_path_score(
-                &Vec::<usize>::input(path)?,
+                &Vec::<ck::AtomId>::input(path)?,
                 input::read(size)?,
                 atom_codes.map(Vec::<u32>::input).transpose()?.as_deref(),
             )

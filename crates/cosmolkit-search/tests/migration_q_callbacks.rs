@@ -324,8 +324,8 @@ fn q88_complete_map_callback_accepts_rejects_and_stops_at_source_limit() {
             accept_calls_in_check.fetch_add(1, Ordering::SeqCst);
             assert_eq!(target.num_atoms(), 3);
             assert_eq!(mapping.len(), 2);
-            assert_eq!(mapping[1], 1);
-            assert!(matches!(mapping[0], 0 | 2));
+            assert_eq!(mapping[1], 1.into());
+            assert!(matches!(mapping[0].index(), 0 | 2));
             true
         })),
         ..SubstructMatchParams::default()
@@ -339,13 +339,16 @@ fn q88_complete_map_callback_accepts_rejects_and_stops_at_source_limit() {
     let selective_params = SubstructMatchParams {
         extra_final_check: Some(Arc::new(move |_, mapping| {
             selective_calls_in_check.fetch_add(1, Ordering::SeqCst);
-            mapping[0] == 2
+            mapping[0] == 2.into()
         })),
         ..SubstructMatchParams::default()
     };
     let selected = get_substruct_matches_with_params(&target, &query, &selective_params);
     assert_eq!(selected.len(), 1);
-    assert_eq!(selected[0].atom_mapping, [2, 1]);
+    assert_eq!(
+        cosmolkit_model::AtomId::as_indices(&selected[0].atom_mapping),
+        [2, 1]
+    );
     assert_eq!(selective_calls.load(Ordering::SeqCst), 2);
 
     let reject_calls = Arc::new(AtomicUsize::new(0));

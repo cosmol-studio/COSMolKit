@@ -179,8 +179,15 @@ pub fn normalize(task: &str, p: Json) -> Result<Json> {
         _ => Err(format!("unknown search/tautomer task {task}").into()),
     }
 }
-fn indices(rows: impl IntoIterator<Item = usize>) -> Value {
-    Value::List(rows.into_iter().map(|v| Value::Int(v as i64)).collect())
+fn indices<I: Into<usize>>(rows: impl IntoIterator<Item = I>) -> Value {
+    Value::List(
+        rows.into_iter()
+            .map(|v| {
+                let index: usize = v.into();
+                Value::Int(index as i64)
+            })
+            .collect(),
+    )
 }
 fn score(m: &Molecule) -> Result<Value> {
     let s = m.tautomer_score()?;

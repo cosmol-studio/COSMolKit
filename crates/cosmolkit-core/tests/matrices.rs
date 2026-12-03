@@ -61,7 +61,12 @@ fn empty_singleton_and_dense_accessors_preserve_row_major_shape() {
     ] {
         assert_eq!(matrix.dimension(), 0);
         assert!(matrix.values().is_empty());
+        assert_eq!(matrix.shape(), [0, 0]);
+        assert_eq!(matrix.row(0), None);
+        assert_eq!(matrix.rows().len(), 0);
+        assert_eq!(matrix.rows().next(), None);
         assert_eq!(matrix.get(0, 0), None);
+        assert_eq!(matrix.into_parts(), (0, vec![]));
     }
 
     let singleton = carbon_topology(1, &[]);
@@ -73,6 +78,39 @@ fn empty_singleton_and_dense_accessors_preserve_row_major_shape() {
     assert_eq!(matrix.get(0, 0), Some(0.0));
     assert_eq!(matrix.get(0, 1), None);
     assert_eq!(matrix.get(1, 0), None);
+}
+
+#[test]
+fn dense_row_views_indexing_and_owned_exports_preserve_storage() {
+    let matrix = topological_distance_matrix(
+        &carbon_topology(3, &[(0, 1, BondOrder::Single), (1, 2, BondOrder::Single)]),
+        &TopologicalDistanceMatrixParams::default(),
+    )
+    .unwrap();
+    assert_eq!(matrix.shape(), [3, 3]);
+    assert_eq!(matrix.rows().len(), 3);
+    for (index, row) in matrix.rows().enumerate() {
+        assert_eq!(matrix.row(index), Some(row));
+        assert_eq!(row.as_ptr(), matrix.values()[index * 3..].as_ptr());
+        for (column, value) in row.iter().enumerate() {
+            assert_eq!(matrix[(index, column)].to_bits(), value.to_bits());
+        }
+    }
+    assert_eq!(matrix.rows().rev().next(), matrix.row(2));
+    assert_eq!(matrix.row(usize::MAX), None);
+    for index in [(0, 3), (3, 0), (usize::MAX, 0), (0, usize::MAX)] {
+        assert!(std::panic::catch_unwind(|| matrix[index]).is_err());
+        assert_eq!(matrix.get(index.0, index.1), None);
+    }
+    let copied = matrix.clone();
+    let pointer = copied.values().as_ptr();
+    let values = copied.into_values();
+    assert_eq!(values.as_ptr(), pointer);
+    assert_eq!(values, matrix.values());
+    let pointer = matrix.values().as_ptr();
+    let (dimension, values) = matrix.into_parts();
+    assert_eq!(dimension, 3);
+    assert_eq!(values.as_ptr(), pointer);
 }
 
 #[test]

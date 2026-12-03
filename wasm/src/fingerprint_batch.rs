@@ -47,12 +47,12 @@ impl FingerprintBatch {
         self.0
             .validate_matrix()
             .map_err(FingerprintBatchError::from_rust)?;
-        self.0
+        Ok(self
+            .0
             .values()
             .iter()
             .flat_map(|value| value.as_ref().into_iter())
-            .flat_map(|value| (0..value.n_bits()).map(|bit| value.get_bit(bit).map(u8::from)))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(crate::fingerprint_errors::FingerprintError::from_rust)
+            .flat_map(|value| value.iter().map(u8::from))
+            .collect())
     }
 }

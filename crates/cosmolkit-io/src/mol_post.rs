@@ -1515,7 +1515,7 @@ fn process_smarts_groups(record: &mut MolBlockRecord) -> Result<(), MolPostError
         #[cfg(feature = "search")]
         for atom_id in group.atoms() {
             // Source getAtomWithIdx precedes parsing; invalid members fail here.
-            if query_record.query.atom(atom_id.index()).is_none() {
+            if query_record.query.atom(*atom_id).is_none() {
                 return Err(MolPostError::Representation(
                     "SMARTSQ atom index out of range",
                 ));

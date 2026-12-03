@@ -65,7 +65,7 @@ pub fn topological_torsion_path_score(
     topology: &TopologyBlock,
     properties: &MoleculeProperties,
     valence: Option<&ValenceAssignment>,
-    path: &[usize],
+    path: &[cosmolkit_model::AtomId],
     size: usize,
     atom_codes: Option<&[u32]>,
 ) -> Result<u64, TopologicalTorsionPathScoreError> {
@@ -128,6 +128,7 @@ pub fn topological_torsion_path_score(
     let mut codes = Vec::with_capacity(size);
     if let Some(custom) = atom_codes {
         for (position, &index) in path.iter().take(size).enumerate() {
+            let index = index.index();
             if index >= topology.atoms.len() {
                 return Err(E::AtomIndexOutOfRange {
                     index,
@@ -153,6 +154,7 @@ pub fn topological_torsion_path_score(
         let mut input =
             AtomCodeInput::from_ref(topology, properties).map_err(E::InvalidTopology)?;
         for (position, &index) in path.iter().take(size).enumerate() {
+            let index = index.index();
             if index >= topology.atoms.len() {
                 return Err(E::AtomIndexOutOfRange {
                     index,

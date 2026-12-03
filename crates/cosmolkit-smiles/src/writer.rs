@@ -3449,7 +3449,7 @@ impl SourceTraversalGraph for cosmolkit_model::QueryGraph {
             .map(|(a, b)| (*a, BondId::new(*b)))
     }
     fn source_bond(&self, bond: BondId) -> Result<&Bond, SmilesParseError> {
-        self.bond(bond.index())
+        self.bond(bond)
             .map(|b| b.bond())
             .ok_or(SmilesParseError::TraversalStateIndex {
                 state: "bond",
@@ -4939,7 +4939,6 @@ fn canonicalize_source_stack_with_scratch(
             if do_chiral_inversions
                 && stereo::chiral_atom_needs_tag_inversion(
                     incident.len(),
-                    atom.explicit_hydrogens(),
                     i == first,
                     stereo::atom_has_fourth_valence(
                         atom.explicit_hydrogens(),
@@ -6180,6 +6179,116 @@ fn ring_perception_eligible(order: BondOrder) -> bool {
 mod tests {
     use super::*;
     use crate::{SmilesParseParams, parse_smiles};
+
+    #[test]
+    fn rdkit093_scalar_rooted_implicit_hydrogen_stereo() {
+        use cosmolkit_model::{Atom, AtomSpec, Bond, BondSpec, Element, TopologyBlock};
+        // GraphMol/SmilesParse/catch_tests.cpp, Github 9646. Construct the
+        // source's raw graph so the writer actually observes implicit H;
+        // parsing an already bracketed [C@H] would only test explicit H.
+        for bridgehead in [false, true] {
+            let elements = if bridgehead {
+                vec![
+                    Element::C,
+                    Element::C,
+                    Element::C,
+                    Element::O,
+                    Element::C,
+                    Element::C,
+                    Element::C,
+                ]
+            } else {
+                vec![Element::C, Element::F, Element::CL, Element::BR]
+            };
+            let mut atoms: Vec<_> = elements
+                .into_iter()
+                .enumerate()
+                .map(|(i, element)| Atom::from_spec(AtomId::new(i), AtomSpec::new(element)))
+                .collect();
+            if bridgehead {
+                for (i, tag) in [
+                    (2, ChiralTag::TetrahedralCcw),
+                    (4, ChiralTag::TetrahedralCw),
+                    (5, ChiralTag::TetrahedralCw),
+                    (6, ChiralTag::TetrahedralCcw),
+                ] {
+                    atoms[i].set_chiral_tag(tag);
+                }
+            } else {
+                atoms[0].set_chiral_tag(ChiralTag::TetrahedralCcw);
+            }
+            let edges = if bridgehead {
+                vec![
+                    (2, 3, BondOrder::Single),
+                    (3, 4, BondOrder::Single),
+                    (2, 1, BondOrder::Single),
+                    (4, 0, BondOrder::Single),
+                    (1, 0, BondOrder::Double),
+                    (5, 6, BondOrder::Single),
+                    (2, 6, BondOrder::Single),
+                    (4, 5, BondOrder::Single),
+                ]
+            } else {
+                vec![
+                    (0, 1, BondOrder::Single),
+                    (0, 2, BondOrder::Single),
+                    (0, 3, BondOrder::Single),
+                ]
+            };
+            let bonds = edges
+                .into_iter()
+                .enumerate()
+                .map(|(i, (a, b, order))| {
+                    Bond::from_spec(
+                        BondId::new(i),
+                        BondSpec::new(AtomId::new(a), AtomId::new(b), order),
+                    )
+                })
+                .collect();
+            let mut record = crate::SmilesRecord {
+                topology: TopologyBlock::try_from_parts(atoms, bonds, vec![], vec![]).unwrap(),
+                coordinates: Default::default(),
+                properties: Default::default(),
+            };
+            // Match the source fixture's sanitizeMol + default (cleanIt=false)
+            // assignStereochemistry before serialization, including its done
+            // marker. Skipping those calls would instead test writer cleanup
+            // of the deliberately raw methylene tags in the bridgehead input.
+            let prepared =
+                cosmolkit_core::sanitize_topology(&record.topology, &Default::default()).unwrap();
+            record.topology = cosmolkit_core::assign_legacy_stereochemistry_for_depiction(
+                prepared.topology,
+                prepared.final_valence.as_ref().unwrap(),
+                prepared.final_rings.as_ref().unwrap(),
+            )
+            .unwrap();
+            record
+                .properties
+                .set_computed_prop("_StereochemDone", PropertyValue::Int(1))
+                .unwrap();
+            let text = write_smiles_with_params(
+                &record,
+                &SmilesWriteParams {
+                    canonical: false,
+                    rooted_at_atom: Some(AtomId::new(if bridgehead { 2 } else { 0 })),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let expected = if bridgehead {
+                "[C@H]12C=C[C@H](O1)[C@@H2][C@H2]2"
+            } else {
+                "[C@@H](F)(Cl)Br"
+            };
+            assert_eq!(text.as_bytes(), expected.as_bytes());
+            let parsed = parse_smiles(
+                std::str::from_utf8(text.as_bytes()).unwrap(),
+                &SmilesParseParams::default(),
+            )
+            .unwrap();
+            assert_eq!(parsed.topology.atoms[0].explicit_hydrogens(), 1);
+        }
+    }
 
     #[test]
     fn writer_cost_round2_fragment_components_keep_original_orders_and_empty_groups() {
@@ -8187,7 +8296,10 @@ mod source582_dfs_tests {
         assert_eq!(x.orders[0], vec![BondId::new(1)]);
         assert!(x.available.iter().all(|v| *v));
         assert_eq!(
-            g.bond(2).unwrap().bond().prop("_TraversalRingClosureBond"),
+            g.bond(2.into())
+                .unwrap()
+                .bond()
+                .prop("_TraversalRingClosureBond"),
             Some(&PropertyValue::String("not_uint".into()))
         );
     }
@@ -8212,7 +8324,7 @@ mod source582_dfs_tests {
         assert!(x.orders[0].is_empty());
         assert_eq!(x.colors, vec![AtomColor::Grey, AtomColor::White]);
         assert_eq!(
-            g.atom(1).unwrap().prop("_TraversalBondIndexOrder"),
+            g.atom(1.into()).unwrap().prop("_TraversalBondIndexOrder"),
             Some(&PropertyValue::UInt(9))
         );
     }
@@ -8243,7 +8355,10 @@ mod source582_dfs_tests {
         assert!(x.available[0]);
         assert!(!x.available[1]);
         assert_eq!(
-            g.bond(2).unwrap().bond().prop("_TraversalRingClosureBond"),
+            g.bond(2.into())
+                .unwrap()
+                .bond()
+                .prop("_TraversalRingClosureBond"),
             Some(&PropertyValue::UInt(2))
         );
         assert_eq!(x.orders[0], vec![BondId::new(0), BondId::new(2)]);
@@ -8264,7 +8379,10 @@ mod source582_dfs_tests {
         assert_eq!(x.stack, vec![MolStackElem::Atom(0)]);
         assert_eq!(x.colors[0], AtomColor::Grey);
         assert_eq!(
-            g.bond(0).unwrap().bond().prop("_TraversalRingClosureBond"),
+            g.bond(0.into())
+                .unwrap()
+                .bond()
+                .prop("_TraversalRingClosureBond"),
             None
         );
     }
@@ -8395,7 +8513,10 @@ mod source590_cycle_tests {
             vec![1, 1]
         );
         assert_eq!(
-            g.bond(2).unwrap().bond().prop("_TraversalRingClosureBond"),
+            g.bond(2.into())
+                .unwrap()
+                .bond()
+                .prop("_TraversalRingClosureBond"),
             Some(&PropertyValue::UInt(1))
         );
     }
@@ -8471,7 +8592,10 @@ mod source590_cycle_tests {
         assert_eq!(colors, vec![AtomColor::White; 2]);
         assert!(stack.is_empty());
         assert_eq!(
-            g.bond(0).unwrap().bond().prop("_TraversalRingClosureBond"),
+            g.bond(0.into())
+                .unwrap()
+                .bond()
+                .prop("_TraversalRingClosureBond"),
             None
         );
     }

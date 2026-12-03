@@ -17,9 +17,9 @@ pub struct LegacyTopologicalTorsionParams {
     /// Number of bits used for count simulation per torsion.
     pub bits_per_entry: u32,
     /// Optional atom indices restricting torsion endpoints.
-    pub from_atoms: Option<Vec<u32>>,
+    pub from_atoms: Option<Vec<crate::AtomId>>,
     /// Optional atom indices excluded from torsion paths.
-    pub ignore_atoms: Option<Vec<u32>>,
+    pub ignore_atoms: Option<Vec<crate::AtomId>>,
     /// Optional per-atom invariant values replacing generated invariants.
     pub custom_atom_invariants: Option<Vec<u32>>,
 }
@@ -35,8 +35,8 @@ impl LegacyTopologicalTorsionParams {
         include_chirality: bool,
         fp_size: u32,
         bits_per_entry: u32,
-        from_atoms: Option<Vec<u32>>,
-        ignore_atoms: Option<Vec<u32>>,
+        from_atoms: Option<Vec<crate::AtomId>>,
+        ignore_atoms: Option<Vec<crate::AtomId>>,
         custom_atom_invariants: Option<Vec<u32>>,
     ) -> Self {
         Self {

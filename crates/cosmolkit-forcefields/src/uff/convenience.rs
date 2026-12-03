@@ -11085,7 +11085,7 @@ mod tests {
                     assert_eq!(entry.result_slot_capacity, expected_rows);
                     assert_eq!(
                         entry.copied_field_state,
-                        (false, 0, Vec::new(), false, Vec::new(), 2, 0, 1),
+                        (false, 0, Vec::new(), false, vec![1], 2, 0, 1),
                         "worker lane {lane} starts with source-copied terms and reset transient state"
                     );
                 }
@@ -14032,9 +14032,9 @@ mod tests {
     }
 
     #[test]
-    fn uff_worker_w07_copy_resets_fixed_points_and_cache_without_touching_source() {
-        // ForceField.cpp:159-170 copies terms and point count, while omitted
-        // positions, fixed points, distance storage and matrix size default empty.
+    fn uff_worker_w07_copy_preserves_fixed_points_resets_cache_and_retains_source() {
+        // 09.3 ForceField.cpp copies fixed points, terms and point count;
+        // positions, distance storage and matrix size still default empty.
         let fixed_point_sets: [&[i32]; 4] = [&[], &[0], &[1], &[0, 1]];
         let sentinel = OptimizationOutcome {
             status: -9,
@@ -14087,7 +14087,7 @@ mod tests {
                             0,
                             Vec::new(),
                             false,
-                            Vec::new(),
+                            fixed_points.to_vec(),
                             if cache_prefilled { 2 } else { 0 },
                             0,
                             1,
@@ -14110,7 +14110,7 @@ mod tests {
                     ];
                     let mut results = [sentinel; 2];
                     cf3d_uff_one_kernel_counts_reset();
-                    super::optimize_worker_conformers(
+                    let outcome = super::optimize_worker_conformers(
                         worker_field,
                         &mut conformers,
                         &mut results,
@@ -14118,8 +14118,26 @@ mod tests {
                         if selected_lane { 0 } else { 2 },
                         std::num::NonZeroU32::new(2).unwrap(),
                         1,
-                    )
-                    .expect("worker copy runs or skips without using source fixed/cache state");
+                    );
+                    let all_fixed = fixed_points.len() == 2;
+                    if selected_lane && all_fixed {
+                        // The copied source mask now reaches BFGS. Its zero
+                        // gradient produces the same existing bad-direction error.
+                        assert!(matches!(
+                            outcome,
+                            Err(super::SerialConformerOptimizationError::Optimization {
+                                input_index: 0,
+                                conformer_id: 80,
+                                source: super::OptimizationStageError::Minimize(
+                                    super::ForceFieldKernelError::OptimizerBadDirection
+                                ),
+                            })
+                        ));
+                    } else {
+                        outcome.expect(
+                            "worker copy runs or skips with retained fixed points and fresh cache",
+                        );
+                    }
                     assert_eq!(
                         cf3d_uff_one_serial_work_counts().initialize_calls,
                         usize::from(selected_lane)
@@ -14130,15 +14148,17 @@ mod tests {
                     );
                     drop(conformers);
 
-                    if selected_lane {
-                        assert_ne!(
-                            selected_row[0][0].to_bits(),
-                            selected_before[0][0].to_bits()
-                        );
-                        assert_ne!(
-                            selected_row[1][0].to_bits(),
-                            selected_before[1][0].to_bits()
-                        );
+                    if selected_lane && !all_fixed {
+                        for atom in 0..2 {
+                            if fixed_points.contains(&(atom as i32)) {
+                                assert_eq!(selected_row[atom], selected_before[atom]);
+                            } else {
+                                assert_ne!(
+                                    selected_row[atom][0].to_bits(),
+                                    selected_before[atom][0].to_bits()
+                                );
+                            }
+                        }
                         assert_eq!(skipped_row, skipped_before);
                         assert!(matches!(results[0].status, 0 | 1));
                         let fixed_source_energy = selected_row

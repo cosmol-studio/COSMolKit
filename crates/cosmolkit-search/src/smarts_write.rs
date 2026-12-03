@@ -25,7 +25,7 @@ pub struct SmartsWriteParams {
     /// Preserve directional dative bond tokens.
     pub include_dative_bonds: bool,
     /// Start graph traversal at this atom index when present.
-    pub rooted_at_atom: Option<usize>,
+    pub rooted_at_atom: Option<cosmolkit_model::AtomId>,
 }
 
 impl Default for SmartsWriteParams {
@@ -320,8 +320,8 @@ pub fn topology_to_smarts(
     // RDKit❗❌:     atom->updatePropertyCache(false);
     // RDKit❗❌:   }
     if let Some(atom) = params.rooted_at_atom {
-        if atom >= topology.atoms.len() {
-            return Err(SmartsWriteError::RootedAtomOutOfRange { atom });
+        if atom.index() >= topology.atoms.len() {
+            return Err(SmartsWriteError::RootedAtomOutOfRange { atom: atom.index() });
         }
     }
     // RDKit✔️✔️:   ROMol mol(inmol);
@@ -4931,12 +4931,11 @@ pub fn atom_to_smarts(
     atom_id: AtomId,
     params: &SmartsWriteParams,
 ) -> Result<PropertyText, SmartsWriteError> {
-    let atom =
-        graph
-            .atom(atom_id.index())
-            .ok_or_else(|| SmartsWriteError::FragmentAtomOutOfRange {
-                atom: atom_id.index(),
-            })?;
+    let atom = graph
+        .atom(atom_id)
+        .ok_or_else(|| SmartsWriteError::FragmentAtomOutOfRange {
+            atom: atom_id.index(),
+        })?;
     query_atom_to_smarts(atom, params)
 }
 
@@ -5001,12 +5000,11 @@ pub fn bond_to_smarts(
     graph: &QueryGraph,
     bond_id: BondId,
 ) -> Result<PropertyText, SmartsWriteError> {
-    let bond =
-        graph
-            .bond(bond_id.index())
-            .ok_or_else(|| SmartsWriteError::FragmentBondOutOfRange {
-                bond: bond_id.index(),
-            })?;
+    let bond = graph
+        .bond(bond_id)
+        .ok_or_else(|| SmartsWriteError::FragmentBondOutOfRange {
+            bond: bond_id.index(),
+        })?;
     query_bond_to_smarts(bond, &SmartsWriteParams::default(), None)
 }
 
@@ -5354,7 +5352,7 @@ mod smarts_source_state_tests {
             Err(expected.clone())
         );
         assert_eq!(
-            query_atom_to_smarts(invalid.atom(0).unwrap(), &Default::default()).unwrap(),
+            query_atom_to_smarts(invalid.atom(0.into()).unwrap(), &Default::default()).unwrap(),
             "*".into()
         );
         let before = invalid.clone();
@@ -5887,7 +5885,7 @@ mod complete_recursive_structure_smarts_source_tests {
             include_atom_maps: false,
             isomeric_smiles: false,
             include_dative_bonds: false,
-            rooted_at_atom: Some(77),
+            rooted_at_atom: Some(cosmolkit_model::AtomId::new(77)),
         };
         let calls = Cell::new(0);
         let out = get_recursive_structure_query_smarts(&q, false, &params, |g, p| {
@@ -6425,7 +6423,7 @@ mod complete_recurse_get_smarts_source_tests {
         let a = atom();
         let before_a = format!("{a:?}");
         let p = SmartsWriteParams {
-            rooted_at_atom: Some(8),
+            rooted_at_atom: Some(cosmolkit_model::AtomId::new(8)),
             include_atom_maps: false,
             include_dative_bonds: false,
             isomeric_smiles: false,
@@ -7050,7 +7048,7 @@ mod complete_basic_bond_repr_source_tests {
             let p = SmartsWriteParams {
                 include_atom_maps: false,
                 include_dative_bonds: false,
-                rooted_at_atom: Some(usize::MAX),
+                rooted_at_atom: Some(usize::MAX.into()),
                 ..Default::default()
             };
             let token = get_basic_bond_repr(order, BondDirection::None, false, &Default::default());
@@ -8136,7 +8134,7 @@ fn fragment_smarts_construct(
         match item {
             cosmolkit_smiles::MolStackElem::Atom(i) => {
                 let atom = query
-                    .atom(i)
+                    .atom(AtomId::new(i))
                     .ok_or(SmartsWriteError::FragmentAtomOutOfRange { atom: i })?;
                 let mut stereo_written = false;
                 let written = query_atom_to_smarts_with_state(
@@ -8163,7 +8161,7 @@ fn fragment_smarts_construct(
             }
             cosmolkit_smiles::MolStackElem::Bond { bond, atom_to_left } => {
                 let value = query
-                    .bond(bond.index())
+                    .bond(bond)
                     .ok_or(SmartsWriteError::FragmentBondOutOfRange { bond: bond.index() })?;
                 result.extend_bytes(
                     query_bond_to_smarts(value, params, Some(atom_to_left))?.as_bytes(),
@@ -8252,7 +8250,7 @@ mod fragment_smarts_construct_source_tests {
         assert_eq!(a, vec![AtomId::new(0), AtomId::new(1), AtomId::new(2)]);
         assert_eq!(b, vec![BondId::new(0), BondId::new(1)]);
         assert_eq!(
-            q.atom(0).unwrap().prop("_TraversalStartPoint"),
+            q.atom(0.into()).unwrap().prop("_TraversalStartPoint"),
             Some(&cosmolkit_model::PropertyValue::Bool(true))
         );
         assert!(q.prop("_StereochemDone").is_some());
@@ -8320,13 +8318,18 @@ mod fragment_smarts_construct_source_tests {
         assert_eq!(a, vec![AtomId::new(0)]);
         assert!(b.is_empty());
         assert_eq!(
-            q.atom(1).unwrap().source_valence_facts(),
+            q.atom(1.into()).unwrap().source_valence_facts(),
             SourceAtomValenceFacts {
                 explicit_valence: 0,
                 implicit_valence: 4
             }
         );
-        assert!(q.atom(1).unwrap().prop("_TraversalStartPoint").is_none());
+        assert!(
+            q.atom(1.into())
+                .unwrap()
+                .prop("_TraversalStartPoint")
+                .is_none()
+        );
     }
     #[test]
     fn later_invalid_identity_retains_earlier_cache_and_initialized_fake_ring_state() {
@@ -8350,14 +8353,14 @@ mod fragment_smarts_construct_source_tests {
             Err(SmartsWriteError::Valence(_))
         ));
         assert_eq!(
-            q.atom(0).unwrap().source_valence_facts(),
+            q.atom(0.into()).unwrap().source_valence_facts(),
             SourceAtomValenceFacts {
                 explicit_valence: 0,
                 implicit_valence: 4
             }
         );
         assert_eq!(
-            q.atom(1).unwrap().source_valence_facts(),
+            q.atom(1.into()).unwrap().source_valence_facts(),
             SourceAtomValenceFacts::UNINITIALIZED
         );
         assert!(r.is_symm_sssr());
@@ -8385,7 +8388,10 @@ mod fragment_smarts_construct_source_tests {
             Err(SmartsWriteError::CanonicalTraversal(_))
         ));
         assert_eq!(
-            q.atom(0).unwrap().source_valence_facts().implicit_valence,
+            q.atom(0.into())
+                .unwrap()
+                .source_valence_facts()
+                .implicit_valence,
             4
         );
         assert!(r.is_symm_sssr());
@@ -8461,7 +8467,10 @@ mod fragment_smarts_construct_source_tests {
             .set_direction(BondDirection::EndUpRight);
         let (s, _, _) = run(&mut q, 0, &[true; 2], None).unwrap();
         assert_eq!(s, PropertyText::from("[#6]-[#8]"));
-        assert_eq!(q.bond(0).unwrap().bond().direction(), BondDirection::None);
+        assert_eq!(
+            q.bond(0.into()).unwrap().bond().direction(),
+            BondDirection::None
+        );
     }
     #[test]
     fn complex_query_type_controls_cache_without_copying_query_into_bond_carrier() {
@@ -8470,17 +8479,17 @@ mod fragment_smarts_construct_source_tests {
             QueryNode::predicate(BondQueryPredicate::Order(BondOrder::Single)),
             QueryNode::predicate(BondQueryPredicate::Order(BondOrder::Double)),
         ]));
-        let predicate = q.bond(0).unwrap().predicate().clone();
+        let predicate = q.bond(0.into()).unwrap().predicate().clone();
         let _ = run(&mut q, 0, &[true; 2], None).unwrap();
         assert_eq!(
-            q.atom(0).unwrap().source_valence_facts(),
+            q.atom(0.into()).unwrap().source_valence_facts(),
             SourceAtomValenceFacts {
                 explicit_valence: 1,
                 implicit_valence: 0
             }
         );
-        assert!(q.bond(0).unwrap().bond().query().is_none());
-        assert_eq!(q.bond(0).unwrap().predicate(), &predicate);
+        assert!(q.bond(0.into()).unwrap().bond().query().is_none());
+        assert_eq!(q.bond(0.into()).unwrap().predicate(), &predicate);
     }
     #[test]
     fn ordinary_carrier_origin_and_raw_member_effects_survive_canon_projection() {
@@ -8496,7 +8505,7 @@ mod fragment_smarts_construct_source_tests {
         .unwrap();
         let (s, _, _) = run(&mut q, 0, &[true], None).unwrap();
         assert_eq!(s, PropertyText::from("[#6]"));
-        assert!(q.atom(0).unwrap().predicate_is_carrier_derived());
+        assert!(q.atom(0.into()).unwrap().predicate_is_carrier_derived());
         assert_eq!(
             q.prop("_StereochemDone"),
             Some(&cosmolkit_model::PropertyValue::Bool(false))
@@ -8522,13 +8531,16 @@ mod fragment_smarts_construct_source_tests {
         )
         .unwrap();
         assert_eq!(
-            q.atom(0).unwrap().prop("_brokenChirality"),
+            q.atom(0.into()).unwrap().prop("_brokenChirality"),
             Some(&cosmolkit_model::PropertyValue::Bool(true))
         );
-        assert_eq!(q.atom(0).unwrap().chiral_tag(), ChiralTag::TetrahedralCw);
+        assert_eq!(
+            q.atom(0.into()).unwrap().chiral_tag(),
+            ChiralTag::TetrahedralCw
+        );
     }
     #[test]
-    fn query_h_count_changes_source_ring_inversion_without_changing_carrier_hydrogens() {
+    fn query_h_count_preserves_source_first_ring_inversion_without_changing_carrier_hydrogens() {
         fn prepared(n: i32) -> QueryGraph {
             let mut q = graph(&[16, 6, 6, 9], &[(0, 1), (1, 2), (2, 0), (0, 3)]);
             let center = q.atom_mut(0).unwrap();
@@ -8544,22 +8556,38 @@ mod fragment_smarts_construct_source_tests {
                 cosmolkit_model::PropertyValue::Bool(false),
             )
             .unwrap();
+            // molToSmarts sets this before calling FragmentSmartsConstruct.
+            q.set_prop("_doIsoSmiles", cosmolkit_model::PropertyValue::Int(1))
+                .unwrap();
             q
         }
         let (mut h0, mut h1) = (prepared(0), prepared(1));
-        let before = h1.atom(0).unwrap().predicate().clone();
-        let _ = run(&mut h0, 0, &[true; 4], None).unwrap();
-        let _ = run(&mut h1, 0, &[true; 4], None).unwrap();
-        assert_ne!(
-            h0.atom(0).unwrap().chiral_tag(),
-            h1.atom(0).unwrap().chiral_tag()
-        );
-        assert_eq!(h1.atom(0).unwrap().explicit_hydrogens(), 0);
+        let before = h1.atom(0.into()).unwrap().predicate().clone();
+        let (s0, _, _) = run(&mut h0, 0, &[true; 4], None).unwrap();
+        let (s1, _, _) = run(&mut h1, 0, &[true; 4], None).unwrap();
+        // Release_2026_09_3 Canon::chiralAtomNeedsTagInversion allows the
+        // one-closure/no-fourth-valence branch for the first atom too. Both
+        // queries therefore retain CW here; the H query stays on the query.
+        // Unmodified 2026.09.3 MolToSmarts confirms both complete outputs.
         assert_eq!(
-            h1.atom(0).unwrap().source_valence_facts().implicit_valence,
+            h0.atom(0.into()).unwrap().chiral_tag(),
+            ChiralTag::TetrahedralCw
+        );
+        assert_eq!(
+            h1.atom(0.into()).unwrap().chiral_tag(),
+            ChiralTag::TetrahedralCw
+        );
+        assert_eq!(s0, PropertyText::from("[#16@@&H0]1(-[#6]-[#6]-1)-[#9]"));
+        assert_eq!(s1, PropertyText::from("[#16@@&H1]1(-[#6]-[#6]-1)-[#9]"));
+        assert_eq!(h1.atom(0.into()).unwrap().explicit_hydrogens(), 0);
+        assert_eq!(
+            h1.atom(0.into())
+                .unwrap()
+                .source_valence_facts()
+                .implicit_valence,
             0
         );
-        assert_eq!(h1.atom(0).unwrap().predicate(), &before);
+        assert_eq!(h1.atom(0.into()).unwrap().predicate(), &before);
     }
     #[test]
     fn source_atom_stereo_marker_returns_to_working_graph_and_suppresses_second_emission() {
@@ -8577,7 +8605,7 @@ mod fragment_smarts_construct_source_tests {
         let first = run(&mut q, 0, &[true], None).unwrap().0;
         assert_eq!(first, PropertyText::from("[#6@@]"));
         assert_eq!(
-            q.atom(0).unwrap().prop("_qatomHasStereoSet"),
+            q.atom(0.into()).unwrap().prop("_qatomHasStereoSet"),
             Some(&cosmolkit_model::PropertyValue::Int(1))
         );
         let second = run(&mut q, 0, &[true], None).unwrap().0;
@@ -8620,7 +8648,7 @@ mod fragment_smarts_construct_source_tests {
             Err(SmartsWriteError::AtomMapInt { .. })
         ));
         assert_eq!(
-            q.atom(0).unwrap().prop("_qatomHasStereoSet"),
+            q.atom(0.into()).unwrap().prop("_qatomHasStereoSet"),
             Some(&cosmolkit_model::PropertyValue::Int(1))
         );
         assert!(a.is_empty());
@@ -8642,7 +8670,12 @@ mod fragment_smarts_construct_source_tests {
             run(&mut q, 0, &[true], None).unwrap().0,
             PropertyText::from("[#6]")
         );
-        assert!(q.atom(0).unwrap().prop("_qatomHasStereoSet").is_none());
+        assert!(
+            q.atom(0.into())
+                .unwrap()
+                .prop("_qatomHasStereoSet")
+                .is_none()
+        );
         q.set_prop("_doIsoSmiles", cosmolkit_model::PropertyValue::Bool(false))
             .unwrap();
         let (mut a, mut b) = (vec![], vec![]);
@@ -8750,10 +8783,10 @@ fn mol_to_smarts_source(
     // known packed bitmap/Vec and Fragment common-field transport costs remain.
     if params
         .rooted_at_atom
-        .is_some_and(|i| i >= query.num_atoms())
+        .is_some_and(|i| i.index() >= query.num_atoms())
     {
         return Err(SmartsWriteError::RootedAtomOutOfRange {
-            atom: params.rooted_at_atom.unwrap(),
+            atom: params.rooted_at_atom.unwrap().index(),
         });
     }
     let mut mol = query.clone();
@@ -8779,9 +8812,9 @@ fn mol_to_smarts_source(
         let mut next = 0;
         if params
             .rooted_at_atom
-            .is_some_and(|i| colors[i] == cosmolkit_smiles::AtomColor::White)
+            .is_some_and(|i| colors[i.index()] == cosmolkit_smiles::AtomColor::White)
         {
-            next = params.rooted_at_atom.unwrap();
+            next = params.rooted_at_atom.unwrap().index();
         } else {
             let mut rank = n.wrapping_add(1);
             for atom in mol.atoms() {
@@ -8926,7 +8959,7 @@ mod mol_to_smarts_source_tests {
     fn rooted_component_is_first_then_source_physical_scan_resumes() {
         let q = graph(&[6, 8, 7], &[]);
         let mut p = SmartsWriteParams::default();
-        p.rooted_at_atom = Some(2);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(2));
         let out = write(&q, &p).unwrap();
         assert_eq!(out.smarts, PropertyText::from("[#7].[#6].[#8]"));
         assert_eq!(
@@ -8938,7 +8971,7 @@ mod mol_to_smarts_source_tests {
     fn already_black_root_is_ignored_and_selected_component_has_no_trailing_dot() {
         let q = graph(&[6, 8, 7], &[]);
         let mut p = SmartsWriteParams::default();
-        p.rooted_at_atom = Some(0);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(0));
         let out = mol_to_smarts_source(
             &q,
             &p,
@@ -8966,7 +8999,7 @@ mod mol_to_smarts_source_tests {
         assert!(out.source_orders_written);
         assert!(out.atom_ordering.is_empty());
         assert_eq!(
-            q.atom(0).unwrap().source_valence_facts(),
+            q.atom(0.into()).unwrap().source_valence_facts(),
             SourceAtomValenceFacts::UNINITIALIZED
         );
     }
@@ -8974,7 +9007,7 @@ mod mol_to_smarts_source_tests {
     fn rooted_index_precondition_is_checked_even_when_no_atom_is_white() {
         let q = graph(&[255], &[]);
         let mut p = SmartsWriteParams::default();
-        p.rooted_at_atom = Some(1);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(1));
         assert!(matches!(
             mol_to_smarts_source(&q, &p, vec![AtomColor::Black], &[false], None),
             Err(SmartsWriteError::RootedAtomOutOfRange { atom: 1 })
@@ -9069,7 +9102,7 @@ mod mol_to_smarts_wrapper_source_tests {
             .unwrap();
         let before = graph.clone();
         let mut p = SmartsWriteParams::default();
-        p.rooted_at_atom = Some(999);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(999));
         let out = mol_to_smarts_wrapper_source(&graph, &p).unwrap();
         assert!(out.smarts.is_empty());
         assert!(!out.source_orders_written);
@@ -9079,7 +9112,7 @@ mod mol_to_smarts_wrapper_source_tests {
     #[test]
     fn nonempty_does_not_skip_root_precondition() {
         let mut p = SmartsWriteParams::default();
-        p.rooted_at_atom = Some(1);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(1));
         assert!(matches!(
             mol_to_smarts_wrapper_source(&q(1), &p),
             Err(SmartsWriteError::RootedAtomOutOfRange { atom: 1 })
@@ -9116,7 +9149,7 @@ mod mol_to_smarts_wrapper_source_tests {
         graph.atom_mut(0).unwrap().set_atom_map(Some(7));
         graph.atom_mut(1).unwrap().set_atom_map(Some(8));
         let mut p = SmartsWriteParams::default();
-        p.rooted_at_atom = Some(1);
+        p.rooted_at_atom = Some(cosmolkit_model::AtomId::new(1));
         p.include_atom_maps = false;
         assert_eq!(
             mol_to_smarts_wrapper_source(&graph, &p).unwrap().smarts,
@@ -9144,7 +9177,13 @@ mod mol_to_smarts_wrapper_source_tests {
         assert_eq!(one.smarts, PropertyText::from("[#6@@]"));
         assert_eq!(one.smarts, two.smarts);
         assert_eq!(graph, before);
-        assert!(graph.atom(0).unwrap().prop("_qatomHasStereoSet").is_none());
+        assert!(
+            graph
+                .atom(0.into())
+                .unwrap()
+                .prop("_qatomHasStereoSet")
+                .is_none()
+        );
     }
 }
 
@@ -12316,7 +12355,7 @@ mod mol_fragment_to_smarts_wrapper_source_tests {
         let o = mol_fragment_to_smarts_source(
             &g,
             &SmartsWriteParams {
-                rooted_at_atom: Some(usize::MAX),
+                rooted_at_atom: Some(usize::MAX.into()),
                 ..Default::default()
             },
             &[AtomId::new(99)],
@@ -12360,7 +12399,7 @@ mod mol_fragment_to_smarts_wrapper_source_tests {
         let o = mol_fragment_to_smarts_source(
             &g,
             &SmartsWriteParams {
-                rooted_at_atom: Some(usize::MAX),
+                rooted_at_atom: Some(usize::MAX.into()),
                 ..Default::default()
             },
             &[AtomId::new(1)],
@@ -12510,7 +12549,7 @@ mod mol_to_cx_smarts_wrapper_source_tests {
             mol_to_cx_smarts_source(
                 &mut g,
                 &SmartsWriteParams {
-                    rooted_at_atom: Some(99),
+                    rooted_at_atom: Some(cosmolkit_model::AtomId::new(99)),
                     ..Default::default()
                 }
             )
@@ -12535,7 +12574,7 @@ mod mol_to_cx_smarts_wrapper_source_tests {
     fn root_order_is_shared_with_cx_coordinate_bond_writer() {
         let mut g = dative();
         let p = SmartsWriteParams {
-            rooted_at_atom: Some(1),
+            rooted_at_atom: Some(cosmolkit_model::AtomId::new(1)),
             ..Default::default()
         };
         assert_eq!(
@@ -12635,7 +12674,7 @@ mod mol_to_cx_smarts_wrapper_source_tests {
             mol_to_cx_smarts_source(
                 &mut g,
                 &SmartsWriteParams {
-                    rooted_at_atom: Some(99),
+                    rooted_at_atom: Some(cosmolkit_model::AtomId::new(99)),
                     ..Default::default()
                 }
             ),
@@ -12821,7 +12860,7 @@ mod mol_fragment_to_cx_smarts_wrapper_source_tests {
             .set_prop("atomLabel", "second")
             .unwrap();
         let p = SmartsWriteParams {
-            rooted_at_atom: Some(usize::MAX),
+            rooted_at_atom: Some(usize::MAX.into()),
             ..Default::default()
         };
         assert_eq!(

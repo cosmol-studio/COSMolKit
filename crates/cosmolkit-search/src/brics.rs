@@ -359,13 +359,11 @@ fn find_sites<T>(
             &pattern.compiled_graph,
             &context,
         )? {
-            let bond = BondId::new(hit.bond_mapping[0]);
+            let bond = hit.bond_mapping[0];
             if used.insert(bond) {
                 matches.push(wrap(OrientedSite {
                     bond,
-                    ends: std::array::from_fn(|i| {
-                        (AtomId::new(hit.atom_mapping[i]), rule.labels[i])
-                    }),
+                    ends: std::array::from_fn(|i| (hit.atom_mapping[i], rule.labels[i])),
                 }));
             }
         }

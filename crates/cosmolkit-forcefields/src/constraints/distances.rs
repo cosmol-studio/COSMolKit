@@ -3,6 +3,29 @@ use super::{
     ForceFieldKernelError,
 };
 
+#[inline]
+fn coordinate_distance_squared(idx1: u32, idx2: u32, coordinates: &[f64], dim: u32) -> f64 {
+    // RDKit✔️✔️: inline double distance2(unsigned int idx1, unsigned int idx2, const double *pos,
+    // RDKit✔️✔️:                         unsigned int dim) {
+    // RDKit✔️✔️:   const double *p1 = &pos[dim * idx1];
+    // RDKit✔️✔️:   const double *p2 = &pos[dim * idx2];
+    // RDKit✔️✔️:   double res = 0.0;
+    // RDKit✔️✔️:   for (unsigned int i = 0; i < dim; ++i) {
+    // RDKit✔️✔️:     const double tmp = p1[i] - p2[i];
+    // RDKit✔️✔️:     res += tmp * tmp;
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   return res;
+    // RDKit✔️✔️: }
+    let first = dim.wrapping_mul(idx1) as usize;
+    let second = dim.wrapping_mul(idx2) as usize;
+    let mut result = 0.0;
+    for i in 0..dim as usize {
+        let difference = coordinates[first + i] - coordinates[second + i];
+        result += difference * difference;
+    }
+    result
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct DistanceConstraintContribsParams {
     // RDKit source: ForceField/DistanceConstraints.h:19-31
@@ -201,62 +224,32 @@ impl DistanceConstraintContribs {
         &self,
         context: &EvaluationContext<'_>,
     ) -> Result<f64, ForceFieldKernelError> {
-        // RDKit source: ForceField/DistanceConstraints.cpp:54-72
-        // RDKit❗✔️: double DistanceConstraintContribs::getEnergy(double *pos) const {
-        // RDKit❗✔️:   PRECONDITION(dp_forceField, "no owner");
-        // RDKit❗✔️:   PRECONDITION(pos, "bad vector");
-        // RDKit❗✔️:
-        // RDKit❗✔️:   double accum = 0.0;
-        // RDKit❗✔️:   for (const auto &contrib : d_contribs) {
-        // RDKit❗✔️:     const auto distance2 =
-        // RDKit❗✔️:         dp_forceField->distance2(contrib.idx1, contrib.idx2, pos);
-        // RDKit❗✔️:     double difference = 0.0;
-        // RDKit❗✔️:     if (distance2 < contrib.minLen * contrib.minLen) {
-        // RDKit❗✔️:       difference = contrib.minLen - std::sqrt(distance2);
-        // RDKit❗✔️:     } else if (distance2 > contrib.maxLen * contrib.maxLen) {
-        // RDKit❗✔️:       difference = std::sqrt(distance2) - contrib.maxLen;
-        // RDKit❗✔️:     } else {
-        // RDKit❗✔️:       continue;
-        // RDKit❗✔️:     }
-        // RDKit❗✔️:     accum += 0.5 * contrib.forceConstant * difference * difference;
-        // RDKit❗✔️:   }
-        // RDKit❗✔️:   return accum;
-        // RDKit❗✔️: }
-        // RDKit source: ForceField/ForceField.cpp:206-232
-        // RDKit❗✔️: double ForceField::distance2(unsigned int i, unsigned int j,
-        // RDKit❗✔️:                              double *pos) const {
-        // RDKit❗✔️:   PRECONDITION(df_init, "not initialized");
-        // RDKit❗✔️:   URANGE_CHECK(i, d_numPoints);
-        // RDKit❗✔️:   URANGE_CHECK(j, d_numPoints);
-        // RDKit❗✔️:   if (j < i) {
-        // RDKit❗✔️:     int tmp = j;
-        // RDKit❗✔️:     j = i;
-        // RDKit❗✔️:     i = tmp;
-        // RDKit❗✔️:   }
-        // RDKit❗✔️:   double res;
-        // RDKit❗✔️:   if (!pos) {
-        // RDKit❗✔️:     res = 0.0;
-        // RDKit❗✔️:     for (unsigned int idx = 0; idx < d_dimension; ++idx) {
-        // RDKit❗✔️:       double tmp =
-        // RDKit❗✔️:           (*(this->positions()[i]))[idx] - (*(this->positions()[j]))[idx];
-        // RDKit❗✔️:       res += tmp * tmp;
-        // RDKit❗✔️:     }
-        // RDKit❗✔️:   } else {
-        // RDKit❗✔️:     res = 0.0;
-        // RDKit❗✔️:     double *pi = &(pos[d_dimension * i]), *pj = &(pos[d_dimension * j]);
-        // RDKit❗✔️:     for (unsigned int idx = 0; idx < d_dimension; ++idx, ++pi, ++pj) {
-        // RDKit❗✔️:       double tmp = *pi - *pj;
-        // RDKit❗✔️:       res += tmp * tmp;
-        // RDKit❗✔️:     }
-        // RDKit❗✔️:   }
-        // RDKit❗✔️:   return res;
-        // RDKit❗✔️: }
-        // EvaluationContext::distance2 preserves these checks and ordered
-        // arithmetic without touching ForceField's cached distance matrix.
-        // One ordered pass uses O(1) scratch and performs no per-term allocation.
+        // RDKit✔️✔️: double DistanceConstraintContribs::getEnergy(double *pos) const {
+        // RDKit✔️✔️:   PRECONDITION(dp_forceField, "no owner");
+        // RDKit✔️✔️:   PRECONDITION(pos, "bad vector");
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:   double accum = 0.0;
+        // RDKit✔️✔️:   const unsigned int dim = dp_forceField->dimension();
+        // RDKit✔️✔️:   for (const auto &contrib : d_contribs) {
+        // RDKit✔️✔️:     const auto distance2 =
+        // RDKit✔️✔️:         ForceFields::distance2(contrib.idx1, contrib.idx2, pos, dim);
+        // RDKit✔️✔️:     double difference = 0.0;
+        // RDKit✔️✔️:     if (distance2 < contrib.minLen * contrib.minLen) {
+        // RDKit✔️✔️:       difference = contrib.minLen - std::sqrt(distance2);
+        // RDKit✔️✔️:     } else if (distance2 > contrib.maxLen * contrib.maxLen) {
+        // RDKit✔️✔️:       difference = std::sqrt(distance2) - contrib.maxLen;
+        // RDKit✔️✔️:     } else {
+        // RDKit✔️✔️:       continue;
+        // RDKit✔️✔️:     }
+        // RDKit✔️✔️:     accum += 0.5 * contrib.forceConstant * difference * difference;
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   return accum;
+        // RDKit✔️✔️: }
+        let dim = context.dimension();
         let mut accum = 0.0;
         for contrib in &self.contribs {
-            let distance2 = context.distance2(contrib.idx1, contrib.idx2)?;
+            let distance2 =
+                coordinate_distance_squared(contrib.idx1, contrib.idx2, context.coordinates(), dim);
             let mut difference = 0.0;
             if distance2 < contrib.min_len * contrib.min_len {
                 difference = contrib.min_len - distance2.sqrt();
@@ -275,74 +268,42 @@ impl DistanceConstraintContribs {
         context: &EvaluationContext<'_>,
         gradient: &mut [f64],
     ) -> Result<(), ForceFieldKernelError> {
-        // RDKit source: ForceField/DistanceConstraints.cpp:71-96
-        // RDKit❗✔️: void DistanceConstraintContribs::getGrad(double *pos, double *grad) const {
-        // RDKit❗✔️:   PRECONDITION(dp_forceField, "no owner");
-        // RDKit❗✔️:   PRECONDITION(pos, "bad vector");
-        // RDKit❗✔️:   PRECONDITION(grad, "bad vector");
-        // RDKit❗✔️:
-        // RDKit❗✔️:   for (const auto &contrib : d_contribs) {
-        // RDKit❗✔️:     double preFactor = 0.0;
-        // RDKit❗✔️:     double distance = 0.0;
-        // RDKit❗✔️:     const auto distance2 =
-        // RDKit❗✔️:         dp_forceField->distance2(contrib.idx1, contrib.idx2, pos);
-        // RDKit❗✔️:     if (distance2 < contrib.minLen * contrib.minLen) {
-        // RDKit❗✔️:       distance = std::sqrt(distance2);
-        // RDKit❗✔️:       preFactor = distance - contrib.minLen;
-        // RDKit❗✔️:     } else if (distance2 > contrib.maxLen * contrib.maxLen) {
-        // RDKit❗✔️:       distance = std::sqrt(distance2);
-        // RDKit❗✔️:       preFactor = distance - contrib.maxLen;
-        // RDKit❗✔️:     } else {
-        // RDKit❗✔️:       continue;
-        // RDKit❗✔️:     }
-        // RDKit❗✔️:     preFactor *= contrib.forceConstant;
-        // RDKit❗✔️:     preFactor /= std::max(1.0e-8, distance);
-        // RDKit❗✔️:     const double *atom1Coords = &(pos[3 * contrib.idx1]);
-        // RDKit❗✔️:     const double *atom2Coords = &(pos[3 * contrib.idx2]);
-        // RDKit❗✔️:     for (unsigned int i = 0; i < 3; i++) {
-        // RDKit❗✔️:       const double dGrad = preFactor * (atom1Coords[i] - atom2Coords[i]);
-        // RDKit❗✔️:       grad[3 * contrib.idx1 + i] += dGrad;
-        // RDKit❗✔️:       grad[3 * contrib.idx2 + i] -= dGrad;
-        // RDKit❗✔️:     }
-        // RDKit❗✔️:   }
-        // RDKit❗✔️: }
-        // RDKit source: ForceField/ForceField.cpp:206-232
-        // RDKit❗✔️: double ForceField::distance2(unsigned int i, unsigned int j,
-        // RDKit❗✔️:                              double *pos) const {
-        // RDKit❗✔️:   PRECONDITION(df_init, "not initialized");
-        // RDKit❗✔️:   URANGE_CHECK(i, d_numPoints);
-        // RDKit❗✔️:   URANGE_CHECK(j, d_numPoints);
-        // RDKit❗✔️:   if (j < i) {
-        // RDKit❗✔️:     int tmp = j;
-        // RDKit❗✔️:     j = i;
-        // RDKit❗✔️:     i = tmp;
-        // RDKit❗✔️:   }
-        // RDKit❗✔️:   double res;
-        // RDKit❗✔️:   if (!pos) {
-        // RDKit❗✔️:     res = 0.0;
-        // RDKit❗✔️:     for (unsigned int idx = 0; idx < d_dimension; ++idx) {
-        // RDKit❗✔️:       double tmp =
-        // RDKit❗✔️:           (*(this->positions()[i]))[idx] - (*(this->positions()[j]))[idx];
-        // RDKit❗✔️:       res += tmp * tmp;
-        // RDKit❗✔️:     }
-        // RDKit❗✔️:   } else {
-        // RDKit❗✔️:     res = 0.0;
-        // RDKit❗✔️:     double *pi = &(pos[d_dimension * i]), *pj = &(pos[d_dimension * j]);
-        // RDKit❗✔️:     for (unsigned int idx = 0; idx < d_dimension; ++idx, ++pi, ++pj) {
-        // RDKit❗✔️:       double tmp = *pi - *pj;
-        // RDKit❗✔️:       res += tmp * tmp;
-        // RDKit❗✔️:     }
-        // RDKit❗✔️:   }
-        // RDKit❗✔️:   return res;
-        // RDKit❗✔️: }
-        // The short-lived context provides the source owner/position reads;
-        // it returns typed initialization/index errors and never fills the
-        // triangular cache. No per-term allocation is added to the source
-        // ordered loop.
+        // RDKit✔️✔️: void DistanceConstraintContribs::getGrad(double *pos, double *grad) const {
+        // RDKit✔️✔️:   PRECONDITION(dp_forceField, "no owner");
+        // RDKit✔️✔️:   PRECONDITION(pos, "bad vector");
+        // RDKit✔️✔️:   PRECONDITION(grad, "bad vector");
+        // RDKit✔️✔️:   const unsigned int dim = dp_forceField->dimension();
+        // RDKit✔️✔️:   for (const auto &contrib : d_contribs) {
+        // RDKit✔️✔️:     double preFactor = 0.0;
+        // RDKit✔️✔️:     double distance = 0.0;
+        // RDKit✔️✔️:     const auto distance2 =
+        // RDKit✔️✔️:         ForceFields::distance2(contrib.idx1, contrib.idx2, pos, dim);
+        // RDKit✔️✔️:     if (distance2 < contrib.minLen * contrib.minLen) {
+        // RDKit✔️✔️:       distance = std::sqrt(distance2);
+        // RDKit✔️✔️:       preFactor = distance - contrib.minLen;
+        // RDKit✔️✔️:     } else if (distance2 > contrib.maxLen * contrib.maxLen) {
+        // RDKit✔️✔️:       distance = std::sqrt(distance2);
+        // RDKit✔️✔️:       preFactor = distance - contrib.maxLen;
+        // RDKit✔️✔️:     } else {
+        // RDKit✔️✔️:       continue;
+        // RDKit✔️✔️:     }
+        // RDKit✔️✔️:     preFactor *= contrib.forceConstant;
+        // RDKit✔️✔️:     preFactor /= std::max(1.0e-8, distance);
+        // RDKit✔️✔️:     const double *atom1Coords = &(pos[dim * contrib.idx1]);
+        // RDKit✔️✔️:     const double *atom2Coords = &(pos[dim * contrib.idx2]);
+        // RDKit✔️✔️:     for (unsigned int i = 0; i < 3; i++) {
+        // RDKit✔️✔️:       const double dGrad = preFactor * (atom1Coords[i] - atom2Coords[i]);
+        // RDKit✔️✔️:       grad[dim * contrib.idx1 + i] += dGrad;
+        // RDKit✔️✔️:       grad[dim * contrib.idx2 + i] -= dGrad;
+        // RDKit✔️✔️:     }
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️: }
+        let dim = context.dimension();
         for contrib in &self.contribs {
             let mut pre_factor = 0.0;
             let mut distance = 0.0;
-            let distance2 = context.distance2(contrib.idx1, contrib.idx2)?;
+            let distance2 =
+                coordinate_distance_squared(contrib.idx1, contrib.idx2, context.coordinates(), dim);
             if distance2 < contrib.min_len * contrib.min_len {
                 distance = distance2.sqrt();
                 pre_factor = distance - contrib.min_len;
@@ -354,8 +315,8 @@ impl DistanceConstraintContribs {
             }
             pre_factor *= contrib.force_constant;
             pre_factor /= 1.0e-8_f64.max(distance);
-            let atom1 = contrib.idx1.wrapping_mul(3) as usize;
-            let atom2 = contrib.idx2.wrapping_mul(3) as usize;
+            let atom1 = contrib.idx1.wrapping_mul(dim) as usize;
+            let atom2 = contrib.idx2.wrapping_mul(dim) as usize;
             for i in 0..3 {
                 let d_grad =
                     pre_factor * (context.coordinates[atom1 + i] - context.coordinates[atom2 + i]);

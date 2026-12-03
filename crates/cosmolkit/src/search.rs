@@ -357,7 +357,10 @@ mod original_smarts_public_regressions {
             .substruct_match_with_params(&query, &params)
             .unwrap()
             .unwrap();
-        assert_eq!(first.atom_mapping, vec![0]);
+        assert_eq!(
+            cosmolkit_model::AtomId::as_indices(&first.atom_mapping),
+            vec![0]
+        );
         // The pinned configured RDKit wrapper passes the original params,
         // rather than its unused maxMatches=1 copy, to the matcher.
         assert_eq!(visits.swap(0, Ordering::Relaxed), 2);
@@ -393,7 +396,7 @@ mod original_smarts_public_regressions {
         assert_eq!(
             matches
                 .iter()
-                .map(|m| m.atom_mapping.clone())
+                .map(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping).to_vec())
                 .collect::<Vec<_>>(),
             expected
         );
@@ -402,7 +405,7 @@ mod original_smarts_public_regressions {
                 .substruct_matches(&query)
                 .unwrap()
                 .iter()
-                .map(|m| m.atom_mapping.clone())
+                .map(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping).to_vec())
                 .collect::<Vec<_>>(),
             expected
         );
@@ -412,7 +415,7 @@ mod original_smarts_public_regressions {
                 .substruct_matches_compiled(&compiled)
                 .unwrap()
                 .iter()
-                .map(|m| m.atom_mapping.clone())
+                .map(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping).to_vec())
                 .collect::<Vec<_>>(),
             expected
         );
@@ -468,7 +471,7 @@ mod original_smarts_public_regressions {
                 .substruct_matches(&query)
                 .unwrap()
                 .iter()
-                .map(|r| r.atom_mapping.clone())
+                .map(|r| cosmolkit_model::AtomId::as_indices(&r.atom_mapping).to_vec())
                 .collect::<Vec<_>>(),
             expected
         );
@@ -478,7 +481,7 @@ mod original_smarts_public_regressions {
                 .substruct_matches_compiled(&compiled)
                 .unwrap()
                 .iter()
-                .map(|r| r.atom_mapping.clone())
+                .map(|r| cosmolkit_model::AtomId::as_indices(&r.atom_mapping).to_vec())
                 .collect::<Vec<_>>(),
             expected
         );
@@ -500,7 +503,7 @@ mod original_smarts_public_regressions {
                 .substruct_matches(&query)
                 .unwrap()
                 .iter()
-                .map(|r| r.atom_mapping.clone())
+                .map(|r| cosmolkit_model::AtomId::as_indices(&r.atom_mapping).to_vec())
                 .collect::<Vec<_>>(),
             expected
         );
@@ -509,7 +512,7 @@ mod original_smarts_public_regressions {
                 .substruct_matches_compiled(&compiled)
                 .unwrap()
                 .iter()
-                .map(|r| r.atom_mapping.clone())
+                .map(|r| cosmolkit_model::AtomId::as_indices(&r.atom_mapping).to_vec())
                 .collect::<Vec<_>>(),
             expected
         );
@@ -545,7 +548,7 @@ mod original_smarts_public_regressions {
             assert_eq!(
                 actual
                     .iter()
-                    .map(|m| m.atom_mapping.clone())
+                    .map(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping).to_vec())
                     .collect::<Vec<_>>(),
                 expected,
                 "{label}"
@@ -556,7 +559,7 @@ mod original_smarts_public_regressions {
                 assert_eq!(
                     actual
                         .iter()
-                        .map(|m| m.atom_mapping.clone())
+                        .map(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping).to_vec())
                         .collect::<Vec<_>>(),
                     expected,
                     "compiled {label}"

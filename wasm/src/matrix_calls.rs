@@ -1,7 +1,12 @@
 //! Dense matrices retain the native row-major shape and checked lookup.
 use crate::{Molecule, input, matrix_errors::MatrixError};
 use cosmolkit as ck;
+use tsify::Tsify;
 use wasm_bindgen::prelude::*;
+
+#[derive(serde::Serialize, Tsify)]
+#[serde(transparent)]
+pub struct MatrixShape([usize; 2]);
 ck::__ck_configuration_DistanceMatrixParams!(
     crate::project_parameters,
     ck::DistanceMatrixParams,
@@ -21,6 +26,18 @@ impl DenseMatrix {
     #[wasm_bindgen(getter)]
     pub fn dimension(&self) -> usize {
         self.0.dimension()
+    }
+    /// Matrix shape as [rows, columns].
+    #[wasm_bindgen(getter)]
+    pub fn shape(&self) -> Result<tsify::Ts<MatrixShape>, JsValue> {
+        MatrixShape(self.0.shape())
+            .into_ts()
+            .map_err(wasm_bindgen::JsError::from)
+            .map_err(Into::into)
+    }
+    /// Copy one row to a Float64Array, or return undefined if out of range.
+    pub fn row(&self, index: tsify::Ts<input::IndexInput>) -> Result<Option<Vec<f64>>, JsValue> {
+        Ok(self.0.row(input::read(index)?).map(<[f64]>::to_vec))
     }
     #[wasm_bindgen(getter)]
     pub fn values(&self) -> Vec<f64> {

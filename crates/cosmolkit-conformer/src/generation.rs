@@ -265,30 +265,44 @@ fn embedder_same_side(
     v4: [f64; 3],
     p0: [f64; 3],
     tol: f64,
-) -> bool {
-    // BEGIN RDKIT CPP FUNCTION embedder_same_side (GraphMol/DistGeomHelpers/Embedder.cpp:399-410)
-    // RDKit❗✔️: bool _sameSide(const RDGeom::Point3D &v1, const RDGeom::Point3D &v2,
-    // RDKit❗✔️:                const RDGeom::Point3D &v3, const RDGeom::Point3D &v4,
-    // RDKit❗✔️:                const RDGeom::Point3D &p0, double tol = 0.1) {
-    // RDKit❗✔️:   RDGeom::Point3D normal = (v2 - v1).crossProduct(v3 - v1);
-    // RDKit❗✔️:   double d1 = normal.dotProduct(v4 - v1);
-    // RDKit❗✔️:   double d2 = normal.dotProduct(p0 - v1);
-    // RDKit❗✔️:   // std::cerr << "     " << d1 << " - " << d2 << std::endl;
-    // RDKit❗✔️:   if (fabs(d1) < tol || fabs(d2) < tol) {
-    // RDKit❗✔️:     return false;
-    // RDKit❗✔️:   }
-    // RDKit❗✔️:   return !((d1 < 0.) ^ (d2 < 0.));
-    // RDKit❗✔️: }
-    // END RDKIT CPP FUNCTION embedder_same_side
-
-    let normal = cross(delta(v2, v1), delta(v3, v1));
-    let d1 = dot(normal, delta(v4, v1));
-    let d2 = dot(normal, delta(p0, v1));
-    if d1.abs() < tol || d2.abs() < tol {
-        return false;
+) -> Result<bool, GenerationError> {
+    // RDKit✔️✔️: bool _sameSide(const RDGeom::Point3D &v1, const RDGeom::Point3D &v2,
+    // RDKit✔️✔️:                const RDGeom::Point3D &v3, const RDGeom::Point3D &v4,
+    // RDKit✔️✔️:                const RDGeom::Point3D &p0, double tol = 0.1) {
+    // RDKit✔️✔️:   RDGeom::Point3D normal = (v2 - v1).crossProduct(v3 - v1);
+    // RDKit✔️✔️:   normal.normalize();
+    // RDKit✔️✔️:   auto v41 = v4 - v1;
+    // RDKit✔️✔️:   v41.normalize();
+    // RDKit✔️✔️:   auto p01 = p0 - v1;
+    // RDKit✔️✔️:   p01.normalize();
+    // RDKit✔️✔️:   double d1 = normal.dotProduct(v41);
+    // RDKit✔️✔️:   // make sure that there's actually a volume to be inside:
+    // RDKit✔️✔️:   if (fabs(d1) < tol) {
+    // RDKit✔️✔️:     return false;
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   // now make sure that the point is inside the volume
+    // RDKit✔️✔️:   // if the point is too close to the plane, consider it inside the volume
+    // RDKit✔️✔️:   // Changing the tolerance here by a factor of 2 is an empirical adjustment
+    // RDKit✔️✔️:   double d2 = normal.dotProduct(p01);
+    // RDKit✔️✔️:   if (fabs(d2) < tol / 2) {
+    // RDKit✔️✔️:     return true;
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   return d1 * d2 > 0;
+    // RDKit✔️✔️: }
+    let normal = normalized_point_delta(cross(delta(v2, v1), delta(v3, v1)), [0.0; 3])?;
+    let v41 = normalized_point_delta(v4, v1)?;
+    let p01 = normalized_point_delta(p0, v1)?;
+    let d1 = dot(normal, v41);
+    if d1.abs() < tol {
+        return Ok(false);
     }
-    !((d1 < 0.0) ^ (d2 < 0.0))
+    let d2 = dot(normal, p01);
+    if d2.abs() < tol / 2.0 {
+        return Ok(true);
+    }
+    Ok(d1 * d2 > 0.0)
 }
+
 fn embedder_center_in_volume_indices(
     idx0: usize,
     idx1: usize,
@@ -333,10 +347,10 @@ fn embedder_center_in_volume_indices(
     let p2 = point_at(positions, idx2)?;
     let p3 = point_at(positions, idx3)?;
     let p4 = point_at(positions, idx4)?;
-    Ok(embedder_same_side(p1, p2, p3, p4, p0, tol)
-        && embedder_same_side(p2, p3, p4, p1, p0, tol)
-        && embedder_same_side(p3, p4, p1, p2, p0, tol)
-        && embedder_same_side(p4, p1, p2, p3, p0, tol))
+    Ok(embedder_same_side(p1, p2, p3, p4, p0, tol)?
+        && embedder_same_side(p2, p3, p4, p1, p0, tol)?
+        && embedder_same_side(p3, p4, p1, p2, p0, tol)?
+        && embedder_same_side(p4, p1, p2, p3, p0, tol)?)
 }
 fn embedder_center_in_volume(
     chiral_set: &ChiralSet,
@@ -1042,21 +1056,40 @@ mod original_numeric_generation_conditions {
 
     #[test]
     fn embedder_same_side_matches_plane_side_and_tolerance_rules() {
-        let v1 = [0.0, 0.0, 0.0];
-        let v2 = [1.0, 0.0, 0.0];
-        let v3 = [0.0, 1.0, 0.0];
-        let v4 = [0.0, 0.0, 1.0];
-
-        assert!(embedder_same_side(v1, v2, v3, v4, [0.25, 0.25, 0.5], 0.1));
-        assert!(!embedder_same_side(v1, v2, v3, v4, [0.25, 0.25, -0.5], 0.1));
-        assert!(!embedder_same_side(v1, v2, v3, v4, [0.25, 0.25, 0.05], 0.1));
-        assert!(!embedder_same_side(
-            v1,
-            v2,
-            v3,
-            [0.0, 0.0, 0.05],
-            [0.25, 0.25, 0.5],
-            0.1
+        // 09.3 normalizes all vectors: the result is independent of scale.
+        for scale in [0.01, 1.0, 100.0] {
+            let v1 = [0.0; 3];
+            let v2 = [scale, 0.0, 0.0];
+            let v3 = [0.0, scale, 0.0];
+            let v4 = [0.0, 0.0, scale];
+            for (p, expected) in [
+                ([0.25, 0.25, 0.5], true),
+                ([0.25, 0.25, -0.5], false),
+                ([0.25, 0.25, 0.0], true),
+                ([0.25, 0.25, -0.001], true),
+            ] {
+                assert_eq!(
+                    embedder_same_side(v1, v2, v3, v4, p.map(|c| c * scale), 0.1).unwrap(),
+                    expected
+                );
+            }
+            assert!(
+                !embedder_same_side(
+                    v1,
+                    v2,
+                    v3,
+                    [scale, scale, 0.01 * scale],
+                    [0.25 * scale, 0.25 * scale, 0.5 * scale],
+                    0.1
+                )
+                .unwrap()
+            );
+        }
+        assert!(matches!(
+            embedder_same_side([0.0; 3], [0.0; 3], [1.0; 3], [2.0; 3], [3.0; 3], 0.1),
+            Err(GenerationError::Input(
+                "Cannot normalize a zero length vector"
+            ))
         ));
     }
 
@@ -1841,56 +1874,40 @@ fn embedder_embed_points_with_rng<R: RdkitDoubleRng>(
     basin_thresh: f64,
     end_time: Option<Instant>,
     dist_mat: &mut SymmMatrix,
-    rng: &mut R,
+    mut rng: Option<&mut R>,
 ) -> Result<bool, GenerationError> {
-    // BEGIN RDKIT CPP FUNCTION embedder_embed_points_with_rng (GraphMol/DistGeomHelpers/Embedder.cpp complete source retry loop)
+    // BEGIN RDKit 2026.09.3 embedPoints retry loop
     // RDKit❗❌:   bool gotCoords = false;
     // RDKit❗❌:   unsigned int iter = 0;
     // RDKit❗❌:   while (!gotCoords && iter < embedParams.maxIterations) {
-    // RDKit❗❌:     if (end_time != nullptr && Clock::now() > *end_time) {
-    // RDKit❗❌:       break;
-    // RDKit❗❌:     }
-    // RDKit❗❌:
     // RDKit❗❌:     ++iter;
-    // RDKit❗❌:     if (embedParams.callback != nullptr) {
-    // RDKit❗❌:       embedParams.callback(iter);
-    // RDKit❗❌:     }
-    // RDKit❗❌:     if (ControlCHandler::getGotSignal()) {
+    // RDKit❗❌:     if (!beginAttempt(iter, embedParams, end_time)) {
     // RDKit❗❌:       return false;
     // RDKit❗❌:     }
-    // RDKit❗❌:     gotCoords = EmbeddingOps::generateInitialCoords(positions, eargs,
-    // RDKit❗❌:                                                     embedParams, distMat, rng);
+    // RDKit❗❌:     gotCoords = embedParams.optimizeConfWithId.has_value()
+    // RDKit❗❌:                     ? EmbeddingOps::setInitialCoords(positions, embedParams)
+    // RDKit❗❌:                     : EmbeddingOps::generateInitialCoords(
+    // RDKit❗❌:                           positions, eargs, embedParams, distMat, embedRng);
+    // RDKit❗❌:
     // RDKit❗❌:     if (!gotCoords) {
-    // RDKit❗❌:       if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:         std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:         embedParams.failures[EmbedFailureCauses::INITIAL_COORDS]++;
-    // RDKit❗❌:       }
+    // RDKit❗❌:       recordFailure(embedParams, EmbedFailureCauses::INITIAL_COORDS);
     // RDKit❗❌:     } else {
     // RDKit❗❌:       if (ControlCHandler::getGotSignal()) {
     // RDKit❗❌:         return false;
     // RDKit❗❌:       }
+    // RDKit❗❌:       // we only return initial embedding if successful
+    // RDKit❗❌:       if (embedParams.onlyInitialEmbedding) {
+    // RDKit❗❌:         return gotCoords;
+    // RDKit❗❌:       }
     // RDKit❗❌:       gotCoords =
     // RDKit❗❌:           EmbeddingOps::firstMinimization(positions, eargs, embedParams);
     // RDKit❗❌:       if (!gotCoords) {
-    // RDKit❗❌:         if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:           std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:           embedParams.failures[EmbedFailureCauses::FIRST_MINIMIZATION]++;
-    // RDKit❗❌:         }
+    // RDKit❗❌:         recordFailure(embedParams, EmbedFailureCauses::FIRST_MINIMIZATION);
     // RDKit❗❌:       } else {
-    // RDKit❗❌:         gotCoords = EmbeddingOps::checkTetrahedralCenters(positions, eargs,
-    // RDKit❗❌:                                                           embedParams);
+    // RDKit❗❌:         gotCoords = EmbeddingOps::checkTetrahedralCenters(positions, eargs);
     // RDKit❗❌:         if (!gotCoords) {
-    // RDKit❗❌:           if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:             std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:             embedParams
-    // RDKit❗❌:                 .failures[EmbedFailureCauses::CHECK_TETRAHEDRAL_CENTERS]++;
-    // RDKit❗❌:           }
+    // RDKit❗❌:           recordFailure(embedParams,
+    // RDKit❗❌:                         EmbedFailureCauses::CHECK_TETRAHEDRAL_CENTERS);
     // RDKit❗❌:         }
     // RDKit❗❌:       }
     // RDKit❗❌:
@@ -1900,12 +1917,7 @@ fn embedder_embed_points_with_rng<R: RdkitDoubleRng>(
     // RDKit❗❌:         gotCoords =
     // RDKit❗❌:             EmbeddingOps::checkChiralCenters(positions, eargs, embedParams);
     // RDKit❗❌:         if (!gotCoords) {
-    // RDKit❗❌:           if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:             std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:             embedParams.failures[EmbedFailureCauses::CHECK_CHIRAL_CENTERS]++;
-    // RDKit❗❌:           }
+    // RDKit❗❌:           recordFailure(embedParams, EmbedFailureCauses::CHECK_CHIRAL_CENTERS);
     // RDKit❗❌:         }
     // RDKit❗❌:       }
     // RDKit❗❌:       // redo the minimization if we have a chiral center
@@ -1918,15 +1930,11 @@ fn embedder_embed_points_with_rng<R: RdkitDoubleRng>(
     // RDKit❗❌:         gotCoords = EmbeddingOps::minimizeFourthDimension(
     // RDKit❗❌:             positions, eargs, embedParams, end_time);
     // RDKit❗❌:         if (!gotCoords) {
-    // RDKit❗❌:           if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:             std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:             if (end_time != nullptr && Clock::now() > *end_time) {
-    // RDKit❗❌:               embedParams.failures[EmbedFailureCauses::EXCEEDED_TIMEOUT]++;
-    // RDKit❗❌:             }
-    // RDKit❗❌:             embedParams
-    // RDKit❗❌:                 .failures[EmbedFailureCauses::MINIMIZE_FOURTH_DIMENSION]++;
+    // RDKit❗❌:           if (pastDeadline(end_time)) {
+    // RDKit❗❌:             recordFailure(embedParams, EmbedFailureCauses::EXCEEDED_TIMEOUT);
+    // RDKit❗❌:           } else {
+    // RDKit❗❌:             recordFailure(embedParams,
+    // RDKit❗❌:                           EmbedFailureCauses::MINIMIZE_FOURTH_DIMENSION);
     // RDKit❗❌:           }
     // RDKit❗❌:         }
     // RDKit❗❌:       }
@@ -1940,22 +1948,13 @@ fn embedder_embed_points_with_rng<R: RdkitDoubleRng>(
     // RDKit❗❌:         gotCoords = EmbeddingOps::minimizeWithExpTorsions(*positions, eargs,
     // RDKit❗❌:                                                           embedParams);
     // RDKit❗❌:         if (!gotCoords) {
-    // RDKit❗❌:           if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:             std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:             embedParams.failures[EmbedFailureCauses::ETK_MINIMIZATION]++;
-    // RDKit❗❌:           }
+    // RDKit❗❌:           recordFailure(embedParams, EmbedFailureCauses::ETK_MINIMIZATION);
     // RDKit❗❌:         }
     // RDKit❗❌:       }
     // RDKit❗❌:       if (gotCoords) {
-    // RDKit❗❌:         gotCoords = EmbeddingOps::doubleBondGeometryChecks(*positions, eargs,
-    // RDKit❗❌:                                                            embedParams);
-    // RDKit❗❌:         if (!gotCoords && embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:           std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:           embedParams.failures[EmbedFailureCauses::LINEAR_DOUBLE_BOND]++;
+    // RDKit❗❌:         gotCoords = EmbeddingOps::doubleBondGeometryChecks(*positions, eargs);
+    // RDKit❗❌:         if (!gotCoords) {
+    // RDKit❗❌:           recordFailure(embedParams, EmbedFailureCauses::LINEAR_DOUBLE_BOND);
     // RDKit❗❌:         }
     // RDKit❗❌:       }
     // RDKit❗❌:       // test if stereo is correct
@@ -1969,12 +1968,6 @@ fn embedder_embed_points_with_rng<R: RdkitDoubleRng>(
     // RDKit❗❌:         if (gotCoords && !eargs.stereoDoubleBonds->empty()) {
     // RDKit❗❌:           gotCoords = EmbeddingOps::doubleBondStereoChecks(*positions, eargs,
     // RDKit❗❌:                                                            embedParams);
-    // RDKit❗❌:           if (!gotCoords && embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:             std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:             embedParams.failures[EmbedFailureCauses::BAD_DOUBLE_BOND_STEREO]++;
-    // RDKit❗❌:           }
     // RDKit❗❌:         }
     // RDKit❗❌:       }
     // RDKit❗❌:     }
@@ -1983,11 +1976,11 @@ fn embedder_embed_points_with_rng<R: RdkitDoubleRng>(
     // RDKit❗❌:
     // RDKit❗❌:   return gotCoords;
     // RDKit❗❌: }
-    // END RDKIT CPP FUNCTION embedder_embed_points_with_rng
+    // END RDKit 2026.09.3 embedPoints retry loop
 
     use crate::EmbedFailureCause;
-    // The global source RNG borrow acquires a Mutex once per seed=-1 operation;
-    // this is extra synchronization relative to the source unsynchronized stream.
+    // Default-seed locking covers only the source random-draw phase.
+    // Progress callbacks and all minimization execute outside that lock.
     let mut got_coords = false;
     let mut iter = 0;
     while !got_coords && iter < max_iterations {
@@ -2010,7 +2003,15 @@ fn embedder_embed_points_with_rng<R: RdkitDoubleRng>(
         got_coords = if params.optimize_conf_with_id.is_some() {
             embedder_set_initial_coords(positions, params)?
         } else {
-            embedder_generate_initial_coords(positions, eargs, params, dist_mat, rng)?
+            if let Some(rng) = rng.as_deref_mut() {
+                embedder_generate_initial_coords(positions, eargs, params, dist_mat, rng)?
+            } else {
+                // RDKit✔️✔️: auto rngLock = embedRng.lockGlobalSource();
+                // RDKit✔️✔️: auto *rng = &embedRng.get();
+                cosmolkit_core::with_rdkit_random_generator(-1, |rng| {
+                    embedder_generate_initial_coords(positions, eargs, params, dist_mat, rng)
+                })?
+            }
         };
         if !got_coords {
             embedder_increment_failure(params, progress, EmbedFailureCause::InitialCoords)?;
@@ -2119,87 +2120,46 @@ fn embedder_embed_points_shared(
     seed: i32,
     end_time: Option<Instant>,
 ) -> Result<bool, GenerationError> {
-    // BEGIN RDKIT CPP FUNCTION embedder_embed_points (GraphMol/DistGeomHelpers/Embedder.cpp)
-    // RDKit❗❌: bool embedPoints(RDGeom::PointPtrVect *positions, detail::EmbedArgs eargs,
-    // RDKit❗❌:                  EmbedParameters &embedParams, int seed, TimePoint *end_time) {
+    // BEGIN RDKit 2026.09.3 embedPoints
+    // RDKit❗❌: bool embedPoints(RDGeom::PointPtrVect *positions,
+    // RDKit❗❌:                  const detail::EmbedArgs &eargs, EmbedParameters &embedParams,
+    // RDKit❗❌:                  int seed, TimePoint *end_time) {
     // RDKit❗❌:   PRECONDITION(positions, "bogus positions");
-    // RDKit❗❌:   if (embedParams.maxIterations == 0) {
-    // RDKit❗❌:     embedParams.maxIterations = 10 * positions->size();
-    // RDKit❗❌:   }
     // RDKit❗❌:   RDNumeric::DoubleSymmMatrix distMat(positions->size(), 0.0);
     // RDKit❗❌:
-    // RDKit❗❌:   // The basin threshold just gets us into trouble when we're using
-    // RDKit❗❌:   // random coordinates since it ends up ignoring 1-4 (and higher)
-    // RDKit❗❌:   // interactions. This causes us to get folded-up (and self-penetrating)
-    // RDKit❗❌:   // conformations for large flexible molecules
-    // RDKit❗❌:   if (embedParams.useRandomCoords) {
-    // RDKit❗❌:     embedParams.basinThresh = 1e8;
-    // RDKit❗❌:   }
-    // RDKit❗❌:
-    // RDKit❗❌:   std::unique_ptr<RDKit::rng_type> generator;
-    // RDKit❗❌:   std::unique_ptr<RDKit::uniform_double> distrib;
-    // RDKit❗❌:   std::unique_ptr<RDKit::double_source_type> rngMgr;
-    // RDKit❗❌:
-    // RDKit❗❌:   RDKit::double_source_type *rng = nullptr;
-    // RDKit❗❌:   CHECK_INVARIANT(seed >= -1,
-    // RDKit❗❌:                   "random seed must either be positive, zero, or negative one");
-    // RDKit❗❌:   if (seed > -1) {
-    // RDKit❗❌:     generator.reset(new RDKit::rng_type(42u));
-    // RDKit❗❌:     generator->seed(seed);
-    // RDKit❗❌:     distrib.reset(new RDKit::uniform_double(0.0, 1.0));
-    // RDKit❗❌:     rngMgr.reset(new RDKit::double_source_type(*generator, *distrib));
-    // RDKit❗❌:     rng = rngMgr.get();
-    // RDKit❗❌:   } else {
-    // RDKit❗❌:     rng = &RDKit::getDoubleRandomSource();
-    // RDKit❗❌:   }
+    // RDKit❗❌:   EmbedRng embedRng(seed);
     // RDKit❗❌:
     // RDKit❗❌:   bool gotCoords = false;
     // RDKit❗❌:   unsigned int iter = 0;
     // RDKit❗❌:   while (!gotCoords && iter < embedParams.maxIterations) {
-    // RDKit❗❌:     if (end_time != nullptr && Clock::now() > *end_time) {
-    // RDKit❗❌:       break;
-    // RDKit❗❌:     }
-    // RDKit❗❌:
     // RDKit❗❌:     ++iter;
-    // RDKit❗❌:     if (embedParams.callback != nullptr) {
-    // RDKit❗❌:       embedParams.callback(iter);
-    // RDKit❗❌:     }
-    // RDKit❗❌:     if (ControlCHandler::getGotSignal()) {
+    // RDKit❗❌:     if (!beginAttempt(iter, embedParams, end_time)) {
     // RDKit❗❌:       return false;
     // RDKit❗❌:     }
-    // RDKit❗❌:     gotCoords = EmbeddingOps::generateInitialCoords(positions, eargs,
-    // RDKit❗❌:                                                     embedParams, distMat, rng);
+    // RDKit❗❌:     gotCoords = embedParams.optimizeConfWithId.has_value()
+    // RDKit❗❌:                     ? EmbeddingOps::setInitialCoords(positions, embedParams)
+    // RDKit❗❌:                     : EmbeddingOps::generateInitialCoords(
+    // RDKit❗❌:                           positions, eargs, embedParams, distMat, embedRng);
+    // RDKit❗❌:
     // RDKit❗❌:     if (!gotCoords) {
-    // RDKit❗❌:       if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:         std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:         embedParams.failures[EmbedFailureCauses::INITIAL_COORDS]++;
-    // RDKit❗❌:       }
+    // RDKit❗❌:       recordFailure(embedParams, EmbedFailureCauses::INITIAL_COORDS);
     // RDKit❗❌:     } else {
     // RDKit❗❌:       if (ControlCHandler::getGotSignal()) {
     // RDKit❗❌:         return false;
     // RDKit❗❌:       }
+    // RDKit❗❌:       // we only return initial embedding if successful
+    // RDKit❗❌:       if (embedParams.onlyInitialEmbedding) {
+    // RDKit❗❌:         return gotCoords;
+    // RDKit❗❌:       }
     // RDKit❗❌:       gotCoords =
     // RDKit❗❌:           EmbeddingOps::firstMinimization(positions, eargs, embedParams);
     // RDKit❗❌:       if (!gotCoords) {
-    // RDKit❗❌:         if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:           std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:           embedParams.failures[EmbedFailureCauses::FIRST_MINIMIZATION]++;
-    // RDKit❗❌:         }
+    // RDKit❗❌:         recordFailure(embedParams, EmbedFailureCauses::FIRST_MINIMIZATION);
     // RDKit❗❌:       } else {
-    // RDKit❗❌:         gotCoords = EmbeddingOps::checkTetrahedralCenters(positions, eargs,
-    // RDKit❗❌:                                                           embedParams);
+    // RDKit❗❌:         gotCoords = EmbeddingOps::checkTetrahedralCenters(positions, eargs);
     // RDKit❗❌:         if (!gotCoords) {
-    // RDKit❗❌:           if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:             std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:             embedParams
-    // RDKit❗❌:                 .failures[EmbedFailureCauses::CHECK_TETRAHEDRAL_CENTERS]++;
-    // RDKit❗❌:           }
+    // RDKit❗❌:           recordFailure(embedParams,
+    // RDKit❗❌:                         EmbedFailureCauses::CHECK_TETRAHEDRAL_CENTERS);
     // RDKit❗❌:         }
     // RDKit❗❌:       }
     // RDKit❗❌:
@@ -2209,12 +2169,7 @@ fn embedder_embed_points_shared(
     // RDKit❗❌:         gotCoords =
     // RDKit❗❌:             EmbeddingOps::checkChiralCenters(positions, eargs, embedParams);
     // RDKit❗❌:         if (!gotCoords) {
-    // RDKit❗❌:           if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:             std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:             embedParams.failures[EmbedFailureCauses::CHECK_CHIRAL_CENTERS]++;
-    // RDKit❗❌:           }
+    // RDKit❗❌:           recordFailure(embedParams, EmbedFailureCauses::CHECK_CHIRAL_CENTERS);
     // RDKit❗❌:         }
     // RDKit❗❌:       }
     // RDKit❗❌:       // redo the minimization if we have a chiral center
@@ -2227,15 +2182,11 @@ fn embedder_embed_points_shared(
     // RDKit❗❌:         gotCoords = EmbeddingOps::minimizeFourthDimension(
     // RDKit❗❌:             positions, eargs, embedParams, end_time);
     // RDKit❗❌:         if (!gotCoords) {
-    // RDKit❗❌:           if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:             std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:             if (end_time != nullptr && Clock::now() > *end_time) {
-    // RDKit❗❌:               embedParams.failures[EmbedFailureCauses::EXCEEDED_TIMEOUT]++;
-    // RDKit❗❌:             }
-    // RDKit❗❌:             embedParams
-    // RDKit❗❌:                 .failures[EmbedFailureCauses::MINIMIZE_FOURTH_DIMENSION]++;
+    // RDKit❗❌:           if (pastDeadline(end_time)) {
+    // RDKit❗❌:             recordFailure(embedParams, EmbedFailureCauses::EXCEEDED_TIMEOUT);
+    // RDKit❗❌:           } else {
+    // RDKit❗❌:             recordFailure(embedParams,
+    // RDKit❗❌:                           EmbedFailureCauses::MINIMIZE_FOURTH_DIMENSION);
     // RDKit❗❌:           }
     // RDKit❗❌:         }
     // RDKit❗❌:       }
@@ -2249,22 +2200,13 @@ fn embedder_embed_points_shared(
     // RDKit❗❌:         gotCoords = EmbeddingOps::minimizeWithExpTorsions(*positions, eargs,
     // RDKit❗❌:                                                           embedParams);
     // RDKit❗❌:         if (!gotCoords) {
-    // RDKit❗❌:           if (embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:             std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:             embedParams.failures[EmbedFailureCauses::ETK_MINIMIZATION]++;
-    // RDKit❗❌:           }
+    // RDKit❗❌:           recordFailure(embedParams, EmbedFailureCauses::ETK_MINIMIZATION);
     // RDKit❗❌:         }
     // RDKit❗❌:       }
     // RDKit❗❌:       if (gotCoords) {
-    // RDKit❗❌:         gotCoords = EmbeddingOps::doubleBondGeometryChecks(*positions, eargs,
-    // RDKit❗❌:                                                            embedParams);
-    // RDKit❗❌:         if (!gotCoords && embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:           std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:           embedParams.failures[EmbedFailureCauses::LINEAR_DOUBLE_BOND]++;
+    // RDKit❗❌:         gotCoords = EmbeddingOps::doubleBondGeometryChecks(*positions, eargs);
+    // RDKit❗❌:         if (!gotCoords) {
+    // RDKit❗❌:           recordFailure(embedParams, EmbedFailureCauses::LINEAR_DOUBLE_BOND);
     // RDKit❗❌:         }
     // RDKit❗❌:       }
     // RDKit❗❌:       // test if stereo is correct
@@ -2278,12 +2220,6 @@ fn embedder_embed_points_shared(
     // RDKit❗❌:         if (gotCoords && !eargs.stereoDoubleBonds->empty()) {
     // RDKit❗❌:           gotCoords = EmbeddingOps::doubleBondStereoChecks(*positions, eargs,
     // RDKit❗❌:                                                            embedParams);
-    // RDKit❗❌:           if (!gotCoords && embedParams.trackFailures) {
-    // RDKit❗❌: #ifdef RDK_BUILD_THREADSAFE_SSS
-    // RDKit❗❌:             std::lock_guard<std::mutex> lock(GetFailMutex());
-    // RDKit❗❌: #endif
-    // RDKit❗❌:             embedParams.failures[EmbedFailureCauses::BAD_DOUBLE_BOND_STEREO]++;
-    // RDKit❗❌:           }
     // RDKit❗❌:         }
     // RDKit❗❌:       }
     // RDKit❗❌:     }
@@ -2292,24 +2228,10 @@ fn embedder_embed_points_shared(
     // RDKit❗❌:
     // RDKit❗❌:   return gotCoords;
     // RDKit❗❌: }
-    // END RDKIT CPP FUNCTION embedder_embed_points
+    // END RDKit 2026.09.3 embedPoints
 
-    let n = u32::try_from(positions.len())
-        .map_err(|_| GenerationError::Input("point count exceeds source unsigned range"))?;
-    let &(max_iterations, basin_thresh) = progress.defaults.get_or_init(|| {
-        (
-            if params.max_iterations == 0 {
-                n.wrapping_mul(10)
-            } else {
-                params.max_iterations
-            },
-            if params.use_random_coords {
-                1e8
-            } else {
-                params.basin_thresh
-            },
-        )
-    });
+    let max_iterations = params.max_iterations;
+    let basin_thresh = params.basin_thresh;
     let mut dist_mat = SymmMatrix::new(positions.len());
     if seed < -1 {
         return Err(GenerationError::Input(
@@ -2327,22 +2249,20 @@ fn embedder_embed_points_shared(
             basin_thresh,
             end_time,
             &mut dist_mat,
-            &mut rng,
+            Some(&mut rng),
         )
     } else {
-        cosmolkit_core::with_rdkit_random_generator(-1, |rng| {
-            embedder_embed_points_with_rng(
-                positions,
-                &eargs,
-                params,
-                progress,
-                max_iterations,
-                basin_thresh,
-                end_time,
-                &mut dist_mat,
-                rng,
-            )
-        })
+        embedder_embed_points_with_rng::<cosmolkit_core::RdkitRandomEngine>(
+            positions,
+            &eargs,
+            params,
+            progress,
+            max_iterations,
+            basin_thresh,
+            end_time,
+            &mut dist_mat,
+            None,
+        )
     }
 }
 
@@ -2635,7 +2555,7 @@ mod original_complete_flow_conditions {
     }
 
     #[test]
-    fn embedder_embed_points_sets_default_iterations_and_runs_callback() {
+    fn embedder_embed_points_uses_pre_resolved_defaults_and_runs_callback() {
         EMBED_POINTS_CALLBACK_COUNT.store(0, Ordering::SeqCst);
         let mut mmat = BoundsMatrix::new(2).expect("original bounds dimension");
         mmat.set_lower(0, 1, 1.0).expect("set lower");
@@ -2654,6 +2574,9 @@ mod original_complete_flow_conditions {
         coord_map.insert(0, [0.0, 0.0, 0.0]);
         coord_map.insert(1, [1.0, 0.0, 0.0]);
         let mut params = EmbedParams {
+            // 09.3 resolves these in EmbedMultipleConfs before worker entry.
+            max_iterations: 20,
+            basin_thresh: 1e8,
             callback: Some(embed_points_test_callback),
             use_random_coords: true,
             coord_map: Some(coord_map),
@@ -2680,8 +2603,14 @@ mod original_complete_flow_conditions {
         }
         let chiral_centers: Vec<ChiralSetPtr> = Vec::new();
         let tetrahedral_carbons: Vec<ChiralSetPtr> = Vec::new();
-        let mut params_a = EmbedParams::default();
-        let mut params_b = EmbedParams::default();
+        let mut params_a = EmbedParams {
+            max_iterations: 30,
+            ..Default::default()
+        };
+        let mut params_b = EmbedParams {
+            max_iterations: 30,
+            ..Default::default()
+        };
         let mut positions_a = vec![vec![0.0; 3], vec![0.0; 3], vec![0.0; 3]];
         let mut positions_b = positions_a.clone();
         let eargs_a = EmbedArgs {
@@ -2725,7 +2654,10 @@ mod original_complete_flow_conditions {
             double_bond_ends: None,
             stereo_double_bonds: &[],
         };
-        let mut params = EmbedParams::default();
+        let mut params = EmbedParams {
+            max_iterations: 20,
+            ..Default::default()
+        };
         let mut positions = vec![vec![0.0; 3], vec![0.0; 3]];
 
         assert!(
@@ -4848,7 +4780,29 @@ mod original_numeric_pruning_conditions {
 // every optimizer remain borrowed or worker-owned; no EmbedParams clone occurs.
 struct EmbeddingProgress {
     failures: std::sync::Mutex<Vec<u32>>,
-    defaults: std::sync::OnceLock<(u32, f64)>,
+}
+fn resolve_embedding_defaults(
+    params: &mut EmbedParams,
+    n_atoms: usize,
+) -> Result<(), GenerationError> {
+    // RDKit✔️✔️: // Workers share params, so resolve defaults before any worker reads them.
+    // RDKit✔️✔️: if (params.maxIterations == 0) {
+    // RDKit✔️✔️:   params.maxIterations = 10 * nAtoms;
+    // RDKit✔️✔️: }
+    // RDKit✔️✔️: if (params.useRandomCoords) {
+    // RDKit✔️✔️:   // Random starts need a large basin threshold to avoid self-penetrating
+    // RDKit✔️✔️:   // conformations in large flexible molecules.
+    // RDKit✔️✔️:   params.basinThresh = 1e8;
+    // RDKit✔️✔️: }
+    let n = u32::try_from(n_atoms)
+        .map_err(|_| GenerationError::Input("point count exceeds source unsigned range"))?;
+    if params.max_iterations == 0 {
+        params.max_iterations = n.wrapping_mul(10);
+    }
+    if params.use_random_coords {
+        params.basin_thresh = 1e8;
+    }
+    Ok(())
 }
 fn with_embedding_progress<T>(
     params: &mut EmbedParams,
@@ -4879,13 +4833,8 @@ fn with_embedding_progress<T>(
     // unwinding; the source does not roll these changes back on exceptions.
     let progress = EmbeddingProgress {
         failures: std::sync::Mutex::new(std::mem::take(&mut params.failures)),
-        defaults: std::sync::OnceLock::new(),
     };
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(params, &progress)));
-    if let Some(&(iterations, basin)) = progress.defaults.get() {
-        params.max_iterations = iterations;
-        params.basin_thresh = basin;
-    }
     params.failures = progress
         .failures
         .into_inner()
@@ -4963,6 +4912,7 @@ fn embedder_dispatch_workers(
             params.num_threads
         })?
         .get() as i32;
+    resolve_embedding_defaults(params, args.mmat.dimension())?;
     if args.confs_ok.len() != args.confs.len() {
         return Err(GenerationError::Input(
             "embedding conformer status count mismatch",
@@ -5073,6 +5023,66 @@ mod source_parallel_worker_conditions {
     }
     fn throwing_callback(_: u32) {
         panic!("source callback exception");
+    }
+    static REENTRANT_CALLS: AtomicUsize = AtomicUsize::new(0);
+    fn reentrant_global_callback(_: u32) {
+        if REENTRANT_CALLS.fetch_add(1, Ordering::SeqCst) != 0 {
+            return;
+        }
+        let bounds = BoundsMatrix::new(1).unwrap();
+        let mut p = params(1);
+        p.random_seed = -1;
+        let mut confs = [Conformer3D::new(0, vec![[0.0; 3]], true)];
+        let mut ok = [true];
+        run(&mut confs, &mut ok, &bounds, &mut p, None, 0, &[], None).unwrap();
+        assert!(ok[0]);
+    }
+
+    #[test]
+    fn rdkit093_default_seed_callback_reenters_embedding_without_rng_lock() {
+        // Isolate the process-global stream from unrelated numeric unit tests.
+        const CHILD: &str = "CK_RDKIT093_EMBED_RNG_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            assert!(std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "generation::source_parallel_worker_conditions::rdkit093_default_seed_callback_reenters_embedding_without_rng_lock"])
+                .env(CHILD, "1").status().unwrap().success());
+            return;
+        }
+        // Source serial-default-seed regression also compares the next global
+        // engine value: matching coordinates alone would miss extra RNG draws.
+        let serial = || {
+            cosmolkit_core::with_rdkit_random_generator(104729, |_| ());
+            let bounds = BoundsMatrix::new(1).unwrap();
+            let mut p = params(1);
+            p.random_seed = -1;
+            let mut confs = (0..3)
+                .map(|i| Conformer3D::new(i, vec![[0.0; 3]], true))
+                .collect::<Vec<_>>();
+            let mut ok = [true; 3];
+            run(&mut confs, &mut ok, &bounds, &mut p, None, 0, &[], None).unwrap();
+            assert_eq!(ok, [true; 3]);
+            (
+                confs,
+                cosmolkit_core::with_rdkit_random_generator(-1, |rng| rng.next_u32()),
+            )
+        };
+        assert_eq!(serial(), serial());
+        // Source testDgeomHelpers.cpp: callback reentry with two default-seed
+        // workers, independent of shared-default resolution within each worker.
+        REENTRANT_CALLS.store(0, Ordering::SeqCst);
+        let bounds = BoundsMatrix::new(1).unwrap();
+        let mut p = params(2);
+        p.random_seed = -1;
+        p.callback = Some(reentrant_global_callback);
+        let mut confs = (0..2)
+            .map(|i| Conformer3D::new(i, vec![[0.0; 3]], true))
+            .collect::<Vec<_>>();
+        let mut ok = [true; 2];
+        run(&mut confs, &mut ok, &bounds, &mut p, None, 0, &[], None).unwrap();
+        assert_eq!(ok, [true; 2]);
+        assert!(REENTRANT_CALLS.load(Ordering::SeqCst) >= 2);
+        assert_eq!(p.max_iterations, 10);
+        assert_eq!(p.basin_thresh, 1e8);
     }
     fn params(threads: i32) -> EmbedParams {
         EmbedParams {
@@ -5202,7 +5212,7 @@ mod source_parallel_worker_conditions {
         assert_eq!(p.failures.iter().sum::<u32>(), 11);
     }
     #[test]
-    fn parallel_failed_status_and_prior_deadline_do_not_enter_default_updates() {
+    fn parallel_failed_status_and_prior_deadline_resolve_source_defaults() {
         let bounds = BoundsMatrix::new(1).unwrap();
         for deadline in [
             None,
@@ -5215,12 +5225,12 @@ mod source_parallel_worker_conditions {
             run(&mut confs, &mut ok, &bounds, &mut p, None, 0, &[], deadline).unwrap();
             assert_eq!(ok, initial);
             assert_eq!(confs[0].coordinates(), &[[9., 8., 7.]]);
-            assert_eq!(p.max_iterations, 0);
-            assert_eq!(p.basin_thresh, 5.);
+            assert_eq!(p.max_iterations, 10);
+            assert_eq!(p.basin_thresh, 1e8);
         }
     }
     #[test]
-    fn parallel_seed_and_progress_shape_errors_propagate_with_prior_state() {
+    fn parallel_seed_and_progress_shape_errors_retain_source_defaults() {
         let bounds = BoundsMatrix::new(1).unwrap();
         let mut p = params(2);
         p.random_seed = -2;
@@ -5233,8 +5243,8 @@ mod source_parallel_worker_conditions {
             GenerationError::Seed(crate::numeric::EmbedSeedError::InvalidRandomSeed { seed: -2 })
         ));
         assert_eq!(p.failures, [3, 4]);
-        assert_eq!(p.max_iterations, 0);
-        assert_eq!(p.basin_thresh, 5.);
+        assert_eq!(p.max_iterations, 10);
+        assert_eq!(p.basin_thresh, 1e8);
         assert_eq!(ok, [true]);
         assert_eq!(confs[0].coordinates(), &[[9., 8., 7.]]);
         p.random_seed = 11;
@@ -6903,7 +6913,7 @@ mod original_complete_generation_conditions {
         assert!(hydrogens.coordinates.conformers_3d.is_empty());
     }
     #[test]
-    fn no_candidates_do_not_observe_retained_id_or_mutate_worker_defaults() {
+    fn no_candidates_do_not_observe_retained_id_but_resolve_source_defaults() {
         let coordinates = CoordinateBlock {
             conformers_3d: vec![Conformer3D::new(usize::MAX, vec![[0.; 3]], true)],
             ..Default::default()
@@ -6922,7 +6932,8 @@ mod original_complete_generation_conditions {
         .unwrap();
         assert!(result.conf_ids.is_empty());
         assert!(result.conformers.is_empty());
-        assert_eq!(params.max_iterations, 0);
+        assert_eq!(params.max_iterations, 10);
+        assert_eq!(params.basin_thresh, 1e8);
     }
     #[test]
     #[ignore = "debug helper for row-1 torsion contrib investigation"]

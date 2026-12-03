@@ -549,20 +549,22 @@ impl DistViolationContribsParams {
     }
 }
 
-// BEGIN RDKIT CPP LOCAL HELPER DistGeom::distance2 (DistViolationContribs.cpp:21-31)
-// RDKit✔️✔️: inline double distance2(const unsigned int idx1, const unsigned int idx2,
-// RDKit✔️✔️:                         const double *pos, const unsigned int dim) {
-// RDKit✔️✔️:   const auto *end1Coords = &(pos[dim * idx1]);
-// RDKit✔️✔️:   const auto *end2Coords = &(pos[dim * idx2]);
-// RDKit✔️✔️:   double d2 = 0.0;
-// RDKit✔️✔️:   for (unsigned int i = 0; i < dim; i++) {
-// RDKit✔️✔️:     double d = end1Coords[i] - end2Coords[i];
-// RDKit✔️✔️:     d2 += d * d;
-// RDKit✔️✔️:   }
-// RDKit✔️✔️:   return d2;
-// RDKit✔️✔️: }
-// END RDKIT CPP LOCAL HELPER DistGeom::distance2
+#[inline]
 fn dist_violation_distance2(idx1: usize, idx2: usize, pos: &[f64], dim: usize) -> f64 {
+    // BEGIN RDKIT CPP LOCAL HELPER DistGeom::distance2 (DistViolationContribs.cpp:21-31)
+    // RDKit✔️✔️: inline double distance2(const unsigned int idx1, const unsigned int idx2,
+    // RDKit✔️✔️:                         const double *pos, const unsigned int dim) {
+    // RDKit✔️✔️:   const auto *end1Coords = &(pos[dim * idx1]);
+    // RDKit✔️✔️:   const auto *end2Coords = &(pos[dim * idx2]);
+    // RDKit✔️✔️:   double d2 = 0.0;
+    // RDKit✔️✔️:   for (unsigned int i = 0; i < dim; i++) {
+    // RDKit✔️✔️:     double d = end1Coords[i] - end2Coords[i];
+    // RDKit✔️✔️:     d2 += d * d;
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   return d2;
+    // RDKit✔️✔️: }
+    // END RDKIT CPP LOCAL HELPER DistGeom::distance2
+
     let mut d2 = 0.0;
     for i in 0..dim {
         let d = pos[dim * idx1 + i] - pos[dim * idx2 + i];
@@ -571,13 +573,14 @@ fn dist_violation_distance2(idx1: usize, idx2: usize, pos: &[f64], dim: usize) -
     d2
 }
 
-// BEGIN RDKIT CPP LOCAL HELPER DistGeom::distance (DistViolationContribs.cpp:33-36)
-// RDKit✔️✔️: inline double distance(const unsigned int idx1, const unsigned int idx2,
-// RDKit✔️✔️:                        const double *pos, const unsigned int dim) {
-// RDKit✔️✔️:   return sqrt(distance2(idx1, idx2, pos, dim));
-// RDKit✔️✔️: }
-// END RDKIT CPP LOCAL HELPER DistGeom::distance
 fn dist_violation_distance(idx1: usize, idx2: usize, pos: &[f64], dim: usize) -> f64 {
+    // BEGIN RDKIT CPP LOCAL HELPER DistGeom::distance (DistViolationContribs.cpp:33-36)
+    // RDKit✔️✔️: inline double distance(const unsigned int idx1, const unsigned int idx2,
+    // RDKit✔️✔️:                        const double *pos, const unsigned int dim) {
+    // RDKit✔️✔️:   return sqrt(distance2(idx1, idx2, pos, dim));
+    // RDKit✔️✔️: }
+    // END RDKIT CPP LOCAL HELPER DistGeom::distance
+
     dist_violation_distance2(idx1, idx2, pos, dim).sqrt()
 }
 
@@ -641,28 +644,14 @@ impl DistViolationContribs {
     pub fn contribs(&self) -> &[DistViolationContribsParams] {
         &self.contribs
     }
-}
-
-impl ForceFieldContribution for DistViolationContribs {
-    fn copy(&self) -> Box<dyn ForceFieldContribution> {
-        // RDKit✔️✔️: DistViolationContribs *copy() const override {
-        // RDKit✔️✔️:   return new DistViolationContribs(*this);
-        // RDKit✔️✔️: }
-        Box::new(self.clone())
-    }
-
-    fn get_energy(
-        &self,
-        context: &mut EvaluationContext<'_>,
-    ) -> Result<f64, ForceFieldKernelError> {
-        let pos = context.coordinates();
-        // BEGIN RDKIT CPP METHOD DistGeom::DistViolationContribs::getEnergy (DistViolationContribs.cpp:38-59)
-        // RDKit✔️✔️: double DistViolationContribs::getEnergy(double *pos) const {
-        // RDKit✔️✔️:   PRECONDITION(dp_forceField, "no owner");
-        // RDKit✔️✔️:   PRECONDITION(pos, "bad vector");
+    fn calc_energy<const FIXED_DIM: usize>(&self, pos: &[f64], runtime_dim: usize) -> f64 {
+        // RDKit✔️✔️: template <unsigned int FixedDim, typename Params>
+        // RDKit✔️✔️: double calcEnergy(const std::vector<Params> &contribs, const double *pos,
+        // RDKit✔️✔️:                   unsigned int runtimeDim) {
+        // RDKit✔️✔️:   const unsigned int dim = FixedDim ? FixedDim : runtimeDim;
         // RDKit✔️✔️:   double accum = 0.0;
-        // RDKit✔️✔️:   auto contrib = [&](const auto &c) {
-        // RDKit✔️✔️:     double d2 = distance2(c.idx1, c.idx2, pos, dp_forceField->dimension());
+        // RDKit✔️✔️:   for (const auto &c : contribs) {
+        // RDKit✔️✔️:     double d2 = distance2(c.idx1, c.idx2, pos, dim);
         // RDKit✔️✔️:     double val = 0.0;
         // RDKit✔️✔️:     if (d2 > c.ub2) {
         // RDKit✔️✔️:       val = (d2 / (c.ub2)) - 1.0;
@@ -672,20 +661,14 @@ impl ForceFieldContribution for DistViolationContribs {
         // RDKit✔️✔️:     if (val > 0.0) {
         // RDKit✔️✔️:       accum += c.weight * val * val;
         // RDKit✔️✔️:     }
-        // RDKit✔️✔️:   };
-        // RDKit✔️✔️:   for (const auto &c : d_contribs) {
-        // RDKit✔️✔️:     contrib(c);
         // RDKit✔️✔️:   }
         // RDKit✔️✔️:   return accum;
         // RDKit✔️✔️: }
-        // END RDKIT CPP METHOD DistGeom::DistViolationContribs::getEnergy
-        assert!(!pos.is_empty(), "bad vector");
-        let dim = self.owner_dimension.expect("no owner");
-        assert_eq!(
-            dim,
-            context.dimension() as usize,
-            "force field has wrong dimension"
-        );
+        let dim = if FIXED_DIM != 0 {
+            FIXED_DIM
+        } else {
+            runtime_dim
+        };
         let mut accum = 0.0;
         for c in &self.contribs {
             let d2 = dist_violation_distance2(c.idx1, c.idx2, pos, dim);
@@ -699,23 +682,15 @@ impl ForceFieldContribution for DistViolationContribs {
                 accum += c.weight * val * val;
             }
         }
-        Ok(accum)
+        accum
     }
-
-    fn get_grad(
-        &self,
-        context: &mut EvaluationContext<'_>,
-        grad: &mut [f64],
-    ) -> Result<(), ForceFieldKernelError> {
-        let pos = context.coordinates();
-        // BEGIN RDKIT CPP METHOD DistGeom::DistViolationContribs::getGrad (DistViolationContribs.cpp:61-96)
-        // RDKit✔️✔️: void DistViolationContribs::getGrad(double *pos, double *grad) const {
-        // RDKit✔️✔️:   PRECONDITION(dp_forceField, "no owner");
-        // RDKit✔️✔️:   PRECONDITION(pos, "bad vector");
-        // RDKit✔️✔️:   PRECONDITION(grad, "bad vector");
-        // RDKit✔️✔️:   const unsigned int dim = this->dp_forceField->dimension();
-        // RDKit✔️✔️:   auto contrib = [&](const auto &c) {
-        // RDKit✔️✔️:     double d2 = distance2(c.idx1, c.idx2, pos, dp_forceField->dimension());
+    fn calc_grad<const FIXED_DIM: usize>(&self, pos: &[f64], grad: &mut [f64], runtime_dim: usize) {
+        // RDKit✔️✔️: template <unsigned int FixedDim, typename Params>
+        // RDKit✔️✔️: void calcGrad(const std::vector<Params> &contribs, const double *pos,
+        // RDKit✔️✔️:               double *grad, unsigned int runtimeDim) {
+        // RDKit✔️✔️:   const unsigned int dim = FixedDim ? FixedDim : runtimeDim;
+        // RDKit✔️✔️:   for (const auto &c : contribs) {
+        // RDKit✔️✔️:     double d2 = distance2(c.idx1, c.idx2, pos, dim);
         // RDKit✔️✔️:     double d;
         // RDKit✔️✔️:     double preFactor = 0.0;
         // RDKit✔️✔️:     if (d2 > c.ub2) {
@@ -726,26 +701,38 @@ impl ForceFieldContribution for DistViolationContribs {
         // RDKit✔️✔️:       double l2d2 = d2 + c.lb2;
         // RDKit✔️✔️:       preFactor = 8. * c.lb2 * d * (1. - 2 * c.lb2 / l2d2) / (l2d2 * l2d2);
         // RDKit✔️✔️:     } else {
-        // RDKit✔️✔️:       return;
+        // RDKit✔️✔️:       continue;
         // RDKit✔️✔️:     }
-        // END RDKIT CPP METHOD DistGeom::DistViolationContribs::getGrad
-        assert!(!pos.is_empty(), "bad vector");
-        assert!(!grad.is_empty(), "bad vector");
-        let dim = self.owner_dimension.expect("no owner");
-        assert_eq!(
-            dim,
-            context.dimension() as usize,
-            "force field has wrong dimension"
-        );
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:     for (unsigned int i = 0; i < dim; i++) {
+        // RDKit✔️✔️:       const auto p1 = dim * c.idx1 + i;
+        // RDKit✔️✔️:       const auto p2 = dim * c.idx2 + i;
+        // RDKit✔️✔️:       double dGrad;
+        // RDKit✔️✔️:       if (d > 0.0) {
+        // RDKit✔️✔️:         dGrad = c.weight * preFactor * (pos[p1] - pos[p2]) / d;
+        // RDKit✔️✔️:       } else {
+        // RDKit✔️✔️:         // FIX: this likely isn't right
+        // RDKit✔️✔️:         dGrad = c.weight * preFactor * (pos[p1] - pos[p2]);
+        // RDKit✔️✔️:       }
+        // RDKit✔️✔️:       grad[p1] += dGrad;
+        // RDKit✔️✔️:       grad[p2] -= dGrad;
+        // RDKit✔️✔️:     }
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️: }
+        let dim = if FIXED_DIM != 0 {
+            FIXED_DIM
+        } else {
+            runtime_dim
+        };
         for c in &self.contribs {
             let d2 = dist_violation_distance2(c.idx1, c.idx2, pos, dim);
             let d;
             let pre_factor;
             if d2 > c.ub2 {
-                d = dist_violation_distance(c.idx1, c.idx2, pos, dim);
+                d = d2.sqrt();
                 pre_factor = 4.0 * ((d * d) / c.ub2 - 1.0) * (d / c.ub2);
             } else if d2 < c.lb2 {
-                d = dist_violation_distance(c.idx1, c.idx2, pos, dim);
+                d = d2.sqrt();
                 let l2d2 = d2 + c.lb2;
                 pre_factor = 8.0 * c.lb2 * d * (1.0 - 2.0 * c.lb2 / l2d2) / (l2d2 * l2d2);
             } else {
@@ -775,6 +762,86 @@ impl ForceFieldContribution for DistViolationContribs {
                 grad[p1] += d_grad;
                 grad[p2] -= d_grad;
             }
+        }
+    }
+}
+
+impl ForceFieldContribution for DistViolationContribs {
+    fn copy(&self) -> Box<dyn ForceFieldContribution> {
+        // RDKit✔️✔️: DistViolationContribs *copy() const override {
+        // RDKit✔️✔️:   return new DistViolationContribs(*this);
+        // RDKit✔️✔️: }
+        Box::new(self.clone())
+    }
+
+    fn get_energy(
+        &self,
+        context: &mut EvaluationContext<'_>,
+    ) -> Result<f64, ForceFieldKernelError> {
+        let pos = context.coordinates();
+        // RDKit✔️✔️: double DistViolationContribs::getEnergy(double *pos) const {
+        // RDKit✔️✔️:   PRECONDITION(dp_forceField, "no owner");
+        // RDKit✔️✔️:   PRECONDITION(pos, "bad vector");
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:   const unsigned int dim = dp_forceField->dimension();
+        // RDKit✔️✔️:   switch (dim) {
+        // RDKit✔️✔️:     case 3:
+        // RDKit✔️✔️:       return calcEnergy<3>(d_contribs, pos, dim);
+        // RDKit✔️✔️:     case 4:
+        // RDKit✔️✔️:       return calcEnergy<4>(d_contribs, pos, dim);
+        // RDKit✔️✔️:     default:
+        // RDKit✔️✔️:       return calcEnergy<0>(d_contribs, pos, dim);
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️: }
+        assert!(!pos.is_empty(), "bad vector");
+        let dim = self.owner_dimension.expect("no owner");
+        assert_eq!(
+            dim,
+            context.dimension() as usize,
+            "force field has wrong dimension"
+        );
+        Ok(match dim {
+            3 => self.calc_energy::<3>(pos, dim),
+            4 => self.calc_energy::<4>(pos, dim),
+            _ => self.calc_energy::<0>(pos, dim),
+        })
+    }
+
+    fn get_grad(
+        &self,
+        context: &mut EvaluationContext<'_>,
+        grad: &mut [f64],
+    ) -> Result<(), ForceFieldKernelError> {
+        let pos = context.coordinates();
+        // RDKit✔️✔️: void DistViolationContribs::getGrad(double *pos, double *grad) const {
+        // RDKit✔️✔️:   PRECONDITION(dp_forceField, "no owner");
+        // RDKit✔️✔️:   PRECONDITION(pos, "bad vector");
+        // RDKit✔️✔️:   PRECONDITION(grad, "bad vector");
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:   const unsigned int dim = dp_forceField->dimension();
+        // RDKit✔️✔️:   switch (dim) {
+        // RDKit✔️✔️:     case 3:
+        // RDKit✔️✔️:       calcGrad<3>(d_contribs, pos, grad, dim);
+        // RDKit✔️✔️:       break;
+        // RDKit✔️✔️:     case 4:
+        // RDKit✔️✔️:       calcGrad<4>(d_contribs, pos, grad, dim);
+        // RDKit✔️✔️:       break;
+        // RDKit✔️✔️:     default:
+        // RDKit✔️✔️:       calcGrad<0>(d_contribs, pos, grad, dim);
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️: }
+        assert!(!pos.is_empty(), "bad vector");
+        assert!(!grad.is_empty(), "bad vector");
+        let dim = self.owner_dimension.expect("no owner");
+        assert_eq!(
+            dim,
+            context.dimension() as usize,
+            "force field has wrong dimension"
+        );
+        match dim {
+            3 => self.calc_grad::<3>(pos, grad, dim),
+            4 => self.calc_grad::<4>(pos, grad, dim),
+            _ => self.calc_grad::<0>(pos, grad, dim),
         }
         Ok(())
     }
@@ -1263,6 +1330,25 @@ mod tests {
 
         assert_eq!(dist_violation_distance2(0, 1, &pos, 4), 25.0);
         assert_eq!(dist_violation_distance(0, 1, &pos, 4), 25.0_f64.sqrt());
+        // Exercise both source specializations and the runtime-dimension path.
+        for dim in [2, 3, 4] {
+            let mut rows = vec![vec![0.0; dim], vec![0.0; dim]];
+            rows[1][0] = 3.0;
+            rows[1][1] = 4.0;
+            let positions = rows.concat();
+            let ff = fixture_field(dim as u32, &mut rows);
+            let mut contribs = DistViolationContribs::new(&ff);
+            contribs.add_contrib(0, 1, 1.0, 0.0, 1.0);
+            assert_eq!(evaluate_energy(&contribs, &positions, dim as u32), 576.0);
+            let mut grad = vec![0.0; 2 * dim];
+            evaluate_grad(&contribs, &positions, &mut grad, dim as u32);
+            let mut expected = vec![0.0; 2 * dim];
+            expected[0] = -288.0;
+            expected[1] = -384.0;
+            expected[dim] = 288.0;
+            expected[dim + 1] = 384.0;
+            assert_eq!(grad, expected);
+        }
     }
 
     #[test]

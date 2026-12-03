@@ -560,10 +560,10 @@ pub(crate) fn get_experimental_torsions(
                 }
             }
             for match_result in matches {
-                let aid1 = match_result.atom_mapping[param.idx()[0]];
-                let aid2 = match_result.atom_mapping[param.idx()[1]];
-                let aid3 = match_result.atom_mapping[param.idx()[2]];
-                let aid4 = match_result.atom_mapping[param.idx()[3]];
+                let aid1 = match_result.atom_mapping[param.idx()[0]].index();
+                let aid2 = match_result.atom_mapping[param.idx()[1]].index();
+                let aid3 = match_result.atom_mapping[param.idx()[2]].index();
+                let aid4 = match_result.atom_mapping[param.idx()[3]].index();
                 let Some(bond) = bond_between_atoms(mol, aid2, aid3) else {
                     return Err(CrystalffTorsionPreferencesError::MissingCentralBond {
                         smarts: param.smarts().to_owned(),
@@ -2066,7 +2066,7 @@ mod tests {
         assert_eq!(
             matches
                 .iter()
-                .map(|m| m.atom_mapping.clone())
+                .map(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping).to_vec())
                 .collect::<Vec<_>>(),
             vec![vec![0, 1, 2, 3], vec![3, 2, 1, 0]]
         );
@@ -2091,7 +2091,9 @@ mod tests {
         );
 
         assert!(
-            !matches.iter().any(|m| m.atom_mapping == vec![5, 6, 7, 8]),
+            !matches
+                .iter()
+                .any(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping) == vec![5, 6, 7, 8]),
             "aliphatic [CX3] must not match aromatic carbon in row34: {matches:?}"
         );
     }
@@ -2139,7 +2141,9 @@ mod tests {
         );
 
         assert!(
-            matches.iter().any(|m| m.atom_mapping == vec![5, 7, 8, 9]),
+            matches
+                .iter()
+                .any(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping) == vec![5, 7, 8, 9]),
             "recursive carbonyl SMARTS must match row57 torsion [5,7,8,9]: {matches:?}"
         );
     }
@@ -2169,7 +2173,7 @@ mod tests {
             "row34_debug_matches={:?}",
             matches
                 .iter()
-                .map(|m| m.atom_mapping.clone())
+                .map(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping).to_vec())
                 .collect::<Vec<_>>()
         );
 
@@ -2238,7 +2242,7 @@ mod tests {
             "row20_debug_matches={:?}",
             matches
                 .iter()
-                .map(|m| m.atom_mapping.clone())
+                .map(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping).to_vec())
                 .collect::<Vec<_>>()
         );
 
@@ -2325,7 +2329,7 @@ mod tests {
             "row89_debug_matches={:?}",
             matches
                 .iter()
-                .map(|m| m.atom_mapping.clone())
+                .map(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping).to_vec())
                 .collect::<Vec<_>>()
         );
 
@@ -2401,7 +2405,7 @@ mod tests {
             "row61_debug_matches={:?}",
             matches
                 .iter()
-                .map(|m| m.atom_mapping.clone())
+                .map(|m| cosmolkit_model::AtomId::as_indices(&m.atom_mapping).to_vec())
                 .collect::<Vec<_>>()
         );
 

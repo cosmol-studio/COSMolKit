@@ -3499,7 +3499,7 @@ fn v3k_bond_orders_complete_source_table_preserves_typed_state_and_classificatio
                 );
             }
             (Ok(MolBlockRecord::Query(record)), Some(predicate)) => {
-                let bond = record.query.bond(0).expect("typed query bond");
+                let bond = record.query.bond(0.into()).expect("typed query bond");
                 assert_eq!(bond.bond().order(), order, "type {bond_type}");
                 assert_eq!(bond.bond().is_aromatic(), aromatic, "type {bond_type}");
                 let type_text = bond_type.to_string();
@@ -3582,7 +3582,11 @@ fn v3k_bond_cfg_all_values_preserve_direction_stereo_and_stored_value() {
         else {
             panic!("bond type 5 must remain a query carrier");
         };
-        let bond = record.query.bond(0).expect("typed query bond").bond();
+        let bond = record
+            .query
+            .bond(0.into())
+            .expect("typed query bond")
+            .bond();
         assert_eq!(bond.direction(), direction, "query CFG={cfg}");
         assert_eq!(bond.stereo(), BondStereo::None, "query CFG={cfg}");
         let cfg_text = cfg.to_string();
@@ -3947,7 +3951,7 @@ fn v3k_bond_topo_concrete_conversion_preserves_order_and_negation() {
             panic!("nonzero TOPO must convert a concrete bond to query state");
         };
         assert_eq!(
-            record.query.bond(0).unwrap().predicate(),
+            record.query.bond(0.into()).unwrap().predicate(),
             &QueryNode::and(vec![
                 QueryNode::predicate(BondQueryPredicate::Order(order)),
                 QueryNode::predicate(BondQueryPredicate::IsInRing(in_ring)),
@@ -3986,7 +3990,7 @@ fn v3k_bond_topo_existing_queries_compose_with_source_null_algebra() {
         let MolBlockRecord::Query(record) = read_mol_block_detached(&block).unwrap() else {
             panic!("query bond must remain query state");
         };
-        assert_eq!(record.query.bond(0).unwrap().predicate(), &expected);
+        assert_eq!(record.query.bond(0.into()).unwrap().predicate(), &expected);
     }
 }
 
@@ -4013,7 +4017,7 @@ fn v3k_bond_topo_uses_exact_literal_zero_one_two_only() {
         panic!("literal zero must preserve the existing query");
     };
     assert_eq!(
-        record.query.bond(0).unwrap().predicate(),
+        record.query.bond(0.into()).unwrap().predicate(),
         &QueryNode::predicate(BondQueryPredicate::OrderIn(vec![
             BondOrder::Single,
             BondOrder::Double
@@ -4959,7 +4963,7 @@ fn v3k_symbols_lists_positive_with_spaces_and_empty_members() {
     else {
         panic!("atom list must produce a query record");
     };
-    let query_atom = record.query.atom(0).expect("query atom");
+    let query_atom = record.query.atom(0.into()).expect("query atom");
     let debug = format!("{:?}", query_atom.predicate());
     assert!(debug.contains("AtomicNumberIn([6, 7])"), "{debug}");
     assert_eq!(query_atom.atomic_number(), 0);
@@ -4976,7 +4980,7 @@ fn v3k_symbols_lists_not_case_variants() {
         };
         let debug = format!(
             "{:?}",
-            record.query.atom(0).expect("query atom").predicate()
+            record.query.atom(0.into()).expect("query atom").predicate()
         );
         assert!(
             debug.contains("AtomicNumberNotIn([6, 7])"),
@@ -5045,11 +5049,11 @@ fn v3k_symbols_queries_complex_names_and_wildcard_are_queries_without_implicit_h
         panic!("complex symbols must produce a query record");
     };
     for (index, symbol) in symbols.iter().enumerate() {
-        let atom = record.query.atom(index).expect("query atom");
+        let atom = record.query.atom(index.into()).expect("query atom");
         assert!(atom.no_implicit(), "{symbol}");
         assert_eq!(atom.atomic_number(), 0, "{symbol}");
     }
-    let wildcard = format!("{:?}", record.query.atom(8).unwrap().predicate());
+    let wildcard = format!("{:?}", record.query.atom(8.into()).unwrap().predicate());
     assert!(wildcard.contains("Any"), "{wildcard}");
 }
 
@@ -5179,7 +5183,7 @@ fn v3k_symbols_queries_generic_labels_preserve_the_complete_source_key_set() {
         panic!("generic labels must produce a query record");
     };
     for (index, label) in labels.iter().enumerate() {
-        let atom = record.query.atom(index).expect("generic query atom");
+        let atom = record.query.atom(index.into()).expect("generic query atom");
         assert_eq!(
             string_property(atom.prop("atomLabel")),
             Some(*label),
@@ -5251,7 +5255,7 @@ fn v3k_charge_leading_plus_is_screened_but_not_converted_for_concrete_and_query_
     else {
         panic!("wildcard row must remain a query");
     };
-    let atom = record.query.atom(0).expect("query atom");
+    let atom = record.query.atom(0.into()).expect("query atom");
     assert_eq!(atom.formal_charge(), 0);
     // QueryAtom::expandQuery -> mergeNullQFirst: non-negated Null AND
     // swaps in the new predicate; no redundant Any child survives.
@@ -5271,7 +5275,7 @@ fn v3k_charge_query_atoms_expand_the_query_without_setting_concrete_charge() {
     else {
         panic!("wildcard with CHG must remain a query record");
     };
-    let atom = record.query.atom(0).expect("query atom");
+    let atom = record.query.atom(0.into()).expect("query atom");
     assert_eq!(atom.formal_charge(), 0);
     // QueryAtom::expandQuery -> mergeNullQFirst: non-negated Null AND
     // swaps in the new predicate; no redundant Any child survives.
@@ -5344,7 +5348,7 @@ fn v3k_charge_rejects_unrepresentable_concrete_and_query_values_without_narrowin
         else {
             panic!("wildcard CHG={charge} must remain a query record");
         };
-        let atom = record.query.atom(0).expect("query atom");
+        let atom = record.query.atom(0.into()).expect("query atom");
         assert_eq!(atom.formal_charge(), 0, "query carrier for CHG={charge}");
         assert_eq!(
             atom.predicate(),
@@ -5412,7 +5416,7 @@ fn v3k_radical_repeats_zero_noop_and_query_atoms_do_not_gain_query_chemistry() {
     else {
         panic!("wildcard row must remain a query");
     };
-    let atom = record.query.atom(0).expect("query atom");
+    let atom = record.query.atom(0.into()).expect("query atom");
     assert_eq!(atom.radical_electrons(), 1);
     assert!(matches!(
         atom.predicate(),
@@ -5500,7 +5504,7 @@ fn v3k_mass_query_atoms_expand_typed_isotope_predicates() {
         else {
             panic!("{property}: wildcard row must remain a query");
         };
-        let atom = record.query.atom(0).expect("query atom");
+        let atom = record.query.atom(0.into()).expect("query atom");
         assert_eq!(atom.isotope(), None, "{property}");
         // NullQueryAlgebra replaces the non-negated wildcard for AND.
         assert_eq!(
@@ -5551,7 +5555,7 @@ fn v3k_mass_unrepresentable_model_values_are_checked_without_narrowing() {
         else {
             panic!("wildcard MASS={value} must remain a query record");
         };
-        let atom = record.query.atom(0).expect("query atom");
+        let atom = record.query.atom(0.into()).expect("query atom");
         assert_eq!(atom.isotope(), None, "query carrier for MASS={value}");
         assert_eq!(
             atom.predicate(),
@@ -5592,7 +5596,7 @@ fn v3k_atom_cfg_all_source_values_store_only_typed_parity_metadata() {
     else {
         panic!("wildcard row must remain a query");
     };
-    let atom = record.query.atom(0).expect("query atom");
+    let atom = record.query.atom(0.into()).expect("query atom");
     assert_eq!(atom.mol_parity(), Some(2));
     assert_eq!(string_property(atom.prop("molParity")), Some("2"));
     assert!(matches!(

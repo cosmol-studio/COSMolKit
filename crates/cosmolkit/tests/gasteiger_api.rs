@@ -138,8 +138,8 @@ fn extrema_and_vsa_preserve_finite_components_next_to_nan() {
             rows[bad + 1].atom_charge().is_nan()
                 && rows[bad + 1].attached_hydrogen_charge().is_nan()
         );
-        // Descriptors.py folds min(chg, minChg)/max(chg, maxChg):
-        // trailing finite atoms clear preceding NaNs; trailing NaNs persist.
+        // 09.3 calcPartialCharges retains NaN in both component orders;
+        // individual finite charge rows and VSA bins remain usable.
         let extrema = [
             mol.min_partial_charge(),
             mol.max_partial_charge(),
@@ -147,17 +147,7 @@ fn extrema_and_vsa_preserve_finite_components_next_to_nan() {
             mol.max_abs_partial_charge(),
         ]
         .map(Result::unwrap);
-        if good > bad {
-            let expected = [
-                -0.3966637147812598_f64,
-                0.04022058174908642,
-                0.04022058174908642,
-                0.3966637147812598,
-            ];
-            assert_eq!(extrema.map(f64::to_bits), expected.map(f64::to_bits));
-        } else {
-            assert!(extrema.into_iter().all(f64::is_nan));
-        }
+        assert!(extrema.into_iter().all(f64::is_nan));
         let bins = mol.peoe_vsa().unwrap();
         assert_eq!(&bins[..13], &ethanol_area[..13]);
         assert!(bins[13] > ethanol_area[13]);
@@ -189,8 +179,11 @@ fn extrema_and_vsa_preserve_finite_components_next_to_nan() {
 #[test]
 fn charge_bins_read_existing_labute_atom_rows() {
     let mol = parse("CCO");
+    // 09.3 renumbering preserves initialized rings. Build an explicitly
+    // unprepared value through the existing builder, then supply valence only.
     let unringed = mol
-        .with_atoms_renumbered(&[0, 1, 2].map(cosmolkit::AtomId::new))
+        .to_builder()
+        .build()
         .unwrap()
         .with_assigned_valence()
         .unwrap();

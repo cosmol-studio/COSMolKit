@@ -97,7 +97,7 @@ Fingerprints, search and descriptors
    query = ck.parse_smarts("[#6]-O")
    print(phenol.has_substruct_match(query))
 
-PAINS screening uses all 480 RDKit 2026.09.2 rules by default:
+PAINS screening uses all 480 RDKit 2026.09.3 rules by default:
 
 .. code-block:: python
 

@@ -12,8 +12,14 @@ use crate::{AtomId, BondQueryPredicate, QueryNode};
 
 pub use cosmolkit_types::{BondDirection, BondOrder, BondStereo};
 
-/// Stable bond-table index.
+/// A bond-table index local to a molecule or query graph.
+///
+/// Follows the canonical index rules documented on [`AtomId`]: bond selections
+/// use `BondId`, while counts, collection positions and numerical values retain
+/// their integer types. Construction does not validate bounds or ownership;
+/// use topology mappings after edits that change the index space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(transparent)]
 pub struct BondId(usize);
 
 impl BondId {
@@ -25,6 +31,36 @@ impl BondId {
     #[must_use]
     pub const fn index(self) -> usize {
         self.0
+    }
+
+    /// Explicitly view native bond indices as typed IDs without copying.
+    /// This packages their meaning; it does not validate bounds or ownership.
+    #[must_use]
+    pub fn from_indices(indices: &[usize]) -> &[Self] {
+        // SAFETY: repr(transparent) guarantees usize's layout and alignment.
+        // Every usize is a valid BondId (new imposes no validity invariant).
+        // The immutable view retains the input's lifetime and element count.
+        unsafe { std::slice::from_raw_parts(indices.as_ptr().cast(), indices.len()) }
+    }
+
+    /// Borrow the stored indices without copying or losing their ordering.
+    #[must_use]
+    pub fn as_indices(ids: &[Self]) -> &[usize] {
+        // SAFETY: BondId is transparent over usize, with identical layout;
+        // immutable borrowing preserves the allocation and reference lifetime.
+        unsafe { std::slice::from_raw_parts(ids.as_ptr().cast(), ids.len()) }
+    }
+}
+
+impl From<usize> for BondId {
+    fn from(index: usize) -> Self {
+        Self::new(index)
+    }
+}
+
+impl From<BondId> for usize {
+    fn from(id: BondId) -> Self {
+        id.index()
     }
 }
 

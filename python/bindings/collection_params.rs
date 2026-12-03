@@ -21,18 +21,18 @@ impl AlignmentAtomMap {
     /// Construct a correspondence using zero-based probe and reference atom indices.
     fn new(probe_atom: usize, reference_atom: usize) -> Self {
         Self {
-            inner: ck::AlignmentAtomMap::new(probe_atom, reference_atom),
+            inner: ck::AlignmentAtomMap::new(probe_atom.into(), reference_atom.into()),
         }
     }
     #[getter]
     /// Zero-based atom index in the probe molecule.
     fn probe_atom(&self) -> usize {
-        self.inner.probe_atom
+        self.inner.probe_atom.index()
     }
     #[getter]
     /// Zero-based atom index in the reference molecule.
     fn reference_atom(&self) -> usize {
-        self.inner.reference_atom
+        self.inner.reference_atom.index()
     }
 }
 

@@ -266,8 +266,8 @@ pub struct AtomPairPreparedInput<'a> {
 }
 #[derive(Debug, Clone, Copy)]
 pub struct AtomPairCall<'a> {
-    pub from_atoms: Option<&'a [u32]>,
-    pub ignore_atoms: Option<&'a [u32]>,
+    pub from_atoms: Option<&'a [cosmolkit_model::AtomId]>,
+    pub ignore_atoms: Option<&'a [cosmolkit_model::AtomId]>,
     pub conformer_id: Option<usize>,
     pub custom_atom_invariants: Option<&'a [u32]>,
     pub custom_bond_invariants: Option<&'a [u32]>,
@@ -406,8 +406,8 @@ impl AtomPairAtomInvariantsGenerator {
 fn environments(
     input: &AtomPairPreparedInput<'_>,
     arguments: &AtomPairGeneratorParams,
-    from_atoms: Option<&[u32]>,
-    ignore_atoms: Option<&[u32]>,
+    from_atoms: Option<&[cosmolkit_model::AtomId]>,
+    ignore_atoms: Option<&[cosmolkit_model::AtomId]>,
     conf_id: Option<usize>,
 ) -> Result<Vec<AtomPairEnvironment>, AtomPairError> {
     // RDKit source file: AtomPairGenerator.cpp
@@ -461,7 +461,9 @@ fn environments(
         // RDKit❗✔️:     unsigned int i = (*atomItI)->getIdx();
         // RDKit❗✔️:     if (ignoreAtoms && std::find(ignoreAtoms->begin(), ignoreAtoms->end(), i) !=
         // RDKit❗✔️:                            ignoreAtoms->end()) {
-        if ignore_atoms.is_some_and(|atoms| atoms.contains(&(atom_id_first as u32))) {
+        if ignore_atoms
+            .is_some_and(|atoms| atoms.contains(&cosmolkit_model::AtomId::new(atom_id_first)))
+        {
             // RDKit❗✔️:       continue;
             continue;
             // RDKit❗✔️:     }
@@ -473,7 +475,9 @@ fn environments(
             // RDKit❗✔️:       unsigned int j = (*atomItJ)->getIdx();
             // RDKit❗✔️:       if (ignoreAtoms && std::find(ignoreAtoms->begin(), ignoreAtoms->end(),
             // RDKit❗✔️:                                    j) != ignoreAtoms->end()) {
-            if ignore_atoms.is_some_and(|atoms| atoms.contains(&(atom_id_second as u32))) {
+            if ignore_atoms
+                .is_some_and(|atoms| atoms.contains(&cosmolkit_model::AtomId::new(atom_id_second)))
+            {
                 // RDKit❗✔️:         continue;
                 continue;
                 // RDKit❗✔️:       }
@@ -485,8 +489,8 @@ fn environments(
             // RDKit❗✔️:           (std::find(fromAtoms->begin(), fromAtoms->end(), j) ==
             // RDKit❗✔️:            fromAtoms->end())) {
             if from_atoms.is_some_and(|atoms| {
-                !atoms.contains(&(atom_id_first as u32))
-                    && !atoms.contains(&(atom_id_second as u32))
+                !atoms.contains(&cosmolkit_model::AtomId::new(atom_id_first))
+                    && !atoms.contains(&cosmolkit_model::AtomId::new(atom_id_second))
             }) {
                 // RDKit❗✔️:         continue;
                 continue;
@@ -1120,8 +1124,8 @@ mod tests {
     fn environments_2d(
         molecule: &TestMolecule,
         arguments: &AtomPairGeneratorParams,
-        from_atoms: Option<&[u32]>,
-        ignore_atoms: Option<&[u32]>,
+        from_atoms: Option<&[cosmolkit_model::AtomId]>,
+        ignore_atoms: Option<&[cosmolkit_model::AtomId]>,
     ) -> Vec<AtomPairEnvironment> {
         environments(&molecule.input(), arguments, from_atoms, ignore_atoms, None).unwrap()
     }
@@ -1274,7 +1278,7 @@ mod tests {
         let molecule = TestMolecule::from_smiles("CCCC").unwrap();
         let arguments = AtomPairGeneratorParams::default();
         assert_eq!(
-            environments_2d(&molecule, &arguments, Some(&[1]), None),
+            environments_2d(&molecule, &arguments, Some(&[1.into()]), None),
             [
                 AtomPairEnvironment::new(0, 1, 1),
                 AtomPairEnvironment::new(1, 2, 1),
@@ -1282,14 +1286,19 @@ mod tests {
             ]
         );
         assert_eq!(
-            environments_2d(&molecule, &arguments, Some(&[1, 1, 99]), None),
-            environments_2d(&molecule, &arguments, Some(&[1]), None)
+            environments_2d(
+                &molecule,
+                &arguments,
+                Some(&[1.into(), 1.into(), 99.into()]),
+                None
+            ),
+            environments_2d(&molecule, &arguments, Some(&[1.into()]), None)
         );
         assert!(environments_2d(&molecule, &arguments, Some(&[]), None).is_empty());
-        assert!(environments_2d(&molecule, &arguments, Some(&[99]), None).is_empty());
+        assert!(environments_2d(&molecule, &arguments, Some(&[99.into()]), None).is_empty());
 
         assert_eq!(
-            environments_2d(&molecule, &arguments, None, Some(&[1])),
+            environments_2d(&molecule, &arguments, None, Some(&[1.into()])),
             [
                 AtomPairEnvironment::new(0, 2, 2),
                 AtomPairEnvironment::new(0, 3, 3),
@@ -1297,12 +1306,24 @@ mod tests {
             ]
         );
         assert_eq!(
-            environments_2d(&molecule, &arguments, None, Some(&[1, 1, 99])),
-            environments_2d(&molecule, &arguments, None, Some(&[1]))
+            environments_2d(
+                &molecule,
+                &arguments,
+                None,
+                Some(&[1.into(), 1.into(), 99.into()])
+            ),
+            environments_2d(&molecule, &arguments, None, Some(&[1.into()]))
         );
-        assert!(environments_2d(&molecule, &arguments, Some(&[1]), Some(&[1])).is_empty());
+        assert!(
+            environments_2d(&molecule, &arguments, Some(&[1.into()]), Some(&[1.into()])).is_empty()
+        );
         assert_eq!(
-            environments_2d(&molecule, &arguments, Some(&[0, 2]), Some(&[0])),
+            environments_2d(
+                &molecule,
+                &arguments,
+                Some(&[0.into(), 2.into()]),
+                Some(&[0.into()])
+            ),
             [
                 AtomPairEnvironment::new(1, 2, 1),
                 AtomPairEnvironment::new(2, 3, 1),

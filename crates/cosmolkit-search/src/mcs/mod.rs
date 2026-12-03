@@ -3404,6 +3404,7 @@ fn mcs_make_initial_seeds(
                 ..McsSeed::default()
             };
             for &query_atom in &matched.atom_mapping {
+                let query_atom = query_atom.index();
                 if query_atom >= query.num_atoms() {
                     return Err(McsError::AtomOutOfRange {
                         side: "initial SMARTS match",
@@ -3416,8 +3417,8 @@ fn mcs_make_initial_seeds(
             for initial_atom in 0..initial.num_atoms() {
                 for &(_, initial_bond) in &initial.adjacency()[initial_atom] {
                     let bond = &initial.bonds()[initial_bond];
-                    let query_begin = matched.atom_mapping[bond.begin().index()];
-                    let query_end = matched.atom_mapping[bond.end().index()];
+                    let query_begin = matched.atom_mapping[bond.begin().index()].index();
+                    let query_end = matched.atom_mapping[bond.end().index()].index();
                     let query_bond = mcs_target_bond_between(query, query_begin, query_end).ok_or(
                         McsCandidateMatchError::InitialSeedBondMissing { bond: initial_bond },
                     )?;

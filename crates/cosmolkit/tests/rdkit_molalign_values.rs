@@ -2,8 +2,8 @@
 use cosmolkit::*;
 #[test]
 fn six_original_constructors_retain_all_fields_and_defaults() {
-    let map = AlignmentAtomMap::new(2, 7);
-    assert_eq!((map.probe_atom, map.reference_atom), (2, 7));
+    let map = AlignmentAtomMap::new(2.into(), 7.into());
+    assert_eq!((map.probe_atom.index(), map.reference_atom.index()), (2, 7));
     assert_eq!(
         AlignmentParameters::new(-1, -1, None, None, false, 50),
         AlignmentParameters::default()
@@ -51,13 +51,13 @@ fn six_original_constructors_retain_all_fields_and_defaults() {
     assert_eq!(p.weights, Some(vec![2.]));
     assert_eq!(p.atom_maps, vec![vec![map]]);
     let p = ConformerAlignmentParameters::new(
-        Some(vec![2]),
+        Some(vec![2.into()]),
         Some(vec![17, 7]),
         Some(vec![3.]),
         true,
         0,
     );
-    assert_eq!(p.atom_indices, Some(vec![2]));
+    assert_eq!(p.atom_indices, Some(vec![2.into()]));
     assert_eq!(p.conformer_ids, Some(vec![17, 7]));
     assert_eq!(p.weights, Some(vec![3.]));
     assert!(p.reflect);
@@ -76,7 +76,7 @@ fn public_value_getters_and_canonical_registry_are_consistent() {
     let r = AlignmentResult {
         rmsd: 2.,
         transform: t,
-        atom_map: vec![AlignmentAtomMap::new(2, 7)],
+        atom_map: vec![AlignmentAtomMap::new(2.into(), 7.into())],
     };
     assert_eq!(r.rmsd(), 2.);
     assert_eq!(r.transform().matrix(), &t.matrix);

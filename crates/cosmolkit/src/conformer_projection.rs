@@ -215,8 +215,8 @@ mod tests {
             .map(|matched| matched.atom_mapping)
             .collect();
         assert_eq!(atom_mappings.len(), 2);
-        assert!(atom_mappings.contains(&vec![0, 1, 2]));
-        assert!(atom_mappings.contains(&vec![2, 1, 0]));
+        assert!(atom_mappings.contains(&vec![0.into(), 1.into(), 2.into()]));
+        assert!(atom_mappings.contains(&vec![2.into(), 1.into(), 0.into()]));
     }
     #[test]
     fn embedder_mol_self_matches_symmetrize_terminal_groups_for_pruning() {

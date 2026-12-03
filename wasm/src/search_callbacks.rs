@@ -84,11 +84,12 @@ callback_field!(ck::ExtraBondCheck, BondMatchCallback, |handle: Arc<
 callback_field!(ck::ExtraFinalCheck, FinalMatchCallback, |handle: Arc<
     callback::Handle,
 >| Arc::new(
-    move |target: &ck::SearchTarget<'_>, indices: &[usize]| {
+    move |target: &ck::SearchTarget<'_>, indices: &[ck::AtomId]| {
         handle.boolean(|| {
             let args = js_sys::Array::new();
             args.push(&Molecule(callback::target(target.input_index())?).into());
-            let indices = Vec::<usize>::get(NativeField::owned(indices.to_vec()))?;
+            let indices =
+                Vec::<usize>::get(NativeField::owned(ck::AtomId::as_indices(indices).to_vec()))?;
             args.push(&indices.js_value());
             Ok(args)
         })

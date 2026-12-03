@@ -142,10 +142,10 @@ pub(crate) fn set_bond_stereo_from_directions(
             continue;
         };
         let begin_bond = graph
-            .bond(begin_id.index())
+            .bond(begin_id)
             .ok_or(cosmolkit_model::QueryGraphError::AdjacencyMismatch)?;
         let end_bond = graph
-            .bond(end_id.index())
+            .bond(end_id)
             .ok_or(cosmolkit_model::QueryGraphError::AdjacencyMismatch)?;
         let begin_atom = if begin_bond.begin() == begin {
             begin_bond.end()

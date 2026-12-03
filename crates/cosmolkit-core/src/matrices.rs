@@ -14,6 +14,8 @@ use crate::{bond_type_as_double, bond_valence_contrib};
 
 const LOCAL_INF: f64 = 100_000_000.0;
 
+/// Owned square matrix with contiguous, row-major storage.
+/// Read rows without copying, or consume the matrix to take its value buffer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DenseMatrix {
     dimension: usize,
@@ -26,17 +28,68 @@ impl DenseMatrix {
         self.dimension
     }
 
+    /// Matrix shape as `[rows, columns]`. DenseMatrix is always square.
+    #[must_use]
+    pub const fn shape(&self) -> [usize; 2] {
+        [self.dimension, self.dimension]
+    }
+
     #[must_use]
     pub fn values(&self) -> &[f64] {
         &self.values
     }
 
+    /// Borrow one contiguous row without copying; out-of-range rows return None.
     #[must_use]
-    pub fn get(&self, row: usize, column: usize) -> Option<f64> {
-        if row >= self.dimension || column >= self.dimension {
+    pub fn row(&self, index: usize) -> Option<&[f64]> {
+        if index >= self.dimension {
             return None;
         }
-        self.values.get(row * self.dimension + column).copied()
+        let start = index * self.dimension;
+        Some(&self.values[start..start + self.dimension])
+    }
+
+    /// Iterate over borrowed rows in order, without allocating or copying.
+    /// A zero-dimensional matrix has no rows.
+    pub fn rows(
+        &self,
+    ) -> impl ExactSizeIterator<Item = &[f64]> + DoubleEndedIterator + std::iter::FusedIterator + '_
+    {
+        (0..self.dimension).map(|row| {
+            let start = row * self.dimension;
+            &self.values[start..start + self.dimension]
+        })
+    }
+
+    /// Consume this matrix and transfer its row-major buffer without copying.
+    /// Use [`Self::into_parts`] to retain the dimension alongside the values.
+    #[must_use]
+    pub fn into_values(self) -> Vec<f64> {
+        self.values
+    }
+
+    /// Consume this matrix, returning its dimension and row-major buffer.
+    /// Transfers the existing allocation without copying.
+    #[must_use]
+    pub fn into_parts(self) -> (usize, Vec<f64>) {
+        (self.dimension, self.values)
+    }
+
+    #[must_use]
+    pub fn get(&self, row: usize, column: usize) -> Option<f64> {
+        self.row(row)?.get(column).copied()
+    }
+}
+
+impl std::ops::Index<(usize, usize)> for DenseMatrix {
+    type Output = f64;
+
+    /// Read a matrix entry. Panics if either index is out of bounds.
+    /// Use [`DenseMatrix::get`] for checked access returning None instead.
+    fn index(&self, (row, column): (usize, usize)) -> &Self::Output {
+        self.row(row)
+            .and_then(|values| values.get(column))
+            .expect("matrix index out of bounds")
     }
 }
 

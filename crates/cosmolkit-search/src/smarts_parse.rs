@@ -9825,14 +9825,17 @@ mod cx_progress_label_tests {
         assert!(labels.is_complete());
         apply_cx_progress_to_query(&mut graph, &labels).expect("label effects");
         assert_eq!(
-            graph.atom(0).and_then(|atom| atom.prop("atomLabel")),
+            graph.atom(0.into()).and_then(|atom| atom.prop("atomLabel")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "aAb".to_owned().into()
             ))
         );
-        assert_eq!(graph.atom(1).and_then(|atom| atom.prop("atomLabel")), None);
         assert_eq!(
-            graph.atom(2).and_then(|atom| atom.prop("atomLabel")),
+            graph.atom(1.into()).and_then(|atom| atom.prop("atomLabel")),
+            None
+        );
+        assert_eq!(
+            graph.atom(2.into()).and_then(|atom| atom.prop("atomLabel")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "last".to_owned().into()
             ))
@@ -9842,17 +9845,23 @@ mod cx_progress_label_tests {
         assert!(values.is_complete());
         apply_cx_progress_to_query(&mut graph, &values).expect("value effects");
         assert_eq!(
-            graph.atom(0).and_then(|atom| atom.prop("molFileValue")),
+            graph
+                .atom(0.into())
+                .and_then(|atom| atom.prop("molFileValue")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "v0".to_owned().into()
             ))
         );
         assert_eq!(
-            graph.atom(1).and_then(|atom| atom.prop("molFileValue")),
+            graph
+                .atom(1.into())
+                .and_then(|atom| atom.prop("molFileValue")),
             None
         );
         assert_eq!(
-            graph.atom(2).and_then(|atom| atom.prop("molFileValue")),
+            graph
+                .atom(2.into())
+                .and_then(|atom| atom.prop("molFileValue")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "v2".to_owned().into()
             ))
@@ -9869,13 +9878,13 @@ mod cx_progress_label_tests {
         assert!(!progress.is_complete());
         apply_cx_progress_to_query(&mut graph, &progress).expect("committed label effects");
         assert_eq!(
-            graph.atom(0).and_then(|atom| atom.prop("atomLabel")),
+            graph.atom(0.into()).and_then(|atom| atom.prop("atomLabel")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "first".to_owned().into()
             ))
         );
         assert_eq!(
-            graph.atom(1).and_then(|atom| atom.prop("atomLabel")),
+            graph.atom(1.into()).and_then(|atom| atom.prop("atomLabel")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "second".to_owned().into()
             ))
@@ -9913,7 +9922,7 @@ mod cx_progress_label_tests {
         assert!(progress.is_complete());
         apply_cx_progress_to_query(&mut graph, &progress).expect("source progress label pass");
 
-        let atom = graph.atom(0).expect("replaced query atom");
+        let atom = graph.atom(0.into()).expect("replaced query atom");
         assert_eq!(
             atom.predicate(),
             &crate::query_behavior::make_q_atom_query()
@@ -9940,13 +9949,17 @@ mod cx_progress_label_tests {
             .expect("SMARTS syntax")
             .finish()
             .expect("query graph");
-        let original_predicate = graph.atom(0).expect("source atom").predicate().clone();
+        let original_predicate = graph
+            .atom(0.into())
+            .expect("source atom")
+            .predicate()
+            .clone();
         let progress = cosmolkit_cx::parse_cx_extensions_progress("|$Q_e;");
         assert!(!progress.is_complete());
 
         apply_cx_progress_to_query(&mut graph, &progress).expect("committed label property");
 
-        let atom = graph.atom(0).expect("partial query atom");
+        let atom = graph.atom(0.into()).expect("partial query atom");
         assert_eq!(
             atom.prop("atomLabel"),
             Some(&cosmolkit_model::PropertyValue::String(
@@ -9982,13 +9995,13 @@ mod cx_progress_properties_tests {
         assert!(progress.is_complete());
         apply_cx_progress_to_query(&mut graph, &progress).expect("atomProp effects");
         assert_eq!(
-            graph.atom(0).and_then(|atom| atom.prop("label")),
+            graph.atom(0.into()).and_then(|atom| atom.prop("label")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "first".to_owned().into()
             ))
         );
         assert_eq!(
-            graph.atom(1).and_then(|atom| atom.prop("kind")),
+            graph.atom(1.into()).and_then(|atom| atom.prop("kind")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "second".to_owned().into()
             ))
@@ -10006,12 +10019,15 @@ mod cx_progress_properties_tests {
         assert!(!progress.is_complete());
         apply_cx_progress_to_query(&mut graph, &progress).expect("committed property effect");
         assert_eq!(
-            graph.atom(0).and_then(|atom| atom.prop("kept")),
+            graph.atom(0.into()).and_then(|atom| atom.prop("kept")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "value".to_owned().into()
             ))
         );
-        assert_eq!(graph.atom(0).and_then(|atom| atom.prop("later")), None);
+        assert_eq!(
+            graph.atom(0.into()).and_then(|atom| atom.prop("later")),
+            None
+        );
     }
 }
 
@@ -10038,13 +10054,13 @@ mod cx_progress_bond_tests {
         apply_cx_progress_to_query(&mut graph, &coordinate).expect("coordinate-bond effects");
         let bond = graph.bonds_mut().first().expect("one query bond");
         assert_eq!(bond.bond().order(), BondOrder::Dative);
-        assert_eq!(bond.endpoints(), (1, 0));
+        assert_eq!(bond.endpoints(), (1.into(), 0.into()));
 
         let hydrogen = cosmolkit_cx::parse_cx_extensions_progress("|H:0.0|");
         apply_cx_progress_to_query(&mut graph, &hydrogen).expect("hydrogen-bond effect");
         let bond = graph.bonds_mut().first().expect("one query bond");
         assert_eq!(bond.bond().order(), BondOrder::Hydrogen);
-        assert_eq!(bond.endpoints(), (0, 1));
+        assert_eq!(bond.endpoints(), (0.into(), 1.into()));
 
         let zero = cosmolkit_cx::parse_cx_extensions_progress("|Z:0,9|");
         apply_cx_progress_to_query(&mut graph, &zero).expect("zero-bond effect");
@@ -10063,7 +10079,7 @@ mod cx_progress_bond_tests {
         apply_cx_progress_to_query(&mut graph, &malformed).expect("prior pair effect");
         let bond = graph.bonds_mut().first().expect("one query bond");
         assert_eq!(bond.bond().order(), BondOrder::Dative);
-        assert_eq!(bond.endpoints(), (1, 0));
+        assert_eq!(bond.endpoints(), (1.into(), 0.into()));
 
         let mut graph = parse_smarts_graph("C-C-C")
             .expect("SMARTS syntax")
@@ -10074,7 +10090,7 @@ mod cx_progress_bond_tests {
         assert!(apply_cx_progress_to_query(&mut graph, &mismatch).is_err());
         let bond = graph.bonds_mut().first().expect("first query bond");
         assert_eq!(bond.bond().order(), BondOrder::Dative);
-        assert_eq!(bond.endpoints(), (1, 0));
+        assert_eq!(bond.endpoints(), (1.into(), 0.into()));
 
         let mut graph = parse_smarts_graph("C-C")
             .expect("SMARTS syntax")
@@ -10107,8 +10123,20 @@ mod cx_progress_radical_tests {
         let progress = cosmolkit_cx::parse_cx_extensions_progress("|^1:0,9^5:1|");
         assert!(progress.is_complete());
         apply_cx_progress_to_query(&mut graph, &progress).expect("radical effects");
-        assert_eq!(graph.atom(0).expect("first atom").radical_electrons(), 1);
-        assert_eq!(graph.atom(1).expect("second atom").radical_electrons(), 3);
+        assert_eq!(
+            graph
+                .atom(0.into())
+                .expect("first atom")
+                .radical_electrons(),
+            1
+        );
+        assert_eq!(
+            graph
+                .atom(1.into())
+                .expect("second atom")
+                .radical_electrons(),
+            3
+        );
     }
 
     #[test]
@@ -10124,8 +10152,20 @@ mod cx_progress_radical_tests {
             .finish()
             .expect("query graph");
         apply_cx_progress_to_query(&mut graph, &progress).expect("committed radical effect");
-        assert_eq!(graph.atom(0).expect("first atom").radical_electrons(), 1);
-        assert_eq!(graph.atom(1).expect("second atom").radical_electrons(), 0);
+        assert_eq!(
+            graph
+                .atom(0.into())
+                .expect("first atom")
+                .radical_electrons(),
+            1
+        );
+        assert_eq!(
+            graph
+                .atom(1.into())
+                .expect("second atom")
+                .radical_electrons(),
+            0
+        );
     }
 }
 
@@ -10348,25 +10388,25 @@ mod cx_progress_constraints_tests {
         assert_eq!(progressed, direct);
 
         assert!(contains_predicate(
-            progressed.atom(0).expect("first atom").predicate(),
+            progressed.atom(0.into()).expect("first atom").predicate(),
             &AtomQueryPredicate::IsUnsaturated
         ));
         assert!(contains_predicate(
-            progressed.atom(0).expect("first atom").predicate(),
+            progressed.atom(0.into()).expect("first atom").predicate(),
             &AtomQueryPredicate::NonHydrogenDegree(2)
         ));
         assert!(contains_predicate(
-            progressed.atom(1).expect("second atom").predicate(),
+            progressed.atom(1.into()).expect("second atom").predicate(),
             &AtomQueryPredicate::RingBondCountLessEqual(4)
         ));
         assert!(contains_predicate(
-            progressed.atom(1).expect("second atom").predicate(),
+            progressed.atom(1.into()).expect("second atom").predicate(),
             &AtomQueryPredicate::RingBondCount(
                 crate::query_behavior::QUERY_SCAN_MAGIC_VALUE as i32
             )
         ));
         assert!(contains_predicate(
-            progressed.atom(1).expect("second atom").predicate(),
+            progressed.atom(1.into()).expect("second atom").predicate(),
             &AtomQueryPredicate::NonHydrogenDegree(crate::query_behavior::QUERY_SCAN_MAGIC_VALUE)
         ));
     }
@@ -10484,7 +10524,7 @@ mod cx_progress_linknodes_tests {
         let mut graph = query_graph("C");
         apply_cx_progress_to_query(&mut graph, &progress).expect("source partial effects");
         assert_eq!(
-            graph.atom(0).and_then(|atom| atom.prop("atomLabel")),
+            graph.atom(0.into()).and_then(|atom| atom.prop("atomLabel")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "left".to_owned().into()
             ))
@@ -10692,7 +10732,7 @@ mod cx_progress_sgroups_tests {
         assert_eq!(graph, initial);
         assert!(query_substance_groups(&graph).is_empty());
         assert_eq!(
-            graph.atom(0).and_then(|atom| atom.prop("atomLabel")),
+            graph.atom(0.into()).and_then(|atom| atom.prop("atomLabel")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "Q_e".to_owned().into()
             ))
@@ -10716,7 +10756,7 @@ mod cx_progress_sgroups_tests {
             .expect("first completed data group commits before the later parse error");
 
         assert_eq!(
-            graph.atom(0).expect("first atom").identity(),
+            graph.atom(0.into()).expect("first atom").identity(),
             QueryAtomIdentity::Element(Element::DUMMY)
         );
         assert_eq!(
@@ -11037,7 +11077,7 @@ mod cx_progress_polymer_tests {
         assert_eq!(graph, initial);
         assert!(query_substance_groups(&graph).is_empty());
         assert_eq!(
-            graph.atom(0).and_then(|atom| atom.prop("atomLabel")),
+            graph.atom(0.into()).and_then(|atom| atom.prop("atomLabel")),
             Some(&cosmolkit_model::PropertyValue::String(
                 "Q_e".to_owned().into()
             ))
@@ -11070,7 +11110,7 @@ mod cx_progress_polymer_tests {
         );
         assert!(query_substance_groups(&graph).is_empty());
         assert_eq!(
-            graph.atom(0).unwrap().identity(),
+            graph.atom(0.into()).unwrap().identity(),
             QueryAtomIdentity::Element(Element::DUMMY)
         );
         assert_eq!(
@@ -11141,7 +11181,7 @@ mod cx_progress_attachments_tests {
 
     fn bond_prop<'a>(graph: &'a QueryGraph, bond_index: usize, key: &str) -> Option<&'a str> {
         graph
-            .bond(bond_index)
+            .bond(bond_index.into())
             .and_then(|bond| bond.bond().prop(key))
             .map(|value| {
                 crate::smarts_parse::fixture_text(
@@ -11258,7 +11298,7 @@ mod cx_progress_directions_tests {
 
     fn bond_prop<'a>(graph: &'a QueryGraph, bond_index: usize, key: &str) -> Option<&'a str> {
         graph
-            .bond(bond_index)
+            .bond(bond_index.into())
             .and_then(|bond| bond.bond().prop(key))
             .map(|value| {
                 crate::smarts_parse::fixture_text(
@@ -11281,14 +11321,20 @@ mod cx_progress_directions_tests {
         let mut progressed = initial;
         apply_cx_progress_to_query(&mut progressed, &progress).expect("progress wedge lowering");
         assert_eq!(progressed, direct);
-        assert_eq!(progressed.bond(0).unwrap().endpoints(), (1, 0));
-        assert_eq!(progressed.bond(1).unwrap().endpoints(), (2, 1));
         assert_eq!(
-            progressed.bond(0).unwrap().bond().direction(),
+            progressed.bond(0.into()).unwrap().endpoints(),
+            (1.into(), 0.into())
+        );
+        assert_eq!(
+            progressed.bond(1.into()).unwrap().endpoints(),
+            (2.into(), 1.into())
+        );
+        assert_eq!(
+            progressed.bond(0.into()).unwrap().bond().direction(),
             BondDirection::BeginWedge
         );
         assert_eq!(
-            progressed.bond(1).unwrap().bond().direction(),
+            progressed.bond(1.into()).unwrap().bond().direction(),
             BondDirection::BeginDash
         );
         // CXSmilesOps::parse_wedged_bonds stores unsigned bond_cfg values.
@@ -11311,11 +11357,11 @@ mod cx_progress_directions_tests {
         apply_cx_progress_to_query(&mut unknown, &unknown_progress)
             .expect("unknown wedge lowering");
         assert_eq!(
-            unknown.bond(0).unwrap().bond().direction(),
+            unknown.bond(0.into()).unwrap().bond().direction(),
             BondDirection::Unknown
         );
         assert_eq!(
-            unknown.atom(1).unwrap().chiral_tag(),
+            unknown.atom(1.into()).unwrap().chiral_tag(),
             ChiralTag::Unspecified
         );
         assert_eq!(
@@ -11341,7 +11387,7 @@ mod cx_progress_directions_tests {
             apply_cx_progress_to_query(&mut progressed, &progress)
                 .expect("progress double-bond stereo lowering");
             assert_eq!(progressed, direct);
-            let bond = progressed.bond(1).unwrap().bond();
+            let bond = progressed.bond(1.into()).unwrap().bond();
             assert_eq!(bond.stereo(), expected);
             assert_eq!(bond.stereo_atoms(), Some([AtomId::new(3), AtomId::new(0)]));
             assert_eq!(
@@ -11362,11 +11408,11 @@ mod cx_progress_directions_tests {
         apply_cx_progress_to_query(&mut graph, &progress)
             .expect("the complete first wedge pair survives later syntax failure");
         assert_eq!(
-            graph.bond(0).unwrap().bond().prop("_MolFileBondCfg"),
+            graph.bond(0.into()).unwrap().bond().prop("_MolFileBondCfg"),
             Some(&PropertyValue::UInt(1))
         );
         assert_eq!(
-            graph.bond(0).unwrap().bond().direction(),
+            graph.bond(0.into()).unwrap().bond().direction(),
             BondDirection::BeginWedge
         );
 
@@ -11375,30 +11421,45 @@ mod cx_progress_directions_tests {
         let mut graph = query_graph("C-C");
         assert!(apply_cx_progress_to_query(&mut graph, &duplicate).is_err());
         assert_eq!(
-            graph.bond(0).unwrap().bond().prop("_MolFileBondCfg"),
+            graph.bond(0.into()).unwrap().bond().prop("_MolFileBondCfg"),
             Some(&PropertyValue::UInt(1))
         );
 
         let mut graph = query_graph("C(C)(C)C");
-        assert_eq!(graph.bond(0).unwrap().endpoints(), (0, 1));
-        assert_eq!(graph.bond(1).unwrap().endpoints(), (0, 2));
-        assert_eq!(graph.bond(2).unwrap().endpoints(), (0, 3));
+        assert_eq!(
+            graph.bond(0.into()).unwrap().endpoints(),
+            (0.into(), 1.into())
+        );
+        assert_eq!(
+            graph.bond(1.into()).unwrap().endpoints(),
+            (0.into(), 2.into())
+        );
+        assert_eq!(
+            graph.bond(2.into()).unwrap().endpoints(),
+            (0.into(), 3.into())
+        );
         let mismatch = cosmolkit_cx::parse_cx_extensions_progress("|wU:0.0,3.1|");
         assert!(apply_cx_progress_to_query(&mut graph, &mismatch).is_err());
         assert_eq!(
-            graph.bond(0).unwrap().bond().prop("_MolFileBondCfg"),
+            graph.bond(0.into()).unwrap().bond().prop("_MolFileBondCfg"),
             Some(&PropertyValue::UInt(1))
         );
-        assert_eq!(graph.bond(1).unwrap().bond().prop("_MolFileBondCfg"), None);
+        assert_eq!(
+            graph.bond(1.into()).unwrap().bond().prop("_MolFileBondCfg"),
+            None
+        );
 
         let stereo_overflow = cosmolkit_cx::parse_cx_extensions_progress("|ctu:1,4294967296|");
         assert!(!stereo_overflow.is_complete());
         let mut graph = query_graph("FC=CF");
         apply_cx_progress_to_query(&mut graph, &stereo_overflow)
             .expect("the completed double-bond item survives later integer overflow");
-        assert_eq!(graph.bond(1).unwrap().bond().stereo(), BondStereo::Any);
         assert_eq!(
-            graph.bond(1).unwrap().bond().stereo_atoms(),
+            graph.bond(1.into()).unwrap().bond().stereo(),
+            BondStereo::Any
+        );
+        assert_eq!(
+            graph.bond(1.into()).unwrap().bond().stereo_atoms(),
             Some([AtomId::new(0), AtomId::new(3)])
         );
 
@@ -11406,15 +11467,24 @@ mod cx_progress_directions_tests {
         let mut graph = query_graph("C-C");
         apply_cx_progress_to_query(&mut graph, &invalid)
             .expect("source-invalid atom and bond indices are skipped");
-        assert_eq!(graph.bond(0).unwrap().bond().prop("_MolFileBondCfg"), None);
-        assert_eq!(graph.bond(0).unwrap().bond().stereo(), BondStereo::None);
+        assert_eq!(
+            graph.bond(0.into()).unwrap().bond().prop("_MolFileBondCfg"),
+            None
+        );
+        assert_eq!(
+            graph.bond(0.into()).unwrap().bond().stereo(),
+            BondStereo::None
+        );
 
         let degree_limited = cosmolkit_cx::parse_cx_extensions_progress("|c:0|");
         let mut graph = query_graph("C=C");
         apply_cx_progress_to_query(&mut graph, &degree_limited)
             .expect("source does not set stereo without two endpoint neighbors");
-        assert_eq!(graph.bond(0).unwrap().bond().stereo(), BondStereo::None);
-        assert_eq!(graph.bond(0).unwrap().bond().stereo_atoms(), None);
+        assert_eq!(
+            graph.bond(0.into()).unwrap().bond().stereo(),
+            BondStereo::None
+        );
+        assert_eq!(graph.bond(0.into()).unwrap().bond().stereo_atoms(), None);
     }
 }
 
@@ -11619,9 +11689,15 @@ mod smarts_source_state_tests {
             ("C1CCC<-1", BondOrder::DativeLeft, (0, 3)),
         ] {
             let query = parse_smarts_graph(text).unwrap().finish().unwrap();
-            let bond = query.bond(3).unwrap();
+            let bond = query.bond(3.into()).unwrap();
             assert_eq!(bond.bond().order(), BondOrder::Dative);
-            assert_eq!(bond.endpoints(), endpoints);
+            assert_eq!(
+                bond.endpoints(),
+                (
+                    cosmolkit_model::AtomId::new(endpoints.0),
+                    cosmolkit_model::AtomId::new(endpoints.1)
+                )
+            );
             assert_eq!(bond.predicate(), &make_bond_order_equals_query(order));
         }
     }

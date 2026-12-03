@@ -113,8 +113,8 @@ impl FingerprintArguments {
 /// detached interface, rather than another field on this input bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FingerprintFuncArguments<'a> {
-    pub(crate) from_atoms: Option<&'a [u32]>,
-    pub(crate) ignore_atoms: Option<&'a [u32]>,
+    pub(crate) from_atoms: Option<&'a [cosmolkit_model::AtomId]>,
+    pub(crate) ignore_atoms: Option<&'a [cosmolkit_model::AtomId]>,
     pub(crate) custom_atom_invariants: Option<&'a [u32]>,
     pub(crate) custom_bond_invariants: Option<&'a [u32]>,
     pub(crate) conformer_id: i32,
@@ -142,8 +142,8 @@ impl<'a> Default for FingerprintFuncArguments<'a> {
 impl<'a> FingerprintFuncArguments<'a> {
     /// Store borrowed inputs as supplied, retaining `None` versus empty.
     pub(crate) fn new(
-        from_atoms: Option<&'a [u32]>,
-        ignore_atoms: Option<&'a [u32]>,
+        from_atoms: Option<&'a [cosmolkit_model::AtomId]>,
+        ignore_atoms: Option<&'a [cosmolkit_model::AtomId]>,
         custom_atom_invariants: Option<&'a [u32]>,
         custom_bond_invariants: Option<&'a [u32]>,
         conformer_id: i32,
@@ -1853,14 +1853,14 @@ mod tests {
 
     #[test]
     fn fingerprint_morgan_g02_borrowed_arguments_parameter_product() {
-        const FROM_ATOMS: [(&str, Option<&[u32]>); 5] = [
+        const FROM_ATOMS: [(&str, Option<&[usize]>); 5] = [
             ("absent", None),
             ("empty", Some(&[])),
             ("single", Some(&[1])),
             ("duplicate", Some(&[1, 1])),
             ("out_of_range_for_three_atoms", Some(&[3])),
         ];
-        const IGNORE_ATOMS: [(&str, Option<&[u32]>); 5] = [
+        const IGNORE_ATOMS: [(&str, Option<&[usize]>); 5] = [
             ("absent", None),
             ("empty", Some(&[])),
             ("single", Some(&[2])),
@@ -1905,15 +1905,20 @@ mod tests {
                     for &(bond_name, bond_invariants) in &BOND_INVARIANTS {
                         for &(conf_name, conformer_id) in &CONFORMER_IDS {
                             let actual = FingerprintFuncArguments::new(
-                                from_atoms,
-                                ignore_atoms,
+                                from_atoms.map(AtomId::from_indices),
+                                ignore_atoms.map(AtomId::from_indices),
                                 atom_invariants,
                                 bond_invariants,
                                 conformer_id,
                             );
-                            assert_eq!(actual.from_atoms, from_atoms, "fromAtoms={from_name}");
                             assert_eq!(
-                                actual.ignore_atoms, ignore_atoms,
+                                actual.from_atoms.map(AtomId::as_indices),
+                                from_atoms,
+                                "fromAtoms={from_name}"
+                            );
+                            assert_eq!(
+                                actual.ignore_atoms.map(AtomId::as_indices),
+                                ignore_atoms,
                                 "ignoreAtoms={ignore_name}"
                             );
                             assert_eq!(
@@ -1986,8 +1991,8 @@ mod tests {
         const ATOM_INVARIANTS: [u32; 3] = [u32::MAX, 0x8000_0000, u32::MAX];
         const FP_SIZES: [u32; 3] = [0, 1, 2048];
         const COUNT_SIMULATION: [bool; 2] = [false, true];
-        const EMPTY_FROM_ATOMS: &[u32] = &[];
-        const FROM_ATOMS: [Option<&[u32]>; 2] = [None, Some(EMPTY_FROM_ATOMS)];
+        const EMPTY_FROM_ATOMS: &[AtomId] = &[];
+        const FROM_ATOMS: [Option<&[AtomId]>; 2] = [None, Some(EMPTY_FROM_ATOMS)];
 
         let record = parse_smiles("CCO", &SmilesParseParams::default())
             .expect("the fixed CCO owner input parses with source defaults");

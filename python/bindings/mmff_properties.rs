@@ -228,19 +228,19 @@ impl MmffProperties {
     /// Return the MMFF atom type at a zero-based atom index.
     fn atom_type(&self, atom_index: usize) -> PyResult<u8> {
         self.inner
-            .atom_type(atom_index)
+            .atom_type(atom_index.into())
             .map_err(MmffMolPropertiesError::from_rust)
     }
     /// Return the MMFF formal charge at a zero-based atom index.
     fn formal_charge(&self, atom_index: usize) -> PyResult<f64> {
         self.inner
-            .formal_charge(atom_index)
+            .formal_charge(atom_index.into())
             .map_err(MmffMolPropertiesError::from_rust)
     }
     /// Return the MMFF partial charge at a zero-based atom index.
     fn partial_charge(&self, atom_index: usize) -> PyResult<f64> {
         self.inner
-            .partial_charge(atom_index)
+            .partial_charge(atom_index.into())
             .map_err(MmffMolPropertiesError::from_rust)
     }
 }

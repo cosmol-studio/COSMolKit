@@ -153,8 +153,8 @@ fn symmetrize_terminal_query_impl(
         )?
     };
     for matched in matches {
-        let terminal = matched.atom_mapping[0];
-        let neighbor = matched.atom_mapping[1];
+        let terminal = matched.atom_mapping[0].index();
+        let neighbor = matched.atom_mapping[1].index();
         let bond = target
             .topology_block()
             .adjacency
