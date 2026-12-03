@@ -25,12 +25,16 @@ mod error;
 mod fragments;
 #[cfg(feature = "cap-transforms")]
 mod indexed_edits;
+#[cfg(feature = "cap-standardization")]
+mod standardization;
 #[cfg(feature = "cap-transforms")]
 pub use fragments::{
     __configuration_FragmentExtractionParams, FragmentExtractionParams, MappedFragment,
 };
 #[cfg(feature = "cap-transforms")]
 pub use indexed_edits::{MappedSubgraph, SubgraphMapping};
+#[cfg(feature = "cap-standardization")]
+pub(crate) use runtime::registry::WithRetainedFragmentAtomsAccess;
 #[cfg(feature = "cap-transforms")]
 pub(crate) use runtime::registry::{
     ExtractSubgraphWithParamsAccess, WithAtomReplacedAccess, WithAtomsRenumberedAccess,
@@ -41,6 +45,8 @@ pub(crate) use runtime::registry::{
     FragmentsAccess, FragmentsWithAtomMappingWithParamsAccess, LargestFragmentAccess,
     WithBondsCutAccess,
 };
+#[cfg(feature = "cap-standardization")]
+pub use standardization::FragmentStandardizationError;
 #[cfg(feature = "cap-hashing")]
 mod scaffolds;
 #[cfg(feature = "cap-hashing")]

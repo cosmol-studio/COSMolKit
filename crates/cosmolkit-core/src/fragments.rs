@@ -1567,6 +1567,42 @@ fn copy_full_molecule_remove_atoms_outside_component_with_view(
     })
 }
 
+/// Apply a batch deletion of the complement of the given source atom IDs.
+#[doc(hidden)]
+pub fn retain_fragment_atoms(
+    topology: &TopologyBlock,
+    coordinates: &CoordinateBlock,
+    properties: &MoleculeProperties,
+    retained: &[AtomId],
+) -> Result<crate::indexed_edits::IndexedEdit, FullCopyComponentError> {
+    let mut mask = SelectionMask::default();
+    mask.resize(topology.atoms.len());
+    for &atom in retained {
+        if atom.index() >= topology.atoms.len() {
+            return Err(TopologyEditError::AtomOutOfRange {
+                atom,
+                atom_count: topology.atoms.len(),
+            }
+            .into());
+        }
+        mask.set(atom.index());
+    }
+
+    let kept = copy_full_molecule_remove_atoms_outside_component_with_source_metadata(
+        topology,
+        &FragmentCoordinateView::from_coordinate_block(coordinates),
+        properties,
+        &mask,
+        FragmentSourceMetadataView::unmodeled(),
+    )?;
+    Ok((
+        kept.topology,
+        kept.coordinates,
+        kept.molecule_properties,
+        kept.mapping,
+    ))
+}
+
 fn copy_full_molecule_remove_atoms_outside_component_with_source_metadata(
     source_topology: &TopologyBlock,
     source_coordinates: &FragmentCoordinateView<'_>,

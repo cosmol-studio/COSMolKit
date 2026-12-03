@@ -879,8 +879,12 @@ impl SubstanceGroup {
         // RDKit❗❌:   }
         // RDKit❗❌:   return res;
         // RDKit❗❌: }
-        // Caller excludes every matching bond and CState first. Preserve raw
-        // XBHEAD/XBCORR and roles: the native helper does not adjust those.
+        // CK intentional divergence, approved typed-reference correctness improvement:
+        // RDKit leaves XBHEAD/XBCORR in generic properties; CK stores live BondIds
+        // and indexed bond roles. Remove deleted references and shift survivors,
+        // keeping their order and multiplicity instead of leaving stale IDs.
+        // Caller excludes matching member bonds and CStates first. Unrelated raw
+        // properties remain unchanged; this is not a source-parity claim.
         for bid in &mut self.bonds {
             if bid.index() > bond.index() {
                 *bid = BondId::new(bid.index() - 1);
@@ -891,6 +895,32 @@ impl SubstanceGroup {
                 cs.bond = BondId::new(cs.bond.index() - 1);
             }
         }
+        for references in [
+            &mut self.head_crossing_bonds,
+            &mut self.crossing_bond_correspondence,
+        ] {
+            references.retain(|reference| *reference != bond);
+            for reference in references {
+                if reference.index() > bond.index() {
+                    *reference = BondId::new(reference.index() - 1);
+                }
+            }
+        }
+        self.bond_roles = std::mem::take(&mut self.bond_roles)
+            .into_iter()
+            .filter_map(|(old_bond, role)| {
+                if old_bond == bond {
+                    return None;
+                }
+
+                let new_bond = if old_bond.index() > bond.index() {
+                    BondId::new(old_bond.index() - 1)
+                } else {
+                    old_bond
+                };
+                Some((new_bond, role))
+            })
+            .collect();
     }
 
     pub fn can_remap_without_parent(
@@ -934,8 +964,8 @@ impl SubstanceGroup {
             })
     }
 
-    /// Source RWMol insertion offsets only explicit graph references. Raw
-    /// hierarchy/XBHEAD/XBCORR properties retain their source values.
+    /// Offset graph references, including CK's typed XBHEAD/XBCORR references.
+    /// Raw properties and the parent-group reference retain their source values.
     #[doc(hidden)]
     pub fn with_inserted_offsets(
         mut self,
@@ -943,7 +973,7 @@ impl SubstanceGroup {
         atom_offset: usize,
         bond_offset: usize,
     ) -> Self {
-        // RDKit❗❌: void insertSubstanceGroups(RWMol &mol, const RWMol &other,
+        // RDKit❗❌: void insertSubstanceGroups(RWMol &mol, const ROMol &other,
         // RDKit❗❌:                            unsigned int origNumAtoms,
         // RDKit❗❌:                            unsigned int origNumBonds) {
         // RDKit❗❌:   for (auto sgroup : getSubstanceGroups(other)) {
@@ -997,13 +1027,22 @@ impl SubstanceGroup {
         // adapter retains later detached graph validation and usize arithmetic.
         // Unsigned32 wrap, signed SAP negatives other than sentinel -1, owning
         // pointer/index errors and setter failure timing remain explicit gaps.
-        // Parent hierarchy and generic XBHEAD/XBCORR entries are not shifted:
-        // the native function changes only the reference vectors shown above.
+        // CK intentional divergence, approved typed-reference correctness improvement:
+        // RDKit does not shift generic XBHEAD/XBCORR properties. CK's corresponding
+        // fields are live BondIds and must follow the inserted graph. Offset the
+        // owned vectors here without allocating replacements in each caller;
+        // order and duplicates are retained. Raw properties remain untouched.
+        // Parent-group IDs require the caller's separate group offset.
         self.id = id;
         for atom in self.atoms.iter_mut().chain(self.parent_atoms.iter_mut()) {
             *atom = AtomId::new(atom.index() + atom_offset);
         }
-        for bond in &mut self.bonds {
+        for bond in self
+            .bonds
+            .iter_mut()
+            .chain(&mut self.head_crossing_bonds)
+            .chain(&mut self.crossing_bond_correspondence)
+        {
             *bond = BondId::new(bond.index() + bond_offset);
         }
         // Ordered bond-role index reconstruction costs O(R log R); SOURCE
@@ -1912,8 +1951,8 @@ mod source_insert_substance_groups_complete_tests {
             .with_bonds(vec![BondId::new(1), BondId::new(0), BondId::new(1)])
             .with_bond_role(BondId::new(1), SGroupBondRole::Contained)
             .with_parent(SubstanceGroupId::new(0))
-            .with_head_crossing_bonds(vec![BondId::new(0)])
-            .with_crossing_bond_correspondence(vec![BondId::new(1), BondId::new(0)])
+            .with_head_crossing_bonds(vec![BondId::new(0), BondId::new(1), BondId::new(0)])
+            .with_crossing_bond_correspondence(vec![BondId::new(1), BondId::new(0), BondId::new(1)])
             .with_cstates(vec![SGroupCState::new(BondId::new(1), [-0.0, 2.0, 3.0])])
             .with_attach_points(vec![
                 SGroupAttachPoint {
@@ -1967,10 +2006,21 @@ mod source_insert_substance_groups_complete_tests {
         assert_eq!(shifted.attach_points[0].order, Some(u32::MAX));
         assert_eq!(shifted.props, source.props);
         assert_eq!(shifted.parent, source.parent);
-        assert_eq!(shifted.head_crossing_bonds, source.head_crossing_bonds);
         assert_eq!(
-            shifted.crossing_bond_correspondence,
-            source.crossing_bond_correspondence
+            shifted.head_crossing_bonds(),
+            [BondId::new(20), BondId::new(21), BondId::new(20)]
+        );
+        assert_eq!(
+            shifted.crossing_bond_correspondence(),
+            [BondId::new(21), BondId::new(20), BondId::new(21)]
+        );
+        assert_eq!(
+            source.head_crossing_bonds(),
+            [BondId::new(0), BondId::new(1), BondId::new(0)]
+        );
+        assert_eq!(
+            source.crossing_bond_correspondence(),
+            [BondId::new(1), BondId::new(0), BondId::new(1)]
         );
         assert_eq!(shifted.rdkit_sequence_id, source.rdkit_sequence_id);
         assert_eq!(shifted.external_id, source.external_id);
@@ -1982,6 +2032,15 @@ mod source_insert_substance_groups_complete_tests {
 
     #[test]
     fn empty_and_zero_offset_insertions_keep_payload_and_do_not_assign_index_property() {
+        let source = SubstanceGroup::new(SubstanceGroupId::new(0), SubstanceGroupKind::Superatom)
+            .with_head_crossing_bonds(vec![BondId::new(0), BondId::new(0)])
+            .with_crossing_bond_correspondence(vec![BondId::new(1)])
+            .with_prop("index", PropertyValue::UInt(91))
+            .unwrap();
+        assert_eq!(
+            source.clone().with_inserted_offsets(source.id(), 0, 0),
+            source
+        );
         let source = SubstanceGroup::new(SubstanceGroupId::new(0), SubstanceGroupKind::Superatom)
             .with_prop("index", PropertyValue::UInt(91))
             .unwrap();

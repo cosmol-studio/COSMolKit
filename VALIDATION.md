@@ -175,6 +175,82 @@ An unforced override still requires one row and column per atom. After
 this change, the five BalabanJ and BertzCT profiles using computed
 distances matched all 25,000 results on the 5,000-molecule corpus.
 
+### Fragment selection and removal
+
+Against RDKit 2026.09.2, the default LargestFragmentChooser and FragmentRemover
+each matched all 5,000 records of `smiles_5000` in atom and bond state, in
+source order. Of the 5,000 molecules, 90 had multiple components and the
+default remover discarded atoms in 74. RDKit's removal log attributed these
+deletions to 14 of the 61 built-in rules. Neither operation rejected an input.
+
+The 38 `fragment_policy_cases` also compare the surviving source atom indices.
+All 32 returned values, four operation errors and two input rejections matched.
+The custom catalog cases include unnamed rules, names beginning with `//`
+and a MOL block with a multiline SMARTS. The value-returning
+chooser rejected a pentavalent carbon, and two custom removal rules reported
+uninitialized ring information. On `CN.[Cl-]` parsed without sanitization
+or a valence update, the default remover kept `CN`; the custom `[CH3]~*`
+rule failed when it read the uninitialized implicit hydrogen count.
+The custom remover's opt-in ring preparation is a COSMolKit extension and is
+tested separately from the RDKit comparison.
+
+SGroup reference remapping is an approved intentional difference and
+correctness improvement over RDKit's raw-property behavior. After a component
+is deleted, COSMolKit remaps bond roles and typed V3000 `XBHEAD`/`XBCORR`
+references to surviving bonds, removing references to deleted rows. RDKit
+2026.09.2 can write the old `XBHEAD` number: for a three-bond input whose first
+bond was removed, it wrote 3 for what is now bond 2. COSMolKit writes 2,
+so the typed reference remains usable when the output is read back.
+
+Insertion likewise offsets typed crossing-bond references in
+`SubstanceGroup::with_inserted_offsets`, preserving order and duplicates.
+The public append path already applied these offsets at its call site;
+centralizing them in the model removes that duplicate projection and avoids
+up to two replacement vector allocations per inserted group with nonempty
+crossing-reference lists. The offset traversal
+remains linear in reference count. Generic raw properties are preserved.
+This is an explicit model adaptation, not a claim of SGroup output parity.
+The two existing insertion unit tests now check shifted ordered/repeated
+references, raw-property preservation, zero offsets and empty groups. Both
+passed, as did five deletion tests, the existing public append regression and
+all 11 fragment integration tests. Core check/tests passed (1,422 passed,
+1 existing ignored); the final locked ordinary strict workspace passed
+(10,735 passed, 84 existing ignored, zero failures). No binding test or
+corpus workflow was added, and comparison rules were unchanged.
+
+The operation integration uses ordinary Rust facade calls over the registered
+mapped deletion and sanitizer operations; it adds no fragment-specific macro
+syntax or recipe metadata API. All 11 existing fragment behavior regressions,
+11 metadata tests and the default/strict compiler privacy checks passed after
+this correction. Final Python stubs/registry and full pytest (2,568 passed,
+37 skipped), plus the full WASM registry, seven protocol groups and TypeScript
+checks passed. The locked ordinary workspace with strict facade contracts
+reported 10,735 passed, 0 failed and 84 existing ignored tests. These
+are integration checks, not a new corpus-parity run.
+The test-boundary cleanup removed the three PR-added Python
+fragment-policy tests and the 50-line JS fragment-policy block. The retained
+Python fragment sample (one test) and all seven JS protocol groups passed;
+Rust behavior/parity tests and the shared language samples were retained.
+The existing pre-commit feature matrix passed all ten run steps, including
+all ten WASM presets and twenty Rust leaf/composed feature selections.
+
+Merged-main validation against RDKit **2026.09.3**, with fixed Haswell
+references, repeated both registered tasks on all 5,000 inputs: each returned
+5,000 matching values, with zero matched errors or mismatches. The 38 special
+cases returned 32 matching values and six matching errors (four operation
+errors and two input rejections). Neither comparison reported timeouts,
+upstream crashes or undefined results. These are the new fragment tasks,
+not a rerun of every corpus task or the million-record corpus.
+
+The integrated strict ordinary workspace passed 10,745 tests, with 84 existing
+ignored tests and zero failures. Fresh Python stubs/registry and pytest passed
+(2,568 passed, 37 skipped); the WASM package build, registry, seven runtime
+protocol groups and TypeScript checks passed. The standalone native
+`cap-standardization` strict check and the WASM `standardization` composition
+compiled successfully. RDKit remains pinned to `2b54009e` (2026.09.3).
+All ten existing feature-matrix steps passed on the merged tree, including
+the twenty Rust leaf/composed configurations and ten WASM presets.
+
 ### Potential-stereo cleanup preservation
 
 On 2026-11-29 source-bisection of the cage counterexample confirmed that

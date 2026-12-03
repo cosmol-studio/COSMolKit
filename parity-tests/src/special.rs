@@ -9,6 +9,7 @@ pub const TASKS: &[(&str, &str)] = &[
     COORDGEN_TASK,
     ("tetrahedral_geometry", "special"),
     ("pains_upstream", "special"),
+    ("fragment_policy_cases", "special"),
     ("structure_tags", "special"),
     ("forcefield_optimizers", "special"),
     ("molalign_focused", "special"),
@@ -26,6 +27,7 @@ pub fn input(task: &str) -> Option<&'static str> {
     match task {
         "coordgen_upstream" => Some("testdata/special/coordgen_upstream.jsonl"),
         "pains_upstream" => Some("testdata/special/pains_upstream.jsonl"),
+        "fragment_policy_cases" => Some("testdata/special/fragment_policy_cases.jsonl"),
         "tetrahedral_geometry" => Some("testdata/special/tetrahedral_geometry.jsonl"),
         "structure_tags" => Some("testdata/special/structure_tags.jsonl"),
         "forcefield_optimizers" => Some("testdata/special/forcefield_optimizers.jsonl"),
@@ -291,7 +293,106 @@ fn cif(row: &Json) -> Result<Value> {
             .collect::<std::result::Result<_, _>>()?,
     ))
 }
+#[derive(serde::Deserialize)]
+#[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
+enum FragmentPolicy {
+    Choose {
+        prefer_organic: bool,
+        use_atom_count: bool,
+        count_heavy_atoms_only: bool,
+    },
+    Remove {
+        rules: Option<Vec<(String, String)>>,
+        leave_last: bool,
+        skip_if_all_match: bool,
+    },
+}
+
+fn fragment_policy_case(row: &Json) -> Result<Vec<u8>> {
+    const SOURCE_INDEX: &str = "sourceIndex";
+    let mut mol = match molecule(row) {
+        Ok(mol) => mol,
+        Err(error) => {
+            if let Some(error) = error.downcast_ref::<SmilesError>() {
+                return Ok(tasks::parse_failure(error));
+            }
+            if matches!(
+                error.downcast_ref::<SdfError>(),
+                Some(SdfError::Read(
+                    SdfReadError::Empty
+                        | SdfReadError::Counts
+                        | SdfReadError::Field { .. }
+                        | SdfReadError::Parse(_)
+                ))
+            ) {
+                return Ok(tasks::rejected());
+            }
+            return Err(error);
+        }
+    };
+    if row["update_property_cache"] == true {
+        mol = mol.with_assigned_valence_with_params(&ValenceParams {
+            strict: false,
+            ..Default::default()
+        })?;
+    }
+    for index in 0..mol.num_atoms() {
+        mol.set_atom_property_int_(AtomId::new(index), SOURCE_INDEX, i32::try_from(index)?)?;
+    }
+    let in_place = row["in_place"].as_bool().ok_or("missing in_place")?;
+    match serde_json::from_value(row["policy"].clone())? {
+        FragmentPolicy::Choose {
+            prefer_organic,
+            use_atom_count,
+            count_heavy_atoms_only,
+        } => {
+            let chooser = LargestFragmentChooser {
+                prefer_organic,
+                use_atom_count,
+                count_heavy_atoms_only,
+            };
+            if in_place {
+                mol.choose_largest_fragment_(&chooser)?;
+            } else {
+                mol = mol.with_largest_fragment_chosen(&chooser)?;
+            }
+        }
+        FragmentPolicy::Remove {
+            rules,
+            leave_last,
+            skip_if_all_match,
+        } => {
+            let remover = match rules {
+                Some(pairs) => {
+                    FragmentRemover::from_rules(&pairs, leave_last, skip_if_all_match, false)?
+                }
+                None => FragmentRemover::new(leave_last, skip_if_all_match)?,
+            };
+            if in_place {
+                mol.remove_matched_fragments_(&remover)?;
+            } else {
+                mol = mol.without_matched_fragments(&remover)?;
+            }
+        }
+    }
+    let indices = (0..mol.num_atoms())
+        .map(|index| {
+            let source = mol
+                .atom_property_int(AtomId::new(index), SOURCE_INDEX)?
+                .ok_or("retained atom lost its source index")?;
+            Ok(Value::Int(i64::from(source)))
+        })
+        .collect::<Result<_>>()?;
+    Ok(tasks::success(Value::List(vec![
+        crate::chemistry::state(&mol),
+        Value::List(indices),
+    ])))
+}
+
 fn observe(task: &str, row: &Json) -> Result<Vec<u8>> {
+    if task == "fragment_policy_cases" {
+        return fragment_policy_case(row);
+    }
     if task == "pains_upstream" {
         let m = match molecule(row) {
             Ok(m) => m,
@@ -393,6 +494,81 @@ pub fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fragment_policy_results_include_source_identity_for_both_call_forms() {
+        let task = "fragment_policy_cases";
+        let choose = json!({"method":"choose","prefer_organic":false,"use_atom_count":true,"count_heavy_atoms_only":false});
+        let mut remove =
+            json!({"method":"remove","rules":null,"leave_last":true,"skip_if_all_match":false});
+        let builtin = remove.clone();
+        remove["rules"] = json!([["ethane", "CC"]]);
+
+        for (policy, product, original) in [
+            (choose, "CC", vec![2, 3]),
+            (builtin, "CC.CC", vec![0, 1, 2, 3]),
+            (remove, "[Na+]", vec![4]),
+        ] {
+            let expected = tasks::success(Value::List(vec![
+                crate::chemistry::state(&Molecule::from_smiles(product).unwrap()),
+                Value::List(original.into_iter().map(Value::Int).collect()),
+            ]));
+            for in_place in [false, true] {
+                let row = json!({"format":"smiles","text":"CC.CC.[Na+]","sanitize":true,"remove_hs":true,
+                                 "update_property_cache":true,"in_place":in_place,"policy":policy});
+                assert_eq!(observe(task, &row).unwrap(), expected, "{row}");
+            }
+        }
+    }
+
+    #[test]
+    fn fragment_policy_comparison_distinguishes_parse_rejection_and_matching_preconditions() {
+        let task = "fragment_policy_cases";
+        let row = |format, text, smarts| {
+            json!({"format":format,"text":text,"sanitize":false,"remove_hs":false,
+            "in_place":false,"policy":{"method":"remove","rules":[["test",smarts]],
+                                       "leave_last":false,"skip_if_all_match":false}})
+            .to_string()
+        };
+        let rows = [
+            row("smiles", "C(", "C"),
+            row("mol", "not a mol block", "C"),
+            row("smiles", "CN.O", "[#6,R]~*"),
+            row("smiles", "CN.O", "[CH3]~*"),
+            row("unknown", "CN.O", "[CH3]~*"),
+        ];
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap();
+        let results = evaluate(task, &rows, &pool).unwrap();
+        assert_eq!(results[0][0], tasks::rejected());
+        assert_eq!(results[1][0], tasks::rejected());
+        assert_eq!(results[4][0].first(), Some(&5));
+
+        for (matching_row, message) in [
+            (2, "RingInfo not initialized"),
+            (
+                3,
+                "getNumImplicitHs() called without preceding call to calcImplicitValence()",
+            ),
+        ] {
+            let native = tasks::outcome(
+                5,
+                Value::Text(format!(
+                    "RuntimeError: Pre-condition Violation\n\t{message}\n"
+                )),
+            );
+            for (index, result) in results.iter().enumerate() {
+                assert_eq!(
+                    tasks::matching_error(task, &native, &result[0]),
+                    index == matching_row,
+                    "{message}, row {index}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn special_inputs_are_self_contained_and_have_complete_censuses() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));

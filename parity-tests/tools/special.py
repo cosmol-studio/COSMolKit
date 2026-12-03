@@ -1,14 +1,30 @@
 """Fixed input adapters call native public APIs directly; no old runner imports."""
 import json
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal, TypeAlias, TypedDict
 from rdkit import Chem
 from rdkit.Chem import AllChem, rdFMCS
+from rdkit.Chem.MolStandardize import rdMolStandardize as standardize
 import bio
 import search_tautomer
+from chemistry import state
 
 TASKS = {"coordgen_upstream", "pains_upstream", "tetrahedral_geometry", "structure_tags", "tautomer_focused", "tautomer_long_conjugated", "mmff_builtin",
+         "fragment_policy_cases",
          "forcefield_properties", "mcs_upstream", "mcs_jnk1", "bio_mmcif_switches", "conformer_fixed19", "conformer_library", "molalign_focused", "forcefield_optimizers"}
+
+_JsonValue: TypeAlias = (
+    str | int | float | bool | None | list["_JsonValue"] | dict[str, "_JsonValue"]
+)
+
+
+class _FragmentPolicyMoleculeInput(TypedDict):
+    format: Literal["smiles", "mol"]
+    text: str
+    sanitize: bool
+    remove_hs: bool
 
 
 def structure_tags(row):
@@ -292,8 +308,132 @@ def coordgen(row):
         values.append(coordgen_value(mol))
     return [coordgen_value(core) if core is not None else None,values]
 
+def _fragment_policy_molecule(row: _FragmentPolicyMoleculeInput) -> Chem.Mol | None:
+    if row["format"] == "smiles":
+        options = Chem.SmilesParserParams()
+        options.sanitize, options.removeHs = row["sanitize"], row["remove_hs"]
+        return Chem.MolFromSmiles(row["text"], options)
+    if row["format"] == "mol":
+        return Chem.MolFromMolBlock(
+            row["text"], sanitize=row["sanitize"], removeHs=row["remove_hs"]
+        )
+    raise ValueError(f"unknown fragment-policy input format: {row['format']}")
+
+
+def _fragment_rule_pairs(rules: _JsonValue) -> list[tuple[str, str]]:
+    if not isinstance(rules, list):
+        raise TypeError("custom fragment rules must be an ordered list of pairs")
+
+    pairs = []
+    for index, pair in enumerate(rules):
+        if (not isinstance(pair, (list, tuple)) or len(pair) != 2
+                or not isinstance(pair[0], str) or not isinstance(pair[1], str)):
+            raise TypeError(f"custom fragment rule {index} must contain two strings")
+        name, smarts = pair
+        if not smarts:
+            raise ValueError(f"the pinned RDKit adapter cannot represent empty SMARTS at rule {index}")
+        pairs.append((name, smarts))
+    return pairs
+
+
+def _fragment_rules_stream_data(pairs: Sequence[tuple[str, str]]) -> str:
+    rows = []
+    for index, (_, smarts) in enumerate(pairs):
+        if (not smarts.isascii()
+                or any(ord(character) < 0x21 or ord(character) == 0x7F for character in smarts)):
+            raise ValueError(
+                "custom fragment SMARTS cannot be preserved by RDKit's stream parser"
+            )
+
+        row = f"rule_{index}\t{smarts}"
+        if len(row.encode("utf-8")) >= 512:
+            raise ValueError(
+                "custom fragment SMARTS exceeds RDKit's 511-byte stream record limit"
+            )
+        rows.append(row)
+
+    return "" if not rows else "\n".join(rows) + "\n"
+
+
+def _remove_custom_fragments(
+    mol: Chem.Mol,
+    rules: _JsonValue,
+    leave_last: bool,
+    skip_if_all_match: bool,
+    in_place: bool,
+) -> Chem.Mol:
+    if rules is None:
+        remover = standardize.FragmentRemover("", leave_last, skip_if_all_match)
+    else:
+        pairs = _fragment_rule_pairs(rules)
+        if not pairs:
+            remover = standardize.FragmentRemoverFromData(
+                "", leave_last, skip_if_all_match
+            )
+        elif leave_last and not skip_if_all_match:
+            # The pinned Python API exposes vector fragmentData through JSON,
+            # while RemoveFragments supplies the native default flags.
+            params = standardize.CleanupParameters()
+            data = json.dumps({
+                "fragmentData": [
+                    # The JSON reader skips unnamed rules; names only label removal logs.
+                    {"name": name or "unnamed", "smarts": smarts} for name, smarts in pairs
+                ]
+            })
+            standardize.UpdateParamsFromJSON(params, data)
+            if in_place:
+                standardize.RemoveFragmentsInPlace(mol, params)
+                return mol
+            return standardize.RemoveFragments(mol, params)
+        else:
+            # Custom flags are absent from the vector-based Python API. Names
+            # are metadata only in RDKit's remover, so use safe ordinal labels;
+            # reject patterns the pinned stream parser would rewrite or split.
+            data = _fragment_rules_stream_data(pairs)
+            remover = standardize.FragmentRemoverFromData(
+                data, leave_last, skip_if_all_match
+            )
+
+    if in_place:
+        remover.removeInPlace(mol)
+        return mol
+    return remover.remove(mol)
+
+
+def _fragment_policy_case(row):
+    mol = _fragment_policy_molecule(row)
+    if mol is None:
+        return None
+    if row.get("update_property_cache", False):
+        mol.UpdatePropertyCache(strict=False)
+    for atom in mol.GetAtoms():
+        atom.SetIntProp("sourceIndex", atom.GetIdx())
+
+    policy = row["policy"]
+    if policy["method"] == "choose":
+        params = standardize.CleanupParameters()
+        params.preferOrganic = policy["prefer_organic"]
+        params.largestFragmentChooserUseAtomCount = policy["use_atom_count"]
+        params.largestFragmentChooserCountHeavyAtomsOnly = policy["count_heavy_atoms_only"]
+        chooser = standardize.LargestFragmentChooser(params)
+        if row["in_place"]:
+            chooser.chooseInPlace(mol)
+        else:
+            mol = chooser.choose(mol)
+    elif policy["method"] == "remove":
+        flags = policy["leave_last"], policy["skip_if_all_match"]
+        mol = _remove_custom_fragments(
+            mol, policy["rules"], *flags, row["in_place"]
+        )
+    else:
+        raise ValueError(f"unknown fragment policy {policy['method']}")
+
+    return [state(mol), [atom.GetIntProp("sourceIndex") for atom in mol.GetAtoms()]]
+
+
 def observe(task, text):
     row = json.loads(text)
+    if task == "fragment_policy_cases": return _fragment_policy_case(row)
     if task == "coordgen_upstream": return coordgen(row)
     if task == "pains_upstream":
         from chemistry import pains

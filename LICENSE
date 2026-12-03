@@ -240,6 +240,8 @@ FragmentDescriptors.csv: Copyright (C) 2002 Rational Discovery LLC.
 Fragments.py: Copyright (C) 2002-2010 Greg Landrum and Rational Discovery LLC.
 InfoGainFuncs.h: Copyright (C) 2003 Rational Discovery LLC.
 SAScore.cpp and Data/SA_Score/fpscores.bin: Copyright (C) 2026 RDKit contributors.
+MolStandardize/Fragment.cpp: Copyright (C) 2018 Susan H. Leung.
+MolStandardize/FragmentCatalog/fragmentPatterns.in: Copyright (C) 2021 Greg Landrum.
 
 BSD 3-Clause License
 

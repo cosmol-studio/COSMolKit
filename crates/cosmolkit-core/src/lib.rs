@@ -89,7 +89,7 @@ pub use scaffolds::{
 #[doc(hidden)]
 pub use fragments::{
     __configuration_SubgraphExtractionParams, FragmentCoordinateView, FragmentCoordinateViewError,
-    get_molecule_fragments_with_coordinate_view,
+    get_molecule_fragments_with_coordinate_view, retain_fragment_atoms,
 };
 
 pub use attachment_points::{

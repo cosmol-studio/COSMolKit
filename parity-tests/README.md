@@ -96,6 +96,24 @@ for patterns with no positive example in the small corpus. Together they
 exercise all 85 RDKit fragment descriptors in both uniqueness modes. The
 reference calls the named functions in `rdkit.Chem.Fragments`.
 
+`--suite standardization` compares atom and bond state after RDKit's default
+LargestFragmentChooser and FragmentRemover on each corpus molecule. The fixed
+`--task fragment_policy_cases` also records the surviving source atom indices
+as ordinary atom properties (atom-map labels would affect ranking). Its recipes
+select explicit hydrogen handling, value or in-place calls, ordered SMARTS rules,
+and all-match behavior. For unsanitized inputs, `update_property_cache: true`
+requests a non-strict valence update before the call. Omit it to test the
+unprepared input. Only the value-returning chooser sanitizes the product.
+Custom rules with the default remover flags use RDKit's ordered `fragmentData`
+vector; an explicit empty custom list remains distinct from the built-in
+catalog. The pinned Python binding exposes non-default custom flags only through
+the stream reader. RDKit uses rule names only in removal logs, so the adapter
+uses safe labels, including for unnamed rules that the JSON reader would skip.
+The stream path accepts printable ASCII patterns with no whitespace that fit
+in one 511-byte record. Neither adapter can pass an empty SMARTS unchanged.
+An unrepresentable fixture is an adapter failure; it does not count as an
+expected chemical rejection or restrict COSMolKit inputs.
+
 `--task pains --corpus smiles_5000` compares all 480 PAINS rules, their exact
 family/name/order and first atom mappings, with ordinary/explicit hydrogen inputs
 and empty, reversed and repeated family selections. `--task pains_upstream` uses

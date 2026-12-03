@@ -220,6 +220,9 @@ extern "C" {
     pub type BondCutPayload;
     #[wasm_bindgen(typescript_type = "IndexedGraphError")]
     pub type IndexedGraphPayload;
+    #[cfg(feature = "cap-standardization")]
+    #[wasm_bindgen(typescript_type = "FullCopyComponentError")]
+    pub type FragmentRetentionPayload;
     #[wasm_bindgen(typescript_type = "RadicalError")]
     pub type RadicalPayload;
     #[wasm_bindgen(typescript_type = "ConformerRunError")]
@@ -278,6 +281,10 @@ fn cause(inner: &ck::OperationError) -> Option<OperationCause> {
         #[cfg(feature = "cap-transforms")]
         ck::OperationError::Fragments(v) => Some(
             crate::fragment_errors::MoleculeFragmentsError::from_rust(v.clone()).unchecked_into(),
+        ),
+        #[cfg(feature = "cap-standardization")]
+        ck::OperationError::FragmentRetention(v) => Some(
+            crate::fragment_errors::FullCopyComponentError::from_rust(v.clone()).unchecked_into(),
         ),
         #[cfg(feature = "cap-transforms")]
         ck::OperationError::BondCut(v) => {
@@ -464,7 +471,17 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
     BondCut=>ck::OperationError::BondCut(_),
     #[cfg(feature="cap-transforms")]
     IndexedGraph=>ck::OperationError::IndexedGraph(_),
+    #[cfg(feature = "cap-standardization")]
+    FragmentRetention=>ck::OperationError::FragmentRetention(_),
 }, {
+    #[cfg(feature = "cap-standardization")]
+    #[wasm_bindgen(getter,js_name=fragmentRetention)]
+    pub fn fragment_retention(&self) -> Option<FragmentRetentionPayload> {
+        match self.inner.as_ref() {
+            ck::OperationError::FragmentRetention(v) => Some(crate::fragment_errors::FullCopyComponentError::from_rust(v.clone()).unchecked_into()),
+            _ => None,
+        }
+    }
     #[cfg(feature="cap-transforms")]
     #[wasm_bindgen(getter,js_name=indexedGraph)] pub fn indexed_graph(&self)->Option<IndexedGraphPayload>{match self.inner.as_ref(){ck::OperationError::IndexedGraph(v)=>Some(crate::indexed_graph_errors::IndexedGraphError::from_rust(v.clone()).unchecked_into()),_=>None}}
     #[cfg(feature = "cap-radicals")]
@@ -591,6 +608,8 @@ cosmolkit_tsify_macros::type_union! {
     "TopologyValidationError | TopologyEditError | CoordinateValidationError | MoleculePropertyError | AtomPropertyError | BondValueError | RingFindingError | KekulizeError | AromaticityError | ValenceError | PotentialStereoError | StereoError | CipLabelerError | SanitizeError | HydrogenError | TransformError | CoordinateInputError | MoleculeFragmentsError | RadicalError";
     #[cfg(feature = "cap-transforms")]
     "BondCutError | IndexedGraphError";
+    #[cfg(feature = "cap-standardization")]
+    "FullCopyComponentError";
     #[cfg(feature = "cap-hashing")]
     "ScaffoldError";
     #[cfg(feature = "cap-fingerprints")]

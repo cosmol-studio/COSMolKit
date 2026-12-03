@@ -1,15 +1,22 @@
 """Core public results in original atom/bond order, without private serializers."""
+from functools import lru_cache
+
 from rdkit import Chem
 from rdkit.Chem import rdMolHash
+from rdkit.Chem.MolStandardize import rdMolStandardize
 
 TASKS = {"pains","smiles_read","sanitize","kekulize","add_hs","remove_hs","potential_stereo",
          "distance_matrix","with_bonds_cut","fragments","fragments_with_atom_mapping","largest_fragment","murcko_scaffold","net_scaffold","murcko_decompose",
-         "find_brics_bonds","brics_fragment_occurrences","decompose_brics","decompose_recap","find_r_brics_bonds","decompose_r_brics","r_brics_cut_graph"}
+         "find_brics_bonds","brics_fragment_occurrences","decompose_brics","decompose_recap","find_r_brics_bonds","decompose_r_brics","r_brics_cut_graph",
+         "choose_largest_fragment", "remove_matched_fragments"}
 
-# The independent oracle uses RDKit's actual catalog and entry matchers.
-# Keep native catalogs alive beside their entry wrappers and share them per worker.
-from functools import lru_cache
 
+@lru_cache(maxsize=1)
+def _default_remover() -> rdMolStandardize.FragmentRemover:
+    return rdMolStandardize.FragmentRemover()
+
+
+# Keep the native catalog alive beside its entry wrappers in each worker.
 @lru_cache(maxsize=None)
 def _pains_entries(families):
     from rdkit.Chem import FilterCatalog
@@ -56,6 +63,10 @@ def parse(text,task,p):
 
 def chemistry(mol,task,p):
     if task=="pains": return pains(mol, p)  # FilterCatalog is readonly.
+    if task == "choose_largest_fragment":
+        return state(rdMolStandardize.LargestFragmentChooser().choose(mol))
+    if task == "remove_matched_fragments":
+        return state(_default_remover().remove(mol))
     m=Chem.Mol(mol)  # Every mutating profile receives an independent native value.
     if task=="smiles_read": return state(m)
     if task=="sanitize":

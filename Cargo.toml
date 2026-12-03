@@ -11,6 +11,7 @@ members = [
     "crates/cosmolkit-fingerprints",
     "crates/cosmolkit-stereo",
     "crates/cosmolkit-tautomer",
+    "crates/cosmolkit-standardize",
     "crates/cosmolkit-conformer",
     "crates/cosmolkit-forcefields",
     "crates/cosmolkit-alignment",

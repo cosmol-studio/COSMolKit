@@ -490,6 +490,46 @@ The scaffold call below also needs ``fingerprints``: use ``core-fingerprints``,
      mol.free();
    }
 
+Choose one component or remove known salts
+------------------------------------------
+
+With the ``standardization`` feature (included in ``full``), use
+``withLargestFragmentChosen()`` for RDKit MolStandardize's chemical ranking,
+or ``withoutMatchedFragments()`` to remove whole components matching the
+built-in salt and solvent rules. Both return a new molecule. To edit the
+source instead, call ``chooseLargestFragment_()`` or ``removeMatchedFragments_()``.
+Only the value-returning chooser sanitizes its result.
+
+Both chooser methods accept a ``LargestFragmentChooser``, an options object or
+no argument. The defaults are ``preferOrganic: false``, ``useAtomCount: true``
+and ``countHeavyAtomsOnly: false``. To replace the built-in catalog, pass ordered
+``[name, SMARTS]`` pairs to ``FragmentRemover.fromRules()``. If a rule fails to
+compile, the thrown ``FragmentPolicyError`` identifies it by zero-based
+``error.details.index`` and ``error.details.name``; ``error.details.source``
+exposes the typed cause. If a rule fails during removal, the policy error is
+the ``cause`` of the thrown ``FragmentStandardizationError``.
+
+.. code-block:: javascript
+
+   const mixture = ck.Molecule.fromSmiles("CCC.CCCC.[Na+]");
+   let chosen, desalted;
+   try {
+     chosen = mixture.withLargestFragmentChosen({preferOrganic: true});
+     desalted = mixture.withoutMatchedFragments();
+     console.log(chosen.toSmiles());  // CCCC
+     console.log(desalted.numAtoms);  // 7: both hydrocarbons remain
+   } finally {
+     desalted?.free();
+     chosen?.free();
+     mixture.free();
+   }
+
+By default the remover matches components without
+preparing their ring information, as in RDKit 2026.09.2. A rule can match in
+one orientation and still raise an error when another orientation tests ring
+membership. Pass ``{prepareRingInfo: true}`` as the second argument to
+``fromRules()`` to prepare ring information without sanitizing the molecule.
+
 BRICS and RECAP decomposition
 -----------------------------
 

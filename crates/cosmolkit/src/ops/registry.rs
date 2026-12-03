@@ -144,6 +144,13 @@ pub(crate) static REACTION_FEATURE: FeatureSpec = FeatureSpec {
     docs: "Source-backed reaction products and restricted in-place application.",
 };
 
+#[cfg(feature = "cap-standardization")]
+pub(crate) static STANDARDIZATION_FEATURE: FeatureSpec = FeatureSpec {
+    name: "cap-standardization",
+    category: "chemistry",
+    docs: "Representative fragment selection and rule-based component removal.",
+};
+
 molecule_ops! {
     #[cfg(feature = "cap-transforms")]
     op with_atom_property(atom: crate::AtomId, key: &str, value: &crate::PropertyValue) {
@@ -308,6 +315,22 @@ molecule_ops! {
         parity: required_now, parity_profile: "fragment_on_selected_bonds_rdkit",
         invariant_profile: "bond_cut_mapping_attachment_sides_and_cow",
         inplace: true, inplace_method: cut_bonds_,
+    }
+
+    #[cfg(feature = "cap-standardization")]
+    op with_retained_fragment_atoms(atoms: &[crate::AtomId]) {
+        method: with_retained_fragment_atoms,
+        method_visibility: pub(crate),
+        impl_fn: crate::ops::standardization::with_retained_fragment_atoms_impl,
+        domain: topology, kind: strong,
+        access: { read: [], write: [topology, coordinates, properties, derived_cache] },
+        may_mutate: [topology, coordinates, properties, derived_cache], auto_remap: [],
+        derived_effects: { recompute: [valence], preserve: [], invalidate: [rings, ring_families, aromaticity, stereo, coordinates, drawing, fingerprint], operation_defined: [] },
+        cip_state: indexed_graph_source_transition, requires_mapping: required,
+        feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
+        parity: required_now, parity_profile: "fragment_standardization_rdkit",
+        invariant_profile: "batch_fragment_deletion_source_mapping",
+        inplace: true, inplace_method: retain_fragment_atoms_,
     }
 
     #[cfg(feature = "cap-hashing")]

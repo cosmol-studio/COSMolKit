@@ -45,6 +45,27 @@ pub struct ValenceAssignment {
 }
 
 impl ValenceAssignment {
+    /// Read the stored atom fields without updating the property cache. Uninitialized
+    /// fields remain negative; an atom that forbids implicit H always contributes zero.
+    pub fn from_source_atoms(atoms: &[Atom]) -> Self {
+        let (explicit_valence, implicit_hydrogens) = atoms
+            .iter()
+            .map(|atom| {
+                let facts = atom.source_valence_facts();
+                let hydrogens = if atom.no_implicit() {
+                    0
+                } else {
+                    facts.implicit_valence
+                };
+                (i32::from(facts.explicit_valence), i32::from(hydrogens))
+            })
+            .unzip();
+        Self {
+            explicit_valence,
+            implicit_hydrogens,
+        }
+    }
+
     /// Project one row into RDKit's two independent signed atom-cache fields.
     pub fn source_atom_facts(&self, atom: AtomId) -> SourceAtomValenceFacts {
         let index = atom.index();

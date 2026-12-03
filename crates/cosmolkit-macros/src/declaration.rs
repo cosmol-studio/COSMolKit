@@ -829,6 +829,7 @@ fn validate_cip_transition(
                 && matches!(
                     operation.to_string().as_str(),
                     "with_atoms_renumbered"
+                        | "with_retained_fragment_atoms"
                         | "without_atom"
                         | "with_atom_replaced"
                         | "with_bond_replaced"

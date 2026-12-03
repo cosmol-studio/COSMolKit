@@ -120,7 +120,7 @@ pub use cosmolkit_descriptors::{
 };
 #[cfg(feature = "cap-io")]
 pub use cosmolkit_io::{MolPostError, MolProcessingError};
-#[cfg(feature = "cap-smiles")]
+#[cfg(any(feature = "cap-smiles", feature = "cap-standardization"))]
 pub use cosmolkit_smiles::FragmentWriteInputError;
 #[cfg(feature = "cap-descriptors")]
 pub use descriptors::{
@@ -267,9 +267,18 @@ pub use cosmolkit_core::WedgeError;
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict"
+    feature = "cap-depict",
+    feature = "cap-standardization"
 ))]
 pub use cosmolkit_core::parser_stereo_order::CxStereoGroupMergeError;
+#[cfg(any(
+    feature = "cap-search",
+    feature = "cap-fingerprints",
+    feature = "cap-forcefields",
+    feature = "cap-descriptors",
+    feature = "cap-depict"
+))]
+pub use cosmolkit_search::MatchError;
 #[cfg(any(
     feature = "cap-search",
     feature = "cap-fingerprints",
@@ -288,9 +297,10 @@ pub use cosmolkit_search::{
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict"
+    feature = "cap-depict",
+    feature = "cap-standardization"
 ))]
-pub use cosmolkit_search::{CxQueryLoweringError, MatchError, QueryCompileError, SmartsParseError};
+pub use cosmolkit_search::{CxQueryLoweringError, QueryCompileError, SmartsParseError};
 #[cfg(feature = "cap-search")]
 #[doc(hidden)]
 pub use cosmolkit_search::{ExtraAtomCheck, ExtraBondCheck, ExtraFinalCheck, SearchTarget};
@@ -300,7 +310,8 @@ pub use cosmolkit_search::{ExtraAtomCheck, ExtraBondCheck, ExtraFinalCheck, Sear
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict"
+    feature = "cap-depict",
+    feature = "cap-standardization"
 ))]
 pub use cosmolkit_search::{QueryMatchContextError, SubstructMatchError};
 #[cfg(any(
@@ -460,10 +471,19 @@ pub use cosmolkit_core::{
 pub use cosmolkit_core::{
     SubgraphExtractionParams, SubgraphSelection, indexed_edits::IndexedGraphError,
 };
+#[cfg(feature = "cap-standardization")]
+#[doc(hidden)]
+pub use cosmolkit_standardize::{
+    __ck_configuration_LargestFragmentChooser, __configuration_LargestFragmentChooser,
+};
+#[cfg(feature = "cap-standardization")]
+pub use cosmolkit_standardize::{FragmentPolicyError, FragmentRemover, LargestFragmentChooser};
 #[cfg(feature = "cap-transforms")]
 #[doc(hidden)]
 pub use ops::__configuration_FragmentExtractionParams;
 pub(crate) use ops::DerivedState;
+#[cfg(feature = "cap-standardization")]
+pub use ops::FragmentStandardizationError;
 #[cfg(cosmolkit_runtime_privacy_probe)]
 pub(crate) use ops::LazyOutputProbeAccess;
 #[cfg(feature = "cap-stereo")]
@@ -491,6 +511,8 @@ pub(crate) use ops::WithChiralTagsFromStructureAccess;
 pub(crate) use ops::WithCipLabelsAccess;
 #[cfg(feature = "cap-kekulize")]
 pub(crate) use ops::WithKekulizedBondsAccess;
+#[cfg(feature = "cap-standardization")]
+pub(crate) use ops::WithRetainedFragmentAtomsAccess;
 #[doc(hidden)]
 pub use ops::{
     BlockAccess, BlockSet, FeatureSpec, FeatureSpecIter, MOLECULE_OPS, MoleculeOpKind,

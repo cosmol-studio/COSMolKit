@@ -23,6 +23,8 @@ full
 │   └── core
 ├── fragmentation
 │   └── core
+├── standardization
+│   └── core
 ├── fingerprints
 │   └── core
 ├── descriptors
@@ -83,6 +85,7 @@ cosmolkit = { version = "0.6.5", default-features = false, features = ["core", "
 | `fingerprints` | Fingerprints and molecular hashing |
 | `search` | SMARTS and substructure search |
 | `fragmentation` | BRICS, regular r-BRICS and RECAP decomposition |
+| `standardization` | Representative fragment selection and removal of whole components by SMARTS |
 | `reaction` | SMIRKS, reaction templates and execution, including search and SMILES |
 | `depict` | 2D layout and depiction |
 | `inchi` | InChI and InChIKey conversion |
@@ -164,6 +167,7 @@ Consult the package API and support status for the selected version.
 | [cosmolkit-descriptors](https://crates.io/crates/cosmolkit-descriptors) | Molecular properties and descriptors |
 | [cosmolkit-fingerprints](https://crates.io/crates/cosmolkit-fingerprints) | Molecular fingerprints and similarity primitives |
 | [cosmolkit-stereo](https://crates.io/crates/cosmolkit-stereo) | Stereochemistry and stereoisomer operations |
+| `cosmolkit-standardize` | Fragment selection and removal policies |
 | [cosmolkit-tautomer](https://crates.io/crates/cosmolkit-tautomer) | Tautomer transformations and enumeration |
 | [cosmolkit-conformer](https://crates.io/crates/cosmolkit-conformer) | 3D conformer generation and selection |
 | [cosmolkit-forcefields](https://crates.io/crates/cosmolkit-forcefields) | Molecular force fields, energy, and optimization |
@@ -233,6 +237,15 @@ semantics are required.
 Stable molecule operations include assigning atom chiral tags from a selected
 3D conformer through `with_chiral_tags_from_structure()` and its explicit
 in-place counterpart `assign_chiral_tags_from_structure_()`.
+
+With `standardization`, use `with_largest_fragment_chosen` to select one
+representative component. Use `without_matched_fragments` to remove catalog
+matches and retain all unmatched components. Both return a new molecule.
+Only the value-returning chooser sanitizes its result; `choose_largest_fragment_`
+and `remove_matched_fragments_` edit the receiver without final sanitization.
+Under RDKit's default matching behavior a ring predicate can fail on an
+unsanitized component. Enable `prepare_ring_info` when constructing a remover
+from custom rules to supply ring information for matching without sanitization.
 
 With the `fragmentation` bundle, `mol.find_brics_bonds()?` reports the source
 bond and `(atom, environment)` labels in RDKit `FindBRICSBonds` order. The first

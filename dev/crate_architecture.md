@@ -347,7 +347,7 @@ crate-level ownership boundaries.
 Feature selection follows two distinct layers:
 
 - User bundles have plain names: `core`, `bio`, `descriptors`, `tautomer`,
-  `conformer`, `fingerprints`, `fragmentation`, `search`, `reaction`, `depict`, `inchi`,
+  `conformer`, `fingerprints`, `fragmentation`, `standardization`, `search`, `reaction`, `depict`, `inchi`,
   `stereoisomers`, and `full`. User documentation
   presents these names and included functionality, not internal capability gates.
 - Advanced capability selectors always start with `cap-`, such as
@@ -371,7 +371,8 @@ format parsing/writing (`cap-io`), including in-memory text. There is no
 top-level `io` bundle. Native archives and batch processing are included in
 `core`. The public `conformer` bundle combines conformer generation, alignment
 and forcefields, without merging their implementation owners. Other domains
-remain separate; reaction and tautomer include public search, and all molecular
+remain separate; standardization uses the SMARTS matcher internally while
+reaction and tautomer include public search. All molecular
 bundles include core. BIO remains independent. The IO owner separates ordinary
 molecular formats, query support, coordinate generation, native archives and
 BIO through internal features. The facade disables IO defaults. Query IO needs
