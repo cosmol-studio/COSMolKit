@@ -494,6 +494,81 @@ pub fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fragment_policy_results_include_source_identity_for_both_call_forms() {
+        let task = "fragment_policy_cases";
+        let choose = json!({"method":"choose","prefer_organic":false,"use_atom_count":true,"count_heavy_atoms_only":false});
+        let mut remove =
+            json!({"method":"remove","rules":null,"leave_last":true,"skip_if_all_match":false});
+        let builtin = remove.clone();
+        remove["rules"] = json!([["ethane", "CC"]]);
+
+        for (policy, product, original) in [
+            (choose, "CC", vec![2, 3]),
+            (builtin, "CC.CC", vec![0, 1, 2, 3]),
+            (remove, "[Na+]", vec![4]),
+        ] {
+            let expected = tasks::success(Value::List(vec![
+                crate::chemistry::state(&Molecule::from_smiles(product).unwrap()),
+                Value::List(original.into_iter().map(Value::Int).collect()),
+            ]));
+            for in_place in [false, true] {
+                let row = json!({"format":"smiles","text":"CC.CC.[Na+]","sanitize":true,"remove_hs":true,
+                                 "update_property_cache":true,"in_place":in_place,"policy":policy});
+                assert_eq!(observe(task, &row).unwrap(), expected, "{row}");
+            }
+        }
+    }
+
+    #[test]
+    fn fragment_policy_comparison_distinguishes_parse_rejection_and_matching_preconditions() {
+        let task = "fragment_policy_cases";
+        let row = |format, text, smarts| {
+            json!({"format":format,"text":text,"sanitize":false,"remove_hs":false,
+            "in_place":false,"policy":{"method":"remove","rules":[["test",smarts]],
+                                       "leave_last":false,"skip_if_all_match":false}})
+            .to_string()
+        };
+        let rows = [
+            row("smiles", "C(", "C"),
+            row("mol", "not a mol block", "C"),
+            row("smiles", "CN.O", "[#6,R]~*"),
+            row("smiles", "CN.O", "[CH3]~*"),
+            row("unknown", "CN.O", "[CH3]~*"),
+        ];
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap();
+        let results = evaluate(task, &rows, &pool).unwrap();
+        assert_eq!(results[0][0], tasks::rejected());
+        assert_eq!(results[1][0], tasks::rejected());
+        assert_eq!(results[4][0].first(), Some(&5));
+
+        for (matching_row, message) in [
+            (2, "RingInfo not initialized"),
+            (
+                3,
+                "getNumImplicitHs() called without preceding call to calcImplicitValence()",
+            ),
+        ] {
+            let native = tasks::outcome(
+                5,
+                Value::Text(format!(
+                    "RuntimeError: Pre-condition Violation\n\t{message}\n"
+                )),
+            );
+            for (index, result) in results.iter().enumerate() {
+                assert_eq!(
+                    tasks::matching_error(task, &native, &result[0]),
+                    index == matching_row,
+                    "{message}, row {index}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn special_inputs_are_self_contained_and_have_complete_censuses() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
