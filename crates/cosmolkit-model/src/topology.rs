@@ -3383,7 +3383,9 @@ mod source_remove_bond_complete_tests {
             group.head_crossing_bonds(),
             [BondId::new(1), BondId::new(1)]
         );
-        assert_eq!(group.crossing_bond_correspondence(), [BondId::new(0)]);
+        // XBCORR (0, 1) loses its head when bond 0 is removed: discard
+        // the complete pair instead of leaving its remapped tail alone.
+        assert!(group.crossing_bond_correspondence().is_empty());
         assert_eq!(
             group.props().get(b"RAW_VENDOR_A".as_slice()),
             Some(&PropertyValue::IntVector(vec![3, 1, 3]))

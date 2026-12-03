@@ -895,6 +895,19 @@ impl SubstanceGroup {
                 cs.bond = BondId::new(cs.bond.index() - 1);
             }
         }
+        // CXSmilesOps.cpp constructs XBCORR as head/tail pairs:
+        // RDKit✔️✔️: xbcorr.push_back(headIdx);
+        // RDKit✔️✔️: xbcorr.push_back(tailIdx);
+        // CK's typed-reference deletion must discard the entire correspondence
+        // when either end is removed. Mark both ends with the deleted ID so the
+        // stable compaction below removes them together, without allocation.
+        // An existing unpaired trailing entry retains its prior handling; this
+        // does not add a new malformed-input acceptance or validation policy.
+        for pair in self.crossing_bond_correspondence.chunks_exact_mut(2) {
+            if pair.contains(&bond) {
+                pair.fill(bond);
+            }
+        }
         for references in [
             &mut self.head_crossing_bonds,
             &mut self.crossing_bond_correspondence,

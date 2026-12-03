@@ -202,6 +202,15 @@ references to surviving bonds, removing references to deleted rows. RDKit
 bond was removed, it wrote 3 for what is now bond 2. COSMolKit writes 2,
 so the typed reference remains usable when the output is read back.
 
+`XBCORR` stores alternating head/tail pairs. Source bond deletion now removes
+the complete pair if either end is deleted, then shifts surviving IDs; it
+does not leave an orphan or join ends from different pairs. The existing model
+SGroup tests cover head/tail deletion, repeated pairs, complete removal and
+unrelated-ID shifts. The immediate/batch topology assertion was corrected to
+expect complete pair removal. All 252 model tests passed after this correction.
+The subsequent locked ordinary workspace run with strict facade contracts
+passed 10,746 tests, with 84 existing ignored tests and zero failures.
+
 Insertion likewise offsets typed crossing-bond references in
 `SubstanceGroup::with_inserted_offsets`, preserving order and duplicates.
 The public append path already applied these offsets at its call site;

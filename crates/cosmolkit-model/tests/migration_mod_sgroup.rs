@@ -401,6 +401,48 @@ fn membership_predicates_include_every_reference_category() {
     assert!(!group.includes_bond(bond(0)));
 }
 
+#[test]
+fn source_bond_deletion_removes_complete_crossing_correspondence_pairs() {
+    // CXSmilesOps.cpp stores alternating head/tail IDs. Losing either end
+    // removes the correspondence, without joining ends of different pairs.
+    for (input, removed, expected) in [
+        (&[1, 3, 5, 7, 1, 3][..], 1, &[4, 6][..]),
+        (&[1, 3, 5, 7, 1, 3][..], 3, &[4, 6][..]),
+        (&[1, 3, 5, 7, 1, 3][..], 5, &[1, 3, 1, 3][..]),
+        (&[1, 3, 5, 7, 1, 3][..], 7, &[1, 3, 1, 3][..]),
+        (&[1, 3, 5, 7][..], 0, &[0, 2, 4, 6][..]),
+        (&[1, 3, 5, 7][..], 9, &[1, 3, 5, 7][..]),
+        (&[3, 3][..], 3, &[][..]),
+        (&[][..], 3, &[][..]),
+    ] {
+        let mut groups = vec![
+            SubstanceGroup::new(sgroup(0), SubstanceGroupKind::StructuralRepeatUnit)
+                .with_bonds(vec![bond(8)])
+                .with_head_crossing_bonds(vec![bond(1), bond(3), bond(5), bond(7)])
+                .with_crossing_bond_correspondence(input.iter().copied().map(bond).collect()),
+        ];
+        cosmolkit_model::remove_source_groups_referencing_bond::<cosmolkit_model::TopologyEditError>(
+            &mut groups,
+            bond(removed),
+            &mut |_| panic!("fixture has no parent/index properties"),
+        )
+        .expect("nonmember bond deletion retains the group");
+        assert_eq!(groups.len(), 1);
+        let actual: Vec<_> = groups[0]
+            .crossing_bond_correspondence()
+            .iter()
+            .map(|id| id.index())
+            .collect();
+        assert_eq!(actual, expected, "input {input:?}, removed {removed}");
+        let expected_heads: Vec<_> = [1, 3, 5, 7]
+            .into_iter()
+            .filter(|id| *id != removed)
+            .map(|id| bond(if id > removed { id - 1 } else { id }))
+            .collect();
+        assert_eq!(groups[0].head_crossing_bonds(), expected_heads);
+    }
+}
+
 fn fully_populated_group() -> SubstanceGroup {
     SubstanceGroup::new(sgroup(0), SubstanceGroupKind::MultipleGroup)
         .with_rdkit_sequence_id(31)
