@@ -132,42 +132,37 @@ impl AtomName {
     }
 }
 
-/// Residue name within COSMolKit's declared four-byte source boundary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ResidueName {
-    bytes: [u8; 4],
-    len: u8,
-}
+/// Exact ASCII residue name, without a PDB column-width restriction.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ResidueName(CompactString);
 
 impl ResidueName {
     #[must_use]
     pub fn from_ascii(bytes: &[u8]) -> Option<Self> {
-        // Gemmi❗✔️: struct ResidueId {
-        // Gemmi❗✔️:   SeqId seqid;
-        // Gemmi❗✔️:   std::string segment; // segid - up to 4 characters in the PDB file
-        // Gemmi❗✔️:   std::string name;
+        // Gemmi✔️✔️: struct ResidueId {
+        // Gemmi✔️✔️:   SeqId seqid;
+        // Gemmi✔️✔️:   std::string segment; // segid - up to 4 characters in the PDB file
+        // Gemmi✔️✔️:   std::string name;
         //
-        // Behavior review: exact bytes are preserved within the approved
-        // zero-through-four-byte boundary. Gemmi itself stores a string.
-        if bytes.len() > 4 || !bytes.is_ascii() {
+        // Behavior review: retain the complete name, including empty names,
+        // within this ASCII constructor's input domain. PDB column widths
+        // belong to the PDB reader/writer, not to Gemmi's residue model.
+        // Complexity review: O(n) validation and copy like std::string;
+        // CompactString keeps ordinary residue names inline without allocation.
+        if !bytes.is_ascii() {
             return None;
         }
-        let mut stored = [0; 4];
-        stored[..bytes.len()].copy_from_slice(bytes);
-        Some(Self {
-            bytes: stored,
-            len: bytes.len() as u8,
-        })
+        Some(Self(CompactString::from(std::str::from_utf8(bytes).ok()?)))
     }
 
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
-        self.bytes.split_at(self.len as usize).0
+        self.0.as_bytes()
     }
 
     #[must_use]
     pub fn as_str(&self) -> &str {
-        std::str::from_utf8(self.as_bytes()).expect("ResidueName invariant")
+        self.0.as_str()
     }
 }
 

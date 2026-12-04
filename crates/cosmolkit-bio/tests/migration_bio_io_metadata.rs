@@ -397,7 +397,10 @@ fn bio_mod_res_retains_source_strings_and_approved_residue_name_boundary() {
     assert_eq!(mod_res.details, "retained source details text");
 
     assert!(PdbChainId::from_ascii(b"ABCDE").is_none());
-    assert!(ResidueName::from_ascii(b"ABCDE").is_none());
+    assert_eq!(
+        ResidueName::from_ascii(b"ABCDE").unwrap().as_bytes(),
+        b"ABCDE"
+    );
     assert!(ResidueName::from_ascii(&[0xc3, 0xa9]).is_none());
 }
 

@@ -389,3 +389,26 @@ fn c30_reader_rejects_later_coordinate_blocks_before_materialization() {
     assert!(error.to_string().contains("block #2"));
     assert!(error.to_string().contains("later-coordinates.cif"));
 }
+
+#[test]
+fn full_residue_names_survive_hierarchy_and_connection_reading() {
+    // Gemmi ResidueId::name is std::string, including five-character CCD IDs
+    // such as 9LID's A1EJX. Reuse the existing structure/address fixture.
+    let text = FULL_FEATURE_MMCIF.replace("CYS", "A1EJX");
+    let structure = read_mmcif_bio_structure(&text, "long-residue.cif").unwrap();
+    assert_eq!(structure.residues().len(), 2);
+    assert!(
+        structure
+            .residues()
+            .iter()
+            .all(|r| r.name().as_str() == "A1EJX")
+    );
+    assert_eq!(
+        structure.connections()[0]
+            .partner1
+            .residue()
+            .name()
+            .as_str(),
+        "A1EJX"
+    );
+}

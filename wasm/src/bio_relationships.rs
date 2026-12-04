@@ -317,7 +317,7 @@ impl BioModRes {
     }
     #[wasm_bindgen(getter,js_name=resId)]
     pub fn res_id(&self) -> ResidueAddress {
-        ResidueAddress(self.0.res_id)
+        ResidueAddress(self.0.res_id.clone())
     }
     #[wasm_bindgen(getter,js_name=parentCompId)]
     pub fn parent_comp_id(&self) -> String {

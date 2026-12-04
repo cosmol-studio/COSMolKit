@@ -153,11 +153,12 @@ fn append_chemcomp_model(
         positions.push(position);
     }
     parts.coordinates = BioCoordinateBlock::new(positions);
+    let residue_info_kind = find_residue_info(residue_name.as_str()).kind;
     parts.residues.push(BioResidueRow::new(
         chain_id,
         atom_span,
         residue_name,
-        find_residue_info(residue_name.as_str()).kind,
+        residue_info_kind,
         EntityKind::Unknown,
         None,
         None,

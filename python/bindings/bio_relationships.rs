@@ -40,7 +40,7 @@ enum_input!(BioHelixClassInput, BioHelixClass);
 
 crate::configuration::type_projection! {
     #[pyclass(module = "cosmolkit", frozen, from_py_object)]
-    #[derive(Clone, Copy)]
+    #[derive(Clone)]
     /// Source residue address comprising numbering, insertion code, segment and residue name.
     pub struct ResidueAddress {
         pub(crate) inner: ck::ResidueAddress,
@@ -343,7 +343,7 @@ impl BioModRes {
     /// Address of the modified residue.
     fn res_id(&self) -> ResidueAddress {
         ResidueAddress {
-            inner: self.inner.res_id,
+            inner: self.inner.res_id.clone(),
         }
     }
     #[getter]

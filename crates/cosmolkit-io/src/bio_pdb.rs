@@ -3319,7 +3319,7 @@ impl PdbReaderState {
         // claim. Preflight keeps such a failure atomic.
         // Behavior review: aliases are applied in input order; preflight checks
         // every bounded address after the complete ordered rename chain so an
-        // over-width/non-ASCII restored residue fails before changing any
+        // non-ASCII restored residue fails before changing any
         // staged state. The raw SEQRES byte slots use Gemmi's comma-token
         // replacement order. Alias state is cleared only after successful
         // restoration. Complexity review: for A aliases and R staged addresses,
@@ -3328,7 +3328,7 @@ impl PdbReaderState {
         // the bounded PDB sequence fields.
 
         for residue in &self.mod_residues {
-            mapped_ccd_residue_address(residue.res_id, &self.shortened_ccd_codes)?;
+            mapped_ccd_residue_address(&residue.res_id, &self.shortened_ccd_codes)?;
         }
         for connection in connections.iter() {
             mapped_ccd_atom_address(&connection.partner1, &self.shortened_ccd_codes)?;
@@ -3353,7 +3353,7 @@ impl PdbReaderState {
         for model in &hierarchy.models {
             for chain in &model.chains {
                 for residue in &chain.residues {
-                    mapped_ccd_residue_address(residue.address, &self.shortened_ccd_codes)?;
+                    mapped_ccd_residue_address(&residue.address, &self.shortened_ccd_codes)?;
                 }
             }
         }
@@ -3366,7 +3366,8 @@ impl PdbReaderState {
             }
         }
         for residue in &mut self.mod_residues {
-            residue.res_id = mapped_ccd_residue_address(residue.res_id, &self.shortened_ccd_codes)?;
+            residue.res_id =
+                mapped_ccd_residue_address(&residue.res_id, &self.shortened_ccd_codes)?;
         }
         for connection in connections {
             connection.partner1 =
@@ -3398,7 +3399,7 @@ impl PdbReaderState {
             for chain in &mut model.chains {
                 for residue in &mut chain.residues {
                     residue.address =
-                        mapped_ccd_residue_address(residue.address, &self.shortened_ccd_codes)?;
+                        mapped_ccd_residue_address(&residue.address, &self.shortened_ccd_codes)?;
                 }
             }
         }
@@ -4409,7 +4410,7 @@ struct PdbAtomFields {
     formal_charge: i8,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct PdbResidueMapKey(ResidueAddress);
 
 impl PartialEq for PdbResidueMapKey {
@@ -4422,7 +4423,7 @@ impl PartialEq for PdbResidueMapKey {
         // Gemmi❗✔️:     return seqid == o.seqid && segment == o.segment && name == o.name;
         // Gemmi❗✔️:   }
         // Behavior review: delegate all key equality to the canonical source-shaped address.
-        // Complexity review: sequence and insertion are scalar; bounded segment/name checks are O(1).
+        // Complexity review: scalar/segment checks and O(name length) equality.
         self.0.matches(&other.0)
     }
 }
@@ -4440,7 +4441,8 @@ impl Hash for PdbResidueMapKey {
         // Behavior review: the insertion byte is canonicalized by the one bit
         // ignored by SeqId equality; sequence, segment, and name remain exact.
         // Complexity review: hashing touches only scalar fields and source-bounded
-        // segment/name text; HashMap lookup retains expected O(1) complexity.
+        // segment text and the full residue name; HashMap lookup retains
+        // expected O(1) bucket complexity, with O(name length) hashing.
         self.0.sequence_number().hash(state);
         self.0.insertion_code().map(|code| code & !0x20).hash(state);
         self.0.segment().hash(state);
@@ -5402,7 +5404,7 @@ impl PdbHierarchyGrouping {
         let residue_index = match chain.current_residue {
             Some(index) if chain.residues[index].address.matches(&residue) => index,
             _ => {
-                let key = PdbResidueMapKey(residue);
+                let key = PdbResidueMapKey(residue.clone());
                 match chain.residue_indices.get(&key).copied() {
                     Some(index) => index,
                     None => {
@@ -7833,7 +7835,7 @@ impl std::fmt::Display for PdbResidueKeyError {
 impl std::error::Error for PdbResidueKeyError {}
 
 pub(super) fn mapped_ccd_residue_address(
-    address: ResidueAddress,
+    address: &ResidueAddress,
     aliases: &[PdbCcdAlias],
 ) -> Result<ResidueAddress, PdbResidueKeyError> {
     // Gemmi source helper: third_party/gemmi/include/gemmi/modify.hpp.
@@ -7843,10 +7845,9 @@ pub(super) fn mapped_ccd_residue_address(
     // Gemmi❗✔️:   };
     // Behavior review: apply the retained aliases in encounter order, matching
     // each source residue name exactly. Prevalidation and commit call this same
-    // deterministic mapper; a full code outside the approved four-byte ASCII
-    // name representation returns its existing typed boundary error.
-    // Complexity review: at most A alias comparisons over a fixed-size name,
-    // O(A) time and O(1) auxiliary space.
+    // deterministic mapper; full ASCII CCD names retain every byte.
+    // Complexity review: A string comparisons plus an owned result, matching
+    // the source's ordered string assignments; short names stay inline.
     let original = address.name();
     let mut resolved = original.as_bytes();
     for alias in aliases {
@@ -7855,7 +7856,7 @@ pub(super) fn mapped_ccd_residue_address(
         }
     }
     if resolved == original.as_bytes() {
-        return Ok(address);
+        return Ok(address.clone());
     }
 
     let name = match ResidueName::from_ascii(resolved) {
@@ -7889,12 +7890,12 @@ pub(super) fn mapped_ccd_atom_address(
     // Gemmi❗✔️:   process_addresses(st, [&](AtomAddress& aa) { update(aa.res_id); });
     // Behavior review: rename only the residue-address member; chain, logical
     // atom name and altloc are retained without reinterpretation. The same
-    // alias sequence and existing fixed-width boundary apply to every source
-    // address family.
+    // alias sequence and full residue-name representation apply to every
+    // source address family.
     // Complexity review: residue mapping scans A aliases, then clones only the
     // logical atom name, O(A + atom-name bytes) time and O(atom-name bytes)
     // owned storage as the source address replacement requires.
-    let residue = mapped_ccd_residue_address(address.residue(), aliases)?;
+    let residue = mapped_ccd_residue_address(&address.residue(), aliases)?;
     Ok(AtomAddress::new(
         address.chain_name(),
         residue,
@@ -8748,7 +8749,7 @@ mod tests {
             if length == 77 {
                 line[76] = b'Q'; // outside the source's four-byte field
             }
-            let actual = read_pdb_residue_segment(residue, &line).unwrap();
+            let actual = read_pdb_residue_segment(residue.clone(), &line).unwrap();
             assert_eq!(actual.segment(), expected, "line length {length}");
             assert_eq!(actual.sequence_number(), Some(12));
             assert_eq!(actual.insertion_code(), Some(b'A'));
@@ -8758,7 +8759,7 @@ mod tests {
         let mut middle_space = vec![b' '; 76];
         middle_space[72..76].copy_from_slice(b"A B ");
         assert_eq!(
-            read_pdb_residue_segment(residue, &middle_space)
+            read_pdb_residue_segment(residue.clone(), &middle_space)
                 .unwrap()
                 .segment(),
             "A B"
@@ -9640,7 +9641,7 @@ mod tests {
     }
 
     #[test]
-    fn gemmi_pdb_hetnam_overwide_restore_is_typed_and_failure_atomic() {
+    fn gemmi_pdb_hetnam_restores_full_residue_names() {
         let mut state = PdbReaderState::new(
             "hetnam-width.pdb",
             false,
@@ -9655,15 +9656,16 @@ mod tests {
         let model_id = grouping.add_model(Some(1)).unwrap();
         let line = grouped_pdb_atom_line(*b"ATOM  ", 1, *b" CA ", *b"AAA", b'A', 1, b' ', *b"SEG1");
         add_grouped_pdb_atom(&mut grouping, model_id, &line);
-        let state_before = state.clone();
-        let grouping_before = grouping.clone();
-
+        state
+            .restore_full_ccd_codes(&mut grouping, &mut [], &mut [])
+            .unwrap();
         assert_eq!(
-            state.restore_full_ccd_codes(&mut grouping, &mut [], &mut []),
-            Err(PdbResidueKeyError::ResidueNameTooWide { width: 5 })
+            grouping.models[0].chains[0].residues[0]
+                .address
+                .name()
+                .as_str(),
+            "ABCDE"
         );
-        assert_eq!(state, state_before);
-        assert_eq!(grouping, grouping_before);
     }
 
     #[test]
@@ -10729,7 +10731,7 @@ mod tests {
         let sequence_field: &[u8; 5] = line[22..27].try_into().unwrap();
         let residue_name_field: &[u8; 3] = line[17..20].try_into().unwrap();
         let residue = read_res_id(sequence_field, residue_name_field).unwrap();
-        let residue = read_pdb_residue_segment(residue, &line).unwrap();
+        let residue = read_pdb_residue_segment(residue.clone(), &line).unwrap();
         transition.add_atom_record(chain_name, residue, line[0], fields)
     }
 

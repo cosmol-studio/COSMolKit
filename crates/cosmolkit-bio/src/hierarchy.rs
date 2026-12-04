@@ -456,8 +456,8 @@ impl BioResidueRow {
         self.atom_span
     }
     #[must_use]
-    pub const fn name(&self) -> ResidueName {
-        self.name
+    pub fn name(&self) -> ResidueName {
+        self.name.clone()
     }
     #[must_use]
     pub const fn residue_info_kind(&self) -> ResidueInfoKind {

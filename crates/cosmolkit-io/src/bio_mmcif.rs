@@ -1328,7 +1328,7 @@ impl fmt::Display for MmcifSheetError {
             ),
             Self::ResidueNameNotRepresentable { address, value } => write!(
                 f,
-                "{address} sheet residue name exceeds the approved BIO representation: {value:?}"
+                "{address} sheet residue name is outside the ASCII BIO representation: {value:?}"
             ),
             Self::ResidueAddressNotRepresentable { address } => {
                 write!(f, "{address} sheet residue address is not representable")
@@ -1368,7 +1368,7 @@ impl fmt::Display for MmcifHelixError {
             ),
             Self::ResidueNameNotRepresentable { endpoint, value } => write!(
                 f,
-                "{endpoint} helix residue name exceeds the approved BIO representation: {value:?}"
+                "{endpoint} helix residue name is outside the ASCII BIO representation: {value:?}"
             ),
             Self::ResidueAddressNotRepresentable { endpoint } => {
                 write!(f, "{endpoint} helix residue address is not representable")
@@ -1410,7 +1410,7 @@ fn make_mmcif_helix_endpoint(
     // Gemmi❗✔️: }
     // Behavior review: the canonical IO sequence helper implements the full
     // `make_seqid` closure; the endpoint name and chain are retained exactly
-    // within their already-approved four-byte ASCII BIO representation.
+    // as ASCII BIO values; only the chain retains a four-byte boundary.
     // A present nullable insertion column passes its raw value, while an
     // absent column passes no pointer, matching `row.ptr_at`.
     // Complexity review: a fixed number of row lookups and at most one linear
@@ -3177,7 +3177,7 @@ impl fmt::Display for MmcifAtomSiteGroupingError {
             ),
             Self::ResidueNameNotRepresentable { value } => write!(
                 f,
-                "residue name exceeds the approved BIO representation: {value:?}"
+                "residue name is outside the ASCII BIO representation: {value:?}"
             ),
             Self::ResidueAddressNotRepresentable { value } => write!(
                 f,
@@ -3311,7 +3311,7 @@ impl fmt::Display for MmcifConnectionError {
             ),
             Self::ResidueNameNotRepresentable { partner, value } => write!(
                 f,
-                "_struct_conn partner {partner} residue name exceeds the approved BIO representation: {value:?}"
+                "_struct_conn partner {partner} residue name is outside the ASCII BIO representation: {value:?}"
             ),
             Self::ResidueAddressNotRepresentable { partner, value } => write!(
                 f,
@@ -3831,7 +3831,7 @@ impl fmt::Display for MmcifCisPepError {
             ),
             Self::ResidueNameNotRepresentable { partner, value } => write!(
                 f,
-                "{partner} cis-peptide residue name exceeds the approved BIO representation: {value:?}"
+                "{partner} cis-peptide residue name is outside the ASCII BIO representation: {value:?}"
             ),
             Self::ResidueAddressNotRepresentable { partner } => {
                 write!(
@@ -4033,7 +4033,7 @@ impl fmt::Display for MmcifModResError {
             Self::ResidueNameNotRepresentable { value } => {
                 write!(
                     f,
-                    "modified-residue name exceeds the approved BIO representation: {value:?}"
+                    "modified-residue name is outside the ASCII BIO representation: {value:?}"
                 )
             }
             Self::ResidueAddressNotRepresentable => {
@@ -5650,7 +5650,7 @@ fn restore_mmcif_ccd_codes(
             }
         }
         for mod_residue in mod_residues.iter_mut() {
-            mod_residue.res_id = mapped_ccd_residue_address(mod_residue.res_id, current)
+            mod_residue.res_id = mapped_ccd_residue_address(&mod_residue.res_id, current)
                 .map_err(MmcifCcdRestoreError::Residue)?;
         }
         for entity in entities.iter_mut() {
@@ -5667,7 +5667,7 @@ fn restore_mmcif_ccd_codes(
         for model in &mut grouping.models {
             for chain in &mut model.chains {
                 for residue in &mut chain.residues {
-                    residue.address = mapped_ccd_residue_address(residue.address, current)
+                    residue.address = mapped_ccd_residue_address(&residue.address, current)
                         .map_err(MmcifCcdRestoreError::Residue)?;
                 }
             }
@@ -8541,7 +8541,7 @@ mod tests {
     #[test]
     fn bio_mmcif_c03_residue_address_maps_gemmi_sentinels_canonically() {
         let name = ResidueName::from_ascii(b"GLY").expect("valid fixed residue name");
-        let address = make_mmcif_residue_address(name, PdbSeqId::new(i32::MIN, Some(b'A')))
+        let address = make_mmcif_residue_address(name.clone(), PdbSeqId::new(i32::MIN, Some(b'A')))
             .expect("empty segment is representable");
         assert_eq!(address.sequence_number(), None);
         assert_eq!(address.insertion_code(), Some(b'A'));
@@ -9986,13 +9986,8 @@ mod tests {
                 ..
             }
         ));
-        assert!(matches!(
-            parse_row("HELX_P A ABCDE 1 . B GLY 2 . 1 7").unwrap_err(),
-            MmcifHelixError::ResidueNameNotRepresentable {
-                endpoint: "start",
-                ..
-            }
-        ));
+        let helices = parse_row("HELX_P A ABCDE 1 . B GLY 2 . 1 7").unwrap();
+        assert_eq!(helices[0].start.residue().name().as_str(), "ABCDE");
     }
 
     #[test]
@@ -10225,13 +10220,8 @@ mod tests {
                 value
             } if value == "ABCDE"
         ));
-        assert!(matches!(
-            parse_range("S R A ALA 1 . B ABCDE 2 .").unwrap_err(),
-            MmcifSheetError::ResidueNameNotRepresentable {
-                address: "end",
-                value
-            } if value == "ABCDE"
-        ));
+        let sheets = parse_range("S R A ALA 1 . B ABCDE 2 .").unwrap();
+        assert_eq!(sheets[0].strands[0].end.residue().name().as_str(), "ABCDE");
         assert!(matches!(
             parse_range("S R A ALA invalid . B GLY 2 .").unwrap_err(),
             MmcifSheetError::SequenceId {
@@ -10720,16 +10710,12 @@ mod tests {
         long_residue[0] = "long-residue";
         long_residue[6] = "ABCDE";
         let long_residue_doc = c25_connection_document(&[long_residue], &[]);
-        assert!(matches!(
-            parse_mmcif_connections(
-                &long_residue_doc.blocks()[0],
-                &MmcifAtomSiteGrouping::default()
-            ),
-            Err(MmcifConnectionError::ResidueNameNotRepresentable {
-                partner: 1,
-                value
-            }) if value == "ABCDE"
-        ));
+        let connections = parse_mmcif_connections(
+            &long_residue_doc.blocks()[0],
+            &MmcifAtomSiteGrouping::default(),
+        )
+        .unwrap();
+        assert_eq!(connections[0].partner1.residue().name().as_str(), "ABCDE");
 
         let mut invalid_sequence = c25_connection_row();
         invalid_sequence[0] = "invalid-sequence";
@@ -10900,7 +10886,7 @@ mod tests {
             (10, "N", false),
         ] {
             let mut too_wide = c26_cis_peptide_row();
-            too_wide[column] = "ABCDE";
+            too_wide[column] = if chain { "ABCDE" } else { "'é'" };
             let doc = c26_cis_peptide_document(&[too_wide], &[]);
             assert!(
                 matches!(parse_mmcif_cis_peptides(&doc.blocks()[0]),
@@ -11015,8 +11001,8 @@ mod tests {
         let mut long_name = c27_modified_residue_row();
         long_name[3] = "ABCDE";
         let doc = c27_modified_residue_document(&[long_name], &[]);
-        assert!(matches!(parse_mmcif_modified_residues(&doc.blocks()[0]),
-            Err(MmcifModResError::ResidueNameNotRepresentable { value }) if value == "ABCDE"));
+        let modified = parse_mmcif_modified_residues(&doc.blocks()[0]).unwrap();
+        assert_eq!(modified[0].res_id.name().as_str(), "ABCDE");
 
         let missing_required = c27_modified_residue_document(&[c27_modified_residue_row()], &[0]);
         assert!(

@@ -595,7 +595,17 @@ fn bio_invariants_source_identifier_boundaries_are_lossless_and_constructor_owne
         ResidueName::from_ascii(b"ABCD").unwrap().as_bytes(),
         b"ABCD"
     );
-    assert!(ResidueName::from_ascii(b"ABCDE").is_none());
+    assert_eq!(
+        ResidueName::from_ascii(b"ABCDE").unwrap().as_bytes(),
+        b"ABCDE"
+    );
+    let long_name = "CCD".repeat(100);
+    assert_eq!(
+        ResidueName::from_ascii(long_name.as_bytes())
+            .unwrap()
+            .as_str(),
+        long_name
+    );
     assert!(ResidueName::from_ascii(&[0xff]).is_none());
     assert!(AtomName::from_ascii(b" CA ").is_some());
     assert!(AtomName::from_ascii(&[0xff, b'A', b' ', b' ']).is_none());

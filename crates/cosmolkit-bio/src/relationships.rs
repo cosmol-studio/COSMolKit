@@ -5,9 +5,9 @@ use crate::{PdbChainId, ResidueName};
 /// A residue's source address, distinct from its stable [`crate::BioResidueId`].
 ///
 /// Sequence-number absence and insertion code are independent, matching
-/// Gemmi's `SeqId`; segment and residue-name bytes retain their source spelling
-/// within COSMolKit's approved four-byte ASCII boundary.
-#[derive(Debug, Clone, Copy)]
+/// Gemmi's `SeqId`; residue names retain their full ASCII source spelling.
+/// Segment identifiers retain their four-byte ASCII boundary.
+#[derive(Debug, Clone)]
 pub struct ResidueAddress {
     sequence_number: Option<i32>,
     insertion_code: Option<u8>,
@@ -32,8 +32,9 @@ impl ResidueAddress {
         // Gemmi❗✔️:   std::string name;
         // Gemmi❗✔️: };
         // Behavior review: the source owns unrestricted strings; the approved
-        // model boundary retains exact empty-through-four-byte ASCII values.
-        // Complexity review: one bounded validation and fixed-array copy.
+        // segment boundary retains exact empty-through-four-byte ASCII values;
+        // the residue name is unrestricted in length.
+        // Complexity review: bounded segment validation/copy, owned name move.
         if segment.len() > 4 || !segment.is_ascii() {
             return None;
         }
@@ -56,12 +57,12 @@ impl ResidueAddress {
     }
 
     #[must_use]
-    pub const fn sequence_number(self) -> Option<i32> {
+    pub const fn sequence_number(&self) -> Option<i32> {
         self.sequence_number
     }
 
     #[must_use]
-    pub const fn insertion_code(self) -> Option<u8> {
+    pub const fn insertion_code(&self) -> Option<u8> {
         self.insertion_code
     }
 
@@ -73,8 +74,8 @@ impl ResidueAddress {
     }
 
     #[must_use]
-    pub const fn name(self) -> ResidueName {
-        self.name
+    pub fn name(&self) -> ResidueName {
+        self.name.clone()
     }
 
     /// Match sequence, insertion code, segment, and residue name using
@@ -86,8 +87,8 @@ impl ResidueAddress {
         // Gemmi✔️✔️: }
         // Behavior review: equality retains the source's case-insensitive
         // insertion-code comparison and exact segment/name comparison.
-        // Complexity review: all fields are bounded to four bytes; no scans
-        // or allocations grow with unbounded input.
+        // Complexity review: scalar/segment comparison and O(n) name comparison,
+        // like the source string equality; no allocation.
         source_seq_id_matches(
             self.sequence_number,
             self.insertion_code,
@@ -104,7 +105,7 @@ impl ResidueAddress {
         // Gemmi✔️✔️:   return seqid == o.seqid && name == o.name;
         // Gemmi✔️✔️: }
         // Behavior review: only the source's segment comparison is omitted.
-        // Complexity review: constant bounded scalar and name comparisons.
+        // Complexity review: constant scalar and O(n) name comparisons.
         source_seq_id_matches(
             self.sequence_number,
             self.insertion_code,
@@ -164,8 +165,8 @@ impl AtomAddress {
     }
 
     #[must_use]
-    pub const fn residue(&self) -> ResidueAddress {
-        self.residue
+    pub fn residue(&self) -> ResidueAddress {
+        self.residue.clone()
     }
 
     #[must_use]

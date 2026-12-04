@@ -5,7 +5,9 @@ use cosmolkit_bio::*;
 use cosmolkit_types::Element;
 use musli::{Decode, Encode};
 
-const MAGIC: &[u8; 8] = b"CKPROTX1";
+// Layout 2 stores residue names as strings, including in annotation addresses.
+// A different magic rejects layout 1 before decoding its incompatible payload.
+const MAGIC: &[u8; 8] = b"CKPROTX2";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_BYTES: usize = 256 * 1024 * 1024;
 const MAX_ROWS: usize = 1_000_000;
@@ -142,7 +144,7 @@ vocabulary!(
     HelixPolyProlineNone
 );
 
-/// Fixed-capacity source names avoid an allocation for every atom/residue name.
+/// Fixed-capacity atom/chain/segment names retain their own bounded representations.
 #[derive(Encode, Decode)]
 struct ShortText {
     bytes: [u8; 4],
@@ -150,7 +152,7 @@ struct ShortText {
 }
 impl ShortText {
     fn new(bytes: &[u8]) -> Self {
-        // Callers supply only existing validated four-byte BIO names.
+        // Callers supply only validated four-byte atom/chain/segment names.
         let mut stored = [0; 4];
         stored[..bytes.len()].copy_from_slice(bytes);
         Self {
@@ -187,7 +189,7 @@ struct Residue {
     chain: u32,
     start: u32,
     len: u32,
-    name: ShortText,
+    name: String,
     kind: ResidueType,
     entity_kind: EntityType,
     entity: Option<u32>,
@@ -229,7 +231,7 @@ struct Address {
     sequence: Option<i32>,
     insertion: Option<u8>,
     segment: ShortText,
-    residue: ShortText,
+    residue: String,
     atom: String,
     altloc: u8,
 }
@@ -241,7 +243,7 @@ impl From<&AtomAddress> for Address {
             sequence: residue.sequence_number(),
             insertion: residue.insertion_code(),
             segment: ShortText::new(residue.segment().as_bytes()),
-            residue: ShortText::new(residue.name().as_bytes()),
+            residue: residue.name().as_str().into(),
             atom: value.logical_atom_name().into(),
             altloc: value.altloc(),
         }
@@ -251,7 +253,7 @@ impl Address {
     fn restore(self) -> Result<AtomAddress, ProteinTransferError> {
         let chain =
             PdbChainId::from_ascii(self.chain.bytes()?).ok_or_else(|| bad("invalid chain name"))?;
-        let name = ResidueName::from_ascii(self.residue.bytes()?)
+        let name = ResidueName::from_ascii(self.residue.as_bytes())
             .ok_or_else(|| bad("invalid residue name"))?;
         let residue =
             ResidueAddress::new(self.sequence, self.insertion, self.segment.bytes()?, name)
@@ -367,7 +369,7 @@ impl ProteinState {
                     chain: row.chain_id().value(),
                     start: row.atom_span().start(),
                     len: row.atom_span().len(),
-                    name: ShortText::new(row.name().as_bytes()),
+                    name: row.name().as_str().into(),
                     kind: row.residue_info_kind().into(),
                     entity_kind: row.entity_kind().into(),
                     entity: row.entity_id().map(BioEntityId::value),
@@ -443,7 +445,8 @@ impl ProteinState {
                 .mod_residues()
                 .iter()
                 .map(|row| Modification {
-                    address: (&AtomAddress::new(row.chain_name, row.res_id, "", None)).into(),
+                    address: (&AtomAddress::new(row.chain_name, row.res_id.clone(), "", None))
+                        .into(),
                     parent: row.parent_comp_id.clone(),
                     id: row.mod_id.clone(),
                     details: row.details.clone(),
@@ -531,7 +534,7 @@ impl ProteinState {
                 .residues
                 .into_iter()
                 .map(|row| {
-                    let name = ResidueName::from_ascii(row.name.bytes()?)
+                    let name = ResidueName::from_ascii(row.name.as_bytes())
                         .ok_or_else(|| bad("invalid residue name"))?;
                     let source = ResidueSourceIds::new(
                         row.sequence
@@ -781,6 +784,17 @@ mod tests {
             "ATOM      1  CA  ALA A   1       1.000   2.000   3.000  1.00 20.00           C  \nEND\n",
             "<transfer test>", &crate::BioPdbReadParams::default(),
         ).unwrap();
+        // Full names are part of the wire value, not four-column PDB fields.
+        let mut state = ProteinState::capture(&data);
+        state.residues[0].name = "A1EJX".into();
+        let full_name = state.restore().unwrap();
+        let bytes = encode_protein_transfer(&full_name).unwrap();
+        let restored = decode_protein_transfer(&bytes).unwrap();
+        assert_eq!(restored.residues()[0].name().as_str(), "A1EJX");
+        let mut old_layout = bytes;
+        old_layout[..8].copy_from_slice(b"CKPROTX1");
+        assert!(decode_protein_transfer(&old_layout).is_err());
+
         let mut state = ProteinState::capture(&data);
         state.residues[0].kind = ResidueType::Hoh;
         assert!(matches!(

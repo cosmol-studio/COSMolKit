@@ -374,7 +374,10 @@ fn bio_residue_source_identifiers_preserve_bytes_and_independent_namespaces() {
     let residue_name = ResidueName::from_ascii(b"MSE ").unwrap();
     assert_eq!(residue_name.as_bytes(), b"MSE ");
     assert_eq!(residue_name.as_str(), "MSE ");
-    assert!(ResidueName::from_ascii(b"ABCDE").is_none());
+    assert_eq!(
+        ResidueName::from_ascii(b"ABCDE").unwrap().as_bytes(),
+        b"ABCDE"
+    );
     assert!(ResidueName::from_ascii(&[0xff]).is_none());
 
     let entity = EntitySourceIds::new("entity-123".to_owned());
