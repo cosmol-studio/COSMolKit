@@ -7171,6 +7171,14 @@ mod uff_one_fix_result_projection_tests {
             &query_context,
         )
         .expect("atom-only projection keeps canonical matcher errors");
+        let borrowed_rows = try_get_substruct_atom_matches_with_params_and_context(
+            &target,
+            query,
+            params,
+            &query_context,
+        )
+        .expect("borrowed query uses the same atom-only projection");
+        assert_eq!(borrowed_rows, atom_rows);
         BOND_MAPPING_MATERIALIZATION_COUNT
             .with(|count| assert_eq!(count.get(), 0, "atom-only projection built a bond map"));
 

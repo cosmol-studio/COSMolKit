@@ -47,6 +47,20 @@ timeouts are unavailable comparisons, not matches. Report:
 `parity-tests/reports/run-EVLrx5/`. Preparation and comparison both exited 0;
 the unchanged runner records timeouts separately from its exit status.
 
+After removing historical torsion tracing and unused match/parameter outputs,
+the existing 11-profile embedding-only 5k comparison matched 54,961 values
+bit-exactly, with zero mismatches, crashes or undefined outcomes. There were
+39 unavailable timeout cases (30 CK, 37 reference, with overlap), not passes:
+`parity-tests/reports/run-JZuBJD/`. Existing Haswell references were reused.
+The locked strict ordinary workspace passed 10,746 tests, with 84 existing
+ignored tests and zero failures; the WASM `core-3d` preset compiled.
+On the external 55-case ETKDG category set, two same-core sequential release
+comparisons of 20 seeds per molecule reduced cumulative embedding CPU time
+by 2.4–3.8% and embedding-plus-MMFF wall time by 1.3–2.6%. All 1,100 embedded
+coordinate arrays matched RDKit bit-exactly in each round. This measured scope
+retains rule/match order, arithmetic, RNG and convergence settings; it does not
+establish equal performance for every molecule.
+
 The original million-input selection completed on 2026-12-03: ten original
 100k batches, all 93 selected tasks, 930/930 task/batch comparisons, with no
 missing or duplicate jobs. It matched 1,178,631,324 values and 1,368,676 source

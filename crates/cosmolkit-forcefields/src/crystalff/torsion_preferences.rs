@@ -7,13 +7,11 @@ use cosmolkit_model::{
 use cosmolkit_search::{
     SearchTarget, SmartsParseError, SmartsParseParams, SubstructMatchParams,
     build_prepared_query_match_context, parse_smarts,
-    try_get_substruct_matches_with_params_and_context,
+    try_get_substruct_atom_matches_with_params_and_context,
 };
 use std::{
     collections::BTreeMap,
-    env,
     sync::{Arc, Mutex, OnceLock},
-    time::Instant,
 };
 const MIN_MACROCYCLE_SIZE: usize = 9;
 
@@ -338,7 +336,7 @@ pub(crate) fn get_experimental_torsions(
     ring_info: &RingInfo,
     valence: &ValenceAssignment,
     details: &mut CrystalFFDetails,
-    torsion_bonds: &mut Vec<CrystalffTorsionBondMatch>,
+    mut torsion_bonds: Option<&mut Vec<CrystalffTorsionBondMatch>>,
     use_exp_torsions: bool,
     use_small_ring_torsions: bool,
     use_macrocycle_torsions: bool,
@@ -353,7 +351,9 @@ pub(crate) fn get_experimental_torsions(
     // RDKit✔️❗:                            const ExpTorsionAngle *>> &torsionBonds,
     // RDKit✔️❗:     bool useExpTorsions, bool useSmallRingTorsions, bool useMacrocycleTorsions,
     // RDKit✔️❗:     bool useBasicKnowledge, unsigned int version, bool verbose) {
-    torsion_bonds.clear();
+    if let Some(bonds) = torsion_bonds.as_mut() {
+        bonds.clear();
+    }
     let nb = mol.bonds.len();
     let na = mol.atoms.len();
     // RDKit✔️❗:   torsionBonds.clear();
@@ -503,23 +503,7 @@ pub(crate) fn get_experimental_torsions(
                     reason: reason.to_string(),
                 }
             })?;
-            let trace_row34_timing =
-                env::var("COSMOLKIT_ROW34_TORSION_TIMING").ok().as_deref() == Some("1") && na == 44;
-            let trace_row64_timing =
-                env::var("RDKIT_ROW64_TRACE").ok().as_deref() == Some("1") && na == 106;
-            if env::var("RDKIT_ROW61_TRACE").ok().as_deref() == Some("1")
-                && na == 26
-                && param.torsion_idx() == 349
-            {
-                println!(
-                    "row61_torsion349_begin smarts={} query_atoms={} query_bonds={}",
-                    param.smarts(),
-                    query_molecule.num_atoms(),
-                    query_molecule.num_bonds()
-                );
-            }
-            let match_start = (trace_row34_timing || trace_row64_timing).then(Instant::now);
-            let matches = try_get_substruct_matches_with_params_and_context(
+            let matches = try_get_substruct_atom_matches_with_params_and_context(
                 &target,
                 query_molecule,
                 &SubstructMatchParams {
@@ -532,38 +516,11 @@ pub(crate) fn get_experimental_torsions(
                 &query_context,
             )
             .map_err(CrystalffTorsionPreferencesError::Match)?;
-            if env::var("RDKIT_ROW61_TRACE").ok().as_deref() == Some("1")
-                && na == 26
-                && param.torsion_idx() == 349
-            {
-                for (match_idx, match_result) in matches.iter().enumerate() {
-                    println!(
-                        "row61_torsion349_raw_match idx={match_idx} atom_mapping={:?}",
-                        match_result.atom_mapping
-                    );
-                }
-            }
-            if let Some(start) = match_start {
-                let elapsed = start.elapsed().as_secs_f64();
-                if trace_row34_timing && elapsed >= 0.01 {
-                    println!(
-                        "row34_torsion_timing smarts={} elapsed={elapsed:.6} matches={}",
-                        param.smarts(),
-                        matches.len()
-                    );
-                } else if trace_row64_timing {
-                    println!(
-                        "row64_torsion_timing smarts={} elapsed={elapsed:.6} matches={}",
-                        param.smarts(),
-                        matches.len()
-                    );
-                }
-            }
             for match_result in matches {
-                let aid1 = match_result.atom_mapping[param.idx()[0]].index();
-                let aid2 = match_result.atom_mapping[param.idx()[1]].index();
-                let aid3 = match_result.atom_mapping[param.idx()[2]].index();
-                let aid4 = match_result.atom_mapping[param.idx()[3]].index();
+                let aid1 = match_result[param.idx()[0]];
+                let aid2 = match_result[param.idx()[1]];
+                let aid3 = match_result[param.idx()[2]];
+                let aid4 = match_result[param.idx()[3]];
                 let Some(bond) = bond_between_atoms(mol, aid2, aid3) else {
                     return Err(CrystalffTorsionPreferencesError::MissingCentralBond {
                         smarts: param.smarts().to_owned(),
@@ -601,72 +558,13 @@ pub(crate) fn get_experimental_torsions(
                     {
                         continue;
                     }
-                    if env::var("COSMOLKIT_ROW16_TORSION_TRACE").ok().as_deref() == Some("1")
-                        && na == 4
-                    {
-                        println!(
-                            "row16_torsion_match bond_idx={bid2} atoms={:?} torsion_idx={} smarts={} signs={:?} force_constants={:?}",
-                            vec![aid1, aid2, aid3, aid4],
-                            param.torsion_idx(),
-                            param.smarts(),
-                            param.signs(),
-                            param.force_constants()
-                        );
+                    // RDKit✔️❗: torsionBonds.emplace_back(bid2, aids, &param);
+                    // The embedding-only caller discards this summary. Skip its
+                    // atom vector and QueryGraph clone; parameter selection and
+                    // the actual force-field rows below remain identical.
+                    if let Some(bonds) = torsion_bonds.as_mut() {
+                        bonds.push((bid2, vec![aid1, aid2, aid3, aid4], param.clone()));
                     }
-                    if env::var("RDKIT_ROW34_TRACE").ok().as_deref() == Some("1") && na == 44 {
-                        println!(
-                            "row34_torsion_match bond_idx={bid2} atoms={:?} torsion_idx={} smarts={} signs={:?} force_constants={:?} excluded={} already_done={}",
-                            vec![aid1, aid2, aid3, aid4],
-                            param.torsion_idx(),
-                            param.smarts(),
-                            param.signs(),
-                            param.force_constants(),
-                            excluded_bonds[bid2],
-                            done_bonds[bid2]
-                        );
-                    }
-                    if env::var("COSMOLKIT_ROW20_TORSION_MATCH_TRACE")
-                        .ok()
-                        .as_deref()
-                        == Some("1")
-                        && na == 13
-                    {
-                        println!(
-                            "row20_torsion_match bond_idx={bid2} atoms={:?} torsion_idx={} smarts={} signs={:?} force_constants={:?} excluded={} already_done={}",
-                            vec![aid1, aid2, aid3, aid4],
-                            param.torsion_idx(),
-                            param.smarts(),
-                            param.signs(),
-                            param.force_constants(),
-                            excluded_bonds[bid2],
-                            done_bonds[bid2]
-                        );
-                    }
-                    if env::var("RDKIT_ROW57_TRACE").ok().as_deref() == Some("1") && na == 27 {
-                        println!(
-                            "row57_torsion_match bond_idx={bid2} atoms={:?} torsion_idx={} smarts={} signs={:?} force_constants={:?} excluded={} already_done={}",
-                            vec![aid1, aid2, aid3, aid4],
-                            param.torsion_idx(),
-                            param.smarts(),
-                            param.signs(),
-                            param.force_constants(),
-                            excluded_bonds[bid2],
-                            done_bonds[bid2]
-                        );
-                    }
-                    if env::var("RDKIT_ROW61_TRACE").ok().as_deref() == Some("1") && na == 26 {
-                        println!(
-                            "row61_torsion_match bond_idx={bid2} atoms={:?} torsion_idx={} smarts={} signs={:?} force_constants={:?} excluded={} already_done={}",
-                            vec![aid1, aid2, aid3, aid4],
-                            param.torsion_idx(),
-                            param.smarts(),
-                            param.signs(),
-                            param.force_constants(),
-                            excluded_bonds[bid2],
-                            done_bonds[bid2]
-                        );
-                    }
-                    torsion_bonds.push((bid2, vec![aid1, aid2, aid3, aid4], param.clone()));
                     done_bonds[bid2] = true;
                     details.exp_torsion_atoms.push(vec![
                         i32::try_from(aid1).expect("atom index fits i32"),
@@ -757,13 +655,6 @@ pub(crate) fn get_experimental_torsions(
         }
     }
 
-    if env::var("RDKIT_ROW61_TRACE").ok().as_deref() == Some("1") && na == 26 {
-        println!(
-            "row61_details exp_torsion_atoms={:?} exp_torsion_angles={:?} improper_atoms={:?}",
-            details.exp_torsion_atoms, details.exp_torsion_angles, details.improper_atoms
-        );
-    }
-
     Ok(())
 }
 
@@ -791,13 +682,12 @@ pub fn get_experimental_torsions_without_bonds(
     // RDKit✔️✔️:                           useSmallRingTorsions, useMacrocycleTorsions,
     // RDKit✔️✔️:                           useBasicKnowledge, version, verbose);
     // RDKit✔️✔️: }
-    let mut torsion_bonds = Vec::new();
     get_experimental_torsions(
         mol,
         ring_info,
         valence,
         details,
-        &mut torsion_bonds,
+        None,
         use_exp_torsions,
         use_small_ring_torsions,
         use_macrocycle_torsions,
@@ -1074,6 +964,19 @@ mod tests {
                     verbose,
                 )
                 .unwrap();
+                let mut without_summary = CrystalFFDetails::default();
+                get_experimental_torsions_without_bonds(
+                    &mol,
+                    &mut without_summary,
+                    true,
+                    false,
+                    false,
+                    false,
+                    1,
+                    verbose,
+                )
+                .unwrap();
+                assert_eq!(without_summary, details);
                 let indices: Vec<_> = bonds.iter().map(|entry| entry.2.torsion_idx()).collect();
                 let atoms: Vec<_> = bonds.iter().map(|entry| entry.1.clone()).collect();
                 assert_eq!(indices, expected_indices, "{smiles}, verbose={verbose}");
@@ -1244,7 +1147,17 @@ mod tests {
         )
         .unwrap();
         super::get_experimental_torsions(
-            mol, &rings, &valence, details, bonds, exp, small, macrocycle, basic, version, verbose,
+            mol,
+            &rings,
+            &valence,
+            details,
+            Some(bonds),
+            exp,
+            small,
+            macrocycle,
+            basic,
+            version,
+            verbose,
         )
     }
     fn get_experimental_torsions_without_bonds(
@@ -1257,16 +1170,17 @@ mod tests {
         version: u32,
         verbose: bool,
     ) -> Result<(), CrystalffTorsionPreferencesError> {
-        get_experimental_torsions(
+        if mol.atoms.is_empty() {
+            return Err(CrystalffTorsionPreferencesError::EmptyMolecule);
+        }
+        let rings = cosmolkit_core::symmetrized_sssr(mol, &Default::default()).unwrap();
+        let valence = cosmolkit_core::assign_valence_for_topology(
             mol,
-            details,
-            &mut Vec::new(),
-            exp,
-            small,
-            macrocycle,
-            basic,
-            version,
-            verbose,
+            cosmolkit_core::ValenceModel::RdkitLike,
+        )
+        .unwrap();
+        super::get_experimental_torsions_without_bonds(
+            mol, &rings, &valence, details, exp, small, macrocycle, basic, version, verbose,
         )
     }
     const VALID_BASE_PARAM_LINE: &str = "[C:1][C:2][C:3][C:4] 1 0 -1 0 1 0 -1 0 1 0 -1 0\n";
