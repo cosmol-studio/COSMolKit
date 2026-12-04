@@ -702,6 +702,10 @@ fn post_removal_chiral_explicit_h_normalization_respects_no_implicit() {
             valence.implicit_hydrogens,
             [if no_implicit { 0 } else { 4 }]
         );
+        assert_eq!(
+            output.topology.atoms[0].source_valence_facts(),
+            valence.source_atom_facts(atom(0))
+        );
     }
 }
 
@@ -757,7 +761,14 @@ fn source_warning_sites_are_typed_ordered_and_quietable() {
             },
         ),
     ];
-    for (source, params, expected) in cases {
+    for (mut source, params, expected) in cases {
+        let cache = cosmolkit_core::assign_valence_with_options_for_topology(
+            &source,
+            cosmolkit_core::ValenceModel::RdkitLike,
+            false,
+        )
+        .unwrap();
+        cache.store_on_atoms(&mut source.atoms);
         let output = remove_hydrogens_with_params(
             source.clone(),
             CoordinateBlock::default(),

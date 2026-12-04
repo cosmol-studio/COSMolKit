@@ -3660,6 +3660,7 @@ fn remove_hydrogens_pass(
         if let Some(new) = new {
             valence.explicit_valence[new.index()] = valence.explicit_valence[old];
             valence.implicit_hydrogens[new.index()] = valence.implicit_hydrogens[old];
+            topology.atoms[new.index()].set_source_valence_facts(valence.source_atom_facts(*new));
         }
     }
     valence.explicit_valence.truncate(topology.atoms.len());
@@ -3929,6 +3930,8 @@ fn normalize_removed_hydrogen_chirality(
             )?;
             valence.explicit_valence[index] = explicit;
             valence.implicit_hydrogens[index] = implicit;
+            topology.atoms[index]
+                .set_source_valence_facts(valence.source_atom_facts(AtomId::new(index)));
         }
     }
     Ok(())
@@ -7133,14 +7136,18 @@ pub fn add_hydrogens_with_source_valence(
     params: &AddHsParams,
     source_valence: Option<ValenceAssignment>,
 ) -> Result<AddHydrogensResult, HydrogenError> {
-    add_hydrogens_from_source_state(
+    let mut result = add_hydrogens_from_source_state(
         topology,
         coordinates,
         properties,
         params,
         None,
         source_valence,
-    )
+    )?;
+    result
+        .final_valence
+        .store_on_atoms(&mut result.topology.atoms);
+    Ok(result)
 }
 
 fn add_hydrogens_from_source_state(
@@ -7274,10 +7281,8 @@ fn add_hydrogens_topology_from_source_state(
     // Atom::initAtom establishes a real uninitialized scalar state, not zero.
     // Missing source state is represented literally; the unique getter below
     // preserves noImplicit's short circuit and otherwise raises its typed error.
-    let mut valence = source_valence.unwrap_or_else(|| ValenceAssignment {
-        explicit_valence: vec![-1; old_atom_count],
-        implicit_hydrogens: vec![-1; old_atom_count],
-    });
+    let mut valence =
+        source_valence.unwrap_or_else(|| ValenceAssignment::from_stored_fields(&topology.atoms));
     validate_removal_valence(&topology, &valence)?;
     let explicit_counts = topology
         .atoms
@@ -7534,7 +7539,9 @@ mod source_add_hydrogen_scalar_transport {
             Some(state),
         )
         .unwrap();
-        assert_eq!(result.topology, t);
+        let mut expected = t;
+        result.final_valence.store_on_atoms(&mut expected.atoms);
+        assert_eq!(result.topology, expected);
         assert_eq!(
             result.final_valence,
             ValenceAssignment {

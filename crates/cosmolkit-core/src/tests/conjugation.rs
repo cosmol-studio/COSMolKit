@@ -1,5 +1,5 @@
 use crate::{
-    AromaticityError, ValenceAssignment, ValenceError,
+    ValenceAssignment,
     conjugation::{ConjugationError, assign_conjugation, atom_has_conjugated_bond},
 };
 use cosmolkit_model::{Atom, AtomId, AtomSpec, Bond, BondId, BondSpec, TopologyBlock};
@@ -348,6 +348,8 @@ fn concrete_bond_order_contributions_are_not_generalized() {
         BondOrder::Zero,
         BondOrder::Dative,
         BondOrder::DativeOne,
+        BondOrder::DativeLeft,
+        BondOrder::DativeRight,
     ] {
         let graph = topology(
             vec![
@@ -359,26 +361,6 @@ fn concrete_bond_order_contributions_are_not_generalized() {
         );
         let result = assign_conjugation(&graph, &valence(&[1, 2, 1], &[1, 0, 1])).unwrap();
         assert_eq!(flags(&result), [false, false], "order {order:?}");
-    }
-
-    for order in [BondOrder::DativeLeft, BondOrder::DativeRight] {
-        let graph = topology(
-            vec![
-                AtomSpec::new(Element::C),
-                AtomSpec::new(Element::C),
-                AtomSpec::new(Element::O),
-            ],
-            vec![bond(0, 1, order), bond(1, 2, BondOrder::Single)],
-        );
-        assert!(matches!(
-            assign_conjugation(&graph, &valence(&[1, 2, 1], &[1, 0, 1])),
-            Err(ConjugationError::Aromaticity(AromaticityError::Valence(
-                ValenceError::BadBondType {
-                    bond: Some(bond_id),
-                    order: actual_order,
-                }
-            ))) if bond_id == BondId::new(0) && actual_order == order
-        ));
     }
 }
 

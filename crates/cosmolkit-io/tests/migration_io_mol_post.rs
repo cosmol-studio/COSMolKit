@@ -348,15 +348,16 @@ fn mol_post_attachment_options_and_invalid_local_value_are_atomic() {
 }
 
 #[test]
-fn mol_post_explicit_valence_prepass_runs_for_concrete_and_query_before_properties() {
+fn mol_post_accepts_zero_order_other_bonds_and_reaches_substitution_property() {
     // MolFileParser.cpp::finishMolProcessing calls calcExplicitValence(false)
     // for every atom before ProcessMolProps, regardless of sanitize/removeHs.
-    // Bond.cpp::getBondTypeAsDouble rejects OTHER with "Bad bond type".
     for query in [false, true] {
-        for substitution in [None, Some("300")] {
+        for bad_substitution in [false, true] {
             let mut first = atom(0, Element::C);
-            if let Some(value) = substitution {
-                first.set_prop("molSubstCount", value).unwrap();
+            if bad_substitution {
+                first
+                    .set_prop("molSubstCount", PropertyValue::UInt(u32::MAX))
+                    .unwrap();
             }
             let input = concrete_or_explicit_query(
                 topology(
@@ -381,32 +382,33 @@ fn mol_post_explicit_valence_prepass_runs_for_concrete_and_query_before_properti
                         },
                         None,
                     );
-                    assert!(
-                        matches!(result, Err(MolPostError::Processing(ref message)) if message.to_string() == "Bad bond type"),
-                        "query={query} substitution={substitution:?} sanitize={sanitize} remove_hs={remove_hs}: {result:?}"
-                    );
-                    assert_eq!(
-                        input,
-                        concrete_or_explicit_query(
-                            topology(
-                                vec![
-                                    {
-                                        let mut atom = atom(0, Element::C);
-                                        if let Some(value) = substitution {
-                                            atom.set_prop("molSubstCount", value).unwrap();
-                                        }
-                                        atom
-                                    },
-                                    atom(1, Element::C),
-                                ],
-                                vec![Bond::from_spec(
-                                    BondId::new(0),
-                                    BondSpec::new(AtomId::new(0), AtomId::new(1), BondOrder::Other),
-                                )],
-                                vec![],
-                            ),
-                            query,
+                    if bad_substitution {
+                        assert_eq!(
+                            result.unwrap_err(),
+                            MolPostError::UnsignedPropertyOverflow {
+                                atom: AtomId::new(0),
+                                property: "molSubstCount",
+                                value: u32::MAX
+                            }
+                        );
+                        continue;
+                    }
+
+                    let (is_query, order, facts) = match result.unwrap() {
+                        MolBlockRecord::Concrete { topology, .. } => (
+                            false,
+                            topology.bonds[0].order(),
+                            topology.atoms[0].source_valence_facts(),
                         ),
+                        MolBlockRecord::Query(record) => (
+                            true,
+                            record.query.bonds()[0].bond().order(),
+                            record.query.atoms()[0].source_valence_facts(),
+                        ),
+                    };
+                    assert_eq!(
+                        (is_query, order, facts.explicit_valence),
+                        (query, BondOrder::Other, 0)
                     );
                 }
             }

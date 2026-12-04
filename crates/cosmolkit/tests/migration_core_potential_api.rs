@@ -482,8 +482,8 @@ fn clean_and_flag_possible_combinations_have_exact_result_assembly() {
 }
 
 #[test]
-fn typed_valence_and_potential_stereo_failures_leave_the_source_unchanged() {
-    let invalid_valence = Molecule::from_parts(
+fn three_center_bond_and_typed_stereo_failure_leave_the_source_unchanged() {
+    let three_center = Molecule::from_parts(
         topology(
             vec![atom(0, Element::C), atom(1, Element::C)],
             vec![bond(0, 0, 1, BondOrder::ThreeCenter)],
@@ -492,15 +492,10 @@ fn typed_valence_and_potential_stereo_failures_leave_the_source_unchanged() {
         MoleculeProperties::default(),
     )
     .unwrap();
-    let observer = invalid_valence.clone();
-    let error = invalid_valence.potential_stereo().unwrap_err();
-    assert!(matches!(error, OperationError::Valence(_)));
-    assert!(error.source().is_some());
-    assert_eq!(invalid_valence, observer);
-    assert!(std::ptr::eq(
-        invalid_valence.topology(),
-        observer.topology()
-    ));
+    let observer = three_center.clone();
+    assert!(three_center.potential_stereo().unwrap().stereo.is_empty());
+    assert_eq!(three_center, observer);
+    assert!(std::ptr::eq(three_center.topology(), observer.topology()));
 
     let atrop_topology = topology(
         vec![atom(0, Element::C), atom(1, Element::C)],
@@ -519,15 +514,15 @@ fn typed_valence_and_potential_stereo_failures_leave_the_source_unchanged() {
     )
     .unwrap();
     let observer = atrop.clone();
+    let error = atrop.potential_stereo().unwrap_err();
+    assert!(error.source().is_some());
     assert_eq!(
-        atrop.potential_stereo(),
-        Err(OperationError::PotentialStereo(
-            PotentialStereoError::InvalidBondDegree {
-                bond: BondId::new(0),
-                endpoint: "begin",
-                degree: 1,
-            }
-        ))
+        error,
+        OperationError::PotentialStereo(PotentialStereoError::InvalidBondDegree {
+            bond: BondId::new(0),
+            endpoint: "begin",
+            degree: 1,
+        })
     );
     assert_eq!(atrop, observer);
     assert!(std::ptr::eq(atrop.topology(), observer.topology()));

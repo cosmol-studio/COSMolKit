@@ -4993,6 +4993,16 @@ mod tests {
             (BondOrder::Aromatic, 1.432_231_960_066, 826.384_671_555_230),
             (BondOrder::DativeOne, 1.514_000_000_000, 699.591_798_712_679),
             (BondOrder::Dative, 1.514_000_000_000, 699.591_798_712_679),
+            (
+                BondOrder::DativeLeft,
+                1.514_000_000_000,
+                699.591_798_712_679,
+            ),
+            (
+                BondOrder::DativeRight,
+                1.514_000_000_000,
+                699.591_798_712_679,
+            ),
         ];
         let params = ParamCollection::get_params("").expect("pinned default UFF table");
         let total_valences = [4, 4];
@@ -5030,6 +5040,8 @@ mod tests {
             BondOrder::Ionic,
             BondOrder::Hydrogen,
             BondOrder::Zero,
+            BondOrder::Other,
+            BondOrder::ThreeCenter,
         ] {
             let topology = topology_with_bond(
                 vec![
@@ -5052,36 +5064,6 @@ mod tests {
                 Err(UffTypingError::BondMath(BondMathError::InvalidBondOrder {
                     bond_order
                 })) if bond_order == 0.0
-            ));
-        }
-
-        for order in [
-            BondOrder::ThreeCenter,
-            BondOrder::DativeLeft,
-            BondOrder::DativeRight,
-            BondOrder::Other,
-        ] {
-            let topology = topology_with_bond(
-                vec![
-                    label_atom(6, 0, Hybridization::Sp3, false, None),
-                    label_atom(6, 1, Hybridization::Sp3, false, None),
-                ],
-                order,
-            );
-            let mut diagnostics = Vec::new();
-            assert!(matches!(
-                get_uff_bond_stretch_params(
-                    &topology,
-                    0,
-                    1,
-                    &total_valences,
-                    &conjugation,
-                    &params,
-                    &mut diagnostics,
-                ),
-                Err(UffTypingError::CoreValence(
-                    cosmolkit_core::ValenceError::BadBondType { order: actual, .. }
-                )) if actual == order
             ));
         }
     }
@@ -5403,6 +5385,8 @@ mod tests {
 
         for (order12, order23, expected_error_order) in [
             (BondOrder::Zero, BondOrder::Single, 0.0),
+            (BondOrder::Other, BondOrder::Single, 0.0),
+            (BondOrder::Single, BondOrder::Other, 0.0),
             (BondOrder::Single, BondOrder::Unspecified, 0.0),
         ] {
             let topology = topology_with_angle(atoms.clone(), order12, order23);
@@ -5421,30 +5405,6 @@ mod tests {
                 Err(UffTypingError::BondMath(BondMathError::InvalidBondOrder {
                     bond_order
                 })) if bond_order == expected_error_order
-            ));
-            assert!(diagnostics.is_empty());
-        }
-
-        for (order12, order23) in [
-            (BondOrder::Other, BondOrder::Single),
-            (BondOrder::Single, BondOrder::Other),
-        ] {
-            let topology = topology_with_angle(atoms.clone(), order12, order23);
-            let mut diagnostics = Vec::new();
-            assert!(matches!(
-                get_uff_angle_bend_params(
-                    &topology,
-                    0,
-                    1,
-                    2,
-                    &total_valences,
-                    &conjugation,
-                    &params,
-                    &mut diagnostics,
-                ),
-                Err(UffTypingError::CoreValence(
-                    cosmolkit_core::ValenceError::BadBondType { order, .. }
-                )) if order == if order12 == BondOrder::Other { order12 } else { order23 }
             ));
             assert!(diagnostics.is_empty());
         }

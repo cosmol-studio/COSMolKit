@@ -492,28 +492,16 @@ fn quickcopy_discards_molecule_computed_list_but_preserves_atom_clear_errors() {
 }
 
 #[test]
-fn single_transform_application_propagates_non_kekulize_sanitize_failures() {
-    let source = fixture("CCC").expect("parse propagation fixture");
-    let mut candidate = source.clone();
-    candidate.topology.bonds[1].set_order(BondOrder::Other);
-    let transform = TautomerTransform::new(
-        "focused sanitize propagation",
-        query("[C]-[C]"),
-        Vec::new(),
-        Vec::new(),
-    )
-    .expect("construct focused transform");
-    let matched = SubstructMatchResult {
-        atom_mapping: vec![
-            cosmolkit_model::AtomId::new(0),
-            cosmolkit_model::AtomId::new(1),
-        ],
-        bond_mapping: vec![cosmolkit_model::BondId::new(0)],
-    };
+fn single_transform_sanitizes_the_product_with_an_unrelated_other_bond() {
+    let mut source = fixture("CC=O.CC").unwrap();
+    source.topology.bonds[2].set_order(BondOrder::Other);
+    let candidate = kekulized(&source).unwrap();
+    let transform = builtin_transform("1,3 (thio)keto/enol f");
+    let matched = first_transform_match(&candidate, &transform);
     let source_before = source.clone();
     let candidate_before = candidate.clone();
 
-    let error = apply_single_transform(
+    let attempt = apply_single_transform(
         &source,
         &candidate,
         &transform,
@@ -523,14 +511,12 @@ fn single_transform_application_propagates_non_kekulize_sanitize_failures() {
         &BTreeSet::new(),
         TautomerParams::default().with_reassign_stereo(false),
     )
-    .expect_err("bad unrelated bond type must propagate from property-cache sanitization");
-    assert!(matches!(
-        error,
-        TautomerRunError::Sanitize(cosmolkit_core::SanitizeError::Properties {
-            stage: cosmolkit_core::SanitizeStage::Properties,
-            ..
-        })
-    ));
+    .unwrap();
+    let TautomerExpansionAttempt::Product(product) = attempt else {
+        panic!("expected the enol product");
+    };
+    assert_eq!(product.canonical_smiles.as_bytes(), b"C=CO.C~C");
+    assert_eq!(product.tautomer.topology.bonds[2].order(), BondOrder::Other);
     assert_eq!(source, source_before);
     assert_eq!(candidate, candidate_before);
 }

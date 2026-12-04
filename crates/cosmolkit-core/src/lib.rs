@@ -282,6 +282,8 @@ pub use valence::{
     rdkit_default_valence_from_symbol, rdkit_element_symbol, rdkit_rb0, rdkit_valence_list,
     rdkit_valence_list_from_c_symbol, rdkit_valence_list_from_symbol, required_valence_list,
 };
+#[doc(hidden)]
+pub use valence::{rdkit_is_early_atom, update_source_atom_cache};
 
 pub use wedge::{
     CrossedBondContext, MolFileBondStereoInfo, WedgeAssignments, WedgeError, WedgeInfo,

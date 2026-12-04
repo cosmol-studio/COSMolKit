@@ -208,10 +208,12 @@ fn weighted_adjacency_covers_standard_aromatic_dative_and_hydrogen_orders() {
 }
 
 #[test]
-fn weighted_matrix_rejects_unsupported_orders_and_accepts_source_zero_orders() {
+fn weighted_matrices_use_zero_orders_for_distances_and_adjacency() {
     for order in [
         BondOrder::Unspecified,
         BondOrder::Zero,
+        BondOrder::Other,
+        BondOrder::ThreeCenter,
         BondOrder::Ionic,
         BondOrder::Hydrogen,
     ] {
@@ -226,34 +228,16 @@ fn weighted_matrix_rejects_unsupported_orders_and_accepts_source_zero_orders() {
         .unwrap();
         assert!(matrix.get(0, 1).unwrap().is_infinite(), "order={order:?}");
         assert!(matrix.get(1, 0).unwrap().is_infinite(), "order={order:?}");
-    }
-
-    for order in [BondOrder::Other, BondOrder::ThreeCenter] {
-        let input = carbon_topology(2, &[(0, 1, order)]);
-        let expected = Err(MatrixError::UnsupportedBondOrder {
-            bond: BondId::new(0),
-            order,
-        });
-        assert_eq!(
-            topological_distance_matrix(
-                &input,
-                &TopologicalDistanceMatrixParams {
-                    use_bond_order: true,
-                    ..TopologicalDistanceMatrixParams::default()
-                }
-            ),
-            expected
-        );
-        assert_eq!(
-            adjacency_matrix(
-                &input,
-                &AdjacencyMatrixParams {
-                    use_bond_order: true,
-                    ..AdjacencyMatrixParams::default()
-                }
-            ),
-            expected
-        );
+        let adjacency = adjacency_matrix(
+            &input,
+            &AdjacencyMatrixParams {
+                use_bond_order: true,
+                ..AdjacencyMatrixParams::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(adjacency.get(0, 1), Some(0.0));
+        assert_eq!(adjacency.get(1, 0), Some(0.0));
     }
 }
 

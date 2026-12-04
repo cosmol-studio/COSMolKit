@@ -243,7 +243,7 @@ fn finish_hash(
             crate::valence::update_source_atom_cache(&mut value.topology, AtomId::new(i), false)?;
         }
     }
-    let mut valence = ValenceAssignment::from_source_atoms(&value.topology.atoms);
+    let mut valence = ValenceAssignment::from_stored_fields(&value.topology.atoms);
     let found = if prepared_rings.is_some() {
         prepared_rings
     } else if source_rings

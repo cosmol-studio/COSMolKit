@@ -144,18 +144,15 @@ fn detached_valence_counts_dative_order_only_at_the_acceptor() {
 }
 
 #[test]
-fn detached_valence_rejects_unimplemented_directional_dative_types_like_rdkit() {
+fn detached_valence_counts_directional_dative_types_at_both_endpoints() {
     for order in [BondOrder::DativeLeft, BondOrder::DativeRight] {
         let topology = detached_topology(
             vec![atom_spec(7), atom_spec(8)],
             vec![BondSpec::new(AtomId::new(0), AtomId::new(1), order)],
         );
-        assert_eq!(
-            assign_valence_for_topology(&topology, ValenceModel::RdkitLike)
-                .unwrap_err()
-                .to_string(),
-            "Bad bond type"
-        );
+        let assignment = assign_valence_for_topology(&topology, ValenceModel::RdkitLike).unwrap();
+        assert_eq!(assignment.explicit_valence, vec![1, 1]);
+        assert_eq!(assignment.implicit_hydrogens, vec![2, 1]);
     }
 }
 

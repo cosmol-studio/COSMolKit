@@ -65,7 +65,7 @@ fn num_pi_aromatic_precedes_every_hybrid_cache_and_bond_branch() {
     }
 }
 #[test]
-fn num_pi_sp3_bypasses_cache_and_bad_bond() {
+fn num_pi_sp3_returns_zero_without_a_readable_cache() {
     for cache in [None, Some(-128), Some(-1), Some(0), Some(127)] {
         let t = star(
             6,
@@ -165,15 +165,7 @@ fn num_pi_all_bond_types_and_both_endpoints_use_nonzero_contributions() {
             order,
         );
         for (id, expected) in [(AtomId::new(0), first), (AtomId::new(1), second)] {
-            match expected {
-                Some(expected) => {
-                    assert_eq!(num_pi_electrons_for_topology(&t, id, Some(1)), Ok(expected))
-                }
-                None => assert!(matches!(
-                    num_pi_electrons_for_topology(&t, id, Some(1)),
-                    Err(ValenceError::BadBondType { .. })
-                )),
-            }
+            assert_eq!(num_pi_electrons_for_topology(&t, id, Some(1)), Ok(expected));
             observations += 1;
         }
     }
@@ -456,27 +448,27 @@ const CACHE: &[(i8, u32)] = &[
     (126_i8, 126_u32),
     (127_i8, 127_u32),
 ];
-const BONDS: &[(BondOrder, Option<u32>, Option<u32>)] = &[
-    (BondOrder::Unspecified, Some(1_u32), Some(1_u32)),
-    (BondOrder::Ionic, Some(1_u32), Some(1_u32)),
-    (BondOrder::Zero, Some(1_u32), Some(1_u32)),
-    (BondOrder::Hydrogen, Some(1_u32), Some(1_u32)),
-    (BondOrder::Single, Some(0_u32), Some(0_u32)),
-    (BondOrder::Double, Some(0_u32), Some(0_u32)),
-    (BondOrder::Triple, Some(0_u32), Some(0_u32)),
-    (BondOrder::Quadruple, Some(0_u32), Some(0_u32)),
-    (BondOrder::Quintuple, Some(0_u32), Some(0_u32)),
-    (BondOrder::Hextuple, Some(0_u32), Some(0_u32)),
-    (BondOrder::OneAndHalf, Some(0_u32), Some(0_u32)),
-    (BondOrder::TwoAndHalf, Some(0_u32), Some(0_u32)),
-    (BondOrder::ThreeAndHalf, Some(0_u32), Some(0_u32)),
-    (BondOrder::FourAndHalf, Some(0_u32), Some(0_u32)),
-    (BondOrder::FiveAndHalf, Some(0_u32), Some(0_u32)),
-    (BondOrder::Aromatic, Some(0_u32), Some(0_u32)),
-    (BondOrder::Dative, Some(1_u32), Some(0_u32)),
-    (BondOrder::DativeOne, Some(1_u32), Some(0_u32)),
-    (BondOrder::DativeLeft, None, None),
-    (BondOrder::DativeRight, None, None),
-    (BondOrder::ThreeCenter, None, None),
-    (BondOrder::Other, None, None),
+const BONDS: &[(BondOrder, u32, u32)] = &[
+    (BondOrder::Unspecified, 1, 1),
+    (BondOrder::Ionic, 1, 1),
+    (BondOrder::Zero, 1, 1),
+    (BondOrder::Hydrogen, 1, 1),
+    (BondOrder::Single, 0, 0),
+    (BondOrder::Double, 0, 0),
+    (BondOrder::Triple, 0, 0),
+    (BondOrder::Quadruple, 0, 0),
+    (BondOrder::Quintuple, 0, 0),
+    (BondOrder::Hextuple, 0, 0),
+    (BondOrder::OneAndHalf, 0, 0),
+    (BondOrder::TwoAndHalf, 0, 0),
+    (BondOrder::ThreeAndHalf, 0, 0),
+    (BondOrder::FourAndHalf, 0, 0),
+    (BondOrder::FiveAndHalf, 0, 0),
+    (BondOrder::Aromatic, 0, 0),
+    (BondOrder::Dative, 1, 0),
+    (BondOrder::DativeOne, 1, 0),
+    (BondOrder::DativeLeft, 0, 0),
+    (BondOrder::DativeRight, 0, 0),
+    (BondOrder::ThreeCenter, 1, 1),
+    (BondOrder::Other, 1, 1),
 ];

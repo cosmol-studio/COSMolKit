@@ -2769,17 +2769,20 @@ mod complete_convert_template_source_tests {
             assert_eq!(product.topology, before);
         }
         #[test]
-        fn query_replace_order_read_failure_precedes_replacement_and_keeps_product_state() {
+        fn query_replacement_accepts_a_zero_order_other_bond() {
             let mut product = product(BondOrder::Single);
-            let before = product.topology.clone();
-            assert!(matches!(
-                run(&mut product, &input(BondOrder::Other, true), &mapping()),
-                Err(ReactionProductError::Valence(
-                    cosmolkit_core::ValenceError::BadBondType { .. }
-                ))
-            ));
-            assert_eq!(product.topology, before);
-            assert_eq!(product.bond_origins, [None]);
+            let reactant = input(BondOrder::Other, true);
+            run(&mut product, &reactant, &mapping()).unwrap();
+            let bond = &product.topology.bonds[0];
+            assert_eq!(bond.order(), BondOrder::Other);
+            assert_eq!(bond.query(), reactant.bonds[0].query());
+            assert_eq!(
+                product.bond_origins,
+                [Some(ReactionRowOrigin {
+                    input: 7,
+                    row: BondId::new(0)
+                })]
+            );
         }
     }
 }
