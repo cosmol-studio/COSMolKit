@@ -206,6 +206,8 @@ def _iter_outcomes(
                 if task == "tetrahedral_geometry" and result[0] == "embedding_failed":
                     status = 2  # No reference geometry: undefined, never a match.
                 value = b"\1" + encode("parse_rejected") if result is None else bytes((status,)) + encode(result)
+            except special.ChargeValenceFailure as error:
+                value = b"\1" + encode(error.outcome)
             except Exception as error:
                 value = b"\5" + encode(f"{type(error).__name__}: {error}")
             yield [value for _ in profiles]

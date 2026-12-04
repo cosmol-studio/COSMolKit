@@ -1,5 +1,7 @@
 """Core public results in original atom/bond order, without private serializers."""
+from collections.abc import Callable
 from functools import lru_cache
+from typing import TypeAlias
 
 from rdkit import Chem
 from rdkit.Chem import rdMolHash
@@ -8,7 +10,9 @@ from rdkit.Chem.MolStandardize import rdMolStandardize
 TASKS = {"pains","smiles_read","sanitize","kekulize","add_hs","remove_hs","potential_stereo",
          "distance_matrix","with_bonds_cut","fragments","fragments_with_atom_mapping","largest_fragment","murcko_scaffold","net_scaffold","murcko_decompose",
          "find_brics_bonds","brics_fragment_occurrences","decompose_brics","decompose_recap","find_r_brics_bonds","decompose_r_brics","r_brics_cut_graph",
-         "choose_largest_fragment", "remove_matched_fragments"}
+         "choose_largest_fragment", "remove_matched_fragments", "reionize", "uncharge"}
+
+JsonValue: TypeAlias = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
 
 
 @lru_cache(maxsize=1)
@@ -55,6 +59,28 @@ def state(mol):
               b.GetIsConjugated(),int(b.GetBondDir()),int(b.GetStereo()),list(b.GetStereoAtoms())]
              for b in mol.GetBonds()]]
 
+
+def charge_state(mol: Chem.Mol) -> list[JsonValue]:
+    def cached(read: Callable[[], int]) -> int | None:
+        try:
+            return read()
+        except RuntimeError as error:
+            message = str(error)
+            if "without call to calc" in message or "without preceding call to calc" in message:
+                return None
+            raise
+
+    return [
+        state(mol),
+        [[atom.GetIdx(),
+          cached(lambda: atom.GetValence(Chem.ValenceType.EXPLICIT)),
+          cached(lambda: atom.GetValence(Chem.ValenceType.IMPLICIT)),
+          cached(atom.GetTotalNumHs),
+          cached(atom.GetTotalValence),
+          atom.GetProp("_CIPCode") if atom.HasProp("_CIPCode") else None]
+         for atom in mol.GetAtoms()],
+    ]
+
 def parse(text,task,p):
     options=Chem.SmilesParserParams()
     options.sanitize=p["sanitize"] if task=="smiles_read" else task!="sanitize"
@@ -63,6 +89,13 @@ def parse(text,task,p):
 
 def chemistry(mol,task,p):
     if task=="pains": return pains(mol, p)  # FilterCatalog is readonly.
+    if task == "reionize":
+        return charge_state(rdMolStandardize.Reionizer().reionize(mol))
+    if task == "uncharge":
+        uncharger = rdMolStandardize.Uncharger(
+            p["canonical_order"], p["force"], p["protonation_only"]
+        )
+        return charge_state(uncharger.uncharge(mol))
     if task == "choose_largest_fragment":
         return state(rdMolStandardize.LargestFragmentChooser().choose(mol))
     if task == "remove_matched_fragments":

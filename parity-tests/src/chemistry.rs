@@ -26,6 +26,8 @@ pub const TASKS: &[(&str, &str)] = &[
     ("largest_fragment", "scaffolds"),
     ("choose_largest_fragment", "standardization"),
     ("remove_matched_fragments", "standardization"),
+    ("reionize", "standardization"),
+    ("uncharge", "standardization"),
     ("murcko_scaffold", "scaffolds"),
     ("net_scaffold", "scaffolds"),
     ("murcko_decompose", "scaffolds"),
@@ -33,6 +35,12 @@ pub const TASKS: &[(&str, &str)] = &[
 
 pub fn profiles(task: &str) -> Result<Vec<Json>> {
     Ok(match task {
+        "reionize" => vec![json!({})],
+        "uncharge" => vec![json!({
+            "canonical_order": true,
+            "force": false,
+            "protonation_only": false,
+        })],
         "pains" => [
             json!({"families":["A","B","C"],"add_hs":false,"result":"ordered_rule_first_mapping_v1"}),
             json!({"families":["A","B","C"],"add_hs":true,"result":"ordered_rule_first_mapping_v1"}),
@@ -157,6 +165,59 @@ pub fn state(m: &Molecule) -> Value {
     ])
 }
 
+/// State observable by charge-policy consumers, preserving source atom indices.
+pub(crate) fn charge_state(m: &Molecule) -> Result<Value> {
+    let atoms =
+        (0..m.num_atoms())
+            .map(|index| {
+                let id = cosmolkit::AtomId::new(index);
+                let atom = m.atom(id).ok_or("missing atom at source index")?;
+                let explicit_valence =
+                    match atom.explicit_valence() {
+                        Ok(value) => Value::Int(value as i64),
+                        Err(cosmolkit::ValenceError::ExplicitValenceCacheNotInitialized {
+                            atom,
+                        }) if atom == id => Value::Null,
+                        Err(error) => return Err(error.into()),
+                    };
+                let implicit_hydrogens =
+                    match atom.implicit_hydrogens() {
+                        Ok(value) => Value::Int(value as i64),
+                        Err(cosmolkit::ValenceError::ImplicitValenceCacheNotInitialized {
+                            atom,
+                        }) if atom == id => Value::Null,
+                        Err(error) => return Err(error.into()),
+                    };
+                let total_valence = match atom.total_valence() {
+                    Ok(value) => Value::Int(value as i64),
+                    Err(
+                        cosmolkit::ValenceError::ExplicitValenceCacheNotInitialized { atom }
+                        | cosmolkit::ValenceError::ImplicitValenceCacheNotInitialized { atom },
+                    ) if atom == id => Value::Null,
+                    Err(error) => return Err(error.into()),
+                };
+                let total_hydrogens =
+                    match atom.total_hydrogens() {
+                        Ok(value) => Value::Int(value as i64),
+                        Err(cosmolkit::ValenceError::ImplicitValenceCacheNotInitialized {
+                            atom,
+                        }) if atom == id => Value::Null,
+                        Err(error) => return Err(error.into()),
+                    };
+                Ok(Value::List(vec![
+                    Value::Int(index as i64),
+                    explicit_valence,
+                    implicit_hydrogens,
+                    total_hydrogens,
+                    total_valence,
+                    m.atom_property_string(id, "_CIPCode")?
+                        .map_or(Value::Null, Value::Text),
+                ]))
+            })
+            .collect::<Result<Vec<_>>>()?;
+    Ok(Value::List(vec![state(m), Value::List(atoms)]))
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PainsProfile {
@@ -222,6 +283,14 @@ pub(crate) fn pains(m: &Molecule, profile: &Json) -> Result<Value> {
 pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
     Ok(match task {
         "pains" => pains(m, p)?,
+        "reionize" => charge_state(&m.with_reionized_sites()?)?,
+        "uncharge" => charge_state(&m.with_uncharged_sites_with_params(
+            &cosmolkit::UnchargerParams {
+                canonical_order: flag(p, "canonical_order")?,
+                force: flag(p, "force")?,
+                protonation_only: flag(p, "protonation_only")?,
+            },
+        )?)?,
         "smiles_read" => state(m),
         "sanitize" => state(&m.sanitize()?),
         "kekulize" => state(&m.with_kekulized_bonds_with_params(&kekulize_params(p)?)?),
