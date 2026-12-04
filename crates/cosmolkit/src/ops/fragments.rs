@@ -81,8 +81,12 @@ pub(crate) fn fragments_impl() -> Result<(), OperationError> {
 pub(crate) fn fragments_with_atom_mapping_impl(
     params: &FragmentExtractionParams,
 ) -> Result<Vec<Vec<AtomId>>, OperationError> {
+    let mut topology = std::borrow::Cow::Borrowed(parts.topology()?);
+    parts
+        .derived_cache()?
+        .materialize_atom_valence(&mut topology);
     let fragments = cosmolkit_core::get_molecule_fragments(
-        parts.topology()?,
+        &topology,
         parts.coordinates()?,
         parts.properties()?,
         params.sanitize,

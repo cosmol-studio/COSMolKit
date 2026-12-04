@@ -16,6 +16,12 @@ pub(crate) struct DerivedCacheBlock {
 }
 
 impl DerivedCacheBlock {
+    pub(crate) fn materialize_atom_valence(
+        &self,
+        _topology: &mut std::borrow::Cow<'_, TopologyBlock>,
+    ) {
+    }
+
     pub(crate) fn valid_states(&self) -> DerivedState {
         self.valid
     }
@@ -103,6 +109,7 @@ impl Molecule {
             &mut Arc<TopologyBlock>,
             &mut Arc<CoordinateBlock>,
             &mut Arc<MoleculeProperties>,
+            &mut Arc<DerivedCacheBlock>,
         ) -> R,
     ) -> R {
         let state = Arc::make_mut(&mut self.state);
@@ -110,6 +117,7 @@ impl Molecule {
             &mut state.topology,
             &mut state.coordinates,
             &mut state.properties,
+            &mut state.derived_cache,
         )
     }
 

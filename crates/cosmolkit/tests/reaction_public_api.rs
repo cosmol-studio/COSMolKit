@@ -154,6 +154,30 @@ fn product_groups_initialize_same_reaction_and_keep_sources() {
 }
 
 #[test]
+#[cfg(all(feature = "cap-valence", feature = "cap-standardization"))]
+fn applying_a_deletion_retains_the_surviving_atoms_last_assigned_valence() {
+    let mut ethane = Molecule::from_smiles_with_params(
+        "CC",
+        &SmilesParseParams {
+            sanitize: false,
+            remove_hs: false,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .with_assigned_valence()
+    .unwrap();
+    let mut deletion = Reaction::from_smirks("[C:1]-[C]>>[C:1]").unwrap();
+    assert!(ethane.apply_reaction_(&mut deletion).unwrap());
+
+    let uncharged = ethane.with_uncharged_sites().unwrap();
+    assert_eq!(uncharged.num_atoms(), 1);
+    let carbon = uncharged.atom(AtomId::new(0)).unwrap();
+    assert_eq!(carbon.explicit_valence(), Ok(1));
+    assert_eq!(carbon.implicit_hydrogens(), Ok(3));
+}
+
+#[test]
 fn apply_value_and_inplace_preserve_atomicity_and_source_bool() {
     let mut source = Molecule::from_smiles("C").unwrap();
     let peer = source.clone();

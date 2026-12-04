@@ -30,6 +30,8 @@ pub enum OperationError {
     IndexedGraph(cosmolkit_core::indexed_edits::IndexedGraphError),
     #[cfg(feature = "cap-standardization")]
     FragmentRetention(cosmolkit_core::FullCopyComponentError),
+    #[cfg(feature = "cap-standardization")]
+    ChargeStandardization(crate::ChargePolicyError),
     EmptyFragments,
     #[cfg(feature = "cap-hashing")]
     Scaffold(cosmolkit_core::ScaffoldError),
@@ -224,6 +226,8 @@ impl fmt::Display for OperationError {
             Self::IndexedGraph(error) => error.fmt(formatter),
             #[cfg(feature = "cap-standardization")]
             Self::FragmentRetention(error) => error.fmt(formatter),
+            #[cfg(feature = "cap-standardization")]
+            Self::ChargeStandardization(error) => error.fmt(formatter),
             Self::EmptyFragments => {
                 formatter.write_str("largest_fragment requires at least one atom")
             }
@@ -451,6 +455,8 @@ impl std::error::Error for OperationError {
             Self::IndexedGraph(error) => Some(error),
             #[cfg(feature = "cap-standardization")]
             Self::FragmentRetention(error) => Some(error),
+            #[cfg(feature = "cap-standardization")]
+            Self::ChargeStandardization(error) => Some(error),
             #[cfg(feature = "cap-reaction")]
             Self::ReactionRun(error) => Some(error),
             #[cfg(feature = "cap-reaction")]

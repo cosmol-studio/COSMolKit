@@ -670,14 +670,24 @@ mod original_public_optimization_tests {
         .unwrap()
         .with_assigned_valence()
         .unwrap();
-        for existing in [false, true] {
+        let carbon = cosmolkit_model::SourceAtomValenceFacts {
+            explicit_valence: 1,
+            implicit_valence: 3,
+        };
+        for (existing, stored) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut topology = base.topology_arc_runtime();
+            if stored {
+                for atom in &mut Arc::make_mut(&mut topology).atoms {
+                    atom.set_source_valence_facts(carbon);
+                }
+            }
             let mut props = base.properties().clone();
             props.set_prop("unchanged", "metadata").unwrap();
             if existing {
                 props.set_prop("_MMFFSanitized", "already").unwrap();
             }
             let source = Molecule::from_runtime_parts(
-                base.topology_arc_runtime(),
+                topology,
                 base.coordinates_arc_runtime(),
                 Arc::new(props),
                 base.derived_cache_arc_runtime(),
@@ -735,10 +745,20 @@ mod original_public_optimization_tests {
                     .valid_states()
                     .contains(DerivedState::VALENCE)
             );
-            assert!(Arc::ptr_eq(
-                &source.topology_arc_runtime(),
-                &result.molecule.topology_arc_runtime()
-            ));
+            for atom in &result.molecule.topology().atoms {
+                assert_eq!(atom.source_valence_facts(), carbon);
+            }
+            if stored {
+                assert!(Arc::ptr_eq(
+                    &source.topology_arc_runtime(),
+                    &result.molecule.topology_arc_runtime()
+                ));
+            } else {
+                assert_eq!(
+                    peer.topology().atoms[0].source_valence_facts(),
+                    cosmolkit_model::SourceAtomValenceFacts::UNINITIALIZED
+                );
+            }
             assert!(Arc::ptr_eq(
                 &source.coordinates_arc_runtime(),
                 &result.molecule.coordinates_arc_runtime()

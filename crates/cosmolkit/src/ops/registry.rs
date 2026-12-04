@@ -148,7 +148,7 @@ pub(crate) static REACTION_FEATURE: FeatureSpec = FeatureSpec {
 pub(crate) static STANDARDIZATION_FEATURE: FeatureSpec = FeatureSpec {
     name: "cap-standardization",
     category: "chemistry",
-    docs: "Representative fragment selection and rule-based component removal.",
+    docs: "Fragment selection and removal, competitive reionization, and uncharging.",
 };
 
 molecule_ops! {
@@ -315,6 +315,40 @@ molecule_ops! {
         parity: required_now, parity_profile: "fragment_on_selected_bonds_rdkit",
         invariant_profile: "bond_cut_mapping_attachment_sides_and_cow",
         inplace: true, inplace_method: cut_bonds_,
+    }
+
+    #[cfg(feature = "cap-standardization")]
+    op with_reionized_sites {
+        method: with_reionized_sites,
+        docs: "Apply the built-in charge corrections and competitive reionization to a copy of the whole molecule.",
+        impl_fn: crate::ops::charge::reionize_impl,
+        domain: topology, kind: weak,
+        access: { read: [coordinates], write: [topology, derived_cache] },
+        may_mutate: [topology, derived_cache], auto_remap: [],
+        derived_effects: { recompute: [valence], preserve: [rings, ring_families, coordinates], invalidate: [aromaticity, stereo, drawing, fingerprint], operation_defined: [] },
+        cip_state: preserve, requires_mapping: none,
+        feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
+        parity: required_now, parity_profile: "reionize",
+        invariant_profile: "charge_site_rows_and_source_valence",
+        inplace: true, inplace_method: reionize_,
+        inplace_docs: "Reionize the whole molecule in place. A strict valence error leaves completed atom edits and the reached valence cache on the receiver.",
+    }
+
+    #[cfg(feature = "cap-standardization")]
+    op with_uncharged_sites(params: &crate::UnchargerParams) {
+        method: with_uncharged_sites_with_params,
+        docs: "Return a copy with eligible charges removed according to the supplied policy. The result may remain charged.",
+        impl_fn: crate::ops::charge::uncharge_impl,
+        domain: topology, kind: weak,
+        access: { read: [coordinates], write: [topology, derived_cache] },
+        may_mutate: [topology, derived_cache], auto_remap: [],
+        derived_effects: { recompute: [valence], preserve: [rings, ring_families, coordinates], invalidate: [aromaticity, stereo, drawing, fingerprint], operation_defined: [] },
+        cip_state: preserve, requires_mapping: none,
+        feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
+        parity: required_now, parity_profile: "uncharge",
+        invariant_profile: "charge_site_rows_and_source_valence",
+        default_method: with_uncharged_sites, default_args: [&crate::UnchargerParams::default()],
+        inplace: true, inplace_method: uncharge_with_params_, default_inplace_method: uncharge_,
     }
 
     #[cfg(feature = "cap-standardization")]

@@ -500,6 +500,27 @@ fn io_query_records_require_search_instead_of_lowering_to_concrete_atoms() {
 
 #[cfg(feature = "cap-standardization")]
 #[test]
+fn charge_policy_needs_no_public_parser_or_search_capability() {
+    use cosmolkit::{AtomSpec, Element, MoleculeBuilder, UnchargerParams};
+
+    let mut builder = MoleculeBuilder::new();
+    let sodium = builder
+        .add_atom(AtomSpec::new(Element::from_atomic_number(11).unwrap()).with_no_implicit(true));
+    let chloride = builder
+        .add_atom(AtomSpec::new(Element::from_atomic_number(17).unwrap()).with_formal_charge(-1));
+    let mut molecule = builder.build().unwrap();
+    molecule.reionize_().unwrap();
+    assert_eq!(molecule.atom(sodium).unwrap().formal_charge(), 1);
+    let balanced = molecule.with_uncharged_sites().unwrap();
+    assert_eq!(balanced.atom(chloride).unwrap().formal_charge(), -1);
+    molecule
+        .uncharge_with_params_(&UnchargerParams::new(true, true, true))
+        .unwrap();
+    assert_eq!(molecule.atom(chloride).unwrap().formal_charge(), 0);
+}
+
+#[cfg(feature = "cap-standardization")]
+#[test]
 fn fragment_policy_errors_preserve_the_typed_smiles_cause() {
     use cosmolkit::{FragmentPolicyError, FragmentWriteInputError};
     use std::error::Error;

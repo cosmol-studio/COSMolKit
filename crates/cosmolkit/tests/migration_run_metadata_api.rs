@@ -100,7 +100,11 @@ fn expected_operation_methods() -> Vec<&'static str> {
         ]);
     }
     if cfg!(feature = "cap-standardization") {
-        expected.push("with_retained_fragment_atoms");
+        expected.extend([
+            "with_reionized_sites",
+            "with_uncharged_sites_with_params",
+            "with_retained_fragment_atoms",
+        ]);
     }
     if cfg!(feature = "cap-hashing") {
         expected.extend(["murcko_scaffold", "net_scaffold", "murcko_decompose"]);

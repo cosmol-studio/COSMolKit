@@ -127,6 +127,43 @@ pub(crate) struct DerivedCacheBlock {
 }
 
 impl DerivedCacheBlock {
+    /// A cache-only assignment may be newer than the fields in the shared topology.
+    /// Copy the signed fields before editing or discarding the live row identity.
+    pub(crate) fn materialize_atom_valence(
+        &self,
+        topology: &mut std::borrow::Cow<'_, TopologyBlock>,
+    ) {
+        #[cfg(any(
+            feature = "cap-inchi",
+            feature = "cap-transforms",
+            feature = "cap-valence",
+            feature = "cap-aromaticity",
+            feature = "cap-kekulize",
+            feature = "cap-stereo",
+            feature = "cap-fingerprints",
+            feature = "cap-hydrogens",
+            feature = "cap-smiles",
+            feature = "cap-io",
+            feature = "cap-stereoisomers",
+            feature = "cap-sanitize",
+            feature = "cap-descriptors",
+            feature = "cap-forcefields",
+            feature = "cap-tautomer",
+            feature = "cap-reaction",
+            feature = "cap-hashing",
+            feature = "cap-serialization"
+        ))]
+        if let Some(rows) = self.valence_assignment()
+            && topology
+                .atoms
+                .iter()
+                .any(|a| rows.source_atom_facts(a.id()) != a.source_valence_facts())
+        {
+            rows.store_on_atoms(&mut topology.to_mut().atoms);
+        }
+        let _ = topology;
+    }
+
     fn is_empty(&self) -> bool {
         self.valid == DerivedState::NONE
             && {
@@ -424,6 +461,18 @@ impl DerivedCacheBlock {
         assignment: cosmolkit_core::ValenceAssignment,
     ) {
         self.valence = Some(assignment);
+    }
+
+    /// Move the prepared rows into a detached charge edit. The caller must
+    /// explicitly install and mark the resulting cache or clear its validity.
+    #[cfg(feature = "cap-standardization")]
+    pub(crate) fn take_charge_input_valence(
+        &mut self,
+    ) -> Option<cosmolkit_core::ValenceAssignment> {
+        let initialized = self.valid.contains(DerivedState::VALENCE);
+        let rows = self.valence.take();
+        self.clear(DerivedState::VALENCE);
+        rows.filter(|_| initialized)
     }
 
     #[cfg(any(
@@ -947,6 +996,10 @@ impl MoleculeState {
 /// The model blocks are deliberately private. Algorithms can only receive
 /// detached blocks through an operation context, and only this runtime can
 /// install a validated result back into a live molecule.
+///
+/// Equality compares topology, coordinates, and properties. Topology includes
+/// the valence fields stored on each atom, which can affect later charge-site
+/// selection. The live derived cache is not compared.
 pub struct Molecule {
     state: Arc<MoleculeState>,
     // Private computed descriptor properties; never live topology, coordinate,
@@ -1287,6 +1340,7 @@ impl Molecule {
             &mut Arc<TopologyBlock>,
             &mut Arc<CoordinateBlock>,
             &mut Arc<MoleculeProperties>,
+            &mut Arc<DerivedCacheBlock>,
         ) -> R,
     ) -> R {
         // Detach the state header first: atom views can share the header even
@@ -1296,6 +1350,7 @@ impl Molecule {
             &mut state.topology,
             &mut state.coordinates,
             &mut state.properties,
+            &mut state.derived_cache,
         )
     }
 
@@ -1502,10 +1557,20 @@ impl Molecule {
     #[must_use]
     pub fn to_builder(&self) -> MoleculeBuilder {
         MoleculeBuilder::from_shared_parts(
-            Arc::clone(&self.state.topology),
+            self.detached_topology_arc(),
             Arc::clone(&self.state.coordinates),
             Arc::clone(&self.state.properties),
         )
+    }
+
+    pub(crate) fn detached_topology_arc(&self) -> Arc<TopologyBlock> {
+        let mut topology = std::borrow::Cow::Borrowed(self.topology());
+        self.derived_cache_runtime()
+            .materialize_atom_valence(&mut topology);
+        match topology {
+            std::borrow::Cow::Borrowed(_) => self.topology_arc_runtime(),
+            std::borrow::Cow::Owned(value) => Arc::new(value),
+        }
     }
 
     /// Returns the immutable topology value.
@@ -2181,6 +2246,45 @@ mod ring_live_lifecycle_tests {
 #[cfg(all(test, feature = "cap-valence"))]
 mod valence_cache_tests {
     use super::*;
+
+    #[cfg(all(feature = "cap-smiles", feature = "cap-standardization"))]
+    #[test]
+    fn in_place_charge_edits_reuse_unique_rows_and_detach_shared_rows() {
+        let buffers = |mol: &Molecule| {
+            (
+                mol.topology().atoms.as_ptr(),
+                mol.derived_cache_runtime()
+                    .valence_assignment()
+                    .unwrap()
+                    .explicit_valence
+                    .as_ptr(),
+            )
+        };
+        for shared in [false, true] {
+            for (smiles, reionize, site, from, to) in [
+                ("[Na].CC(=O)O", true, 0, 0, 1),
+                ("CC(=O)[O-]", false, 3, -1, 0),
+            ] {
+                let mut mol = Molecule::from_smiles(smiles).unwrap();
+                let peer = shared.then(|| mol.clone());
+                let (atoms, valences) = buffers(&mol);
+                if reionize {
+                    mol.reionize_().unwrap();
+                } else {
+                    mol.uncharge_().unwrap();
+                }
+
+                let (new_atoms, new_valences) = buffers(&mol);
+                assert_eq!(mol.topology().atoms[site].formal_charge(), to);
+                assert_eq!(atoms != new_atoms, shared);
+                assert_eq!(valences != new_valences, shared);
+                if let Some(peer) = peer {
+                    assert_eq!(peer.topology().atoms[site].formal_charge(), from);
+                    assert_eq!(buffers(&peer), (atoms, valences));
+                }
+            }
+        }
+    }
 
     #[cfg(all(feature = "cap-smiles", feature = "cap-descriptors"))]
     #[test]

@@ -16,6 +16,8 @@ mod cow_tests;
 pub(crate) use cow_tests::ring_aromaticity_probe;
 #[cfg(feature = "cap-alignment")]
 mod alignment;
+#[cfg(feature = "cap-standardization")]
+mod charge;
 #[cfg(feature = "cap-transforms")]
 mod coordinate_input;
 #[cfg(feature = "cap-depict")]
@@ -33,8 +35,6 @@ pub use fragments::{
 };
 #[cfg(feature = "cap-transforms")]
 pub use indexed_edits::{MappedSubgraph, SubgraphMapping};
-#[cfg(feature = "cap-standardization")]
-pub(crate) use runtime::registry::WithRetainedFragmentAtomsAccess;
 #[cfg(feature = "cap-transforms")]
 pub(crate) use runtime::registry::{
     ExtractSubgraphWithParamsAccess, WithAtomReplacedAccess, WithAtomsRenumberedAccess,
@@ -44,6 +44,10 @@ pub(crate) use runtime::registry::{
 pub(crate) use runtime::registry::{
     FragmentsAccess, FragmentsWithAtomMappingWithParamsAccess, LargestFragmentAccess,
     WithBondsCutAccess,
+};
+#[cfg(feature = "cap-standardization")]
+pub(crate) use runtime::registry::{
+    WithReionizedSitesAccess, WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
 };
 #[cfg(feature = "cap-standardization")]
 pub use standardization::FragmentStandardizationError;

@@ -22,6 +22,7 @@ const ACCESS: &[Case] = &[
             "E0599",
             "edit_topology",
             "edit_topology_runtime",
+            "edit_topology_and_cache_runtime",
             "RuntimeWritePermit",
             "private",
         ],
@@ -30,6 +31,7 @@ const ACCESS: &[Case] = &[
         "scoped_cow_narrow",
         &[
             "E0599",
+            "edit_topology_and_cache",
             "checkout_coordinates",
             "checkout_properties",
             "edit_mapped_blocks",

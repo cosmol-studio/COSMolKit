@@ -416,11 +416,13 @@ fn scoped_cow_allowed(
 fn scoped_cow_forbidden(parts: &mut OpParts<'_, PreserveCacheNoneProbeAccess>) {
     let _ = parts.edit_topology(|_| Ok(()), |_, ()| Ok(()));
     let _ = parts.edit_topology_runtime(|_| Ok(()), |_, ()| Ok(()));
+    let _ = parts.edit_topology_and_cache_runtime(|_, _, _| ());
     let _ = crate::ops::RuntimeWritePermit(());
 }
 
 #[cfg(cosmolkit_runtime_privacy_case = "scoped_cow_narrow")]
 fn scoped_cow_narrow(parts: &mut OpParts<'_, super::WithAtomReplacedAccess>) {
+    let _ = parts.edit_topology_and_cache(|_, _, _| ());
     let _ = parts.checkout_coordinates();
     let _ = parts.checkout_properties();
     let _ = parts.edit_mapped_blocks(|_, _, _| Ok(()), |_, _, _, ()| unreachable!());

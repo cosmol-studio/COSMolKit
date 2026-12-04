@@ -85,6 +85,11 @@ With explicit block write access, `recompute` permits updating the named state
 or clearing it when the reproduced source behavior does not leave a
 materialized replacement. It grants no block access by itself.
 
+A fresh assignment can contain retained atom values. For example, charge
+standardization publishes the valence rows left by the source operation,
+including unchanged rows on atoms it did not refresh. Recalculating every
+atom from the final graph would give a different result after a graph edit.
+
 After an operation has touched a block, strict finalization requires every
 declared recompute state to have been updated or cleared through `OpParts`.
 Writing a cache state not declared in `recompute` is a programming error.

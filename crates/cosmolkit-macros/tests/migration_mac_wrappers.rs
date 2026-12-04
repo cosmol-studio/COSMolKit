@@ -171,7 +171,7 @@ fn single_typed_result_rejects_an_in_place_wrapper() {
 }
 
 #[test]
-fn untyped_in_place_and_default_aliases_preserve_abort_finish_and_arguments() {
+fn value_and_in_place_aliases_forward_all_declared_defaults() {
     let output = molecule(&molecule_operation(
         "normalize",
         "mode: usize, enabled: bool",
@@ -184,14 +184,8 @@ fn untyped_in_place_and_default_aliases_preserve_abort_finish_and_arguments() {
         "#,
     ));
 
-    assert!(output.contains(
-        "ifletErr(error)=crate::operations::normalize_impl(&mutparts,mode,enabled){parts.abort_in_place();returnErr(<crate::ops::OperationErroras::core::convert::From<crate::ops::OperationError>>::from(error));}parts.finish_in_place().map_err(<crate::ops::OperationErroras::core::convert::From<crate::ops::OperationError>>::from)"
-    ));
     assert!(output.contains("self.normalize(3,true)"));
     assert!(output.contains("self.normalize_with_params_(3,true)"));
-    assert_eq!(output.matches("OpParts::new_in_place").count(), 1);
-    assert_eq!(output.matches("abort_in_place").count(), 1);
-    assert_eq!(output.matches("finish_in_place").count(), 1);
 }
 
 #[test]

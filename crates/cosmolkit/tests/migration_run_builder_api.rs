@@ -449,14 +449,22 @@ fn construction_has_no_live_operation_multiple_output_cache_or_storage_bypass() 
         );
     }
 
-    let molecule_source = include_str!("../src/molecule.rs");
-    let to_builder = molecule_source
-        .split("pub fn to_builder")
-        .nth(1)
-        .unwrap()
-        .split("pub fn topology")
-        .next()
-        .unwrap();
-    assert!(!to_builder.contains("derived_cache"));
-    assert!(!to_builder.contains("state.clone()"));
+    #[cfg(feature = "cap-valence")]
+    {
+        let mut builder = MoleculeBuilder::new();
+        let carbon = builder.add_atom(AtomSpec::new(Element::C));
+        let source = builder.build().unwrap().with_assigned_valence().unwrap();
+        let rebuilt = source.to_builder().build().unwrap();
+        assert_eq!(source.atom(carbon).unwrap().implicit_hydrogens(), Ok(4));
+        assert!(matches!(
+            rebuilt.atom(carbon).unwrap().implicit_hydrogens(),
+            Err(cosmolkit::ValenceError::ImplicitValenceCacheNotInitialized { .. })
+        ));
+        assert_eq!(
+            rebuilt.topology().atoms[0]
+                .source_valence_facts()
+                .implicit_valence,
+            4
+        );
+    }
 }
