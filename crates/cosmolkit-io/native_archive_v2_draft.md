@@ -5,10 +5,11 @@ retained from the approved draft. Archive 2.0 is a CK-native format, not RDKit
 pickle compatibility; its version is independent of the CK package version.
 
 Archive 2.0 was introduced in COSMolKit 0.5.0 with codec 2 / `ck-storage-v1`.
-COSMolKit 0.6.0 writes codec 3 / `ck-wire-v1`, using
-Müsli 0.1.9. Both codecs remain readable under the same archive-2 envelope
-and schema-1 records. Legacy raw and archive 1.x inputs still use their
-existing reader branches.
+COSMolKit 0.6.0 introduced codec 3 / `ck-wire-v1` at molecule schema 1.
+New archives use codec 3 and molecule schema 2 to preserve atom valence
+across graph edits. Readers that support only schema 1 reject them. The
+current reader accepts schema 1 with either codec and still reads legacy
+raw and archive 1.x inputs.
 
 ## 1. Goals and public API
 
@@ -50,8 +51,9 @@ block: u16 id + u16 schema + u8 flags + u8 codec + u32 payload length + payload
 ```
 
 IDs 1 (metadata), 2 (molecule), and 3 (derived) occur exactly once and are all
-required (`flags = 1`), schema 1, codec 3 in new writes. Codec-2 files remain
-readable; all three required blocks must use the same codec and agree with
+required (`flags = 1`). New writes use schemas 1, 2 and 1 respectively, all
+with codec 3. Codec-2 files remain readable. All three required blocks must
+use the same codec and agree with
 the metadata's codec contract. No raw or canonical companion is
 written. Unknown optional blocks are skipped by length without decoding their
 payloads. Unknown required blocks, duplicate IDs, missing required blocks,
@@ -74,11 +76,8 @@ must agree with their respective block headers. The producer package version
 is informational.
 
 Metadata, molecule and derived blocks have independent schema constants and
-dispatch on `(block ID, block schema)`. All three start at 1; equality of these
-initial values does not couple their future evolution. For example, a future
-`metadata = 1, molecule = 2, derived = 1` requires a molecule-schema-2 reader,
-not new readers for the other two blocks. Both supported codecs currently use
-schema 1; switching the encoding does not change field meanings or schemas.
+dispatch on `(block ID, block schema)`. Molecule schema 2 requires codec 3;
+it changes neither the metadata nor the derived schema.
 
 | Version or identifier | Controls | Does not control |
 |---|---|---|
@@ -166,7 +165,7 @@ reader solely because old files lack that field:
 
 ```rust
 // Illustrative wire field, not a production type declaration.
-#[musli(Binary, name = 20)]
+#[musli(Binary, name = 99)]
 #[musli(default)]
 annotation: Option<String>,
 ```
@@ -204,6 +203,44 @@ Optional envelope blocks remain skippable by length independently of codec.
 
 ## 5. Changes requiring explicit versioned decoding/migration
 
+### Atom valence in molecule schema 2
+
+Every atom stores its signed explicit and implicit valence fields as a pair
+in field 20, even when one or both have never been calculated. These fields
+affect subsequent chemistry, so a reader that cannot preserve them must
+reject the molecule block. The derived valence table and its validity bit
+remain independent: reading schema 2 never uses the table to fill in or
+replace an atom field.
+
+A schema-1 atom that carries field 20 retains the stored pair. For an atom
+without it, the reader recovers the signed bytes from a stored valence table
+marked valid. Archives 1.0–1.2 use table presence for validity. This is the
+projection used by the historical getters
+[`cached_explicit_valence`](../cosmolkit-core/src/valence.rs) and
+[`implicit_hydrogen_count_from_cache`](../cosmolkit-core/src/hcount.rs):
+for example, an explicit row of 300 yields the atom field 44. The table
+retains 300, including when it represents a newer calculation than field 20.
+
+One legacy getter value is ambiguous: when an atom forbids implicit H, its
+reported count is zero whether or not implicit valence was calculated. For a
+valid table with that zero, the reader restores the atom's separately stored
+implicit field into the live row, or uses −1 (uninitialized) if the atom had
+no stored pair. The getter still reports zero, but a later graph edit no
+longer treats the getter's zero as a calculation. Invalid tables are not used
+or altered. If neither a stored pair nor a valid table exists, the atom stays
+uninitialized. Raw 4 and archive 1.3 already carry independent fields and do
+not use this migration.
+
+The same-version molecule transfer uses the current molecule schema but does
+not carry the derived block. After the complete package version, its header
+contains a little-endian 32-bit layout tag (`0x80000002` for molecule schema
+2), then the payload length. The old layout puts the length where the tag now
+sits. No valid length can equal the tag under the 256 MiB limit. Both readers
+therefore reject the other layout, even when the package versions match.
+A different package version still returns `VersionMismatch` before checking
+the layout or decoding molecular state. Transfer bytes are not a persistent
+archive and have no migration path.
+
 ### RDL state in COSMolKit 0.6.0
 
 The derived block remains schema 1. Ring records add defaultable fields 11
@@ -235,8 +272,7 @@ unknown-field limitation. No global equality rule is relaxed.
 ### Versioned changes
 
 These rules govern changes to field types and meanings, separately from codec
-dispatch. The current implementation supports codec 2 and 3 at block schema 1;
-it does not introduce other block schema readers speculatively.
+dispatch.
 
 | Change | Required handling |
 |---|---|
@@ -280,8 +316,8 @@ Version dispatch is outside the archive-2 Müsli schema. The existing 1.x/raw
 branch retains its own reader; archive-2 records do not decode legacy payloads,
 emulate legacy layouts, or add fields for legacy encoding compatibility.
 
-Retain reading of previously supported, valid standalone raw 1/2/3 and
-sectioned archive 1.0/1.1/1.2, including the supported canonical section
+Retain reading of previously supported, valid standalone raw 1/2/3/4 and
+sectioned archive 1.0/1.1/1.2/1.3, including the supported canonical section
 versions. They are legacy inputs, not new-write targets. Preserve their actual
 wire definitions, version-specific interpretation, integrity checks and
 validation; use the actual legacy version when checking a legacy companion.
@@ -290,7 +326,7 @@ validation; use the actual legacy version when checking a legacy companion.
 from_binary(bytes)
     -> recognize standalone legacy raw or archive header
     -> legacy: old block decoding + explicit conversion
-    -> archive 2.0: Müsli 0.1.9 block decoding + explicit model conversion
+    -> archive 2.0: Müsli block decoding + explicit versioned model conversion
     -> validated detached values
     -> checked Molecule construction
 ```
@@ -364,8 +400,8 @@ reading untrusted uploads or internet data. This does not change legacy readers.
   conformer IDs/order, floating-point bits, cache payloads/extents/validity.
 - Exercise wire unknown-field skipping in every block, including nested values,
   loss of skipped fields on reserialization, and malformed unknown values.
-- Exercise defaultable fields absent from schema-1 payloads. Add type/meaning
-  migration comparisons when a future schema is actually introduced.
+- Exercise defaultable fields absent from schema-1 payloads, recovery from
+  eligible legacy valence rows, and rejection of new data by schema-1 readers.
 - Reject malformed/truncated payloads, duplicate blocks,
   unknown required blocks, invalid cross-block references and resource-limit
   violations; check trailing-byte handling explicitly.

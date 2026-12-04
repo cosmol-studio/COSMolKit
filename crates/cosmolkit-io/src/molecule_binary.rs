@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 mod native_state_v2;
-use cosmolkit_model::PropertyText;
+use cosmolkit_model::{PropertyText, SourceAtomValenceFacts};
 
 use serde::{Deserialize, Serialize};
 
@@ -1253,7 +1253,30 @@ fn decode_sectioned_archive(data: &[u8]) -> Result<BinaryRecord, PickleError> {
         }
     }
     molecule.validate()?;
+    // Raw 1..3 have no atom valence fields. Archives 1.0..1.2 used payload presence for
+    // valence validity; raw4/canonical3 already restored their own fields above.
+    if let Some(valence) = &mut molecule.derived.valence {
+        for atom in &mut molecule.topology.atoms {
+            restore_legacy_valence_row(atom, false, valence);
+        }
+    }
     Ok(molecule)
+}
+
+fn restore_legacy_valence_row(
+    atom: &mut Atom,
+    has_atom_fields: bool,
+    rows: &mut ValenceAssignment,
+) {
+    // The old getter projection can hide an independently stored value,
+    // including -1, behind zero. A later edit materializes the live row.
+    let implicit = &mut rows.implicit_hydrogens[atom.id().index()];
+    if atom.no_implicit() && *implicit == 0 {
+        *implicit = i32::from(atom.source_valence_facts().implicit_valence);
+    }
+    if !has_atom_fields {
+        atom.set_source_valence_facts(rows.source_atom_facts(atom.id()));
+    }
 }
 
 // ──────────────────────────────────────────────
@@ -2057,8 +2080,8 @@ fn write_stereo_group(w: &mut PickleWriter, sg: &StereoGroup) {
 /// - Molecule state: atoms, bonds, coordinates, groups, and properties
 /// - Derived chemistry state: rings, valence, aromaticity, and stereo validity
 ///
-/// Archive 2.0 stores the complete molecule once, using Müsli storage, with a
-/// separate derived-state block. Legacy raw 1..3 and archives 1.0..1.2 remain
+/// Archive 2.0 stores the complete molecule once, using Müsli wire, with a
+/// separate derived-state block. Legacy raw 1..4 and archives 1.0..1.3 remain
 /// readable through `decode_molecule_binary`.
 ///
 /// # Errors
@@ -4072,6 +4095,58 @@ mod tests {
         let data = encode_v1_0_sectioned_archive(&mol);
         let mol2 = decode_molecule_binary(&data).unwrap();
         assert_record_equal(&mol, &mol2, "v1.0 sectioned archive decode failed");
+    }
+
+    #[test]
+    fn legacy12_recovers_atom_fields_from_presence_only_valence_rows() {
+        let mut original = build_simple_methane();
+        original.derived.valence = Some(ValenceAssignment {
+            explicit_valence: vec![4, 1, 1, 1, 1],
+            implicit_hydrogens: vec![0; 5],
+        });
+        let old = fixture_encode_legacy12(&original).unwrap();
+        let restored = decode_molecule_binary(&old).unwrap();
+        assert_eq!(
+            restored.topology.atoms[0]
+                .source_valence_facts()
+                .explicit_valence,
+            4
+        );
+        assert_eq!(restored.derived.valence, original.derived.valence);
+        let upgraded = decode_molecule_binary(&fixture_encode(&restored).unwrap()).unwrap();
+        assert_eq!(upgraded.topology, restored.topology);
+        assert_eq!(upgraded.derived.valence, restored.derived.valence);
+    }
+
+    #[test]
+    fn raw4_and_archive13_keep_independent_atom_fields_and_check_companions() {
+        let mut original = build_simple_methane();
+        original.topology.atoms[0].set_source_valence_facts(SourceAtomValenceFacts {
+            explicit_valence: -1,
+            implicit_valence: 2,
+        });
+        original.derived.valence = Some(ValenceAssignment {
+            explicit_valence: vec![4, 1, 1, 1, 1],
+            implicit_hydrogens: vec![0; 5],
+        });
+        let native = native_state_v2::encode_record(&original).unwrap();
+        let raw = [&[4], native.as_slice()].concat();
+        let derived = encode_derived_state(&fixture_input(&original)).unwrap();
+        let archive =
+            encode_sectioned_archive(raw.clone(), derived.clone(), native.clone()).unwrap();
+        for bytes in [&raw, &archive] {
+            let restored = decode_molecule_binary(bytes).unwrap();
+            assert_eq!(restored.topology, original.topology);
+            assert_eq!(restored.derived.valence, original.derived.valence);
+        }
+
+        let mut conflicting = derived;
+        conflicting[7] = 3; // Change only the derived companion's first explicit value.
+        let invalid = encode_sectioned_archive(raw, conflicting, native).unwrap();
+        assert!(
+            matches!(decode_molecule_binary(&invalid), Err(PickleError::InvalidArchive(message))
+            if message.contains("derived1 companion"))
+        );
     }
 
     #[test]

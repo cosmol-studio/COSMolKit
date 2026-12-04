@@ -29,7 +29,8 @@ const CODEC_CONTRACT: &str = "ck-wire-v1";
 const STORAGE_CODEC: u8 = 2;
 const STORAGE_CODEC_CONTRACT: &str = "ck-storage-v1";
 const METADATA_SCHEMA: u16 = 1;
-const MOLECULE_SCHEMA: u16 = 1;
+const LEGACY_MOLECULE_SCHEMA: u16 = 1;
+const MOLECULE_SCHEMA: u16 = 2;
 const DERIVED_SCHEMA: u16 = 1;
 const MAX_ARCHIVE_BYTES: usize = 256 * 1024 * 1024;
 const MAX_ROWS: usize = 1_000_000;
@@ -772,6 +773,8 @@ struct AtomRecord {
     pdb: Option<PdbInfo>,
     #[musli(Binary, name = 19)]
     attachment_order: Option<Vec<Attachment>>,
+    #[musli(Binary, name = 20, default, skip_encoding_if = Option::is_none)]
+    source_valence: Option<[i8; 2]>,
 }
 #[derive(Debug, Clone, Encode, Decode)]
 #[musli(Binary, name(type = u32))]
@@ -1506,6 +1509,7 @@ impl PdbInfo {
 }
 impl From<&Atom> for AtomRecord {
     fn from(a: &Atom) -> Self {
+        let facts = a.source_valence_facts();
         Self {
             atomic_number: a.atomic_number(),
             formal_charge: a.formal_charge(),
@@ -1523,6 +1527,7 @@ impl From<&Atom> for AtomRecord {
             implicit_hydrogen: a.implicit_hydrogen(),
             explicit_hydrogens: a.explicit_hydrogens(),
             tracked_isotopes: a.tracked_isotopic_hydrogens().to_vec(),
+            source_valence: Some([facts.explicit_valence, facts.implicit_valence]),
             properties: props(ordered_atom_properties(a)),
             temporary_flags: a.temporary_flags(),
             pdb: a.pdb_residue_info().map(Into::into),
@@ -1540,7 +1545,12 @@ impl From<&Atom> for AtomRecord {
     }
 }
 impl AtomRecord {
-    fn into_model(self, id: usize) -> Result<Atom, PickleError> {
+    fn into_model(
+        self,
+        id: usize,
+        schema: u16,
+        valid_valence: Option<&mut ValenceAssignment>,
+    ) -> Result<Atom, PickleError> {
         let element = Element::from_atomic_number(self.atomic_number).ok_or(
             PickleError::InvalidEnumValue {
                 value: self.atomic_number,
@@ -1599,6 +1609,21 @@ impl AtomRecord {
             .map_err(invalid)?;
         }
         let mut a = Atom::from_spec(AtomId::new(id), a);
+        if let Some([explicit_valence, implicit_valence]) = self.source_valence {
+            a.set_source_valence_facts(SourceAtomValenceFacts {
+                explicit_valence,
+                implicit_valence,
+            });
+        } else if schema != LEGACY_MOLECULE_SCHEMA {
+            return Err(PickleError::InvalidArchive(
+                "missing atom source valence".into(),
+            ));
+        }
+        if schema == LEGACY_MOLECULE_SCHEMA
+            && let Some(rows) = valid_valence
+        {
+            restore_legacy_valence_row(&mut a, self.source_valence.is_some(), rows);
+        }
         a.set_temporary_flags(self.temporary_flags);
         Ok(a)
     }
@@ -2042,18 +2067,34 @@ impl MoleculeState {
                 .collect(),
         })
     }
-    fn into_record(self, derived: DerivedState) -> Result<BinaryRecord, PickleError> {
+    fn into_record(self, schema: u16, derived: DerivedState) -> Result<BinaryRecord, PickleError> {
         if self.atoms.len() > MAX_ROWS {
             return Err(PickleError::TooManyAtoms(self.atoms.len()));
         }
         if self.bonds.len() > MAX_ROWS {
             return Err(PickleError::TooManyBonds(self.bonds.len()));
         }
+        let atom_count = self.atoms.len();
+        let mut valence = derived
+            .valence
+            .map(|v| {
+                if v.explicit.len() != atom_count || v.implicit.len() != atom_count {
+                    return Err(PickleError::InvalidArchive(
+                        "valence cache row count differs from topology".into(),
+                    ));
+                }
+                Ok(ValenceAssignment {
+                    explicit_valence: v.explicit,
+                    implicit_hydrogens: v.implicit,
+                })
+            })
+            .transpose()?;
+        let mut valid_valence = valence.as_mut().filter(|_| derived.valid_bits & 4 != 0);
         let atoms = self
             .atoms
             .into_iter()
             .enumerate()
-            .map(|(i, a)| a.into_model(i))
+            .map(|(i, a)| a.into_model(i, schema, valid_valence.as_deref_mut()))
             .collect::<Result<Vec<_>, _>>()?;
         let bonds = self
             .bonds
@@ -2081,7 +2122,6 @@ impl MoleculeState {
             .collect::<Result<_, PickleError>>()?;
         let topology =
             TopologyBlock::try_from_parts(atoms, bonds, sgroups, stereo_groups).map_err(invalid)?;
-        let atom_count = topology.atoms.len();
         let mut two = Vec::new();
         let mut three = Vec::new();
         for c in self.conformers_2d {
@@ -2172,20 +2212,6 @@ impl MoleculeState {
         let ring_families = derived
             .ring_families
             .map(|r| r.into_model(atom_count, topology.bonds.len()))
-            .transpose()?;
-        let valence = derived
-            .valence
-            .map(|v| {
-                if v.explicit.len() != atom_count || v.implicit.len() != atom_count {
-                    return Err(PickleError::InvalidArchive(
-                        "valence cache row count differs from topology".into(),
-                    ));
-                }
-                Ok(ValenceAssignment {
-                    explicit_valence: v.explicit,
-                    implicit_hydrogens: v.implicit,
-                })
-            })
             .transpose()?;
         let record = BinaryRecord {
             topology,
@@ -2327,11 +2353,13 @@ pub(super) fn decode(data: &[u8]) -> Result<BinaryRecord, PickleError> {
             (SECTION_MANIFEST, METADATA_SCHEMA) => {
                 metadata = Some(decode_payload::<Metadata>(section.payload, section.codec)?)
             }
-            (SECTION_MOLECULE_STATE, MOLECULE_SCHEMA) => {
-                molecule = Some(decode_payload::<MoleculeState>(
-                    section.payload,
-                    section.codec,
-                )?)
+            (SECTION_MOLECULE_STATE, LEGACY_MOLECULE_SCHEMA | MOLECULE_SCHEMA)
+                if section.version == LEGACY_MOLECULE_SCHEMA || section.codec == CODEC =>
+            {
+                molecule = Some((
+                    section.version,
+                    decode_payload::<MoleculeState>(section.payload, section.codec)?,
+                ))
             }
             (SECTION_DERIVED_STATE, DERIVED_SCHEMA) => {
                 derived = Some(decode_payload::<DerivedState>(
@@ -2345,22 +2373,25 @@ pub(super) fn decode(data: &[u8]) -> Result<BinaryRecord, PickleError> {
         }
     }
     let metadata = metadata.ok_or(PickleError::MissingRequiredSection(SECTION_MANIFEST))?;
+    let (schema, molecule) =
+        molecule.ok_or(PickleError::MissingRequiredSection(SECTION_MOLECULE_STATE))?;
     let expected_contract = if codec == Some(STORAGE_CODEC) {
         STORAGE_CODEC_CONTRACT
     } else {
         CODEC_CONTRACT
     };
     if metadata.codec_contract != expected_contract
-        || metadata.molecule_schema != MOLECULE_SCHEMA
+        || metadata.molecule_schema != schema
         || metadata.derived_schema != DERIVED_SCHEMA
     {
         return Err(PickleError::InvalidArchive(
             "archive 2 metadata disagrees with block contract".into(),
         ));
     }
-    molecule
-        .ok_or(PickleError::MissingRequiredSection(SECTION_MOLECULE_STATE))?
-        .into_record(derived.ok_or(PickleError::MissingRequiredSection(SECTION_DERIVED_STATE))?)
+    molecule.into_record(
+        schema,
+        derived.ok_or(PickleError::MissingRequiredSection(SECTION_DERIVED_STATE))?,
+    )
 }
 fn decode_payload<'de, T: Decode<'de, Binary, musli::alloc::Global>>(
     data: &'de [u8],
@@ -2737,20 +2768,24 @@ mod tests {
 
     #[test]
     fn archive20_has_exactly_one_molecule_and_no_raw_or_canonical_companion() {
-        let r = fixture();
+        let mut r = fixture();
+        r.topology.atoms[0].set_source_valence_facts(SourceAtomValenceFacts {
+            explicit_valence: 2,
+            implicit_valence: -1,
+        });
         let data = encode_molecule_binary(&input(&r)).unwrap();
         assert_eq!(&data[..12], b"COSMOL\0\0\x02\0\0\0");
         let (major, minor, sections) = read_archive_envelope(&data, MAGIC).unwrap();
         assert_eq!((major, minor), (2, 0));
         assert_eq!(sections.iter().map(|s| s.id).collect::<Vec<_>>(), [1, 2, 3]);
-        assert!(
-            sections
-                .iter()
-                .all(|s| s.version == 1 && s.codec == 3 && s.is_required())
+        assert_eq!(
+            sections.iter().map(|s| s.version).collect::<Vec<_>>(),
+            [1, 2, 1]
         );
+        assert!(sections.iter().all(|s| s.codec == 3 && s.is_required()));
         let metadata: Metadata = decode_payload(sections[0].payload, CODEC).unwrap();
         assert_eq!(metadata.codec_contract, "ck-wire-v1");
-        assert_eq!((metadata.molecule_schema, metadata.derived_schema), (1, 1));
+        assert_eq!((metadata.molecule_schema, metadata.derived_schema), (2, 1));
         let restored = decode_molecule_binary(&data).unwrap();
         assert_eq!(restored.topology, r.topology);
         assert_eq!(encode_molecule_binary(&input(&restored)).unwrap(), data);
@@ -2784,7 +2819,8 @@ mod tests {
         ] {
             let mut unsupported = sections.clone();
             let block = unsupported.iter_mut().find(|s| s.id == id).unwrap();
-            block.version = 2;
+            block.version += 1;
+            let version = block.version;
             block.payload = b"\xff";
             // An unsupported schema is identified before decoding its payload;
             // the other two block schemas remain at their own current versions.
@@ -2792,14 +2828,14 @@ mod tests {
                 decode(&pack(&unsupported)).unwrap_err(),
                 PickleError::UnsupportedSectionVersion {
                     section: id,
-                    version: 2
+                    version
                 }
             );
         }
         for which in 0..3 {
             let mut metadata: Metadata = decode_payload(sections[0].payload, CODEC).unwrap();
             match which {
-                0 => metadata.molecule_schema = 2,
+                0 => metadata.molecule_schema = 1,
                 1 => metadata.derived_schema = 2,
                 _ => metadata.codec_contract = "unknown-ck-codec".into(),
             }
@@ -2815,6 +2851,108 @@ mod tests {
                 )
             );
         }
+    }
+
+    #[test]
+    fn archive20_legacy_valence_migrates_only_recoverable_fields() {
+        let mut record = fixture();
+        record.topology.atoms[1].set_no_implicit(true);
+        let input = input(&record);
+        let current = encode_molecule_binary(&input).unwrap();
+        let (_, _, mut sections) = read_archive_envelope(&current, MAGIC).unwrap();
+        sections[1].version = 1;
+        let mut metadata: Metadata = decode_payload(sections[0].payload, CODEC).unwrap();
+        metadata.molecule_schema = 1;
+        let metadata = musli::wire::to_vec(&metadata).unwrap();
+        sections[0].payload = &metadata;
+        let mut molecule = MoleculeState::from_input(&input).unwrap();
+        for atom in &mut molecule.atoms {
+            atom.source_valence = None;
+        }
+        let bytes = musli::wire::to_vec(&molecule).unwrap();
+        sections[1].payload = &bytes;
+        let historical = pack(&sections);
+
+        for (bits, explicit, first, second) in [
+            (4, 2, [2, 1], [3, -1]),
+            (4, 300, [44, 1], [3, -1]),
+            (4, 128, [-128, 1], [3, -1]),
+            (0, 2, [-1, -1], [-1, -1]),
+        ] {
+            let derived = DerivedState {
+                valid_bits: bits,
+                rings: None,
+                ring_families: None,
+                valence: Some(ValenceRecord {
+                    explicit: vec![explicit, 3],
+                    implicit: vec![1, 0],
+                }),
+            };
+            let with_cache = replace(&historical, 3, &musli::wire::to_vec(&derived).unwrap());
+            let restored = decode(&with_cache).unwrap();
+            for (atom, expected) in restored.topology.atoms.iter().zip([first, second]) {
+                let facts = atom.source_valence_facts();
+                assert_eq!([facts.explicit_valence, facts.implicit_valence], expected);
+            }
+            assert_eq!(restored.derived.valid_bits, Some(bits));
+            let cache = restored.derived.valence.unwrap();
+            assert_eq!(cache.explicit_valence, [explicit, 3]);
+            assert_eq!(
+                cache.implicit_hydrogens,
+                [1, if bits == 4 { -1 } else { 0 }]
+            );
+
+            // Some schema-1 wire files already contained independent atom fields.
+            let partial = mutate_molecule(&with_cache, |m| {
+                m.atoms[0].source_valence = Some([-1, 2]);
+                m.atoms[1].source_valence = Some([1, 5]);
+            });
+            let restored = decode(&partial).unwrap();
+            assert_eq!(
+                restored.topology.atoms[0].source_valence_facts(),
+                SourceAtomValenceFacts {
+                    explicit_valence: -1,
+                    implicit_valence: 2
+                }
+            );
+            assert_eq!(
+                restored.topology.atoms[1]
+                    .source_valence_facts()
+                    .explicit_valence,
+                1
+            );
+            let cache = restored.derived.valence.unwrap();
+            assert_eq!(cache.explicit_valence, [explicit, 3]);
+            assert_eq!(cache.implicit_hydrogens, [1, if bits == 4 { 5 } else { 0 }]);
+
+            // An uninitialized modern atom is independent of even a valid cache row.
+            let current_with_cache = replace(&current, 3, &musli::wire::to_vec(&derived).unwrap());
+            let restored = decode(&current_with_cache).unwrap();
+            assert_eq!(restored.topology, record.topology);
+            assert_eq!(restored.derived.valence.unwrap().implicit_hydrogens, [1, 0]);
+        }
+        assert_eq!(decode(&historical).unwrap().topology, record.topology);
+        assert!(decode(&mutate_molecule(&current, |m| m.atoms[0].source_valence = None)).is_err());
+    }
+
+    #[test]
+    fn transfer_rejects_the_previous_layout_even_for_the_same_package_version() {
+        let mut old = b"CKMOLTX1".to_vec();
+        let version = env!("CARGO_PKG_VERSION");
+        write_u16_le(&mut old, version.len() as u16);
+        old.extend_from_slice(version.as_bytes());
+        // Length and payload from the 0.6.5 transfer of an empty molecule.
+        old.extend_from_slice(b"\x19\0\0\0\x98\xc0\x80\xc1\x80\xc2\x80\xc3\x80\xc4\x80\xc5\x80\xc6\x80\xc7\x80\xc8\x80\xc9\x80\xca\x80\xcb\x80");
+        assert!(matches!(
+            decode_molecule_transfer(&old),
+            Err(MoleculeTransferError::Codec(_))
+        ));
+        old[10] = b'9';
+        old.truncate(10 + env!("CARGO_PKG_VERSION").len());
+        assert!(matches!(
+            decode_molecule_transfer(&old),
+            Err(MoleculeTransferError::VersionMismatch { .. })
+        ));
     }
 
     #[test]
@@ -2884,7 +3022,7 @@ mod tests {
                 let mut bad = sections.clone();
                 let s = bad.iter_mut().find(|s| s.id == id).unwrap();
                 match which {
-                    0 => s.version = 2,
+                    0 => s.version += 1,
                     1 => s.codec = 1,
                     _ => s.flags = 0,
                 }
@@ -2995,6 +3133,15 @@ mod tests {
             },
         ];
         let old_bytes = pack(&sections);
+        let mut unsupported = sections;
+        unsupported[1].version = 2;
+        assert_eq!(
+            decode(&pack(&unsupported)).unwrap_err(),
+            PickleError::UnsupportedSectionVersion {
+                section: 2,
+                version: 2
+            }
+        );
         let restored = decode_molecule_binary(&old_bytes).unwrap();
         assert_eq!(restored.topology, TopologyBlock::default());
         assert_eq!(restored.coordinates, CoordinateBlock::default());
@@ -3234,7 +3381,7 @@ mod tests {
         }
         let mut metadata: Metadata =
             decode_payload(sections.iter().find(|s| s.id == 1).unwrap().payload, CODEC).unwrap();
-        metadata.molecule_schema = 2;
+        metadata.molecule_schema = 1;
         assert!(decode(&replace(&data, 1, &musli::wire::to_vec(&metadata).unwrap())).is_err());
     }
 
