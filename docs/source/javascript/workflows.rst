@@ -530,6 +530,34 @@ one orientation and still raise an error when another orientation tests ring
 membership. Pass ``{prepareRingInfo: true}`` as the second argument to
 ``fromRules()`` to prepare ring information without sanitizing the molecule.
 
+Reionize or neutralize charged sites
+------------------------------------
+
+``withReionizedSites()`` applies charge corrections and redistributes protons
+using ordered acid/base rules across the whole molecule. To neutralize eligible
+sites instead, use ``withUnchargedSites()``. With one sodium ion and one acetate,
+the default policy leaves acetate charged; ``withUnchargedSites({force: true})``
+protonates it. With two sodium ions and one acetate, the default policy also
+protonates acetate: it acts when the number of eligible anions minus the
+reserved positive charge is nonzero, even if negative. Both methods return
+new molecules and retain every component.
+
+Pass an options object or a reusable ``UnchargerParams``. Set
+``protonationOnly: true`` to exclude hydride exchange, or
+``canonicalOrder: false`` to use match order within each anion group. Non-acidic
+anions are considered before acidic ones in either ordering. The initial site
+searches in both operations collect at most 1,000 matches per rule.
+
+Both operations retain existing CIP labels. For example, neutralizing
+``[O-]C[C@H](O)CO`` gives the central carbon two identical substituents, but
+its stored S label remains. Reassess stereochemistry before using these labels
+as descriptors of the product.
+
+The in-place methods are ``reionize_()`` and ``uncharge_()``. If either method
+fails to read an atom's valence, or reionization fails a strict valence check,
+the receiver keeps the atom edits and valence values computed before the error.
+The value-returning methods leave their source intact.
+
 BRICS and RECAP decomposition
 -----------------------------
 

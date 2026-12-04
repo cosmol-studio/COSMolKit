@@ -1,6 +1,6 @@
-//! Bindings for MolStandardize component selection and removal.
+//! Bindings for MolStandardize fragment and charge policies.
 use crate::standardization_errors::{FragmentPolicyError, FragmentStandardizationError};
-use crate::{Molecule, input};
+use crate::{Molecule, input, operation_errors::OperationError};
 use cosmolkit as ck;
 use serde::Deserialize;
 use tsify::{Ts, Tsify};
@@ -12,6 +12,9 @@ ck::__ck_configuration_LargestFragmentChooser!(
     {},
     { LargestFragmentChooser }
 );
+ck::__ck_configuration_UnchargerParams!(crate::project_parameters, ck::UnchargerParams, {}, {
+    UnchargerParams
+});
 
 /// Reusable ordered catalog for removing whole components of a molecule.
 #[wasm_bindgen]
@@ -206,5 +209,60 @@ impl Molecule {
                 .remove_matched_fragments_(policy)
                 .map_err(FragmentStandardizationError::from_rust)
         })
+    }
+
+    /// Return a copy after reionizing charge sites with the default policy.
+    /// This operation does not guarantee a neutral molecule.
+    #[wasm_bindgen(js_name = withReionizedSites)]
+    pub fn with_reionized_sites(&self) -> Result<Molecule, JsValue> {
+        self.0
+            .with_reionized_sites()
+            .map(Molecule)
+            .map_err(OperationError::from_rust)
+    }
+
+    /// Reionize in place. A strict valence failure retains the atom edits reached.
+    #[wasm_bindgen(js_name = reionize_)]
+    pub fn reionize_(&mut self) -> Result<(), JsValue> {
+        self.0.reionize_().map_err(OperationError::from_rust)
+    }
+
+    /// Neutralize eligible sites on a copy using the default or supplied policy.
+    #[wasm_bindgen(js_name = withUnchargedSites)]
+    pub fn with_uncharged_sites(
+        &self,
+        params: Option<UnchargerParamsInput>,
+    ) -> Result<Molecule, JsValue> {
+        UnchargerParams::with_input(params.as_ref(), |policy| {
+            self.0
+                .with_uncharged_sites_with_params(policy)
+                .map(Molecule)
+                .map_err(OperationError::from_rust)
+        })
+    }
+
+    /// Neutralize eligible sites on a copy using the supplied policy.
+    #[wasm_bindgen(js_name = withUnchargedSitesWithParams)]
+    pub fn with_uncharged_sites_with_params(
+        &self,
+        params: UnchargerParamsInput,
+    ) -> Result<Molecule, JsValue> {
+        self.with_uncharged_sites(Some(params))
+    }
+
+    /// Neutralize eligible sites in place using the default or supplied policy.
+    #[wasm_bindgen(js_name = uncharge_)]
+    pub fn uncharge_(&mut self, params: Option<UnchargerParamsInput>) -> Result<(), JsValue> {
+        UnchargerParams::with_input(params.as_ref(), |policy| {
+            self.0
+                .uncharge_with_params_(policy)
+                .map_err(OperationError::from_rust)
+        })
+    }
+
+    /// Neutralize eligible sites in place using the supplied policy.
+    #[wasm_bindgen(js_name = unchargeWithParams_)]
+    pub fn uncharge_with_params_(&mut self, params: UnchargerParamsInput) -> Result<(), JsValue> {
+        self.uncharge_(Some(params))
     }
 }

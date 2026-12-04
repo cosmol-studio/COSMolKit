@@ -31,6 +31,7 @@ use crate::sanitize_support_errors::AromaticityError;
 use crate::scaffold_errors::ScaffoldError;
 use crate::smiles_parse_errors::SmilesParseError;
 use crate::smiles_stereo_errors::SmilesStereoError;
+use crate::standardization::ChargePolicyError;
 use crate::stereo_errors::StereoError;
 use crate::tautomer_errors::TautomerRunError;
 use crate::topology_edit_errors::TopologyEditError;
@@ -46,7 +47,9 @@ type OperationSource = Source<
     >,
     LegacyOperationSource,
 >;
-type LegacyOperationSource=Source<crate::error_framework::ErrorObject<BondCutError>,Source<crate::error_framework::ErrorObject<MoleculeFragmentsError>,Source<crate::error_framework::ErrorObject<ScaffoldError>,Source<crate::error_framework::ErrorObject<ReactionRunError>,Source<crate::error_framework::ErrorObject<ReactionApplyError>,Source<crate::error_framework::ErrorObject<EnumerationRunError>,Source<crate::error_framework::ErrorObject<AlignmentError>,Source<crate::error_framework::ErrorObject<ConformerRunError>,Source<crate::error_framework::ErrorObject<TautomerRunError>,Source<crate::error_framework::ErrorObject<TopologyValidationError>,Source<crate::error_framework::ErrorObject<TopologyEditError>,Source<crate::error_framework::ErrorObject<CoordinateValidationError>,Source<crate::error_framework::ErrorObject<MoleculePropertyError>,Source<crate::error_framework::ErrorObject<AtomPropertyError>,Source<crate::error_framework::ErrorObject<BondValueError>,Source<crate::error_framework::ErrorObject<ValenceError>,Source<crate::error_framework::ErrorObject<RadicalError>,Source<crate::error_framework::ErrorObject<RingFindingError>,Source<crate::error_framework::ErrorObject<PotentialStereoError>,Source<crate::error_framework::ErrorObject<StereoError>,Source<crate::error_framework::ErrorObject<CipLabelerError>,Source<crate::error_framework::ErrorObject<AtomCodeError>,Source<crate::error_framework::ErrorObject<TransformError>,Source<crate::error_framework::ErrorObject<CoordinateInputError>,Source<crate::error_framework::ErrorObject<Coordinate2DError>,Source<crate::error_framework::ErrorObject<UffOptimizationError>,Source<crate::error_framework::ErrorObject<MmffOptimizationError>,Source<crate::error_framework::ErrorObject<KekulizeError>,Source<crate::error_framework::ErrorObject<AromaticityError>,Source<crate::error_framework::ErrorObject<SanitizeError>,crate::error_framework::ErrorObject<HydrogenError>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+type ExistingLegacyOperationSource=Source<crate::error_framework::ErrorObject<BondCutError>,Source<crate::error_framework::ErrorObject<MoleculeFragmentsError>,Source<crate::error_framework::ErrorObject<ScaffoldError>,Source<crate::error_framework::ErrorObject<ReactionRunError>,Source<crate::error_framework::ErrorObject<ReactionApplyError>,Source<crate::error_framework::ErrorObject<EnumerationRunError>,Source<crate::error_framework::ErrorObject<AlignmentError>,Source<crate::error_framework::ErrorObject<ConformerRunError>,Source<crate::error_framework::ErrorObject<TautomerRunError>,Source<crate::error_framework::ErrorObject<TopologyValidationError>,Source<crate::error_framework::ErrorObject<TopologyEditError>,Source<crate::error_framework::ErrorObject<CoordinateValidationError>,Source<crate::error_framework::ErrorObject<MoleculePropertyError>,Source<crate::error_framework::ErrorObject<AtomPropertyError>,Source<crate::error_framework::ErrorObject<BondValueError>,Source<crate::error_framework::ErrorObject<ValenceError>,Source<crate::error_framework::ErrorObject<RadicalError>,Source<crate::error_framework::ErrorObject<RingFindingError>,Source<crate::error_framework::ErrorObject<PotentialStereoError>,Source<crate::error_framework::ErrorObject<StereoError>,Source<crate::error_framework::ErrorObject<CipLabelerError>,Source<crate::error_framework::ErrorObject<AtomCodeError>,Source<crate::error_framework::ErrorObject<TransformError>,Source<crate::error_framework::ErrorObject<CoordinateInputError>,Source<crate::error_framework::ErrorObject<Coordinate2DError>,Source<crate::error_framework::ErrorObject<UffOptimizationError>,Source<crate::error_framework::ErrorObject<MmffOptimizationError>,Source<crate::error_framework::ErrorObject<KekulizeError>,Source<crate::error_framework::ErrorObject<AromaticityError>,Source<crate::error_framework::ErrorObject<SanitizeError>,crate::error_framework::ErrorObject<HydrogenError>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+type LegacyOperationSource =
+    Source<ExistingLegacyOperationSource, crate::error_framework::ErrorObject<ChargePolicyError>>;
 fn project_operation_source(inner: &RetainedError<ck::OperationError>) -> Option<PyErr> {
     let node = inner.node().source()?;
     Some(match inner.as_ref() {
@@ -97,6 +100,9 @@ fn project_operation_source(inner: &RetainedError<ck::OperationError>) -> Option
         ck::OperationError::Aromaticity(value) => AromaticityError::from_rust(value.clone()),
         ck::OperationError::Sanitize(value) => SanitizeError::from_rust(value.clone()),
         ck::OperationError::Hydrogen(value) => HydrogenError::from_rust(value.clone()),
+        ck::OperationError::ChargeStandardization(value) => {
+            ChargePolicyError::from_rust(value.clone())
+        }
         _ => unreachable!("native OperationError::source and projection disagree"),
     })
 }
@@ -304,13 +310,21 @@ error_projection!(retained OperationError,OperationErrorKind,ck::OperationError,
  InvalidAlgorithmResult{operation,field,actual,expected},
  InvalidReconstructionOrigin{operation,entity:&'static str,destination:usize,input:usize,row:usize,input_count:usize,row_count:Option<usize>},
  Algorithm{operation,detail:String},
- BondCut(_), IndexedGraph(_), FragmentRetention(_),
+ BondCut(_), IndexedGraph(_), FragmentRetention(_), ChargeStandardization(_),
 },cause=project_operation_source,methods={
  #[getter] #[doc=r#"{"role":"error_payload"}"#]
  /// Failure while retaining the selected source atoms.
  fn fragment_retention(&self,py:Python<'_>)->PyResult<Option<crate::error_framework::ErrorObject<FullCopyComponentError>>>{
      match self.inner.as_ref(){
          ck::OperationError::FragmentRetention(value) => FullCopyComponentError::from_rust(value.clone()).value(py).extract().map(Some).map_err(Into::into),
+         _=>Ok(None),
+     }
+ }
+ #[getter] #[doc=r#"{"role":"error_payload"}"#]
+ /// Typed charge-policy failure for the ChargeStandardization variant.
+ fn charge_standardization(&self,py:Python<'_>)->PyResult<Option<crate::error_framework::ErrorObject<ChargePolicyError>>>{
+     match self.inner.as_ref(){
+         ck::OperationError::ChargeStandardization(value) => ChargePolicyError::from_rust(value.clone()).value(py).extract().map(Some).map_err(Into::into),
          _=>Ok(None),
      }
  }

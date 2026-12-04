@@ -1,6 +1,7 @@
-//! Component selection and removal on the public molecule.
+//! Fragment and charge standardization on the public molecule.
 use crate::{
     arguments::{Argument, configuration_arguments},
+    canonical_errors::CanonicalRankError,
     error_framework::{ErrorObject, Source, error_projection},
     fragment_errors::MoleculeFragmentsError,
     match_errors::SubstructMatchError,
@@ -17,6 +18,7 @@ use pyo3::prelude::*;
 use std::error::Error;
 
 ck::project_configuration!(ck::LargestFragmentChooser);
+ck::project_configuration!(ck::UnchargerParams);
 
 fn chooser_keywords(
     prefer_organic: Option<bool>,
@@ -29,6 +31,20 @@ fn chooser_keywords(
         prefer_organic: prefer_organic.unwrap_or(defaults.prefer_organic),
         use_atom_count: use_atom_count.unwrap_or(defaults.use_atom_count),
         count_heavy_atoms_only: count_heavy_atoms_only.unwrap_or(defaults.count_heavy_atoms_only),
+    }
+}
+
+fn uncharger_keywords(
+    canonical_order: Option<bool>,
+    force: Option<bool>,
+    protonation_only: Option<bool>,
+) -> ck::UnchargerParams {
+    let defaults = ck::UnchargerParams::default();
+
+    ck::UnchargerParams {
+        canonical_order: canonical_order.unwrap_or(defaults.canonical_order),
+        force: force.unwrap_or(defaults.force),
+        protonation_only: protonation_only.unwrap_or(defaults.protonation_only),
     }
 }
 
@@ -435,6 +451,206 @@ impl Molecule {
         py.detach(|| self.inner.remove_matched_fragments_(&remover))
             .map_err(FragmentStandardizationError::from_rust)
     }
+
+    /// Return an independently owned molecule after reionizing its charge sites.
+    ///
+    /// Reionization normalizes charge placement and does not guarantee neutrality.
+    ///
+    /// Raises
+    /// ------
+    /// OperationError
+    ///     If charge standardization fails.
+    fn with_reionized_sites(&self, py: Python<'_>) -> PyResult<Self> {
+        py.detach(|| self.inner.with_reionized_sites())
+            .map(|inner| Self { inner })
+            .map_err(OperationError::from_rust)
+    }
+
+    /// Reionize charge sites on this molecule in place.
+    ///
+    /// If a proton transfer fails strict valence assignment, edits reached
+    /// before the error remain visible on this receiver.
+    ///
+    /// Raises
+    /// ------
+    /// OperationError
+    ///     If charge standardization fails.
+    fn reionize_(&mut self, py: Python<'_>) -> PyResult<()> {
+        py.detach(|| self.inner.reionize_())
+            .map_err(OperationError::from_rust)
+    }
+
+    /// Return a copy with eligible charges removed.
+    ///
+    /// Parameters
+    /// ----------
+    /// params : UnchargerParams, optional
+    ///     Reusable policy. Pass either this argument or field keywords.
+    /// canonical_order : bool, optional
+    ///     Use canonical rank when balancing permanent cations (default True).
+    ///     False keeps match order within each anion group.
+    /// force : bool, optional
+    ///     Neutralize eligible sites regardless of charge balance (default False).
+    /// protonation_only : bool, optional
+    ///     Exclude edits requiring hydride exchange (default False).
+    ///
+    /// Returns
+    /// -------
+    /// Molecule
+    ///     An independent molecule, which may still contain charged sites.
+    ///
+    /// Raises
+    /// ------
+    /// TypeError
+    ///     If params and a field keyword are both supplied, even as None.
+    /// OperationError
+    ///     If charge standardization fails.
+    #[pyo3(signature = (params=Argument::Missing, *, canonical_order=Argument::Missing, force=Argument::Missing, protonation_only=Argument::Missing))]
+    fn with_uncharged_sites(
+        &self,
+        py: Python<'_>,
+        params: Argument<Option<PyRef<'_, UnchargerParams>>>,
+        canonical_order: Argument<Option<bool>>,
+        force: Argument<Option<bool>>,
+        protonation_only: Argument<Option<bool>>,
+    ) -> PyResult<Self> {
+        let keywords =
+            canonical_order.is_supplied() || force.is_supplied() || protonation_only.is_supplied();
+        configuration_arguments!(params; canonical_order, force, protonation_only);
+        if keywords {
+            self._with_uncharged_sites_keywords(py, canonical_order, force, protonation_only)
+        } else {
+            self._with_uncharged_sites_params(py, params.as_deref())
+        }
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.with_uncharged_sites"}"#]
+    #[pyo3(signature = (params=None))]
+    fn _with_uncharged_sites_params(
+        &self,
+        py: Python<'_>,
+        params: Option<&UnchargerParams>,
+    ) -> PyResult<Self> {
+        let params = params
+            .map(|p| p.to_rust(py))
+            .transpose()?
+            .unwrap_or_default();
+        self.with_uncharged_sites_configured(py, params)
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.with_uncharged_sites"}"#]
+    #[pyo3(signature = (*, canonical_order=None, force=None, protonation_only=None))]
+    fn _with_uncharged_sites_keywords(
+        &self,
+        py: Python<'_>,
+        canonical_order: Option<bool>,
+        force: Option<bool>,
+        protonation_only: Option<bool>,
+    ) -> PyResult<Self> {
+        self.with_uncharged_sites_configured(
+            py,
+            uncharger_keywords(canonical_order, force, protonation_only),
+        )
+    }
+
+    /// Return a copy with eligible charges removed. Use the supplied policy.
+    fn with_uncharged_sites_with_params(
+        &self,
+        py: Python<'_>,
+        params: &UnchargerParams,
+    ) -> PyResult<Self> {
+        self.with_uncharged_sites_configured(py, params.to_rust(py)?)
+    }
+
+    /// Remove eligible charges in place.
+    ///
+    /// Parameters
+    /// ----------
+    /// params : UnchargerParams, optional
+    ///     Reusable policy. Pass either this argument or field keywords.
+    /// canonical_order : bool, optional
+    ///     Use canonical rank when balancing permanent cations (default True).
+    ///     False keeps match order within each anion group.
+    /// force : bool, optional
+    ///     Neutralize eligible sites regardless of charge balance (default False).
+    /// protonation_only : bool, optional
+    ///     Exclude edits requiring hydride exchange (default False).
+    ///
+    /// Raises
+    /// ------
+    /// TypeError
+    ///     If params and a field keyword are both supplied, even as None.
+    /// OperationError
+    ///     If charge standardization fails.
+    #[pyo3(signature = (params=Argument::Missing, *, canonical_order=Argument::Missing, force=Argument::Missing, protonation_only=Argument::Missing))]
+    fn uncharge_(
+        &mut self,
+        py: Python<'_>,
+        params: Argument<Option<PyRef<'_, UnchargerParams>>>,
+        canonical_order: Argument<Option<bool>>,
+        force: Argument<Option<bool>>,
+        protonation_only: Argument<Option<bool>>,
+    ) -> PyResult<()> {
+        let keywords =
+            canonical_order.is_supplied() || force.is_supplied() || protonation_only.is_supplied();
+        configuration_arguments!(params; canonical_order, force, protonation_only);
+        if keywords {
+            self._uncharge_keywords(py, canonical_order, force, protonation_only)
+        } else {
+            self._uncharge_params(py, params.as_deref())
+        }
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.uncharge_"}"#]
+    #[pyo3(signature = (params=None))]
+    fn _uncharge_params(
+        &mut self,
+        py: Python<'_>,
+        params: Option<&UnchargerParams>,
+    ) -> PyResult<()> {
+        let params = params
+            .map(|p| p.to_rust(py))
+            .transpose()?
+            .unwrap_or_default();
+        self.uncharge_configured(py, params)
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.uncharge_"}"#]
+    #[pyo3(signature = (*, canonical_order=None, force=None, protonation_only=None))]
+    fn _uncharge_keywords(
+        &mut self,
+        py: Python<'_>,
+        canonical_order: Option<bool>,
+        force: Option<bool>,
+        protonation_only: Option<bool>,
+    ) -> PyResult<()> {
+        self.uncharge_configured(
+            py,
+            uncharger_keywords(canonical_order, force, protonation_only),
+        )
+    }
+
+    /// Remove eligible charges in place. Use the supplied policy.
+    fn uncharge_with_params_(&mut self, py: Python<'_>, params: &UnchargerParams) -> PyResult<()> {
+        self.uncharge_configured(py, params.to_rust(py)?)
+    }
+}
+
+impl Molecule {
+    fn with_uncharged_sites_configured(
+        &self,
+        py: Python<'_>,
+        params: ck::UnchargerParams,
+    ) -> PyResult<Self> {
+        py.detach(|| self.inner.with_uncharged_sites_with_params(&params))
+            .map(|inner| Self { inner })
+            .map_err(OperationError::from_rust)
+    }
+
+    fn uncharge_configured(&mut self, py: Python<'_>, params: ck::UnchargerParams) -> PyResult<()> {
+        py.detach(|| self.inner.uncharge_with_params_(&params))
+            .map_err(OperationError::from_rust)
+    }
 }
 
 type PolicySource = Source<
@@ -447,6 +663,40 @@ type PolicySource = Source<
         Source<ErrorObject<QueryCompileError>, ErrorObject<SubstructMatchError>>,
     >,
 >;
+
+type ChargePolicySource = Source<
+    Source<ErrorObject<SmartsParseError>, ErrorObject<QueryCompileError>>,
+    Source<
+        ErrorObject<SubstructMatchError>,
+        Source<ErrorObject<CanonicalRankError>, ErrorObject<ValenceError>>,
+    >,
+>;
+
+error_projection!(ChargePolicyError, ChargePolicyErrorKind, ck::ChargePolicyError, "standardization", {
+    ParseRule { rule, source },
+    CompileRule { rule, source },
+    MatchRule { rule, source },
+    CanonicalRank(_), Valence(_), PartialValence(_),
+}, cause = |error: &ck::ChargePolicyError| {
+    use ck::ChargePolicyError as E;
+    Some(match error {
+        E::ParseRule { source, .. } => SmartsParseError::from_rust(source.clone()),
+        E::CompileRule { source, .. } => QueryCompileError::from_rust(source.clone()),
+        E::MatchRule { source, .. } => SubstructMatchError::from_rust(source.clone()),
+        E::CanonicalRank(value) => CanonicalRankError::from_rust(value.clone()),
+        E::Valence(value) | E::PartialValence(value) => ValenceError::from_rust(value.clone()),
+    })
+}, source = Option<ChargePolicySource>, methods = {
+    /// Built-in rule that failed during preparation or matching, if applicable.
+    #[getter]
+    fn rule(&self) -> Option<&'static str> {
+        use ck::ChargePolicyError as E;
+        match &self.inner {
+            E::ParseRule { rule, .. } | E::CompileRule { rule, .. } | E::MatchRule { rule, .. } => Some(rule),
+            _ => None,
+        }
+    }
+});
 
 error_projection!(FragmentPolicyError, FragmentPolicyErrorKind, ck::FragmentPolicyError, "standardization", {
     Components(_), FragmentSmiles(_), HydrogenCount(_), Fragments(_),

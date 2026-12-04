@@ -1,5 +1,6 @@
 //! Recursive error projections for fragment policies.
 use crate::{
+    canonical_errors::CanonicalRankError,
     errors::{child, enum_error},
     fragment_errors::MoleculeFragmentsError,
     match_errors::SubstructMatchError,
@@ -50,6 +51,66 @@ fn policy_source(owner: &ReadonlyValue<ck::FragmentPolicyError>) -> Option<Fragm
         .unchecked_into(),
     })
 }
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(
+        typescript_type = "SmartsParseError | QueryCompileError | SubstructMatchError | CanonicalRankError | ValenceError"
+    )]
+    #[derive(Clone)]
+    pub type ChargePolicySource;
+}
+
+fn charge_policy_source(
+    owner: &ReadonlyValue<ck::ChargePolicyError>,
+) -> Option<ChargePolicySource> {
+    use ck::ChargePolicyError as E;
+    Some(match owner.as_ref() {
+        E::ParseRule { .. } => SmartsParseError::from_owner(owner.child(|e| match e {
+            E::ParseRule { source, .. } => source,
+            _ => unreachable!(),
+        }))
+        .unchecked_into(),
+        E::CompileRule { .. } => QueryCompileError::from_owner(owner.child(|e| match e {
+            E::CompileRule { source, .. } => source,
+            _ => unreachable!(),
+        }))
+        .unchecked_into(),
+        E::MatchRule { .. } => SubstructMatchError::from_owner(owner.child(|e| match e {
+            E::MatchRule { source, .. } => source,
+            _ => unreachable!(),
+        }))
+        .unchecked_into(),
+        E::CanonicalRank(_) => child!(owner, E::CanonicalRank, CanonicalRankError),
+        E::Valence(_) => child!(owner, E::Valence, ValenceError),
+        E::PartialValence(_) => child!(owner, E::PartialValence, ValenceError),
+    })
+}
+
+enum_error!(ChargePolicyError, ChargePolicyErrorKind, ck::ChargePolicyError, {
+    ParseRule => ck::ChargePolicyError::ParseRule { .. },
+    CompileRule => ck::ChargePolicyError::CompileRule { .. },
+    MatchRule => ck::ChargePolicyError::MatchRule { .. },
+    CanonicalRank => ck::ChargePolicyError::CanonicalRank(_),
+    Valence => ck::ChargePolicyError::Valence(_),
+    PartialValence => ck::ChargePolicyError::PartialValence(_),
+}, {
+    /// Name of the source catalog rule, or undefined when the failure is not rule-specific.
+    #[wasm_bindgen(getter)]
+    pub fn rule(&self) -> Option<String> {
+        use ck::ChargePolicyError as E;
+        match self.inner.as_ref() {
+            E::ParseRule { rule, .. } | E::CompileRule { rule, .. } | E::MatchRule { rule, .. } => Some((*rule).into()),
+            _ => None,
+        }
+    }
+
+    /// Typed child error associated with this policy failure.
+    #[wasm_bindgen(getter)]
+    pub fn source(&self) -> Option<ChargePolicySource> {
+        charge_policy_source(&self.inner)
+    }
+}, source = ChargePolicySource, cause = charge_policy_source);
 
 enum_error!(FragmentPolicyError, FragmentPolicyErrorKind, ck::FragmentPolicyError, {
     Components => ck::FragmentPolicyError::Components(_),
