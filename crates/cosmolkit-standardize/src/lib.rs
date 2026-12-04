@@ -1,15 +1,75 @@
-//! RDKit MolStandardize fragment policies over detached molecule data.
+//! RDKit MolStandardize policies over detached molecule data.
 
 mod catalog;
+mod charge_working_state;
 mod chooser;
+mod reionizer;
+mod reionizer_catalog;
 mod remover;
+mod uncharger;
 
 #[doc(hidden)]
 pub use chooser::__configuration_LargestFragmentChooser;
 pub use chooser::LargestFragmentChooser;
+pub use reionizer::reionize;
 pub use remover::FragmentRemover;
+#[doc(hidden)]
+pub use uncharger::__configuration_UnchargerParams;
+pub use uncharger::{UnchargerParams, uncharge};
 
 use cosmolkit_model::AtomId;
+
+/// A failed step in a standalone charge policy.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum ChargePolicyError {
+    #[error("could not parse charge rule {rule}: {source}")]
+    ParseRule {
+        rule: &'static str,
+        source: cosmolkit_search::SmartsParseError,
+    },
+    #[error("could not compile charge rule {rule}: {source}")]
+    CompileRule {
+        rule: &'static str,
+        source: cosmolkit_search::QueryCompileError,
+    },
+    #[error("could not match charge rule {rule}: {source}")]
+    MatchRule {
+        rule: &'static str,
+        source: cosmolkit_search::SubstructMatchError,
+    },
+    #[error("could not rank charge sites: {0}")]
+    CanonicalRank(#[from] cosmolkit_core::CanonicalRankError),
+    #[error("charge valence failed: {0}")]
+    Valence(#[from] cosmolkit_core::ValenceError),
+    #[error("charge valence failed after editing an atom: {0}")]
+    PartialValence(#[source] cosmolkit_core::ValenceError),
+}
+
+impl ChargePolicyError {
+    /// Whether detached outputs carry the source state at a chemistry failure.
+    pub fn has_partial_state(&self) -> bool {
+        use cosmolkit_core::{CanonicalRankError, ValenceError};
+        use cosmolkit_search::{QueryMatchContextError, SubstructMatchError};
+
+        // Matching, ranking and site edits can fail to read one atom's
+        // valence after preparation has populated the other atoms' rows.
+        matches!(
+            self,
+            Self::PartialValence(_)
+                | Self::CanonicalRank(CanonicalRankError::PreparedValenceInvalid { .. })
+                | Self::MatchRule {
+                    source: SubstructMatchError::QueryContext(
+                        QueryMatchContextError::ValencePrecondition { .. }
+                    ),
+                    ..
+                }
+                | Self::Valence(
+                    ValenceError::ExplicitValenceCacheNotInitialized { .. }
+                        | ValenceError::ImplicitValenceCacheNotInitialized { .. }
+                )
+        )
+    }
+}
 
 /// The identity edit or the surviving source atoms in their original order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,5 +110,7 @@ pub enum FragmentPolicyError {
     },
 }
 
+#[cfg(test)]
+mod charge_tests;
 #[cfg(test)]
 mod tests;
