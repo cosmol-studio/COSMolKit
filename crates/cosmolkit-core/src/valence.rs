@@ -45,6 +45,26 @@ pub struct ValenceAssignment {
 }
 
 impl ValenceAssignment {
+    /// Copy both signed cache fields, including an implicit value hidden by the atom's
+    /// no-implicit-hydrogens flag.
+    #[doc(hidden)]
+    pub fn from_stored_fields(atoms: &[Atom]) -> Self {
+        let (explicit_valence, implicit_hydrogens) = atoms
+            .iter()
+            .map(|atom| {
+                let row = atom.source_valence_facts();
+                (
+                    i32::from(row.explicit_valence),
+                    i32::from(row.implicit_valence),
+                )
+            })
+            .unzip();
+        Self {
+            explicit_valence,
+            implicit_hydrogens,
+        }
+    }
+
     /// Read the stored atom fields without updating the property cache. Uninitialized
     /// fields remain negative; an atom that forbids implicit H always contributes zero.
     pub fn from_source_atoms(atoms: &[Atom]) -> Self {
@@ -236,76 +256,7 @@ fn validate_atom_id(topology: &TopologyBlock, atom_id: AtomId) -> Result<(), Val
 }
 
 pub fn bond_type_as_double(order: BondOrder) -> Result<f64, ValenceError> {
-    // BEGIN RDKIT CPP FUNCTION Bond::getBondTypeAsDouble
-    // RDKit✔️✔️: double Bond::getBondTypeAsDouble() const {
-    // RDKit✔️✔️:   double res;
-    // RDKit✔️✔️:   switch (getBondType()) {
-    let value = match order {
-        // RDKit✔️✔️:     case UNSPECIFIED:
-        // RDKit✔️✔️:     case IONIC:
-        // RDKit✔️✔️:     case ZERO:
-        // RDKit✔️✔️:       res = 0;
-        BondOrder::Unspecified | BondOrder::Ionic | BondOrder::Zero => 0.0,
-        // RDKit✔️✔️:     case SINGLE:
-        // RDKit✔️✔️:       res = 1;
-        BondOrder::Single => 1.0,
-        // RDKit✔️✔️:     case DOUBLE:
-        // RDKit✔️✔️:       res = 2;
-        BondOrder::Double => 2.0,
-        // RDKit✔️✔️:     case TRIPLE:
-        // RDKit✔️✔️:       res = 3;
-        BondOrder::Triple => 3.0,
-        // RDKit✔️✔️:     case QUADRUPLE:
-        // RDKit✔️✔️:       res = 4;
-        BondOrder::Quadruple => 4.0,
-        // RDKit✔️✔️:     case QUINTUPLE:
-        // RDKit✔️✔️:       res = 5;
-        BondOrder::Quintuple => 5.0,
-        // RDKit✔️✔️:     case HEXTUPLE:
-        // RDKit✔️✔️:       res = 6;
-        BondOrder::Hextuple => 6.0,
-        // RDKit✔️✔️:     case ONEANDAHALF:
-        // RDKit✔️✔️:       res = 1.5;
-        BondOrder::OneAndHalf => 1.5,
-        // RDKit✔️✔️:     case TWOANDAHALF:
-        // RDKit✔️✔️:       res = 2.5;
-        BondOrder::TwoAndHalf => 2.5,
-        // RDKit✔️✔️:     case THREEANDAHALF:
-        // RDKit✔️✔️:       res = 3.5;
-        BondOrder::ThreeAndHalf => 3.5,
-        // RDKit✔️✔️:     case FOURANDAHALF:
-        // RDKit✔️✔️:       res = 4.5;
-        BondOrder::FourAndHalf => 4.5,
-        // RDKit✔️✔️:     case FIVEANDAHALF:
-        // RDKit✔️✔️:       res = 5.5;
-        BondOrder::FiveAndHalf => 5.5,
-        // RDKit✔️✔️:     case AROMATIC:
-        // RDKit✔️✔️:       res = 1.5;
-        BondOrder::Aromatic => 1.5,
-        // RDKit✔️✔️:     case DATIVEONE:
-        // RDKit✔️✔️:       res = 1.0;
-        // RDKit✔️✔️:       break;  // FIX: this should probably be different
-        // RDKit✔️✔️:     case DATIVE:
-        // RDKit✔️✔️:       res = 1.0;
-        // RDKit✔️✔️:       break;  // FIX: again probably wrong
-        BondOrder::Dative | BondOrder::DativeOne => 1.0,
-        // RDKit✔️✔️:     case HYDROGEN:
-        // RDKit✔️✔️:       res = 0.0;
-        BondOrder::Hydrogen => 0.0,
-        // RDKit✔️✔️:     default:
-        // RDKit✔️✔️:       UNDER_CONSTRUCTION("Bad bond type");
-        BondOrder::DativeLeft
-        | BondOrder::DativeRight
-        | BondOrder::ThreeCenter
-        | BondOrder::Other => {
-            return Err(ValenceError::BadBondType { bond: None, order });
-        }
-    };
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   return res;
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION Bond::getBondTypeAsDouble
-    Ok(value)
+    Ok(crate::parser_stereo_order::bond_order_as_double(order))
 }
 
 /// Return one bond's valence contribution at a selected endpoint.
@@ -333,13 +284,7 @@ pub fn bond_valence_contrib(bond: &Bond, atom: AtomId) -> Result<f64, ValenceErr
         } else if bond.order() == BondOrder::Hydrogen {
             0.0
         } else {
-            bond_type_as_double(bond.order()).map_err(|error| match error {
-                ValenceError::BadBondType { order, .. } => ValenceError::BadBondType {
-                    bond: Some(bond.id()),
-                    order,
-                },
-                other => other,
-            })?
+            crate::parser_stereo_order::bond_order_as_double(bond.order())
         };
     // RDKit✔️✔️:   return res;
     // RDKit✔️✔️: }
@@ -451,6 +396,44 @@ pub fn required_valence_list(atomic_number: u8) -> Result<&'static [i32], Valenc
         atomic_number,
         field: "valences",
     })
+}
+
+/// RDKit’s element classification for electron-deficient atoms.
+#[doc(hidden)]
+pub fn rdkit_is_early_atom(atomic_number: u8) -> bool {
+    // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/Atom.cpp :: isEarlyAtom
+    // RDKit✔️✔️: bool isEarlyAtom(int atomicNum) {
+    // RDKit✔️✔️:   static const bool table[119] = {
+    // RDKit✔️✔️:       false, false, false, true, true, true, false, false, false, false,
+    // RDKit✔️✔️:       false, true, true, true, false, false, false, false, false, true,
+    // RDKit✔️✔️:       true, true, true, false, false, false, false, false, false, false,
+    // RDKit✔️✔️:       true, true, true, false, false, false, false, true, true, true,
+    // RDKit✔️✔️:       true, true, false, false, false, false, false, false, true, true,
+    // RDKit✔️✔️:       true, true, false, false, false, true, true, true, true, true,
+    // RDKit✔️✔️:       true, true, false, false, false, false, false, false, false, false,
+    // RDKit✔️✔️:       false, false, true, true, false, false, false, false, false, false,
+    // RDKit✔️✔️:       true, true, true, true, false, false, false, true, true, true,
+    // RDKit✔️✔️:       true, true, true, true, false, false, false, false, false, false,
+    // RDKit✔️✔️:       false, false, false, false, true, true, true, true, true, true,
+    // RDKit✔️✔️:       true, true, true, true, true, true, true, true, true,
+    // RDKit✔️✔️:   };
+    // RDKit✔️✔️:   return ((unsigned int)atomicNum < 119) && table[atomicNum];
+    // RDKit✔️✔️: }
+    // END RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/Atom.cpp :: isEarlyAtom
+    matches!(
+        atomic_number,
+        3..=5
+            | 11..=13
+            | 19..=22
+            | 30..=32
+            | 37..=41
+            | 48..=51
+            | 55..=61
+            | 72..=73
+            | 80..=83
+            | 87..=93
+            | 104..=118
+    )
 }
 
 pub fn rdkit_default_valence(atomic_number: u8) -> Result<i32, ValenceError> {
@@ -1384,7 +1367,10 @@ fn calculate_cached_valence_state_with_facts<A: SourceValenceAtom>(
     Ok((explicit, implicit))
 }
 
-pub(crate) fn update_source_atom_cache(
+/// Refresh one detached atom's cached valence, retaining any completed scalar
+/// writes if the implicit-valence step fails.
+#[doc(hidden)]
+pub fn update_source_atom_cache(
     topology: &mut TopologyBlock,
     atom_id: AtomId,
     strict: bool,

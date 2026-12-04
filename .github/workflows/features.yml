@@ -99,8 +99,12 @@ jobs:
             - name: Check standalone transforms with strict contracts
               run: cargo check -p cosmolkit --no-default-features --features cap-transforms,op-contracts-strict
 
-            - name: Test reaction dependency public surface
-              run: cargo test -p cosmolkit --no-default-features --features reaction,op-contracts-strict --test feature_selection
+            - name: Test standalone feature surfaces under strict contracts
+              run: |
+                  for feature in reaction cap-standardization; do
+                      cargo test -p cosmolkit --no-default-features \
+                          --features "$feature,op-contracts-strict" --test feature_selection
+                  done
 
             - name: Test core with unified private IO dependencies
               run: cargo test -p cosmolkit --no-default-features --features core,op-contracts-strict,cosmolkit-io/depict,cosmolkit-io/search --test feature_selection

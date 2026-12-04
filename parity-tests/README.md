@@ -114,6 +114,17 @@ in one 511-byte record. Neither adapter can pass an empty SMARTS unchanged.
 An unrepresentable fixture is an adapter failure; it does not count as an
 expected chemical rejection or restrict COSMolKit inputs.
 
+The standardization suite also compares the built-in Reionizer and default
+Uncharger over the selected corpus. `--task charge_policy_cases` covers
+ordered acid competition, charge corrections, force/protonation-only and
+canonical-order options, graph hydrogens, and SMILES/MOL inputs with differing
+preparation. Its atom-indexed output includes cached explicit valence, implicit
+hydrogens, total hydrogens and valence, and stored CIP labels where present.
+Strict valence failures count as matched errors only when the exception kind,
+message and atom-indexed receiver state agree. The value-returning call leaves
+the receiver unchanged; the in-place call can leave partial edits. Malformed
+MOL inputs are compared as parse rejections, before either policy runs.
+
 `--task pains --corpus smiles_5000` compares all 480 PAINS rules, their exact
 family/name/order and first atom mappings, with ordinary/explicit hydrogen inputs
 and empty, reversed and repeated family selections. `--task pains_upstream` uses

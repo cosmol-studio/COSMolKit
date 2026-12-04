@@ -625,6 +625,44 @@ fn replacement_property_precedence_and_stereo_reference_validation() {
     );
 }
 
+#[cfg(feature = "cap-valence")]
+#[test]
+fn indexed_edits_transport_assigned_fields_by_atom_identity() {
+    let assigned = |smiles| {
+        Molecule::from_smiles_with_params(
+            smiles,
+            &cosmolkit::SmilesParseParams {
+                sanitize: false,
+                remove_hs: false,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .with_assigned_valence()
+        .unwrap()
+    };
+    let fields = |m: &Molecule| {
+        m.atoms()
+            .iter()
+            .map(|atom| {
+                let row = atom.source_valence_facts();
+                (row.explicit_valence, row.implicit_valence)
+            })
+            .collect::<Vec<_>>()
+    };
+    let ethene = assigned("C=C");
+    let water = assigned("O");
+    let mut combined = ethene.clone();
+    combined.insert_molecule_(&water).unwrap();
+    assert_eq!(fields(&combined), [(2, 2), (2, 2), (0, 2)]);
+    assert!(combined.atom(a(0)).unwrap().explicit_valence().is_err());
+    let replaced = ethene
+        .with_atom_replaced(a(0), &AtomSpec::new(Element::N), true)
+        .unwrap();
+    assert_eq!(fields(&replaced), [(-1, -1), (2, 2)]);
+    assert_eq!(fields(&ethene), [(-1, -1), (-1, -1)]);
+}
+
 #[test]
 fn identity_permutations_and_subsets_have_different_property_rules() {
     use cosmolkit::{

@@ -449,23 +449,21 @@ mod tests {
     #[test]
     fn chiral_centers_errors_do_not_become_empty_results() {
         use std::error::Error as _;
-        let topology = TopologyBlock::try_from_parts(
-            vec![
-                Atom::from_spec(AtomId::new(0), AtomSpec::new(Element::C)),
-                Atom::from_spec(AtomId::new(1), AtomSpec::new(Element::C)),
-            ],
-            vec![Bond::from_spec(
-                BondId::new(0),
-                BondSpec::new(AtomId::new(0), AtomId::new(1), BondOrder::ThreeCenter),
-            )],
-            Vec::new(),
-            Vec::new(),
-        )
-        .unwrap();
+
+        let mut topology = tetrahedron(ChiralTag::Unspecified, BondDirection::None);
+        topology.atoms[0].set_explicit_hydrogens(128);
         let before = topology.clone();
         let error =
             find_chiral_centers(&topology, &MoleculeProperties::default(), true).unwrap_err();
-        assert!(matches!(error, StereoReadError::Valence(_)), "{error:?}");
+        assert!(
+            matches!(
+                error,
+                StereoReadError::PotentialStereo(
+                    cosmolkit_core::PotentialStereoError::InvalidValenceValue { atom, .. }
+                ) if atom == AtomId::new(0)
+            ),
+            "{error:?}"
+        );
         assert!(error.source().is_some());
         assert_eq!(topology, before);
     }

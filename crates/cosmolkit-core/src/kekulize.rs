@@ -420,10 +420,7 @@ fn prepare_kekulize_core(
 ) -> Result<PreparedKekulizeCore, KekulizeError> {
     let mut valence = source_valence
         .cloned()
-        .unwrap_or_else(|| ValenceAssignment {
-            explicit_valence: vec![-1; topology.atoms.len()],
-            implicit_hydrogens: vec![-1; topology.atoms.len()],
-        });
+        .unwrap_or_else(|| ValenceAssignment::from_stored_fields(&topology.atoms));
     let prepared = prepare_kekulize_inputs(
         topology,
         atoms_in_play,
@@ -918,42 +915,6 @@ fn kekulize_ring_state_transition_mut(
     Ok((replaced_by_reset, atom_ranks))
 }
 
-fn is_early_atom_for_kekulize(atomic_number: u8) -> bool {
-    // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/Atom.cpp :: isEarlyAtom
-    // RDKit✔️✔️: bool isEarlyAtom(int atomicNum) {
-    // RDKit✔️✔️:   static const bool table[119] = {
-    // RDKit✔️✔️:       false, false, false, true, true, true, false, false, false, false,
-    // RDKit✔️✔️:       false, true, true, true, false, false, false, false, false, true,
-    // RDKit✔️✔️:       true, true, true, false, false, false, false, false, false, false,
-    // RDKit✔️✔️:       true, true, true, false, false, false, false, true, true, true,
-    // RDKit✔️✔️:       true, true, false, false, false, false, false, false, true, true,
-    // RDKit✔️✔️:       true, true, false, false, false, true, true, true, true, true,
-    // RDKit✔️✔️:       true, true, false, false, false, false, false, false, false, false,
-    // RDKit✔️✔️:       false, false, true, true, false, false, false, false, false, false,
-    // RDKit✔️✔️:       true, true, true, true, false, false, false, true, true, true,
-    // RDKit✔️✔️:       true, true, true, true, false, false, false, false, false, false,
-    // RDKit✔️✔️:       false, false, false, false, true, true, true, true, true, true,
-    // RDKit✔️✔️:       true, true, true, true, true, true, true, true, true,
-    // RDKit✔️✔️:   };
-    // RDKit✔️✔️:   return ((unsigned int)atomicNum < 119) && table[atomicNum];
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/Atom.cpp :: isEarlyAtom
-    matches!(
-        atomic_number,
-        3..=5
-            | 11..=13
-            | 19..=22
-            | 30..=32
-            | 37..=41
-            | 48..=51
-            | 55..=61
-            | 72..=73
-            | 80..=83
-            | 87..=93
-            | 104..=118
-    )
-}
-
 fn mark_double_bond_candidates(
     topology: &TopologyBlock,
     all_atoms: &[AtomId],
@@ -1251,7 +1212,7 @@ fn mark_double_bond_candidates_mut(
                 },
             )?;
             let mut charge = i32::from(atom.formal_charge());
-            if is_early_atom_for_kekulize(atom.atomic_number()) {
+            if crate::valence::rdkit_is_early_atom(atom.atomic_number()) {
                 charge = -charge;
             }
             if atom.atomic_number() == 6 && charge > 0 {
@@ -2292,10 +2253,7 @@ fn kekulize_fragment(
     let mut working = topology.clone();
     let mut valence = source_valence
         .cloned()
-        .unwrap_or_else(|| ValenceAssignment {
-            explicit_valence: vec![-1; topology.atoms.len()],
-            implicit_hydrogens: vec![-1; topology.atoms.len()],
-        });
+        .unwrap_or_else(|| ValenceAssignment::from_stored_fields(&topology.atoms));
     let mut rows = match rings {
         Some(rings) if rings.is_initialized() => KekulizeRingRows::Borrowed(rings),
         _ => KekulizeRingRows::Uninitialized,
@@ -3100,15 +3058,13 @@ impl<'a> CanonRankReadView<'a> {
         }
         // RDKit✔️✔️:     if (atomsInPlay[i]) {
         // RDKit✔️✔️:         advancedInitCanonAtom(mol, atomsi, i);
-        // Only selected fragment rows consume scalar fields. Unselected source
-        // -1 sentinels stay untouched; ordinary whole views still check all rows.
+        // RDKit✔️✔️:   atom.totalNumHs = atom.atom->getTotalNumHs();
+        // Ranking reads counted and implicit Hs, not cached explicit valence.
         for (atom_index, atom) in topology.atoms.iter().enumerate() {
             if atoms_in_play.is_some_and(|mask| !mask[atom_index]) {
                 continue;
             }
-            if crate::valence::cached_explicit_valence(atom, Some(valence)).is_err()
-                || crate::hcount::implicit_hydrogen_count(atom, valence).is_err()
-            {
+            if crate::hcount::implicit_hydrogen_count(atom, valence).is_err() {
                 return Err(CanonicalRankError::PreparedValenceInvalid { atom_index });
             }
         }
@@ -11783,8 +11739,12 @@ mod tests {
             state.double_bond_candidates,
             vec![true, true, true, true, false]
         );
-        assert!(is_early_atom_for_kekulize(Element::B.atomic_number()));
-        assert!(!is_early_atom_for_kekulize(Element::C.atomic_number()));
+        assert!(crate::valence::rdkit_is_early_atom(
+            Element::B.atomic_number()
+        ));
+        assert!(!crate::valence::rdkit_is_early_atom(
+            Element::C.atomic_number()
+        ));
     }
 
     #[test]

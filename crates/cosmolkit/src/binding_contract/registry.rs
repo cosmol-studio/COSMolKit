@@ -38,6 +38,21 @@ binding_contract! {
         { semantic_id:"types.FragmentStandardizationError", item:type, owner:type_, rust:crate::FragmentStandardizationError,
           python:"FragmentStandardizationError", javascript:"FragmentStandardizationError", feature:"cap-standardization", status:experimental, role:error, },
         #[cfg(feature = "cap-standardization")]
+        { semantic_id:"types.ChargePolicyError", item:type, owner:type_, rust:crate::ChargePolicyError,
+          python:"ChargePolicyError", javascript:"ChargePolicyError", feature:"cap-standardization", status:experimental, role:error, },
+        #[cfg(feature = "cap-standardization")]
+        { semantic_id:"types.UnchargerParams", item:type, owner:type_, rust:crate::UnchargerParams,
+          python:"UnchargerParams", javascript:"UnchargerParams", feature:"cap-standardization", status:experimental,
+          python_configuration:[{name:canonical_order,python_type:"builtins.bool",default:"True"},
+            {name:force,python_type:"builtins.bool",default:"False"},
+            {name:protonation_only,python_type:"builtins.bool",default:"False"}], role:parameter, },
+        #[cfg(feature = "cap-standardization")]
+        { semantic_id:"UnchargerParams.new", item:callable, owner:type_, rust:crate::UnchargerParams::new,
+          python:"__new__", javascript:"new", feature:"cap-standardization", status:experimental, kind:constructor,
+          parameters:[{name:canonical_order,type:bool,default:true},{name:force,type:bool,default:false},{name:protonation_only,type:bool,default:false}],
+          output:crate::UnchargerParams, error:none, state:value_returning, operation:none,
+          signature:fn(bool,bool,bool)->crate::UnchargerParams, },
+        #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.with_largest_fragment_chosen", item:callable, owner:molecule, rust:crate::Molecule::with_largest_fragment_chosen,
           python:"with_largest_fragment_chosen", javascript:"withLargestFragmentChosen", feature:"cap-standardization", kind:instance,
           parameters:[{name:chooser,type:&crate::LargestFragmentChooser,default:none}], output:crate::Molecule, error:crate::FragmentStandardizationError,
@@ -57,6 +72,40 @@ binding_contract! {
           python:"remove_matched_fragments_", javascript:"removeMatchedFragments_", feature:"cap-standardization", kind:instance, receiver:mutable,
           parameters:[{name:remover,type:&crate::FragmentRemover,default:none}], output:(), error:crate::FragmentStandardizationError,
           state:in_place, operation:none, status:experimental, signature:fn(&mut crate::Molecule,&crate::FragmentRemover)->Result<(),crate::FragmentStandardizationError>, },
+        #[cfg(feature = "cap-standardization")]
+        { semantic_id:"Molecule.with_reionized_sites", item:callable, owner:molecule, rust:crate::Molecule::with_reionized_sites,
+          python:"with_reionized_sites", javascript:"withReionizedSites", feature:"cap-standardization",
+          kind:instance, parameters:[], output:crate::Molecule, error:crate::OperationError, state:value_returning,
+          operation:none, signature:fn(&crate::Molecule)->Result<crate::Molecule,crate::OperationError>, },
+        #[cfg(feature = "cap-standardization")]
+        { semantic_id:"Molecule.reionize_", item:callable, owner:molecule, rust:crate::Molecule::reionize_,
+          python:"reionize_", javascript:"reionize_", feature:"cap-standardization",
+          kind:instance, receiver:mutable, parameters:[], output:(), error:crate::OperationError, state:in_place,
+          operation:none, signature:fn(&mut crate::Molecule)->Result<(),crate::OperationError>, },
+        #[cfg(feature = "cap-standardization")]
+        { semantic_id:"Molecule.with_uncharged_sites", item:callable, owner:molecule, rust:crate::Molecule::with_uncharged_sites,
+          python:"with_uncharged_sites", javascript:"withUnchargedSites", feature:"cap-standardization",
+          kind:instance, parameters:[], output:crate::Molecule, error:crate::OperationError, state:value_returning,
+          operation:none, signature:fn(&crate::Molecule)->Result<crate::Molecule,crate::OperationError>,
+          python_keywords:{parameters:"UnchargerParams.new",target:"Molecule.with_uncharged_sites_with_params"}, },
+        #[cfg(feature = "cap-standardization")]
+        { semantic_id:"Molecule.with_uncharged_sites_with_params", item:callable, owner:molecule, rust:crate::Molecule::with_uncharged_sites_with_params,
+          python:"with_uncharged_sites_with_params", javascript:"withUnchargedSitesWithParams", feature:"cap-standardization",
+          kind:instance, parameters:[{name:params,type:&crate::UnchargerParams,default:required}],
+          output:crate::Molecule, error:crate::OperationError, state:value_returning, operation:none,
+          signature:fn(&crate::Molecule,&crate::UnchargerParams)->Result<crate::Molecule,crate::OperationError>, },
+        #[cfg(feature = "cap-standardization")]
+        { semantic_id:"Molecule.uncharge_", item:callable, owner:molecule, rust:crate::Molecule::uncharge_,
+          python:"uncharge_", javascript:"uncharge_", feature:"cap-standardization",
+          kind:instance, receiver:mutable, parameters:[], output:(), error:crate::OperationError, state:in_place, operation:none,
+          signature:fn(&mut crate::Molecule)->Result<(),crate::OperationError>,
+          python_keywords:{parameters:"UnchargerParams.new",target:"Molecule.uncharge_with_params_"}, },
+        #[cfg(feature = "cap-standardization")]
+        { semantic_id:"Molecule.uncharge_with_params_", item:callable, owner:molecule, rust:crate::Molecule::uncharge_with_params_,
+          python:"uncharge_with_params_", javascript:"unchargeWithParams_", feature:"cap-standardization",
+          kind:instance, receiver:mutable, parameters:[{name:params,type:&crate::UnchargerParams,default:required}],
+          output:(), error:crate::OperationError, state:in_place, operation:none,
+          signature:fn(&mut crate::Molecule,&crate::UnchargerParams)->Result<(),crate::OperationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"FragmentRemover.from_rules", item:callable, owner:type_, rust:crate::FragmentRemover::from_rules,
           python:"from_rules", javascript:"fromRules", feature:"cap-standardization", status:experimental, kind:static_,

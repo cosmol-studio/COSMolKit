@@ -136,6 +136,10 @@ fn integral_fractional_zero_and_hydrogen_bond_orders_are_forwarded() {
         (BondOrder::Unspecified, 0),
         (BondOrder::Ionic, 0),
         (BondOrder::Zero, 0),
+        (BondOrder::Other, 0),
+        (BondOrder::ThreeCenter, 0),
+        (BondOrder::DativeLeft, 1),
+        (BondOrder::DativeRight, 1),
         (BondOrder::Hydrogen, 0),
         (BondOrder::Single, 1),
         (BondOrder::OneAndHalf, 2),
@@ -164,20 +168,6 @@ fn dative_direction_and_source_no_op_bond_stage_have_no_bond_payload() {
         let assignment = assign_property_cache(&input, &PropertyCacheParams::default()).unwrap();
         assert_eq!(assignment.valence.explicit_valence, vec![0, 1]);
         assert_eq!(assignment.valence.implicit_hydrogens, vec![3, 1]);
-    }
-}
-
-#[test]
-fn rejected_directional_dative_orders_preserve_bond_id_and_order() {
-    for order in [BondOrder::DativeLeft, BondOrder::DativeRight] {
-        let input = topology(vec![atom(7), atom(8)], vec![bond(0, 1, order)]);
-        assert_eq!(
-            assign_property_cache(&input, &PropertyCacheParams::default()),
-            Err(PropertyCacheError::Valence(ValenceError::BadBondType {
-                bond: Some(BondId::new(0)),
-                order,
-            }))
-        );
     }
 }
 

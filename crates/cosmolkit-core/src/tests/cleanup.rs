@@ -1,5 +1,5 @@
 use crate::{
-    CanonicalRankError, ValenceError,
+    CanonicalRankError,
     cleanup::{CleanupError, CleanupParams, cleanup, cleanup_in_place},
 };
 use cosmolkit_model::{
@@ -111,43 +111,50 @@ fn owned_cleanup_matches_value_api_and_reuses_atom_bond_and_adjacency_buffers() 
 
 #[test]
 fn owned_cleanup_preserves_exact_errors_and_sanitize_discards_failed_attempts() {
-    let mut malformed = nitro();
-    malformed.adjacency = AdjacencyList::default();
-    let bad_bond = topology(vec![atom(6), atom(6)], vec![bond(0, 1, BondOrder::Other)]);
-    assert_eq!(
-        malformed.validate(),
-        Err(TopologyValidationError::AdjacencyMismatch),
-    );
-    for input in [bad_bond.clone()] {
-        let snapshot = input.clone();
-        let mut working = input.clone();
-        let selected = CleanupParams::default();
-        assert_eq!(
-            cleanup_in_place(&mut working, &selected).unwrap_err(),
-            cleanup(&input, &selected).unwrap_err()
-        );
-        assert_eq!(input, snapshot);
-    }
-    // Charge cleanup changes the nitro group successfully before the later
-    // organometallic stage encounters the independent invalid bond order.
+    // The nitro group is corrected before organometallic cleanup ranks the
+    // molecule and asks carbon 9 for its unreadable implicit H count.
     let late_failure = topology(
-        vec![atom(6), atom(7), atom(8), atom(8), atom(6), atom(6)],
+        vec![
+            atom(6),
+            atom(7),
+            atom(8),
+            atom(8),
+            atom(7),
+            atom(6),
+            atom(6),
+            atom(6),
+            atom(26),
+            atom(6).with_explicit_hydrogens(128),
+        ],
         vec![
             bond(0, 1, BondOrder::Single),
             bond(1, 2, BondOrder::Double),
             bond(1, 3, BondOrder::Double),
-            bond(4, 5, BondOrder::Other),
+            bond(4, 5, BondOrder::Single),
+            bond(4, 6, BondOrder::Single),
+            bond(4, 7, BondOrder::Single),
+            bond(4, 8, BondOrder::Single),
         ],
     );
     let snapshot = late_failure.clone();
+    let mut working = late_failure.clone();
+    let expected =
+        CleanupError::CanonicalRank(CanonicalRankError::PreparedValenceInvalid { atom_index: 9 });
+    assert_eq!(
+        cleanup(&late_failure, &CleanupParams::default()).unwrap_err(),
+        expected
+    );
+    assert_eq!(
+        cleanup_in_place(&mut working, &CleanupParams::default()).unwrap_err(),
+        expected
+    );
+    assert_eq!(working.atoms[1].formal_charge(), 1);
+    assert_eq!(working.atoms[2].formal_charge(), -1);
     assert_eq!(
         crate::sanitize_topology(&late_failure, &crate::SanitizeParams::default()).unwrap_err(),
         crate::SanitizeError::Cleanup {
             stage: crate::SanitizeStage::CleanupOrganometallics,
-            source: CleanupError::Valence(ValenceError::BadBondType {
-                bond: Some(BondId::new(3)),
-                order: BondOrder::Other,
-            }),
+            source: expected,
         }
     );
     assert_eq!(late_failure, snapshot);
@@ -577,26 +584,18 @@ fn two_metal_fixture(existing_order: Option<BondOrder>, reverse_metals: bool) ->
 
 #[test]
 fn dative_variant_reachability_matches_count_and_valence_source_boundaries() {
-    for order in [BondOrder::Dative, BondOrder::DativeOne] {
+    for order in [
+        BondOrder::Dative,
+        BondOrder::DativeOne,
+        BondOrder::DativeLeft,
+        BondOrder::DativeRight,
+    ] {
         let input = two_metal_fixture(Some(order), false);
         let result = cleanup(&input, &params(false, true)).unwrap();
         assert_eq!(result.bonds[3].order(), BondOrder::Single, "{order:?}");
         assert_eq!(result.bonds[4].order(), BondOrder::Dative, "{order:?}");
         assert_eq!(result.bonds[4].begin(), AtomId::new(0));
         assert_eq!(result.bonds[4].end(), AtomId::new(5));
-    }
-
-    for order in [BondOrder::DativeLeft, BondOrder::DativeRight] {
-        let input = two_metal_fixture(Some(order), false);
-        assert!(matches!(
-            cleanup(&input, &params(false, true)),
-            Err(CleanupError::CanonicalRank(CanonicalRankError::Valence(
-                ValenceError::BadBondType {
-                    bond: Some(id),
-                    order: actual,
-                }
-            ))) if id == BondId::new(5) && actual == order
-        ));
     }
 }
 
@@ -699,7 +698,7 @@ fn no_work_fast_path_avoids_ranking_but_required_ranking_propagates_protocol_deb
 }
 
 #[test]
-fn malformed_topology_and_bad_valence_bond_return_exact_structured_errors() {
+fn malformed_topology_is_distinct_from_an_other_order_bond() {
     let valid = nitro();
     let stale_adjacency = TopologyBlock {
         adjacency: AdjacencyList::from_topology(valid.atoms.len(), &[]),
@@ -709,15 +708,9 @@ fn malformed_topology_and_bad_valence_bond_return_exact_structured_errors() {
     // audit, not by the chemistry algorithm being exercised above.
     assert_eq!(
         stale_adjacency.validate(),
-        Err(cosmolkit_model::TopologyValidationError::AdjacencyMismatch),
+        Err(TopologyValidationError::AdjacencyMismatch),
     );
 
-    let bad_bond = topology(vec![atom(6), atom(6)], vec![bond(0, 1, BondOrder::Other)]);
-    assert!(matches!(
-        cleanup(&bad_bond, &params(false, true)),
-        Err(CleanupError::Valence(ValenceError::BadBondType {
-            bond: Some(id),
-            order: BondOrder::Other,
-        })) if id == BondId::new(0)
-    ));
+    let other = topology(vec![atom(6), atom(6)], vec![bond(0, 1, BondOrder::Other)]);
+    assert_eq!(cleanup(&other, &params(false, true)).unwrap(), other);
 }

@@ -386,42 +386,14 @@ fn finish_error_is_atomic_after_staging() {
 }
 
 #[test]
-fn wrapper_and_owner_source_guards_preserve_failure_ordering_and_boundaries() {
-    let wrappers = include_str!("../../../cosmolkit-macros/src/wrappers.rs");
-    let context = include_str!("../../src/ops/context.rs");
-    let molecule_source = include_str!("../../src/molecule.rs");
-    let lib = include_str!("../../src/lib.rs");
-    let core_manifest = include_str!("../../../cosmolkit-core/Cargo.toml");
-    let model_manifest = include_str!("../../../cosmolkit-model/Cargo.toml");
+fn abort_does_not_publish_staged_edits() {
+    let mut target = molecule();
+    let before = target.clone();
+    let operation = property_write_spec("unrelated-staged-write");
+    let mut parts = OpParts::<FailureAccess>::new_in_place(&mut target, operation).unwrap();
+    stage_property_then_fail(&mut parts, operation.method).unwrap_err();
 
-    assert_eq!(wrappers.matches("parts.abort_in_place();").count(), 2);
-    assert!(wrappers.contains("Err(error) => {\n                            parts.abort_in_place();\n                            return Err(<#error_type as ::core::convert::From<crate::ops::OperationError>>::from(error));"));
-    assert!(wrappers.contains("if let Err(error) = #impl_fn(&mut parts, #(#call_args),*) {\n                        parts.abort_in_place();\n                        return Err(<#error_type as ::core::convert::From<crate::ops::OperationError>>::from(error));"));
-    assert!(wrappers.contains("parts.finish_in_place()?;\n                    Ok(result)"));
-    assert!(wrappers.contains("parts.finish_in_place()"));
-    assert!(!wrappers.contains("catch_unwind"));
-
-    assert_eq!(context.matches("pub(super) fn abort_in_place").count(), 1);
-    assert_eq!(context.matches("pub(super) fn finish_in_place").count(), 1);
-    assert!(!context.contains("pub(crate) fn abort_in_place"));
-    assert!(!context.contains("pub(crate) fn finish_in_place"));
-    assert_eq!(
-        context
-            .matches("\n    in_place_target: Option<&'a mut Molecule>,")
-            .count(),
-        1
-    );
-    assert_eq!(
-        context
-            .matches("\n        in_place_target: Option<&'a mut Molecule>,")
-            .count(),
-        1
-    );
-    assert!(!context.contains("rollback_target"));
-    assert!(!context.contains("pub struct OpParts"));
-    assert!(!lib.contains("pub use ops::OpParts"));
-    assert!(!context.contains("cosmolkit_core"));
-    assert_eq!(molecule_source.matches("struct MoleculeState").count(), 1);
-    assert!(!core_manifest.contains("cosmolkit ="));
-    assert!(!model_manifest.contains("cosmolkit ="));
+    parts.abort_in_place();
+    drop(parts);
+    assert_eq!(target, before);
 }

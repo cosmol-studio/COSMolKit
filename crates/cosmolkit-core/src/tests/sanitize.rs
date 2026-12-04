@@ -1013,8 +1013,15 @@ fn sanitize_pipeline_cleanup_stages_are_independent_and_precede_strict_propertie
 #[test]
 fn sanitize_pipeline_materializes_each_perception_and_cleanup_stage_in_stable_order() {
     let aromatic_input = aromatic_cycle(6);
-    let direct_kekulize = kekulize(
+    let cache_only = sanitize_topology(
         &aromatic_input,
+        &SanitizeParams {
+            operations: SanitizeOperations::NONE,
+        },
+    )
+    .unwrap();
+    let direct_kekulize = kekulize(
+        &cache_only.topology,
         &KekulizeParams {
             mark_atoms_bonds: true,
             canonical: false,
@@ -1572,23 +1579,19 @@ fn chemistry_problem_detection_reports_non_ring_aromatic_atom_as_typed_kekulize_
 }
 
 #[test]
-fn chemistry_problem_detection_propagates_cleanup_and_invalid_input_errors() {
-    let cleanup_failure = topology_from_specs(
+fn chemistry_problem_detection_accepts_other_bonds_but_rejects_invalid_topology_at_audit() {
+    let other_bond = topology_from_specs(
         vec![atom_spec(7), atom_spec(6)],
         vec![bond_spec(0, 1, BondOrder::Other)],
     );
-    assert!(matches!(
-        detect_chemistry_problems(
-            &cleanup_failure,
-            &SanitizeParams {
-                operations: SanitizeOperations::CLEANUP,
-            },
-        ),
-        Err(SanitizeError::Cleanup {
-            stage: SanitizeStage::Cleanup,
-            ..
-        })
-    ));
+    let report = detect_chemistry_problems(
+        &other_bond,
+        &SanitizeParams {
+            operations: SanitizeOperations::CLEANUP,
+        },
+    )
+    .unwrap();
+    assert!(report.problems.is_empty());
 
     let valid = topology_from_specs(vec![atom_spec(6)], Vec::new());
     let invalid = TopologyBlock {

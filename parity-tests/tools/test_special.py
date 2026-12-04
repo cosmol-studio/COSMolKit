@@ -2,6 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
+from rdkit import rdBase
+
 import special
 
 INPUT = Path(__file__).resolve().parents[1] / "testdata/special"
@@ -31,6 +33,45 @@ class SpecialTests(unittest.TestCase):
                         "skip_if_all_match": False,
                     },
                 }))
+
+    def test_charge_policy_mol_input_keeps_atom_indexed_hydrogen_state(self):
+        rows = [
+            json.loads(line)
+            for line in (INPUT / "charge_policy_cases.jsonl").read_text().splitlines()
+        ]
+        phenolate = next(
+            row for row in rows
+            if row["case"] == "reionize_molblock_implicit_phenolate"
+        )
+
+        results = []
+        for in_place in (False, True):
+            result = special.observe(
+                "charge_policy_cases",
+                json.dumps({**phenolate, "in_place": in_place}),
+            )
+            if in_place:
+                self.assertEqual(result[1], result[2][0])
+            else:
+                self.assertEqual(result[0], result[1])
+            results.append(result[2])
+
+        self.assertEqual(results[0], results[1])
+        state, atoms = results[0]
+        self.assertEqual(state[0][4][1:5], [0, 0, 1, False])
+        self.assertEqual(atoms[4][:5], [4, 2, 0, 1, 2])
+
+    def test_charge_state_preserves_uninitialized_cache_as_absent(self):
+        options = special.Chem.SmilesParserParams()
+        options.sanitize = False
+        options.removeHs = False
+        molecule = special.Chem.MolFromSmiles("C", options)
+
+        with rdBase.BlockLogs():
+            state, atoms = special.charge_state(molecule)
+
+        self.assertEqual(len(state), 2)
+        self.assertEqual(atoms, [[0, None, None, None, None, None]])
 
     def test_structure_keeps_all_77_actual_constructions(self):
         rows = [json.loads(line) for line in (INPUT / "structure_tags.jsonl").read_text().splitlines()]

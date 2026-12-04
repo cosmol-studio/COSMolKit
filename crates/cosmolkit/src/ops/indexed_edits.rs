@@ -171,8 +171,13 @@ pub(crate) fn with_bond_replaced_impl(
 pub(crate) fn with_molecule_appended_impl(right: &crate::Molecule) -> Result<(), OperationError> {
     parts.edit_mapped_blocks(
         |t, c, _| {
-            core::prepare_molecule_append(t, c, right.topology(), right.coordinate_block_runtime())
-                .map_err(OperationError::IndexedGraph)
+            core::prepare_molecule_append(
+                t,
+                c,
+                &right.detached_topology_arc(),
+                right.coordinate_block_runtime(),
+            )
+            .map_err(OperationError::IndexedGraph)
         },
         |t, c, p, prepared| Ok(core::append_molecule(t, c, p, prepared)),
     )?;

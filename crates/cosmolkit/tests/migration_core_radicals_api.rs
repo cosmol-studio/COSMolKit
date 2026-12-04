@@ -1,8 +1,6 @@
 #[path = "support/coordinate_views.rs"]
 mod coordinate_views;
 
-use std::error::Error as _;
-
 use cosmolkit::{
     Atom, AtomId, AtomSpec, BINDING_CONTRACT, BindingItem, BindingOwner, BlockSet, Bond, BondId,
     BondOrder, BondSpec, Conformer2D, CoordinateBlock, Element, FunctionStatus, Molecule,
@@ -65,7 +63,7 @@ fn radical_molecule() -> Molecule {
     .unwrap()
 }
 
-fn unsupported_bond_molecule() -> Molecule {
+fn three_center_bond_molecule() -> Molecule {
     let atoms = vec![
         Atom::from_spec(
             AtomId::new(0),
@@ -83,7 +81,7 @@ fn unsupported_bond_molecule() -> Molecule {
         TopologyBlock::try_from_parts(atoms, bonds, Vec::new(), Vec::new()).unwrap(),
         CoordinateBlock::default(),
         MoleculeProperties::default()
-            .with_prop("source", "failure-preserved")
+            .with_prop("source", "preserved")
             .unwrap(),
     )
     .unwrap()
@@ -235,29 +233,15 @@ fn inplace_and_value_forms_commit_the_same_authoritative_result() {
 }
 
 #[test]
-fn typed_algorithm_failure_is_atomic_for_value_and_inplace_wrappers() {
-    let source = unsupported_bond_molecule();
-    let value_error = source.with_assigned_radicals().unwrap_err();
-    assert!(matches!(&value_error, OperationError::Radical(_)));
-    assert_eq!(
-        value_error.to_string(),
-        "radical assignment failed: Bad bond type"
-    );
-    assert_eq!(
-        format!("{value_error:?}"),
-        "Radical(Valence(BadBondType { bond: Some(BondId(0)), order: ThreeCenter }))"
-    );
-    assert!(value_error.source().is_some());
-
+fn three_center_bond_contributes_zero_in_both_radical_wrappers() {
+    let source = three_center_bond_molecule();
+    let value = source.with_assigned_radicals().unwrap();
     let mut target = source.clone();
-    let observer = target.clone();
-    let error = target.assign_radicals_().unwrap_err();
-    assert_eq!(error, value_error);
-    assert_eq!(target, source);
-    assert_eq!(observer, source);
-    assert!(std::ptr::eq(target.topology(), observer.topology()));
-    coordinate_views::assert_shared_coordinates(&target, &observer);
-    assert!(std::ptr::eq(target.properties(), observer.properties()));
+    target.assign_radicals_().unwrap();
+
+    assert_eq!(target, value);
+    assert_eq!(value.atom(AtomId::new(0)).unwrap().radical_electrons(), 4);
+    assert_eq!(source.atom(AtomId::new(0)).unwrap().radical_electrons(), 6);
 }
 
 #[test]

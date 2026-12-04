@@ -1203,32 +1203,20 @@ fn source_cx_missing_mixed_conformer_order_is_a_typed_failure() {
 }
 
 #[test]
-fn concrete_smarts_valence_failure_keeps_native_cause_and_input() {
-    use cosmolkit_model::{CoordinateBlock, MoleculeProperties, ValenceError};
-    use std::error::Error;
+fn concrete_smarts_writes_an_other_order_bond_without_modifying_input() {
+    use cosmolkit_model::{CoordinateBlock, MoleculeProperties};
     let record = cosmolkit_smiles::parse_smiles("CC", &Default::default()).unwrap();
     let mut topology = record.topology;
     topology.bonds[0].set_order(BondOrder::Other);
     let before = topology.clone();
-    let error = cosmolkit_search::topology_to_smarts(
+    let written = cosmolkit_search::topology_to_smarts(
         &topology,
         &CoordinateBlock::default(),
         &MoleculeProperties::default(),
         &Default::default(),
         false,
     )
-    .unwrap_err();
-    // SmartsWrite.cpp::MolToSmarts calls updatePropertyCache(false) before
-    // Canon traversal: retain the concrete cause at that earlier boundary.
-    let SmartsWriteError::Valence(ref valence) = error else {
-        panic!("wrong error: {error:?}");
-    };
-    assert!(
-        matches!(valence, ValenceError::BadBondType { bond: Some(bond), order: BondOrder::Other } if *bond == BondId::new(0))
-    );
-    assert!(matches!(
-        error.source().unwrap().downcast_ref::<ValenceError>(),
-        Some(ValenceError::BadBondType { .. })
-    ));
+    .unwrap();
+    assert_eq!(fixture_written_text(written), "[#6][#6]");
     assert_eq!(topology, before);
 }

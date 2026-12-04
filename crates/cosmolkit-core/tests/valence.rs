@@ -42,11 +42,15 @@ fn star(center: AtomSpec, neighbor_count: usize, order: BondOrder) -> TopologyBl
 }
 
 #[test]
-fn bond_order_matrix_matches_rdkit_numeric_and_rejection_branches() {
+fn bond_order_matrix_matches_rdkit_numeric_values() {
     for (order, expected) in [
         (BondOrder::Unspecified, 0.0),
         (BondOrder::Ionic, 0.0),
         (BondOrder::Zero, 0.0),
+        (BondOrder::ThreeCenter, 0.0),
+        (BondOrder::Other, 0.0),
+        (BondOrder::DativeLeft, 1.0),
+        (BondOrder::DativeRight, 1.0),
         (BondOrder::Single, 1.0),
         (BondOrder::Double, 2.0),
         (BondOrder::Triple, 3.0),
@@ -65,17 +69,6 @@ fn bond_order_matrix_matches_rdkit_numeric_and_rejection_branches() {
     ] {
         assert_eq!(bond_type_as_double(order).unwrap(), expected, "{order:?}");
     }
-    for order in [
-        BondOrder::DativeLeft,
-        BondOrder::DativeRight,
-        BondOrder::ThreeCenter,
-        BondOrder::Other,
-    ] {
-        assert_eq!(
-            bond_type_as_double(order),
-            Err(ValenceError::BadBondType { bond: None, order })
-        );
-    }
 }
 
 #[test]
@@ -88,17 +81,15 @@ fn bond_contribution_is_endpoint_and_dative_direction_sensitive() {
     assert_eq!(bond_valence_contrib(&dative, AtomId::new(1)).unwrap(), 1.0);
     assert_eq!(bond_valence_contrib(&dative, AtomId::new(2)).unwrap(), 0.0);
 
-    let rejected = Bond::from_spec(
-        BondId::new(9),
-        BondSpec::new(AtomId::new(0), AtomId::new(1), BondOrder::ThreeCenter),
-    );
-    assert_eq!(
-        bond_valence_contrib(&rejected, AtomId::new(1)),
-        Err(ValenceError::BadBondType {
-            bond: Some(BondId::new(9)),
-            order: BondOrder::ThreeCenter,
-        })
-    );
+    for order in [BondOrder::DativeLeft, BondOrder::DativeRight] {
+        let bond = Bond::from_spec(
+            BondId::new(9),
+            BondSpec::new(AtomId::new(0), AtomId::new(1), order),
+        );
+        assert_eq!(bond_valence_contrib(&bond, AtomId::new(0)), Ok(1.0));
+        assert_eq!(bond_valence_contrib(&bond, AtomId::new(1)), Ok(1.0));
+        assert_eq!(bond_valence_contrib(&bond, AtomId::new(2)), Ok(0.0));
+    }
 }
 
 #[test]

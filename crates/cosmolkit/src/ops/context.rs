@@ -65,6 +65,24 @@ struct OriginalRows {
     bonds: Vec<cosmolkit_model::BondId>,
 }
 
+#[cfg(feature = "op-contracts")]
+fn same_ring_graph(source: &TopologyBlock, candidate: &TopologyBlock) -> bool {
+    source.atoms.len() == candidate.atoms.len()
+        && source
+            .atoms
+            .iter()
+            .zip(&candidate.atoms)
+            .all(|(a, b)| a.id() == b.id())
+        && source.bonds.len() == candidate.bonds.len()
+        && source.bonds.iter().zip(&candidate.bonds).all(|(a, b)| {
+            a.id() == b.id()
+                && a.begin() == b.begin()
+                && a.end() == b.end()
+                && a.order() == b.order()
+        })
+        && source.adjacency == candidate.adjacency
+}
+
 // Preservation is an identity claim, not floating-point numerical equality.
 // In particular, an untouched NaN must pass and a changed signed zero must not.
 // Shared blocks need no traversal; detached candidates use a borrowed O(N) scan.
@@ -195,6 +213,8 @@ pub(crate) enum PreservationProof {
     CipLabelAssignment,
     LeafAtomAppend,
     RadicalElectronAssignment,
+    #[cfg(feature = "cap-standardization")]
+    ChargeSiteAssignment,
     KekulizeBondAssignment,
     #[cfg(feature = "cap-aromaticity")]
     AromaticityAssignment(crate::AromaticityModel),
@@ -582,6 +602,20 @@ impl<'a, Access> OpParts<'a, Access> {
             self.current_coordinates_candidate()?,
             self.current_properties_candidate()?,
         )?;
+        // Indexed replacements and append drop the old assignment. Apply it before
+        // the edit: a replacement atom has its own cache fields and appended IDs
+        // are not indices into the left operand's assignment.
+        let source_cache = (writes.contains(BlockSet::TOPOLOGY) && self.detaches_source_valence())
+            .then(|| self.source.derived_cache_arc_runtime());
+        let body = |t: &mut Cow<'_, TopologyBlock>,
+                    c: &mut Cow<'_, CoordinateBlock>,
+                    p: &mut Cow<'_, MoleculeProperties>,
+                    prepared| {
+            if let Some(cache) = source_cache {
+                cache.materialize_atom_valence(t);
+            }
+            body(t, c, p, prepared)
+        };
         if self.in_place_target.is_some()
             && matches!(self.topology, WorkingBlock::Shared)
             && matches!(self.coordinates, WorkingBlock::Shared)
@@ -681,11 +715,39 @@ impl<'a, Access> OpParts<'a, Access> {
         self.record_topology_mapping_runtime(mapping).map(|_| ())
     }
 
+    fn detaches_source_valence(&self) -> bool {
+        let effects = self.spec.derived_effects;
+        (self.spec.requires_mapping == MappingRequirement::Required
+            || effects.invalidate.contains(DerivedState::VALENCE))
+            && self.spec.access.can_read(BlockSet::DERIVED_CACHE)
+            && matches!(self.topology, WorkingBlock::Shared)
+            && matches!(self.derived_cache, WorkingBlock::Shared)
+            && !self.direct_writes.contains(BlockSet::TOPOLOGY)
+    }
+
     pub(super) fn checkout_topology_runtime(&mut self) -> Result<TopologyBlock, OperationError> {
         #[cfg(feature = "op-contracts")]
         self.ensure_write_access(BlockSet::TOPOLOGY, "topology")?;
+        let detach_valence = self.detaches_source_valence();
         match std::mem::replace(&mut self.topology, WorkingBlock::CheckedOut) {
-            WorkingBlock::Shared => Ok(self.source.topology().clone()),
+            WorkingBlock::Shared => {
+                let mut topology = Cow::Borrowed(self.source.topology());
+                if detach_valence {
+                    self.source
+                        .derived_cache_runtime()
+                        .materialize_atom_valence(&mut topology);
+                    // The proof's baseline is the input's reached chemistry, including
+                    // cache-only assignments, not the older physical topology block.
+                    #[cfg(feature = "op-contracts")]
+                    if let Cow::Owned(projected) = &topology
+                        && !self.spec.derived_effects.preserve.is_empty()
+                        && self.original_topology.is_none()
+                    {
+                        self.original_topology = Some(projected.clone());
+                    }
+                }
+                Ok(topology.into_owned())
+            }
             WorkingBlock::Installed(topology) => Ok(topology),
             WorkingBlock::CheckedOut => {
                 self.topology = WorkingBlock::CheckedOut;
@@ -983,11 +1045,14 @@ impl<'a, Access> OpParts<'a, Access> {
         }
 
         let before = self.current_coordinates_candidate()?;
-        let (topology, coordinates, properties, mapping) = body(
-            self.current_topology_candidate()?,
-            before,
-            self.current_properties_candidate()?,
-        )?;
+        let mut input = Cow::Borrowed(self.current_topology_candidate()?);
+        if self.detaches_source_valence() {
+            self.source
+                .derived_cache_runtime()
+                .materialize_atom_valence(&mut input);
+        }
+        let (topology, coordinates, properties, mapping) =
+            body(&input, before, self.current_properties_candidate()?)?;
         #[cfg(feature = "runtime-invariants")]
         {
             topology
@@ -2028,8 +2093,10 @@ impl<'a, Access> OpParts<'a, Access> {
                             before.id() == after.id()
                                 && before.atomic_number() == after.atomic_number()
                         });
-                let unchanged_coordinates =
-                    self.current_coordinates_candidate()? == self.before_coordinates();
+                let unchanged_coordinates = coordinates_preserved(
+                    self.before_coordinates(),
+                    self.current_coordinates_candidate()?,
+                );
                 let unchanged_validity = self
                     .current_cache_candidate()?
                     .valid_states()
@@ -2084,23 +2151,9 @@ impl<'a, Access> OpParts<'a, Access> {
             PreservationProof::StereoisomerRingFamilies => {
                 let source = self.before_topology();
                 let candidate = self.current_topology_candidate()?;
-                let same_rows = source.atoms.len() == candidate.atoms.len()
-                    && source
-                        .atoms
-                        .iter()
-                        .zip(&candidate.atoms)
-                        .all(|(a, b)| a.id() == b.id())
-                    && source.bonds.len() == candidate.bonds.len()
-                    && source.bonds.iter().zip(&candidate.bonds).all(|(a, b)| {
-                        a.id() == b.id()
-                            && a.begin() == b.begin()
-                            && a.end() == b.end()
-                            && a.order() == b.order()
-                    })
-                    && source.adjacency == candidate.adjacency;
                 if self.spec.cip_state != CipStatePolicy::StereoisomerSourceTransition
                     || states != DerivedState::RING_FAMILIES
-                    || !same_rows
+                    || !same_ring_graph(source, candidate)
                     || self
                         .current_cache_candidate()?
                         .valid_states()
@@ -2543,6 +2596,31 @@ impl<'a, Access> OpParts<'a, Access> {
                         "preserve",
                         states,
                         "leaf-atom-append proof failed",
+                    ));
+                }
+            }
+            #[cfg(feature = "cap-standardization")]
+            PreservationProof::ChargeSiteAssignment => {
+                let before = self.before_topology();
+                let after = self.current_topology_candidate()?;
+                let ring_states = DerivedState::RINGS.union(DerivedState::RING_FAMILIES);
+                if states != ring_states
+                    || !same_ring_graph(before, after)
+                    || self
+                        .source
+                        .derived_cache_runtime()
+                        .valid_states()
+                        .intersection(states)
+                        != self
+                            .current_cache_candidate()?
+                            .valid_states()
+                            .intersection(states)
+                {
+                    return Err(Self::effect_error(
+                        self.spec,
+                        "preserve",
+                        states,
+                        "charge edit changed the ring graph or ring-cache validity",
                     ));
                 }
             }
@@ -4072,7 +4150,7 @@ impl Molecule {
     #[doc(hidden)]
     pub fn to_transfer_binary(&self) -> Result<Vec<u8>, crate::MoleculeTransferError> {
         cosmolkit_io::encode_molecule_transfer(&cosmolkit_io::BinaryInput {
-            topology: &self.topology_arc_runtime(),
+            topology: &self.detached_topology_arc(),
             coordinates: self.coordinate_block_runtime(),
             properties: self.properties(),
             derived: Default::default(),

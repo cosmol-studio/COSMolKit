@@ -1166,7 +1166,11 @@ fn apply_reaction_source(
     }
     // One owned topology copy after a successful match, never all molecule
     // blocks. The existing canonical MODEL batch editor performs compaction.
-    let mut edit = input.topology.clone().into_batch_edit()?;
+    let mut topology = input.topology.clone();
+    if let Some(rows) = input.valence {
+        rows.store_on_atoms(&mut topology.atoms);
+    }
+    let mut edit = topology.into_batch_edit()?;
     let mut changed = update_atoms(&mut edit, input, r, p, &product_maps, &preserved, matches)?;
     let (bonds_changed, bonds_removed) =
         update_bonds(&mut edit, r, p, &product_maps, &preserved, matches)?;

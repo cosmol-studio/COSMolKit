@@ -254,8 +254,9 @@ pub mod native {
     };
     #[pymodule_export]
     use super::standardization::{
-        FragmentPolicyError, FragmentPolicyErrorKind, FragmentRemover,
-        FragmentStandardizationError, FragmentStandardizationErrorKind, LargestFragmentChooser,
+        ChargePolicyError, ChargePolicyErrorKind, FragmentPolicyError, FragmentPolicyErrorKind,
+        FragmentRemover, FragmentStandardizationError, FragmentStandardizationErrorKind,
+        LargestFragmentChooser, UnchargerParams,
     };
 
     #[pymodule_init]

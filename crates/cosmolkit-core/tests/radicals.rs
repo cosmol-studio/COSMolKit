@@ -1,6 +1,4 @@
-use cosmolkit_core::{
-    RadicalDiagnostic, RadicalError, ValenceError, assign_radicals, required_valence_list,
-};
+use cosmolkit_core::{RadicalDiagnostic, RadicalError, assign_radicals, required_valence_list};
 use cosmolkit_model::{
     AdjacencyList, Atom, AtomId, AtomSpec, Bond, BondId, BondSpec, TopologyBlock,
     TopologyValidationError,
@@ -103,6 +101,10 @@ fn incident_contributions_preserve_dative_direction_zero_orders_and_half_order_r
         (BondOrder::DativeOne, true, 0, 3),
         (BondOrder::Zero, false, 0, 4),
         (BondOrder::Hydrogen, false, 0, 4),
+        (BondOrder::Other, false, 0, 4),
+        (BondOrder::ThreeCenter, false, 0, 4),
+        (BondOrder::DativeLeft, false, 0, 3),
+        (BondOrder::DativeRight, false, 0, 3),
         (BondOrder::OneAndHalf, false, 1, 2),
         (BondOrder::TwoAndHalf, false, 0, 2),
     ] {
@@ -127,28 +129,6 @@ fn incident_contributions_preserve_dative_direction_zero_orders_and_half_order_r
             assign_radicals(&input).unwrap().radical_electrons[target],
             expected,
             "order={order:?}, target_is_end={target_is_end}"
-        );
-    }
-}
-
-#[test]
-fn rejects_bad_bond_order_with_exact_nested_error_fields() {
-    for order in [
-        BondOrder::DativeLeft,
-        BondOrder::DativeRight,
-        BondOrder::ThreeCenter,
-        BondOrder::Other,
-    ] {
-        let input = topology(
-            vec![assigned_atom(6), atom_spec(8)],
-            vec![BondSpec::new(AtomId::new(0), AtomId::new(1), order)],
-        );
-        assert_eq!(
-            assign_radicals(&input),
-            Err(RadicalError::Valence(ValenceError::BadBondType {
-                bond: Some(BondId::new(0)),
-                order,
-            }))
         );
     }
 }

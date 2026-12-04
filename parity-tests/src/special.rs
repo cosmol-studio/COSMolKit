@@ -10,6 +10,7 @@ pub const TASKS: &[(&str, &str)] = &[
     ("tetrahedral_geometry", "special"),
     ("pains_upstream", "special"),
     ("fragment_policy_cases", "special"),
+    ("charge_policy_cases", "special"),
     ("structure_tags", "special"),
     ("forcefield_optimizers", "special"),
     ("molalign_focused", "special"),
@@ -28,6 +29,7 @@ pub fn input(task: &str) -> Option<&'static str> {
         "coordgen_upstream" => Some("testdata/special/coordgen_upstream.jsonl"),
         "pains_upstream" => Some("testdata/special/pains_upstream.jsonl"),
         "fragment_policy_cases" => Some("testdata/special/fragment_policy_cases.jsonl"),
+        "charge_policy_cases" => Some("testdata/special/charge_policy_cases.jsonl"),
         "tetrahedral_geometry" => Some("testdata/special/tetrahedral_geometry.jsonl"),
         "structure_tags" => Some("testdata/special/structure_tags.jsonl"),
         "forcefield_optimizers" => Some("testdata/special/forcefield_optimizers.jsonl"),
@@ -49,6 +51,8 @@ pub fn profiles(task: &str) -> Vec<Json> {
         json!({"result":"typed_structure_state_v1","error_result":"no_return_value","source_preservation":"cow_atomic"})
     } else if task == "bio_mmcif_switches" {
         json!({"result":"complete_mmcif_switch_matrix_v1","gemmi_version":crate::bio::GEMMI})
+    } else if task == "charge_policy_cases" {
+        json!({"result":"indexed_charge_outcome_v3"})
     } else {
         json!({"result":"complete_fixed_case_v1"})
     }]
@@ -308,27 +312,29 @@ enum FragmentPolicy {
     },
 }
 
+fn policy_input_failure(error: Box<dyn std::error::Error + Send + Sync>) -> Result<Vec<u8>> {
+    if let Some(error) = error.downcast_ref::<SmilesError>() {
+        return Ok(tasks::parse_failure(error));
+    }
+    if matches!(
+        error.downcast_ref::<SdfError>(),
+        Some(SdfError::Read(
+            SdfReadError::Empty
+                | SdfReadError::Counts
+                | SdfReadError::Field { .. }
+                | SdfReadError::Parse(_)
+        ))
+    ) {
+        return Ok(tasks::rejected());
+    }
+    Err(error)
+}
+
 fn fragment_policy_case(row: &Json) -> Result<Vec<u8>> {
     const SOURCE_INDEX: &str = "sourceIndex";
     let mut mol = match molecule(row) {
         Ok(mol) => mol,
-        Err(error) => {
-            if let Some(error) = error.downcast_ref::<SmilesError>() {
-                return Ok(tasks::parse_failure(error));
-            }
-            if matches!(
-                error.downcast_ref::<SdfError>(),
-                Some(SdfError::Read(
-                    SdfReadError::Empty
-                        | SdfReadError::Counts
-                        | SdfReadError::Field { .. }
-                        | SdfReadError::Parse(_)
-                ))
-            ) {
-                return Ok(tasks::rejected());
-            }
-            return Err(error);
-        }
+        Err(error) => return policy_input_failure(error),
     };
     if row["update_property_cache"] == true {
         mol = mol.with_assigned_valence_with_params(&ValenceParams {
@@ -389,9 +395,61 @@ fn fragment_policy_case(row: &Json) -> Result<Vec<u8>> {
     ])))
 }
 
+fn charge_policy_case(row: &Json) -> Result<Vec<u8>> {
+    let mut mol = match molecule(row) {
+        Ok(mol) => mol,
+        Err(error) => return policy_input_failure(error),
+    };
+    let before = crate::chemistry::state(&mol);
+    let in_place = row["in_place"].as_bool().ok_or("missing in_place")?;
+    let result = match row["method"].as_str() {
+        Some("reionize") if in_place => mol.reionize_().map(|_| None),
+        Some("reionize") => mol.with_reionized_sites().map(Some),
+        Some("uncharge") => {
+            let params = cosmolkit::UnchargerParams {
+                canonical_order: row["canonical_order"]
+                    .as_bool()
+                    .ok_or("missing canonical_order")?,
+                force: row["force"].as_bool().ok_or("missing force")?,
+                protonation_only: row["protonation_only"]
+                    .as_bool()
+                    .ok_or("missing protonation_only")?,
+            };
+            if in_place {
+                mol.uncharge_with_params_(&params).map(|_| None)
+            } else {
+                mol.with_uncharged_sites_with_params(&params).map(Some)
+            }
+        }
+        _ => return Err("unknown charge policy".into()),
+    };
+    match result {
+        Ok(product) => Ok(tasks::success(Value::List(vec![
+            before,
+            crate::chemistry::state(&mol),
+            crate::chemistry::charge_state(product.as_ref().unwrap_or(&mol))?,
+        ]))),
+        Err(OperationError::ChargeStandardization(ChargePolicyError::PartialValence(
+            ValenceError::InvalidValence { message, .. },
+        ))) => Ok(tasks::outcome(
+            1,
+            Value::List(vec![
+                Value::Text("AtomValenceException".into()),
+                Value::Text(message),
+                before,
+                crate::chemistry::charge_state(&mol)?,
+            ]),
+        )),
+        Err(error) => Err(error.into()),
+    }
+}
+
 fn observe(task: &str, row: &Json) -> Result<Vec<u8>> {
     if task == "fragment_policy_cases" {
         return fragment_policy_case(row);
+    }
+    if task == "charge_policy_cases" {
+        return charge_policy_case(row);
     }
     if task == "pains_upstream" {
         let m = match molecule(row) {
@@ -494,6 +552,23 @@ pub fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strict_charge_failures_distinguish_the_two_receivers() {
+        let observation = |in_place: bool| {
+            charge_policy_case(&json!({
+                "method": "reionize", "format": "smiles", "text": "[Na].C(=O)[OH](C)C",
+                "sanitize": false, "remove_hs": false, "in_place": in_place,
+            }))
+            .unwrap()
+        };
+        let unchanged = observation(false);
+        let partially_reionized = observation(true);
+
+        assert_eq!(unchanged[0], 1);
+        assert_eq!(partially_reionized[0], 1);
+        assert_ne!(unchanged, partially_reionized);
+    }
 
     #[test]
     fn fragment_policy_results_include_source_identity_for_both_call_forms() {

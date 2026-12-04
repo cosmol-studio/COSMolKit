@@ -144,7 +144,11 @@ pub use atom_ranking::__configuration_AtomRankParams;
 pub use atom_ranking::AtomRankParams;
 #[cfg(feature = "cap-transforms")]
 mod graph_queries;
-#[cfg(any(feature = "cap-kekulize", feature = "cap-smiles"))]
+#[cfg(any(
+    feature = "cap-kekulize",
+    feature = "cap-smiles",
+    feature = "cap-standardization"
+))]
 pub use cosmolkit_core::CanonicalRankError;
 #[cfg(feature = "cap-transforms")]
 pub use cosmolkit_core::GraphPath;
@@ -474,10 +478,14 @@ pub use cosmolkit_core::{
 #[cfg(feature = "cap-standardization")]
 #[doc(hidden)]
 pub use cosmolkit_standardize::{
-    __ck_configuration_LargestFragmentChooser, __configuration_LargestFragmentChooser,
+    __ck_configuration_LargestFragmentChooser, __ck_configuration_UnchargerParams,
+    __configuration_LargestFragmentChooser, __configuration_UnchargerParams,
 };
 #[cfg(feature = "cap-standardization")]
-pub use cosmolkit_standardize::{FragmentPolicyError, FragmentRemover, LargestFragmentChooser};
+pub use cosmolkit_standardize::{
+    ChargePolicyError, FragmentPolicyError, FragmentRemover, LargestFragmentChooser,
+    UnchargerParams,
+};
 #[cfg(feature = "cap-transforms")]
 #[doc(hidden)]
 pub use ops::__configuration_FragmentExtractionParams;
@@ -511,8 +519,6 @@ pub(crate) use ops::WithChiralTagsFromStructureAccess;
 pub(crate) use ops::WithCipLabelsAccess;
 #[cfg(feature = "cap-kekulize")]
 pub(crate) use ops::WithKekulizedBondsAccess;
-#[cfg(feature = "cap-standardization")]
-pub(crate) use ops::WithRetainedFragmentAtomsAccess;
 #[doc(hidden)]
 pub use ops::{
     BlockAccess, BlockSet, FeatureSpec, FeatureSpecIter, MOLECULE_OPS, MoleculeOpKind,
@@ -544,6 +550,10 @@ pub use ops::{MappedSubgraph, SubgraphMapping};
 pub(crate) use ops::{MultiOutputOpParts, OpParts, PreservationProof};
 #[doc(inline)]
 pub use ops::{OperationError, UnsupportedFeatureError};
+#[cfg(feature = "cap-standardization")]
+pub(crate) use ops::{
+    WithReionizedSitesAccess, WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
+};
 mod atom_property_access;
 pub use atom_property_access::AtomPropertyReadError;
 pub(crate) use ops::{PendingMolecule, PendingResult, ResultFinalizer};

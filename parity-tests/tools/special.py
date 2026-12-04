@@ -9,14 +9,15 @@ from rdkit.Chem import AllChem, rdFMCS
 from rdkit.Chem.MolStandardize import rdMolStandardize as standardize
 import bio
 import search_tautomer
-from chemistry import state
+from chemistry import JsonValue, charge_state, state
 
 TASKS = {"coordgen_upstream", "pains_upstream", "tetrahedral_geometry", "structure_tags", "tautomer_focused", "tautomer_long_conjugated", "mmff_builtin",
          "fragment_policy_cases",
+         "charge_policy_cases",
          "forcefield_properties", "mcs_upstream", "mcs_jnk1", "bio_mmcif_switches", "conformer_fixed19", "conformer_library", "molalign_focused", "forcefield_optimizers"}
 
-_JsonValue: TypeAlias = (
-    str | int | float | bool | None | list["_JsonValue"] | dict[str, "_JsonValue"]
+ReferenceValue: TypeAlias = (
+    str | int | float | bool | None | bytes | list["ReferenceValue"] | dict[str, "ReferenceValue"]
 )
 
 
@@ -25,6 +26,25 @@ class _FragmentPolicyMoleculeInput(TypedDict):
     text: str
     sanitize: bool
     remove_hs: bool
+
+
+class _ChargePolicyBase(_FragmentPolicyMoleculeInput):
+    case: str
+    in_place: bool
+
+
+class _ReionizerInput(_ChargePolicyBase):
+    method: Literal["reionize"]
+
+
+class _UnchargerInput(_ChargePolicyBase):
+    method: Literal["uncharge"]
+    canonical_order: bool
+    force: bool
+    protonation_only: bool
+
+
+_ChargePolicyInput: TypeAlias = _ReionizerInput | _UnchargerInput
 
 
 def structure_tags(row):
@@ -320,7 +340,7 @@ def _fragment_policy_molecule(row: _FragmentPolicyMoleculeInput) -> Chem.Mol | N
     raise ValueError(f"unknown fragment-policy input format: {row['format']}")
 
 
-def _fragment_rule_pairs(rules: _JsonValue) -> list[tuple[str, str]]:
+def _fragment_rule_pairs(rules: JsonValue) -> list[tuple[str, str]]:
     if not isinstance(rules, list):
         raise TypeError("custom fragment rules must be an ordered list of pairs")
 
@@ -357,7 +377,7 @@ def _fragment_rules_stream_data(pairs: Sequence[tuple[str, str]]) -> str:
 
 def _remove_custom_fragments(
     mol: Chem.Mol,
-    rules: _JsonValue,
+    rules: JsonValue,
     leave_last: bool,
     skip_if_all_match: bool,
     in_place: bool,
@@ -431,9 +451,53 @@ def _fragment_policy_case(row):
     return [state(mol), [atom.GetIntProp("sourceIndex") for atom in mol.GetAtoms()]]
 
 
-def observe(task, text):
+class ChargeValenceFailure(Exception):
+    def __init__(
+        self, error: Chem.AtomValenceException, before: list[JsonValue], receiver: Chem.Mol
+    ) -> None:
+        super().__init__(str(error))
+        self.outcome: list[JsonValue] = [
+            type(error).__name__, str(error), before, charge_state(receiver)
+        ]
+
+
+def _charge_policy_case(row: _ChargePolicyInput) -> list[JsonValue] | None:
+    mol = _fragment_policy_molecule(row)
+    if mol is None:
+        return None
+
+    before = state(mol)
+    method = row["method"]
+    in_place = row["in_place"]
+    if method == "reionize":
+        operation = standardize.Reionizer()
+        try:
+            if in_place:
+                operation.reionizeInPlace(mol)
+                product = mol
+            else:
+                product = operation.reionize(mol)
+        except Chem.AtomValenceException as error:
+            raise ChargeValenceFailure(error, before, mol) from error
+    elif method == "uncharge":
+        operation = standardize.Uncharger(
+            row["canonical_order"], row["force"], row["protonation_only"]
+        )
+        if in_place:
+            operation.unchargeInPlace(mol)
+            product = mol
+        else:
+            product = operation.uncharge(mol)
+    else:
+        raise ValueError(f"unknown charge-policy method: {method}")
+
+    return [before, state(mol), charge_state(product)]
+
+
+def observe(task: str, text: str) -> ReferenceValue:
     row = json.loads(text)
     if task == "fragment_policy_cases": return _fragment_policy_case(row)
+    if task == "charge_policy_cases": return _charge_policy_case(row)
     if task == "coordgen_upstream": return coordgen(row)
     if task == "pains_upstream":
         from chemistry import pains

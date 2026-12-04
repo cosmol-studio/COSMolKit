@@ -137,6 +137,43 @@ If an in-place method returns an error, the molecule is not guaranteed to equal
 its pre-call value. Use the value-style method when failure-preserving behavior
 is required.
 
+Reionize or neutralize charged sites
+------------------------------------
+
+``with_reionized_sites()`` applies the built-in charge corrections, then
+redistributes protons according to the ordered acid/base rules. It can move a
+proton between disconnected components. ``with_uncharged_sites()`` instead
+neutralizes eligible sites. With one sodium ion and one acetate, the default
+policy leaves acetate charged; ``force=True`` protonates it. With two sodium
+ions and one acetate, even the default policy protonates acetate: the number
+of eligible anions minus the reserved positive charge is negative, and the
+Uncharger acts whenever this difference is nonzero. All components remain.
+
+.. code-block:: python
+
+   source = ck.Molecule.from_smiles("[Na].CC(=O)O")
+   salt = source.with_reionized_sites()
+   assert salt.to_smiles() == "CC(=O)[O-].[Na+]"
+   assert salt.with_uncharged_sites().to_smiles() == salt.to_smiles()
+   assert salt.with_uncharged_sites(force=True).to_smiles() == "CC(=O)O.[Na+]"
+
+Pass an ``UnchargerParams`` instance instead of field keywords to reuse a
+policy. Set ``protonation_only=True`` to exclude hydride exchange, or
+``canonical_order=False`` to use match order within each anion group.
+Non-acidic anions are considered before acidic ones in either ordering.
+The initial site searches in both operations collect at most 1,000 matches
+per rule.
+
+Both operations retain existing CIP labels. For example, neutralizing
+``[O-]C[C@H](O)CO`` gives the central carbon two identical substituents,
+but its stored S label remains. Reassess stereochemistry before using these
+labels as descriptors of the product.
+
+To edit the receiver, use ``reionize_()`` or ``uncharge_()``. If either method
+fails to read an atom's valence, or reionization fails a strict valence check,
+the receiver keeps the atom edits and valence values computed before the error.
+The value-returning methods leave their source intact.
+
 Order atoms and extract a graph by index
 ----------------------------------------
 
@@ -308,6 +345,12 @@ same behavior after restoration:
    restored = ck.mol_from_binary(payload)
 
    assert restored.to_smiles(canonical=False) == mol.to_smiles(canonical=False)
+
+Readers must support molecule block schema 2 to open newly written archives
+or pickles. Older readers reject them rather than dropping atom valence
+that can affect later chemistry. Current readers still open earlier archives.
+They retain stored valence where recoverable and leave missing atom fields
+uninitialized rather than recalculating them on load.
 
 Depictions
 ----------

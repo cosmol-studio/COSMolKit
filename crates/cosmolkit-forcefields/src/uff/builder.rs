@@ -4632,7 +4632,7 @@ mod tests {
     fn cf3d_bld_b15_parameter_masks_and_error_order_are_source_defined() {
         let topology = cf3d_bld_b15_topology(
             &[Hybridization::Sp3; 3],
-            &[(0, 1, BondOrder::DativeLeft), (0, 2, BondOrder::Single)],
+            &[(0, 1, BondOrder::Other), (0, 2, BondOrder::Single)],
         );
         let rings = cf3d_bld_b15_ring_info(&topology);
         let points = cf3d_bld_b15_points(3);
@@ -4666,10 +4666,9 @@ mod tests {
             if has_i && has_j && has_k {
                 assert_eq!(
                     result,
-                    Err(UffBuilderError::Valence(ValenceError::BadBondType {
-                        bond: None,
-                        order: BondOrder::DativeLeft,
-                    }))
+                    Err(UffBuilderError::ForceFieldKernel(
+                        ForceFieldKernelError::BadBondOrder
+                    ))
                 );
             } else {
                 assert_eq!(result, Ok(()));
@@ -4949,7 +4948,7 @@ mod tests {
             &[
                 (0, 2, BondOrder::Single),
                 (0, 3, BondOrder::Single),
-                (0, 1, BondOrder::DativeLeft),
+                (0, 1, BondOrder::Other),
             ],
         );
         let rings = cf3d_bld_b15_ring_info(&topology);
@@ -4971,10 +4970,9 @@ mod tests {
 
         assert_eq!(
             add_angles(&topology, &borrowed_params, &rings, &mut actual),
-            Err(UffBuilderError::Valence(ValenceError::BadBondType {
-                bond: None,
-                order: BondOrder::DativeLeft,
-            }))
+            Err(UffBuilderError::ForceFieldKernel(
+                ForceFieldKernelError::BadBondOrder
+            ))
         );
         actual
             .initialize()
@@ -6070,7 +6068,7 @@ mod tests {
     fn cf3d_bld_b13_crosses_endpoint_parameter_masks_with_source_positive_orders() {
         // Fixed values from Builder.cpp + BondStretch.cpp for r1=.75, equal
         // GMP_Xi=1, Z1=1 and a fixed 2.5-unit endpoint separation.
-        const SOURCE_ORDERS: [(BondOrder, f64, f64); 14] = [
+        const SOURCE_ORDERS: [(BondOrder, f64, f64); 16] = [
             (BondOrder::Single, 98.38814814814815, 196.7762962962963),
             (BondOrder::Double, 170.53514119351411, 299.58105975653194),
             (BondOrder::Triple, 235.20478661078965, 385.73884224635083),
@@ -6097,6 +6095,8 @@ mod tests {
             (BondOrder::Aromatic, 135.812987407545, 251.270099458445),
             (BondOrder::Dative, 98.38814814814815, 196.7762962962963),
             (BondOrder::DativeOne, 98.38814814814815, 196.7762962962963),
+            (BondOrder::DativeLeft, 98.38814814814815, 196.7762962962963),
+            (BondOrder::DativeRight, 98.38814814814815, 196.7762962962963),
         ];
         let masks = [(false, false), (false, true), (true, false), (true, true)];
 
@@ -6207,8 +6207,7 @@ mod tests {
 
     #[test]
     fn cf3d_bld_b13_keeps_typed_skip_constructor_and_first_error_behavior() {
-        let missing_parameter_topology =
-            topology_with_bond_orders(2, &[(0, 1, BondOrder::DativeLeft)]);
+        let missing_parameter_topology = topology_with_bond_orders(2, &[(0, 1, BondOrder::Other)]);
         for params in [
             [None, None],
             [None, Some(atomic_params(0.75, 1.0))],
@@ -6231,6 +6230,8 @@ mod tests {
             BondOrder::Ionic,
             BondOrder::Zero,
             BondOrder::Hydrogen,
+            BondOrder::Other,
+            BondOrder::ThreeCenter,
         ] {
             let topology = topology_with_bond_orders(2, &[(0, 1, order)]);
             let params = [
@@ -6247,30 +6248,6 @@ mod tests {
                     ForceFieldKernelError::BadBondOrder
                 )),
                 "zero-valued source mapping must reach the constructor for {order:?}"
-            );
-        }
-
-        for order in [
-            BondOrder::DativeLeft,
-            BondOrder::DativeRight,
-            BondOrder::ThreeCenter,
-            BondOrder::Other,
-        ] {
-            let topology = topology_with_bond_orders(2, &[(0, 1, order)]);
-            let params = [
-                Some(atomic_params(0.75, 1.0)),
-                Some(atomic_params(0.75, 1.0)),
-            ];
-            let borrowed_params = cf3d_bld_borrowed_params(&params);
-            let mut stored_rows = [[0.0; 3]; 2];
-            let mut field = ForceField::new(3);
-            attach_positions(&mut field, &mut stored_rows);
-            assert_eq!(
-                add_bonds(&topology, &borrowed_params, &mut field),
-                Err(UffBuilderError::Valence(ValenceError::BadBondType {
-                    bond: None,
-                    order,
-                }))
             );
         }
 
@@ -7172,10 +7149,9 @@ mod tests {
 
         assert_eq!(
             append_tbp_equatorial_angles(&topology, &borrowed_params, 0, neighbors, &mut field),
-            Err(UffBuilderError::Valence(ValenceError::BadBondType {
-                bond: None,
-                order: BondOrder::Other,
-            })),
+            Err(UffBuilderError::ForceFieldKernel(
+                ForceFieldKernelError::BadBondOrder
+            )),
             "eq1-eq2 appends before the eq1-eq3 bond-type failure"
         );
         let energy = cf3d_bld_b05_calc_energy(&mut field, &CF3D_BLD_B19_COORDINATES)
@@ -7632,10 +7608,9 @@ mod tests {
                     equatorial_neighbors,
                     &mut field,
                 ),
-                Err(UffBuilderError::Valence(ValenceError::BadBondType {
-                    bond: None,
-                    order: BondOrder::Other,
-                })),
+                Err(UffBuilderError::ForceFieldKernel(
+                    ForceFieldKernelError::BadBondOrder
+                )),
                 "the first invalid source bond for {pair_name} stops later pairs"
             );
             cf3d_bld_b20_assert_kernel_outputs(

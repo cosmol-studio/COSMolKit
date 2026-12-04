@@ -4,6 +4,9 @@ use super::*;
 
 const TRANSFER_MAGIC: &[u8; 8] = b"CKMOLTX1";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+// At this offset the old layout expects a byte count limited to 256 MiB.
+// Neither reader can mistake the other layout for its own.
+const LAYOUT_TAG: u32 = (1 << 31) | MOLECULE_SCHEMA as u32;
 
 /// Failure to transfer a molecule between independently compiled CK modules.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -32,6 +35,7 @@ pub fn encode_molecule_transfer(input: &BinaryInput<'_>) -> Result<Vec<u8>, Mole
     output.extend_from_slice(TRANSFER_MAGIC);
     write_u16_le(&mut output, version_length);
     output.extend_from_slice(VERSION.as_bytes());
+    write_u32_le(&mut output, LAYOUT_TAG);
     let length_offset = output.len();
     write_u32_le(&mut output, 0);
     let payload_start = output.len();
@@ -64,6 +68,9 @@ pub fn decode_molecule_transfer(data: &[u8]) -> Result<BinaryRecord, MoleculeTra
             actual: version.into(),
         });
     }
+    if read_u32_le(&mut reader)? != LAYOUT_TAG {
+        return Err(bad("incompatible molecule transfer layout"));
+    }
     let payload_length = read_u32_le(&mut reader)? as usize;
     let payload = reader.read_exact_slice(payload_length)?;
     if reader.remaining() != 0 {
@@ -71,10 +78,13 @@ pub fn decode_molecule_transfer(data: &[u8]) -> Result<BinaryRecord, MoleculeTra
     }
     let molecule: MoleculeState = musli::wire::from_slice(payload)
         .map_err(|e| PickleError::InvalidArchive(format!("transfer decode: {e}")))?;
-    Ok(molecule.into_record(DerivedState {
-        valid_bits: 0,
-        rings: None,
-        ring_families: None,
-        valence: None,
-    })?)
+    Ok(molecule.into_record(
+        MOLECULE_SCHEMA,
+        DerivedState {
+            valid_bits: 0,
+            rings: None,
+            ring_families: None,
+            valence: None,
+        },
+    )?)
 }

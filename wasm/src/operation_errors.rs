@@ -223,6 +223,9 @@ extern "C" {
     #[cfg(feature = "cap-standardization")]
     #[wasm_bindgen(typescript_type = "FullCopyComponentError")]
     pub type FragmentRetentionPayload;
+    #[cfg(feature = "cap-standardization")]
+    #[wasm_bindgen(typescript_type = "ChargePolicyError")]
+    pub type ChargePolicyPayload;
     #[wasm_bindgen(typescript_type = "RadicalError")]
     pub type RadicalPayload;
     #[wasm_bindgen(typescript_type = "ConformerRunError")]
@@ -285,6 +288,10 @@ fn cause(inner: &ck::OperationError) -> Option<OperationCause> {
         #[cfg(feature = "cap-standardization")]
         ck::OperationError::FragmentRetention(v) => Some(
             crate::fragment_errors::FullCopyComponentError::from_rust(v.clone()).unchecked_into(),
+        ),
+        #[cfg(feature = "cap-standardization")]
+        ck::OperationError::ChargeStandardization(v) => Some(
+            crate::standardization_errors::ChargePolicyError::from_rust(v.clone()).unchecked_into(),
         ),
         #[cfg(feature = "cap-transforms")]
         ck::OperationError::BondCut(v) => {
@@ -473,12 +480,22 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
     IndexedGraph=>ck::OperationError::IndexedGraph(_),
     #[cfg(feature = "cap-standardization")]
     FragmentRetention=>ck::OperationError::FragmentRetention(_),
+    #[cfg(feature = "cap-standardization")]
+    ChargeStandardization=>ck::OperationError::ChargeStandardization(_),
 }, {
     #[cfg(feature = "cap-standardization")]
     #[wasm_bindgen(getter,js_name=fragmentRetention)]
     pub fn fragment_retention(&self) -> Option<FragmentRetentionPayload> {
         match self.inner.as_ref() {
             ck::OperationError::FragmentRetention(v) => Some(crate::fragment_errors::FullCopyComponentError::from_rust(v.clone()).unchecked_into()),
+            _ => None,
+        }
+    }
+    #[cfg(feature = "cap-standardization")]
+    #[wasm_bindgen(getter,js_name=chargeStandardization)]
+    pub fn charge_standardization(&self) -> Option<ChargePolicyPayload> {
+        match self.inner.as_ref() {
+            ck::OperationError::ChargeStandardization(v) => Some(crate::standardization_errors::ChargePolicyError::from_rust(v.clone()).unchecked_into()),
             _ => None,
         }
     }
@@ -609,7 +626,7 @@ cosmolkit_tsify_macros::type_union! {
     #[cfg(feature = "cap-transforms")]
     "BondCutError | IndexedGraphError";
     #[cfg(feature = "cap-standardization")]
-    "FullCopyComponentError";
+    "FullCopyComponentError | ChargePolicyError";
     #[cfg(feature = "cap-hashing")]
     "ScaffoldError";
     #[cfg(feature = "cap-fingerprints")]

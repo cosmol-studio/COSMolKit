@@ -1046,11 +1046,8 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
     // RDKit✔️✔️:   if (sanitizeOps & operationThatFailed) {
     // RDKit✔️✔️:     mol.updatePropertyCache(true);
     // RDKit✔️✔️:   }
-    // Behavior review: transport the final source-stage assignment already
-    // computed here, never the earlier intermediate property-cache state.
-    // PROPERTIES disabled leaves no final assignment to certify or install.
-    // Complexity review: move the existing assignment into the return value;
-    // no new property-cache evaluation, traversal, or vector clone is added.
+    // Without PROPERTIES the source retains the values from earlier stages,
+    // even when they differ from a fresh calculation on the final topology.
     if operations.contains(SanitizeOperations::PROPERTIES) {
         valence = assign_property_cache(&working, &PropertyCacheParams { strict: true })
             .map_err(|source| SanitizeError::Properties {
@@ -1062,9 +1059,9 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
     // RDKit✔️✔️:   } else {
     // RDKit✔️✔️:     mol.updatePropertyCache(false);
     // RDKit✔️✔️:   }
-    // Move the final source-stage rows to exactly one typed return field.
-    // This preserves the strict-certification distinction without recalculating
-    // or cloning the rows when PROPERTIES is disabled.
+    // Graph edits can discard the molecule-wide assignment while retaining
+    // the source atom fields. Copy the final rows without recalculating them.
+    valence.store_on_atoms(&mut working.atoms);
     let (final_valence, non_strict_valence) = if operations.contains(SanitizeOperations::PROPERTIES)
     {
         (Some(valence), None)
@@ -1837,7 +1834,7 @@ mod cleanup_composed_tests {
     #[test]
     fn sanitize_ring_l07_composed_no_tag_cc_returns_none_despite_cold_hybridizations() {
         let cc = cc(BondStereo::None);
-        let snapshot = cc.clone();
+        let snapshot = run(&cc, SanitizeOperations::NONE).topology;
         let helper_before = super::hybridizations_probe::helper_calls();
         let find_before = atrop_probe::find_calls();
         let assignment = run(&cc, SanitizeOperations::CLEANUP_ATROPISOMERS);
@@ -1963,15 +1960,15 @@ mod cleanup_composed_tests {
         )
         .unwrap();
         let copy_before = super::hybridizations_probe::copy_calls();
-        let overvalent_snapshot = overvalent.clone();
+        let overvalent_snapshot = run(&overvalent, SanitizeOperations::NONE).topology;
         let assignment = run(&overvalent, SanitizeOperations::CLEANUP_ATROPISOMERS);
         assert_eq!(
             super::hybridizations_probe::copy_calls() - copy_before,
             1,
             "copied branch ran on the overvalent sentinel input"
         );
-        // No tags: the outer topology is preserved exactly; the copied
-        // branch's computed fields never leak.
+        // Only the property-cache update common to both masks reaches the
+        // outer atoms; the copied branch's hybridization must not leak.
         assert_eq!(assignment.topology, overvalent_snapshot, "outer mutated");
         assert!(assignment.final_rings.is_none(), "no outer acquisition");
     }
