@@ -241,15 +241,6 @@ impl Molecule {
         })
     }
 
-    /// Neutralize eligible sites on a copy using the supplied policy.
-    #[wasm_bindgen(js_name = withUnchargedSitesWithParams)]
-    pub fn with_uncharged_sites_with_params(
-        &self,
-        params: UnchargerParamsInput,
-    ) -> Result<Molecule, JsValue> {
-        self.with_uncharged_sites(Some(params))
-    }
-
     /// Neutralize eligible sites in place using the default or supplied policy.
     #[wasm_bindgen(js_name = uncharge_)]
     pub fn uncharge_(&mut self, params: Option<UnchargerParamsInput>) -> Result<(), JsValue> {
@@ -258,11 +249,5 @@ impl Molecule {
                 .uncharge_with_params_(policy)
                 .map_err(OperationError::from_rust)
         })
-    }
-
-    /// Neutralize eligible sites in place using the supplied policy.
-    #[wasm_bindgen(js_name = unchargeWithParams_)]
-    pub fn uncharge_with_params_(&mut self, params: UnchargerParamsInput) -> Result<(), JsValue> {
-        self.uncharge_(Some(params))
     }
 }

@@ -283,20 +283,6 @@ fn expand_molecule_marker(operation: &MoleculeOperation) -> syn::Result<proc_mac
     let write = molecule_block_mask(&operation.fields.access.write);
     let mut methods = Vec::new();
 
-    if operation.fields.output == MoleculeOutput::Single
-        && read == molecule_block_bit(MoleculeBlock::Coordinates)
-        && write == molecule_block_mask(&[MoleculeBlock::Topology, MoleculeBlock::DerivedCache])
-    {
-        methods.push(quote! {
-            pub(crate) fn edit_topology_and_cache<R>(
-                &mut self,
-                body: impl FnOnce(&mut cosmolkit_model::TopologyBlock, &cosmolkit_model::CoordinateBlock, &mut crate::molecule::DerivedCacheBlock) -> R,
-            ) -> Result<R, crate::OperationError> {
-                self.edit_topology_and_cache_runtime(body)
-            }
-        });
-    }
-
     if operation.name == "apply_reaction"
         && [
             MoleculeBlock::Topology,

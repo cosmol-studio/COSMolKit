@@ -553,15 +553,6 @@ impl Molecule {
         )
     }
 
-    /// Return a copy with eligible charges removed. Use the supplied policy.
-    fn with_uncharged_sites_with_params(
-        &self,
-        py: Python<'_>,
-        params: &UnchargerParams,
-    ) -> PyResult<Self> {
-        self.with_uncharged_sites_configured(py, params.to_rust(py)?)
-    }
-
     /// Remove eligible charges in place.
     ///
     /// Parameters
@@ -628,11 +619,6 @@ impl Molecule {
             py,
             uncharger_keywords(canonical_order, force, protonation_only),
         )
-    }
-
-    /// Remove eligible charges in place. Use the supplied policy.
-    fn uncharge_with_params_(&mut self, py: Python<'_>, params: &UnchargerParams) -> PyResult<()> {
-        self.uncharge_configured(py, params.to_rust(py)?)
     }
 }
 

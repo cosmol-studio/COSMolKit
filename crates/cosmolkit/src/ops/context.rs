@@ -22,18 +22,6 @@ enum WorkingBlock<T> {
     Installed(T),
 }
 
-impl<T: Clone> WorkingBlock<T> {
-    fn staged_mut(&mut self, source: &T) -> &mut T {
-        if matches!(self, Self::Shared) {
-            *self = Self::Installed(source.clone());
-        }
-        match self {
-            Self::Installed(value) => value,
-            _ => unreachable!("scope checked block availability before mutation"),
-        }
-    }
-}
-
 /// Only the operation runtime can construct this authority. Molecule storage
 /// helpers require it; generated body capabilities never expose it.
 pub(crate) struct RuntimeWritePermit(());
@@ -277,8 +265,6 @@ pub(crate) struct OpParts<'a, Access> {
     #[cfg(feature = "op-contracts")]
     original_rows: Option<OriginalRows>,
     #[cfg(feature = "op-contracts")]
-    original_cache_valid: Option<DerivedState>,
-    #[cfg(feature = "op-contracts")]
     original_topology: Option<TopologyBlock>,
     #[cfg(feature = "op-contracts")]
     original_coordinates: Option<CoordinateBlock>,
@@ -353,8 +339,6 @@ impl<'a, Access> OpParts<'a, Access> {
             direct_writes: BlockSet::NONE,
             #[cfg(feature = "op-contracts")]
             original_rows: None,
-            #[cfg(feature = "op-contracts")]
-            original_cache_valid: None,
             #[cfg(feature = "op-contracts")]
             original_topology: None,
             #[cfg(feature = "op-contracts")]
@@ -509,9 +493,6 @@ impl<'a, Access> OpParts<'a, Access> {
 
     #[cfg(feature = "op-contracts")]
     fn remember_original_blocks(&mut self, writes: BlockSet) {
-        if writes.contains(BlockSet::DERIVED_CACHE) && self.original_cache_valid.is_none() {
-            self.original_cache_valid = Some(self.source.derived_cache_runtime().valid_states());
-        }
         if self.original_rows.is_none() {
             self.original_rows = Some(OriginalRows {
                 atoms: self
@@ -644,7 +625,7 @@ impl<'a, Access> OpParts<'a, Access> {
             self.remember_original_blocks(writes);
             self.direct_writes = self.direct_writes.union(writes);
             self.source
-                .with_operation_blocks_runtime(&RuntimeWritePermit(()), |t, c, p, _| {
+                .with_operation_blocks_runtime(&RuntimeWritePermit(()), |t, c, p| {
                     with_cow(t, |t| {
                         with_cow(c, |c| with_cow(p, |p| body(t, c, p, prepared)))
                     })
@@ -700,52 +681,6 @@ impl<'a, Access> OpParts<'a, Access> {
             |t, _, _| prepare(t),
             |t, _, _, prepared| body(t, prepared),
         )
-    }
-
-    pub(super) fn edit_topology_and_cache_runtime<R>(
-        &mut self,
-        body: impl FnOnce(&mut TopologyBlock, &CoordinateBlock, &mut DerivedCacheBlock) -> R,
-    ) -> Result<R, OperationError> {
-        self.ensure_unsealed_runtime()?;
-        self.ensure_complete_blocks()?;
-        #[cfg(feature = "op-contracts")]
-        {
-            self.ensure_write_access(BlockSet::TOPOLOGY, "topology")?;
-            self.ensure_read_access(BlockSet::COORDINATES, "coordinates")?;
-            self.ensure_write_access(BlockSet::DERIVED_CACHE, "derived_cache")?;
-        }
-
-        if self.detaches_source_valence() {
-            let projected = self.checkout_topology_runtime()?;
-            self.topology = WorkingBlock::Installed(projected);
-        }
-        if self.in_place_target.is_some()
-            && matches!(self.topology, WorkingBlock::Shared)
-            && matches!(self.coordinates, WorkingBlock::Shared)
-            && matches!(self.derived_cache, WorkingBlock::Shared)
-        {
-            let writes = BlockSet::TOPOLOGY.union(BlockSet::DERIVED_CACHE);
-            #[cfg(feature = "op-contracts")]
-            self.remember_original_blocks(writes);
-            self.direct_writes = self.direct_writes.union(writes);
-            return Ok(self
-                .source
-                .with_operation_blocks_runtime(&RuntimeWritePermit(()), |t, c, _, cache| {
-                    body(Arc::make_mut(t), c, Arc::make_mut(cache))
-                }));
-        }
-
-        let coordinates = match &self.coordinates {
-            WorkingBlock::Shared => self.source.coordinate_block_runtime(),
-            WorkingBlock::Installed(value) => value,
-            WorkingBlock::CheckedOut => unreachable!("scope checked coordinate availability"),
-        };
-        Ok(body(
-            self.topology.staged_mut(self.source.topology()),
-            coordinates,
-            self.derived_cache
-                .staged_mut(self.source.derived_cache_runtime()),
-        ))
     }
 
     pub(super) fn edit_mapped_blocks_runtime<P>(
@@ -1938,23 +1873,26 @@ impl<'a, Access> OpParts<'a, Access> {
         self.validate_effect_action("update", states, allowed)?;
         #[cfg(feature = "op-contracts")]
         self.ensure_write_access(BlockSet::DERIVED_CACHE, "derived_cache")?;
+        // An already-Installed cache mutates IN PLACE: a previously moved
+        // ring cache keeps its row-buffer allocations across later validity
+        // marks. Only a still-Shared slot detaches through the existing
+        // one-time COW clone before its first mutation; CheckedOut keeps
+        // the same structural error. Cost review: no cache-size clone on
+        // the Installed path; the Shared clone is the pre-existing detach.
         if matches!(self.derived_cache, WorkingBlock::CheckedOut) {
             return Err(OperationError::BlockCheckedOut {
                 operation: self.spec.method,
                 block: "derived_cache",
             });
         }
-        if matches!(self.derived_cache, WorkingBlock::Shared)
-            && self.direct_writes.contains(BlockSet::DERIVED_CACHE)
-        {
-            self.source
-                .with_operation_blocks_runtime(&RuntimeWritePermit(()), |_, _, _, cache| {
-                    Arc::make_mut(cache).mark_valid(states);
-                });
-        } else {
-            self.derived_cache
-                .staged_mut(self.source.derived_cache_runtime())
-                .mark_valid(states);
+        if matches!(self.derived_cache, WorkingBlock::Shared) {
+            let candidate = self.source.derived_cache_runtime().clone();
+            self.derived_cache = WorkingBlock::Installed(candidate);
+        }
+        match &mut self.derived_cache {
+            WorkingBlock::Installed(cache) => cache.mark_valid(states),
+            // Materialized above; CheckedOut returned early.
+            _ => unreachable!("derived_cache materialized before update"),
         }
         self.effect_trace.updated = self.effect_trace.updated.union(states);
         Ok(())
@@ -1975,6 +1913,11 @@ impl<'a, Access> OpParts<'a, Access> {
         self.validate_effect_action("clear", states, allowed)?;
         #[cfg(feature = "op-contracts")]
         self.ensure_write_access(BlockSet::DERIVED_CACHE, "derived_cache")?;
+        // Same Installed-versus-Shared discipline as mark_cache_updated_
+        // runtime: in-place mutation for the owned cache, the existing
+        // one-time COW detach for a still-Shared slot, and the unchanged
+        // structural error for CheckedOut. Unrelated states cleared here
+        // never touch the installed ring row buffers.
         if matches!(self.derived_cache, WorkingBlock::CheckedOut) {
             return Err(OperationError::BlockCheckedOut {
                 operation: self.spec.method,
@@ -1996,15 +1939,13 @@ impl<'a, Access> OpParts<'a, Access> {
             return Ok(());
         }
         if matches!(self.derived_cache, WorkingBlock::Shared) {
-            if self.direct_writes.contains(BlockSet::DERIVED_CACHE) {
-                self.source
-                    .clear_operation_cache_runtime(&RuntimeWritePermit(()), states);
-            } else {
-                let candidate = self.source.derived_cache_runtime().clone_clearing(states);
-                self.derived_cache = WorkingBlock::Installed(candidate);
-            }
-        } else if let WorkingBlock::Installed(cache) = &mut self.derived_cache {
-            cache.clear(states);
+            let candidate = self.source.derived_cache_runtime().clone_clearing(states);
+            self.derived_cache = WorkingBlock::Installed(candidate);
+        }
+        match &mut self.derived_cache {
+            WorkingBlock::Installed(cache) => cache.clear(states),
+            // Materialized above; CheckedOut returned early.
+            _ => unreachable!("derived_cache materialized before clear"),
         }
         self.effect_trace.cleared = self.effect_trace.cleared.union(states);
         Ok(())
@@ -2666,8 +2607,9 @@ impl<'a, Access> OpParts<'a, Access> {
                 if states != ring_states
                     || !same_ring_graph(before, after)
                     || self
-                        .original_cache_valid
-                        .unwrap_or_else(|| self.source.derived_cache_runtime().valid_states())
+                        .source
+                        .derived_cache_runtime()
+                        .valid_states()
                         .intersection(states)
                         != self
                             .current_cache_candidate()?
@@ -3917,20 +3859,6 @@ impl<'a, Access> OpParts<'a, Access> {
         self.effect_trace = EffectTrace::default();
     }
 
-    /// A native charge-edit error can carry an observable, structurally complete
-    /// receiver. Validate and publish it exactly like a successful result before
-    /// reporting the chemistry error. All other failures follow normal abort.
-    pub(super) fn finish_in_place_error(self, error: OperationError) -> OperationError {
-        #[cfg(feature = "cap-standardization")]
-        if matches!(&error, OperationError::ChargeStandardization(e) if e.has_partial_state())
-            && (std::ptr::eq(self.spec, &super::registry::WITH_REIONIZED_SITES_SPEC)
-                || std::ptr::eq(self.spec, &super::registry::WITH_UNCHARGED_SITES_SPEC))
-        {
-            return self.finish_in_place().err().unwrap_or(error);
-        }
-        error
-    }
-
     pub(super) fn finish_in_place(mut self) -> Result<(), OperationError> {
         let replacement = self.finish_value()?;
         let target = self
@@ -4119,8 +4047,6 @@ pub(super) fn validate_multiple_candidate(
         direct_writes: BlockSet::NONE,
         #[cfg(feature = "op-contracts")]
         original_rows: None,
-        #[cfg(feature = "op-contracts")]
-        original_cache_valid: None,
         #[cfg(feature = "op-contracts")]
         original_topology: None,
         #[cfg(feature = "op-contracts")]

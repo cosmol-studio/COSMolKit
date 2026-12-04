@@ -240,7 +240,7 @@ fn expand_molecule_operation(
 
                     let mut parts = crate::OpParts::new_in_place(self, &#spec)?;
                     if let Err(error) = #impl_fn(&mut parts, #(#call_args),*) {
-                        let error = parts.finish_in_place_error(error);
+                        parts.abort_in_place();
                         return Err(<#error_type as ::core::convert::From<crate::ops::OperationError>>::from(error));
                     }
                     parts.finish_in_place().map_err(<#error_type as ::core::convert::From<crate::ops::OperationError>>::from)

@@ -101,8 +101,8 @@ fn expected_operation_methods() -> Vec<&'static str> {
     }
     if cfg!(feature = "cap-standardization") {
         expected.extend([
-            "with_reionized_sites",
-            "with_uncharged_sites_with_params",
+            "reionized_sites_report",
+            "uncharged_sites_report",
             "with_retained_fragment_atoms",
         ]);
     }

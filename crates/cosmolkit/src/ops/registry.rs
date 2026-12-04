@@ -319,7 +319,8 @@ molecule_ops! {
 
     #[cfg(feature = "cap-standardization")]
     op with_reionized_sites {
-        method: with_reionized_sites,
+        method: reionized_sites_report, method_visibility: pub(crate),
+        report_type: Result<(), crate::ChargePolicyError>,
         docs: "Apply the built-in charge corrections and competitive reionization to a copy of the whole molecule.",
         impl_fn: crate::ops::charge::reionize_impl,
         domain: topology, kind: weak,
@@ -330,13 +331,14 @@ molecule_ops! {
         feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
         parity: required_now, parity_profile: "reionize",
         invariant_profile: "charge_site_rows_and_source_valence",
-        inplace: true, inplace_method: reionize_,
+        inplace: true, inplace_method: reionize_report_,
         inplace_docs: "Reionize the whole molecule in place. A strict valence error leaves completed atom edits and the reached valence cache on the receiver.",
     }
 
     #[cfg(feature = "cap-standardization")]
     op with_uncharged_sites(params: &crate::UnchargerParams) {
-        method: with_uncharged_sites_with_params,
+        method: uncharged_sites_report, method_visibility: pub(crate),
+        report_type: Result<(), crate::ChargePolicyError>,
         docs: "Return a copy with eligible charges removed according to the supplied policy. The result may remain charged.",
         impl_fn: crate::ops::charge::uncharge_impl,
         domain: topology, kind: weak,
@@ -347,8 +349,7 @@ molecule_ops! {
         feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
         parity: required_now, parity_profile: "uncharge",
         invariant_profile: "charge_site_rows_and_source_valence",
-        default_method: with_uncharged_sites, default_args: [&crate::UnchargerParams::default()],
-        inplace: true, inplace_method: uncharge_with_params_, default_inplace_method: uncharge_,
+        inplace: true, inplace_method: uncharge_report_,
     }
 
     #[cfg(feature = "cap-standardization")]

@@ -208,20 +208,6 @@ fn points(value: Vec<[f64; 3]>) -> Result<Ts<Points3>, JsValue> {
 pub struct MolecularForceField(ck::MolecularForceField);
 #[wasm_bindgen]
 impl Molecule {
-    #[wasm_bindgen(js_name=mmffForceFieldWithParams)]
-    pub fn mmff_force_field_with_params(
-        &self,
-        params: MmffForceFieldParamsInput,
-    ) -> Result<MolecularForceField, JsValue> {
-        self.mmff_force_field(Some(params))
-    }
-    #[wasm_bindgen(js_name=uffForceFieldWithParams)]
-    pub fn uff_force_field_with_params(
-        &self,
-        params: UffForceFieldParamsInput,
-    ) -> Result<MolecularForceField, JsValue> {
-        self.uff_force_field(Some(params))
-    }
     #[wasm_bindgen(js_name=mmffForceField)]
     pub fn mmff_force_field(
         &self,
@@ -249,13 +235,6 @@ impl Molecule {
 }
 #[wasm_bindgen]
 impl MolecularForceField {
-    #[wasm_bindgen(js_name=minimizeWithParams_)]
-    pub fn minimize_with_params_(
-        &mut self,
-        params: ForceFieldMinimizeParamsInput,
-    ) -> Result<ForceFieldMinimizeOutcome, JsValue> {
-        self.minimize_(Some(params))
-    }
     #[wasm_bindgen]
     pub fn position(&self, atom: Ts<input::IndexInput>) -> Result<Ts<Point3>, JsValue> {
         let v = self

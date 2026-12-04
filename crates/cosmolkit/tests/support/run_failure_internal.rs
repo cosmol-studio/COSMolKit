@@ -386,19 +386,14 @@ fn finish_error_is_atomic_after_staging() {
 }
 
 #[test]
-#[cfg(feature = "cap-standardization")]
-fn partial_charge_failure_does_not_publish_an_unrelated_operations_staged_edits() {
+fn abort_does_not_publish_staged_edits() {
     let mut target = molecule();
     let before = target.clone();
     let operation = property_write_spec("unrelated-staged-write");
     let mut parts = OpParts::<FailureAccess>::new_in_place(&mut target, operation).unwrap();
     stage_property_then_fail(&mut parts, operation.method).unwrap_err();
 
-    let error = OperationError::ChargeStandardization(crate::ChargePolicyError::PartialValence(
-        crate::ValenceError::ExplicitValenceCacheNotInitialized {
-            atom: AtomId::new(0),
-        },
-    ));
-    assert_eq!(parts.finish_in_place_error(error.clone()), error);
+    parts.abort_in_place();
+    drop(parts);
     assert_eq!(target, before);
 }

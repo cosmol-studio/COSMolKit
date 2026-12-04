@@ -1340,7 +1340,6 @@ impl Molecule {
             &mut Arc<TopologyBlock>,
             &mut Arc<CoordinateBlock>,
             &mut Arc<MoleculeProperties>,
-            &mut Arc<DerivedCacheBlock>,
         ) -> R,
     ) -> R {
         // Detach the state header first: atom views can share the header even
@@ -1350,7 +1349,6 @@ impl Molecule {
             &mut state.topology,
             &mut state.coordinates,
             &mut state.properties,
-            &mut state.derived_cache,
         )
     }
 
@@ -2246,45 +2244,6 @@ mod ring_live_lifecycle_tests {
 #[cfg(all(test, feature = "cap-valence"))]
 mod valence_cache_tests {
     use super::*;
-
-    #[cfg(all(feature = "cap-smiles", feature = "cap-standardization"))]
-    #[test]
-    fn in_place_charge_edits_reuse_unique_rows_and_detach_shared_rows() {
-        let buffers = |mol: &Molecule| {
-            (
-                mol.topology().atoms.as_ptr(),
-                mol.derived_cache_runtime()
-                    .valence_assignment()
-                    .unwrap()
-                    .explicit_valence
-                    .as_ptr(),
-            )
-        };
-        for shared in [false, true] {
-            for (smiles, reionize, site, from, to) in [
-                ("[Na].CC(=O)O", true, 0, 0, 1),
-                ("CC(=O)[O-]", false, 3, -1, 0),
-            ] {
-                let mut mol = Molecule::from_smiles(smiles).unwrap();
-                let peer = shared.then(|| mol.clone());
-                let (atoms, valences) = buffers(&mol);
-                if reionize {
-                    mol.reionize_().unwrap();
-                } else {
-                    mol.uncharge_().unwrap();
-                }
-
-                let (new_atoms, new_valences) = buffers(&mol);
-                assert_eq!(mol.topology().atoms[site].formal_charge(), to);
-                assert_eq!(atoms != new_atoms, shared);
-                assert_eq!(valences != new_valences, shared);
-                if let Some(peer) = peer {
-                    assert_eq!(peer.topology().atoms[site].formal_charge(), from);
-                    assert_eq!(buffers(&peer), (atoms, valences));
-                }
-            }
-        }
-    }
 
     #[cfg(all(feature = "cap-smiles", feature = "cap-descriptors"))]
     #[test]
