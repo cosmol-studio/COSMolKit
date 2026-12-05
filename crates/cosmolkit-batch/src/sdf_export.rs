@@ -20,12 +20,12 @@ pub struct BatchExportReport {
 impl BatchExportReport {
     /// Write the source-defined count-only JSON/CSV report to a literal path.
     /// Path expansion is the caller's language-boundary responsibility.
-    pub fn write_report(&self, path: &Path) -> Result<(), BatchValidationError> {
+    pub fn write_report(&self, path: impl AsRef<Path>) -> Result<(), BatchValidationError> {
         // COSMolKit❗✔️: pinned d892ec3507c5b568c5ed5d86ae44e466f7d03855
         // python/src/lib.rs:4882, report writing after image export returns:
         //             write_batch_report(path, &report)?;
         // Reuse the sole report serializer/writer without cloning or buffering.
-        write_export_report(path, self)
+        write_export_report(path.as_ref(), self)
     }
     pub fn total(&self) -> usize {
         self.written + self.failed
@@ -149,7 +149,7 @@ pub fn export_sdf_files(
     records: &[SdfExportRecord<'_>],
     directory: &Path,
     params: &BatchExportParams,
-    filenames: Option<&[Option<String>]>,
+    filenames: Option<&[Option<PathBuf>]>,
 ) -> Result<BatchExportReport, BatchValidationError> {
     // The old Python projection completed missing filename entries before
     // the owner created a directory. Retain that ordering at this Rust edge.
@@ -221,7 +221,7 @@ pub fn export_sdf_files(
 fn output_paths(
     out_dir: &Path,
     total: usize,
-    filenames: Option<&[Option<String>]>,
+    filenames: Option<&[Option<PathBuf>]>,
 ) -> Result<Vec<PathBuf>, BatchValidationError> {
     output_paths_with_extension(out_dir, total, "sdf", filenames)
 }
@@ -229,7 +229,7 @@ pub fn output_paths_with_extension(
     out_dir: &Path,
     total: usize,
     extension: &str,
-    filenames: Option<&[Option<String>]>,
+    filenames: Option<&[Option<PathBuf>]>,
 ) -> Result<Vec<PathBuf>, BatchValidationError> {
     if let Some(names) = filenames
         && names.len() != total
@@ -285,7 +285,7 @@ pub fn output_paths_with_extension(
                     reason,
                 )])
             })?,
-            None => format!("mol_{index}.{extension}"),
+            None => PathBuf::from(format!("mol_{index}.{extension}")),
         };
         if !seen.insert(name.clone()) {
             return Err(BatchValidationError::parameter(
@@ -297,12 +297,13 @@ pub fn output_paths_with_extension(
     }
     Ok(paths)
 }
-fn normalize_output_filename(raw: &str, extension: &str) -> Result<String, String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
+fn normalize_output_filename(raw: &Path, extension: &str) -> Result<PathBuf, String> {
+    // Retain the existing trimming rule for textual filenames. Non-UTF-8
+    // native names cannot be whitespace-only and pass through without rewriting.
+    let path = raw.to_str().map(|s| Path::new(s.trim())).unwrap_or(raw);
+    if path.as_os_str().is_empty() {
         return Err("filename must not be empty".into());
     }
-    let path = Path::new(trimmed);
     if path.is_absolute() {
         return Err("filename must be relative to the output directory".into());
     }
@@ -310,18 +311,26 @@ fn normalize_output_filename(raw: &str, extension: &str) -> Result<String, Strin
     if components.len() != 1 || !matches!(components[0], Component::Normal(_)) {
         return Err("filename must not include path separators or '..'".into());
     }
-    let name = path
-        .file_name()
-        .and_then(|v| v.to_str())
-        .ok_or_else(|| "filename must be valid UTF-8".to_string())?;
-    match path.extension().and_then(|v| v.to_str()) {
-        Some(actual) if actual.eq_ignore_ascii_case(extension) => Ok(name.to_string()),
+    let mut name = PathBuf::from(path.file_name().ok_or("filename must not be empty")?);
+    match path.extension() {
+        Some(actual)
+            if actual
+                .as_encoded_bytes()
+                .eq_ignore_ascii_case(extension.as_bytes()) =>
+        {
+            Ok(name)
+        }
         Some(actual) => Err(format!(
-            "filename extension '.{actual}' does not match expected '.{extension}'"
+            "filename extension '.{}' does not match expected '.{extension}'",
+            actual.to_string_lossy()
         )),
-        None => Ok(format!("{name}.{extension}")),
+        None => {
+            name.set_extension(extension);
+            Ok(name)
+        }
     }
 }
+
 pub fn write_export_report(
     path: &Path,
     report: &BatchExportReport,

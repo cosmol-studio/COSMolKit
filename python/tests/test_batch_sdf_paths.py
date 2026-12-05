@@ -122,3 +122,14 @@ def test_fspath_error_is_preserved_without_string_fallback(tmp_path: Path):
         _ = batch.write_sdf(BrokenPath())
     assert caught.value is error
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix native filename bytes")
+def test_native_path_projection_preserves_non_utf8_names(tmp_path: Path):
+    name = Path(os.fsdecode(b"native-\xff.sdf"))
+    path = tmp_path / name
+    molecule = ck.Molecule.from_smiles("C")
+    molecule.write_sdf(path)
+    assert ck.Molecule.read_sdf(path).num_atoms == 1
+    returned = molecule.write_sdf_files(tmp_path, file_name=name)
+    assert os.fsencode(returned) == os.fsencode(path)

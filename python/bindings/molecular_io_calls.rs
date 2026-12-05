@@ -34,7 +34,7 @@ let sd=source.to_sdf().unwrap();let record=Py::new(py,crate::sdf_records::SdfRec
 for name in ["to_mol","to_sdf"]{let v=record.bind(py).call_method0(name)?.extract::<String>()?;assert!(!v.is_empty());assert!(record.bind(py).call_method(name,(&p,),Some(&kw)).unwrap_err().is_instance_of::<pyo3::exceptions::PyTypeError>(py));}
 let directory=std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("artifacts").join(format!("io-complete-{}",std::process::id()));std::fs::create_dir_all(&directory).unwrap();
 let path=directory.join("source.sdf");std::fs::write(&path,format!("{sd}{sd}")).unwrap();
-let native=ck::SdfDataset::open(path_text(&path)?).unwrap();
+let native=ck::SdfDataset::open(&path).unwrap();
 let dataset=py.get_type::<crate::sdf_sources::SdfDataset>().call_method1("open",(&path,))?;
 assert_eq!(dataset.getattr("len")?.extract::<usize>()?,native.len());
 assert_eq!(dataset.call_method1("record_text",(0,))?.extract::<String>()?,native.record_text(0).unwrap());
@@ -47,7 +47,7 @@ let reader=py.get_type::<crate::sdf_sources::SdfReader>().call_method1("open",(&
 let iterator=reader.call_method1("batches",(1,crate::io_batch_params::BatchErrorMode::Strict,Some(1)))?;
 drop(reader);let batches=iterator.try_iter()?.collect::<PyResult<Vec<_>>>()?;assert_eq!(batches.len(),2);
 for (name,native_method)in [("write_mol","mol"),("write_sdf","sdf"),("write_xyz","xyz")]{let p=directory.join(format!("out.{native_method}"));mol.bind(py).call_method1(name,(&p,))?;assert!(!std::fs::read(p).unwrap().is_empty());}
-for name in ["read_sdf","read_mol"]{assert_eq!(py.get_type::<Molecule>().call_method1(name,(&path,))?.extract::<Py<Molecule>>()?.borrow(py).inner,ck::Molecule::read_sdf(path_text(&path)?).unwrap());}
+for name in ["read_sdf","read_mol"]{assert_eq!(py.get_type::<Molecule>().call_method1(name,(&path,))?.extract::<Py<Molecule>>()?.borrow(py).inner,ck::Molecule::read_sdf(&path).unwrap());}
 let missing=directory.join("not-here").join("missing.sdf");let e=py.get_type::<Molecule>().call_method1("read_sdf",(&missing,)).unwrap_err();assert!(e.is_instance(py, <crate::molecular_io_errors::MolecularIoError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any()));let cause=e.value(py).getattr("source")?;assert!(cause.is_instance(<crate::io_source_errors::IoError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any())?);assert!(cause.is(&e.value(py).getattr("__cause__")?));drop(e);assert!(!cause.str()?.is_empty()?);
 assert_eq!(mol.borrow(py).inner.to_binary().unwrap(),before);
 Ok(())
@@ -59,11 +59,6 @@ use crate::io_batch_params::*;
 use crate::native::Molecule;
 use cosmolkit as ck;
 use pyo3::prelude::*;
-pub(crate) fn path_text(path: &std::path::Path) -> PyResult<&str> {
-    path.to_str().ok_or_else(|| {
-        pyo3::exceptions::PyUnicodeError::new_err("native path interface requires a UTF-8 path")
-    })
-}
 pub(crate) fn mol_write_keywords(
     format: Option<SdfFormatInput>,
     force_2d: Option<bool>,

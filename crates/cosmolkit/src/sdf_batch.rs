@@ -59,7 +59,7 @@ impl MoleculeBatch {
             errors,
         )
     }
-    pub fn read_sdf(path: &str) -> Result<Self, BatchValidationError> {
+    pub fn read_sdf(path: impl AsRef<std::path::Path>) -> Result<Self, BatchValidationError> {
         Self::read_sdf_with_params(
             path,
             &SdfReadParams::default(),
@@ -69,7 +69,7 @@ impl MoleculeBatch {
         )
     }
     pub fn read_sdf_with_params(
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         read: &SdfReadParams,
         errors: BatchErrorMode,
         n_jobs: Option<usize>,
@@ -94,7 +94,7 @@ impl MoleculeBatch {
                 true,
             )?
         } else {
-            let file = crate::molecular_io::open_file(path).map_err(|e| {
+            let file = crate::molecular_io::open_file(path.as_ref()).map_err(|e| {
                 BatchValidationError::from_record_errors(vec![BatchError::with_source(
                     0, "read_sdf", e,
                 )])
@@ -266,16 +266,19 @@ impl MoleculeBatch {
             })
             .collect()
     }
-    pub fn write_sdf(&self, path: &str) -> Result<BatchExportReport, BatchValidationError> {
+    pub fn write_sdf(
+        &self,
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<BatchExportReport, BatchValidationError> {
         self.write_sdf_with_params(path, &BatchExportParams::default(), None)
     }
     pub fn write_sdf_with_params(
         &self,
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         params: &BatchExportParams,
-        report_path: Option<&str>,
+        report_path: Option<&std::path::Path>,
     ) -> Result<BatchExportReport, BatchValidationError> {
-        let path = crate::molecular_io::expanded_path(path).map_err(|e| {
+        let path = crate::molecular_io::expanded_path(path.as_ref()).map_err(|e| {
             BatchValidationError::from_record_errors(vec![BatchError::with_source(
                 0,
                 "batch.write_sdf",
@@ -294,18 +297,18 @@ impl MoleculeBatch {
     }
     pub fn write_sdf_files(
         &self,
-        directory: &str,
+        directory: impl AsRef<std::path::Path>,
     ) -> Result<BatchExportReport, BatchValidationError> {
         self.write_sdf_files_with_params(directory, &BatchExportParams::default(), None, None)
     }
     pub fn write_sdf_files_with_params(
         &self,
-        directory: &str,
+        directory: impl AsRef<std::path::Path>,
         params: &BatchExportParams,
-        filenames: Option<&[Option<String>]>,
-        report_path: Option<&str>,
+        filenames: Option<&[Option<std::path::PathBuf>]>,
+        report_path: Option<&std::path::Path>,
     ) -> Result<BatchExportReport, BatchValidationError> {
-        let directory = crate::molecular_io::expanded_path(directory).map_err(|e| {
+        let directory = crate::molecular_io::expanded_path(directory.as_ref()).map_err(|e| {
             BatchValidationError::from_record_errors(vec![BatchError::with_source(
                 0,
                 "batch.write_sdf_files",
@@ -329,10 +332,10 @@ impl MoleculeBatch {
     }
     fn write_report(
         report: &BatchExportReport,
-        path: Option<&str>,
+        path: Option<&std::path::Path>,
     ) -> Result<(), BatchValidationError> {
         if let Some(path) = path {
-            let path = crate::molecular_io::expanded_path(path).map_err(|e| {
+            let path = crate::molecular_io::expanded_path(path.as_ref()).map_err(|e| {
                 BatchValidationError::from_record_errors(vec![BatchError::with_source(
                     0,
                     "write error report",

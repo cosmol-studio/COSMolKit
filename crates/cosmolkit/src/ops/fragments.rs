@@ -24,8 +24,21 @@ pub struct MappedFragment {
 }
 
 impl MappedFragment {
+    /// Consume the fragment, returning its molecule and local-to-source atom IDs.
+    #[must_use]
+    pub fn into_parts(self) -> (Molecule, Vec<AtomId>) {
+        (self.molecule, self.source_atom_indices)
+    }
+
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
+    }
+
+    /// Consume this result and return its finalized molecule without cloning.
+    /// Other result fields are dropped; inspect them before consuming the result.
+    #[must_use]
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
     }
 
     /// Entry `i` is the index of local atom `i` in the input to extraction.

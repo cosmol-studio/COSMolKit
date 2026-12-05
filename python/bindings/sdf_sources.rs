@@ -191,7 +191,7 @@ impl SdfDataset {
     ) -> PyResult<Self> {
         let params = pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-        let path = crate::molecular_io_calls::path_text(&path)?;
+        let path = path.as_path();
         py.detach(|| match params {
             Some(p) => ck::SdfDataset::open_with_params(path, &p),
             None => ck::SdfDataset::open(path),
@@ -373,7 +373,7 @@ impl SdfRecordStream {
     ) -> PyResult<Self> {
         let params = pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-        let path = crate::molecular_io_calls::path_text(&path)?;
+        let path = path.as_path();
         py.detach(|| match params {
             Some(p) => ck::SdfRecordStream::open_with_params(path, &p),
             None => ck::SdfRecordStream::open(path),
@@ -529,7 +529,7 @@ impl SdfReader {
     ) -> PyResult<Self> {
         let params = pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-        let path = crate::molecular_io_calls::path_text(&path)?;
+        let path = path.as_path();
         py.detach(|| match params {
             Some(p) => ck::SdfReader::open_with_params(path, &p),
             None => ck::SdfReader::open(path),

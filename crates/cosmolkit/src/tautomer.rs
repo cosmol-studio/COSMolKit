@@ -657,6 +657,13 @@ pub struct TautomerEnumeration {
     modified_bonds: BTreeSet<BondId>,
 }
 impl TautomerEnumeration {
+    /// Consume the enumeration and move out its ordered key/molecule pairs.
+    /// Enumeration status and modified-atom/bond sets are dropped.
+    #[must_use]
+    pub fn into_entries(self) -> Vec<(cosmolkit_model::PropertyText, Molecule)> {
+        self.entries
+    }
+
     pub fn canonical_tautomer(&self) -> Result<Molecule, OperationError> {
         self.canonical_tautomer_with_params(&TautomerParams::default())
     }
@@ -718,6 +725,20 @@ impl TautomerEnumeration {
         self.entries.iter().map(|(key, molecule)| (key, molecule))
     }
 }
+/// Consuming iteration moves molecules in enumeration order without cloning.
+/// Use `into_entries` when the canonical keys are also needed.
+impl IntoIterator for TautomerEnumeration {
+    type Item = Molecule;
+    type IntoIter = std::iter::Map<
+        std::vec::IntoIter<(cosmolkit_model::PropertyText, Molecule)>,
+        fn((cosmolkit_model::PropertyText, Molecule)) -> Molecule,
+    >;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.entries.into_iter().map(|(_, molecule)| molecule)
+    }
+}
+
 impl<'a> IntoIterator for &'a TautomerEnumeration {
     type Item = &'a Molecule;
     type IntoIter = std::iter::Map<

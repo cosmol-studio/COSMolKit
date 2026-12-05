@@ -118,6 +118,15 @@ fn sdf_public_query_preservation_wrong_kind_and_concrete_rejection() {
         assert!(matches!(record.graph(), SdfGraph::Query(_)));
         assert_eq!(record.query_graph().unwrap().num_atoms(), 1);
         assert!(matches!(
+            record.clone().into_molecule(),
+            Err(SdfError::WrongGraphKind {
+                expected: "molecule",
+                actual: "query_graph"
+            })
+        ));
+        assert_eq!(record.clone().into_query_graph().unwrap().num_atoms(), 1);
+        assert!(matches!(record.clone().into_graph(), SdfGraph::Query(_)));
+        assert!(matches!(
             record.molecule(),
             Err(SdfError::WrongGraphKind {
                 expected: "molecule",
@@ -144,6 +153,14 @@ fn sdf_public_query_preservation_wrong_kind_and_concrete_rejection() {
             actual: "molecule"
         })
     ));
+    assert!(matches!(
+        concrete.clone().into_query_graph(),
+        Err(SdfError::WrongGraphKind {
+            expected: "query_graph",
+            actual: "molecule"
+        })
+    ));
+    assert_eq!(concrete.into_molecule().unwrap().num_atoms(), 1);
 }
 
 #[test]

@@ -34,6 +34,16 @@ fn canonical_methods_return_ordered_source_values_and_keep_source_immutable() {
     assert!(result.get(2).is_none());
     assert_eq!(result[0], *result.get(0).unwrap());
     assert_eq!(result.clone(), result);
+    let owned_keys: Vec<_> = result
+        .clone()
+        .into_entries()
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect();
+    let owned_molecules: Vec<Molecule> = result.into_iter().collect();
+    assert_eq!(owned_keys.len(), owned_molecules.len());
+    assert_eq!(owned_molecules[0].to_smiles().unwrap(), owned_keys[0]);
+    assert_eq!(owned_molecules[1].to_smiles().unwrap(), owned_keys[1]);
 }
 struct Cancel {
     calls: Mutex<Vec<(usize, Vec<PropertyText>)>>,

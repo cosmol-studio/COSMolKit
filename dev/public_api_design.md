@@ -173,6 +173,20 @@ the serialized representation. In particular, `Molecule::to_sdf()` and
 report. Their explicit Rust configuration forms use `_with_params`; Python
 and JavaScript retain the same `write_*` / `write*` semantic names.
 
+Public Rust file and directory inputs use `impl AsRef<std::path::Path>`;
+internal borrowed paths use `&Path`, stored paths and filename lists use
+`PathBuf`, and optional borrowed paths use `Option<&Path>` so `None` needs
+no type annotation. Content, format names and other text remain strings.
+Keep native paths through filesystem calls and structured errors, including
+non-UTF-8 paths. Python extracts native paths through its existing path
+projection and forwards them without converting them to UTF-8 strings.
+
+Path conversion preserves each API's existing interpretation. Molecular IO
+expands only literal `~` and `~/` using `HOME`; drawing and BIO paths stay
+literal. Unifying input types does not add shell expansion, canonicalization,
+or expansion to other APIs. Per-file name validation and IO error causes
+remain owned by their existing Rust implementation.
+
 ### 4.3 Queries and descriptors
 
 Use the domain term directly, without `calc_`, `mol_`, or redundant `get_`:
@@ -595,6 +609,19 @@ Fingerprint
 They must not secretly contain a live `Molecule` unless the operation is
 explicitly a molecule-producing public operation. Query results must remain
 query results; MCS must not be forced through a concrete molecule conversion.
+
+Rust result wrappers expose borrowed values through accessors and ownership
+transfer through consuming `into_*` methods. Public owned fields can also be
+moved or destructured directly. Composite results provide `into_parts` when
+the payload and its mapping or report need to be taken together. Consumption
+moves the already finalized values without cloning, recalculating or committing
+them again; document which remaining fields are dropped.
+
+Owned result collections support consuming iteration in their existing order,
+retaining tagged error records. Mutable access is offered only when it preserves
+the result's invariants, including mappings and diagnostics. Rust ownership
+conveniences do not require consuming Python/JavaScript methods; those objects
+retain their established language-level lifetime and access semantics.
 
 ### 5.4 Errors
 

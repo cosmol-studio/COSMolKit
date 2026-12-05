@@ -778,10 +778,24 @@ impl MmffOptimizeMoleculeResult {
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
     }
+
+    /// Consume this result and return its finalized molecule without cloning.
+    /// Other result fields are dropped; inspect them before consuming the result.
+    #[must_use]
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
+    }
 }
 impl MmffOptimizeMoleculeConfsResult {
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
+    }
+
+    /// Consume this result and return its finalized molecule without cloning.
+    /// Other result fields are dropped; inspect them before consuming the result.
+    #[must_use]
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
     }
     pub fn conformer_results(&self) -> &[MmffOptimizeMoleculeConfResult] {
         &self.conformer_results

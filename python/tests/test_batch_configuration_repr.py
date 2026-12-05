@@ -90,7 +90,7 @@ def test_image_repr_includes_nested_configuration_and_escapes_text():
     assert params.execution.n_jobs == 2
     assert params.execution.errors == ck.BatchErrorMode.KEEP
     assert params.execution.progress_bar is None
-    assert params.filenames == tuple(filenames)
+    assert params.filenames == tuple(Path(name) if name is not None else None for name in filenames)
     assert params.report_path == Path(path)
     params.width = 101
     assert params.width == 101

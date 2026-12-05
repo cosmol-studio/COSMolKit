@@ -103,7 +103,7 @@ fn image_exports_preserve_original_filename_rules_complete_bytes_and_reports() {
                 n_jobs: Some(jobs),
                 progress_bar: Some(false),
             },
-            filenames: Some(vec![Some(format!(" ethanol.{format} ")), None, None]),
+            filenames: Some(vec![Some(format!(" ethanol.{format} ").into()), None, None]),
             report_path: Some(report_path.clone()),
             ..Default::default()
         };

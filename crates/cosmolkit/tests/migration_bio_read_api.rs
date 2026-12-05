@@ -83,8 +83,6 @@ fn bio_read_biostructure_from_text_detects_content_and_signature() {
 
 #[test]
 fn bio_read_biostructure_read_with_format_dispatches_and_preserves_sources() {
-    let _: fn(&std::path::Path, F) -> Result<BioStructure, BioReadError> =
-        BioStructure::read_with_format;
     let row = BINDING_CONTRACT
         .iter()
         .find(|r| r.semantic_id == "BioStructure.read_with_format")
@@ -178,7 +176,6 @@ fn bio_read_biostructure_read_with_format_dispatches_and_preserves_sources() {
 
 #[test]
 fn bio_read_biostructure_read_extension_and_signature() {
-    let _: fn(&std::path::Path) -> Result<BioStructure, BioReadError> = BioStructure::read;
     let row = BINDING_CONTRACT
         .iter()
         .find(|r| r.semantic_id == "BioStructure.read")
@@ -403,7 +400,6 @@ fn bio_read_protein_from_text_detects_and_projects() {
 
 #[test]
 fn bio_read_protein_read_with_format_dispatch_and_errors() {
-    let _: fn(&std::path::Path, F) -> Result<Protein, ProteinReadError> = Protein::read_with_format;
     let row = BINDING_CONTRACT
         .iter()
         .find(|r| r.semantic_id == "Protein.read_with_format")
@@ -460,7 +456,6 @@ fn bio_read_protein_read_with_format_dispatch_and_errors() {
 
 #[test]
 fn bio_read_protein_read_extension_and_projection() {
-    let _: fn(&std::path::Path) -> Result<Protein, ProteinReadError> = Protein::read;
     let row = BINDING_CONTRACT
         .iter()
         .find(|r| r.semantic_id == "Protein.read")

@@ -95,19 +95,24 @@ impl std::error::Error for MolecularIoError {
         }
     }
 }
-pub(crate) fn expanded_path(path: &str) -> Result<PathBuf, MolecularIoError> {
-    if path == "~" || path.starts_with("~/") {
+pub(crate) fn expanded_path(path: &std::path::Path) -> Result<PathBuf, MolecularIoError> {
+    let bytes = path.as_os_str().as_encoded_bytes();
+    if bytes == b"~" || bytes.starts_with(b"~/") {
         let home = std::env::var_os("HOME").ok_or(MolecularIoError::Parameter {
             name: "path",
             detail: "cannot expand '~': HOME is not set",
         })?;
         let mut result = PathBuf::from(home);
-        if let Some(rest) = path.strip_prefix("~/") {
-            result.push(rest);
+        if bytes.starts_with(b"~/") {
+            // SAFETY: this suffix comes from the same OsStr encoding. The split
+            // follows the complete ASCII substring "~/", a UTF-8 boundary in
+            // OsStr's self-synchronizing encoding. No path bytes are rewritten.
+            let suffix = unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(&bytes[2..]) };
+            result.push(suffix);
         }
         Ok(result)
     } else {
-        Ok(PathBuf::from(path))
+        Ok(path.to_owned())
     }
 }
 impl Molecule {
@@ -174,8 +179,8 @@ impl Molecule {
             cosmolkit_io::read_xyz_detached(text).map_err(MolecularIoError::XyzRead)?;
         Self::from_parts(topology, coordinates, properties).map_err(MolecularIoError::Construction)
     }
-    pub fn read_xyz(path: &str) -> Result<Self, MolecularIoError> {
-        let path = expanded_path(path)?;
+    pub fn read_xyz(path: impl AsRef<std::path::Path>) -> Result<Self, MolecularIoError> {
+        let path = expanded_path(path.as_ref())?;
         let mut file = File::open(&path).map_err(|source| MolecularIoError::Io {
             path: path.clone(),
             source,
@@ -201,12 +206,12 @@ impl Molecule {
             source,
         })
     }
-    pub fn write_xyz(&self, path: &str) -> Result<(), MolecularIoError> {
+    pub fn write_xyz(&self, path: impl AsRef<std::path::Path>) -> Result<(), MolecularIoError> {
         self.write_xyz_with_params(path, &XyzWriteParams::default())
     }
     pub fn write_xyz_with_params(
         &self,
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         params: &XyzWriteParams,
     ) -> Result<(), MolecularIoError> {
         // RDKit❗✔️: void MolToXYZFile(const ROMol &mol, const std::string &fName, int confId,
@@ -222,7 +227,7 @@ impl Molecule {
         // Open/truncate before rendering, preserving the source failure order.
         // Raw counted bytes are written directly; the String projection above
         // is the only UTF-8 conversion. O(N + L), no extra output clone.
-        let path = expanded_path(path)?;
+        let path = expanded_path(path.as_ref())?;
         let mut file = File::create(&path).map_err(|source| MolecularIoError::Io {
             path: path.clone(),
             source,
@@ -263,12 +268,12 @@ impl Default for Mol2ReadParams {
     }
 }
 
-pub(crate) fn open_file(path: &str) -> Result<File, MolecularIoError> {
-    let path = expanded_path(path)?;
+pub(crate) fn open_file(path: &std::path::Path) -> Result<File, MolecularIoError> {
+    let path = expanded_path(path.as_ref())?;
     File::open(&path).map_err(|source| MolecularIoError::Io { path, source })
 }
-fn read_text(path: &str) -> Result<String, MolecularIoError> {
-    let path = expanded_path(path)?;
+fn read_text(path: &std::path::Path) -> Result<String, MolecularIoError> {
+    let path = expanded_path(path.as_ref())?;
     let mut file = File::open(&path).map_err(|source| MolecularIoError::Io {
         path: path.clone(),
         source,
@@ -320,20 +325,21 @@ impl Molecule {
             .cloned()
             .map_err(|_| SdfError::QueryRecord)
     }
-    pub fn read_mol(path: &str) -> Result<Self, MolecularIoError> {
+    pub fn read_mol(path: impl AsRef<std::path::Path>) -> Result<Self, MolecularIoError> {
         Self::read_mol_with_params(path, &SdfReadParams::default())
     }
     pub fn read_mol_with_params(
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         params: &SdfReadParams,
     ) -> Result<Self, MolecularIoError> {
-        Self::from_mol_with_params(&read_text(path)?, params).map_err(MolecularIoError::Sdf)
+        Self::from_mol_with_params(&read_text(path.as_ref())?, params)
+            .map_err(MolecularIoError::Sdf)
     }
-    pub fn read_sdf(path: &str) -> Result<Self, MolecularIoError> {
+    pub fn read_sdf(path: impl AsRef<std::path::Path>) -> Result<Self, MolecularIoError> {
         Self::read_sdf_with_params(path, &SdfReadParams::default())
     }
     pub fn read_sdf_with_params(
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         params: &SdfReadParams,
     ) -> Result<Self, MolecularIoError> {
         let mut reader = crate::SdfRecordStream::open_with_params(path, params)?;
@@ -372,14 +378,14 @@ impl Molecule {
         )
         .map_err(MolecularIoError::Construction)
     }
-    pub fn read_mol2(path: &str) -> Result<Self, MolecularIoError> {
+    pub fn read_mol2(path: impl AsRef<std::path::Path>) -> Result<Self, MolecularIoError> {
         Self::read_mol2_with_params(path, &Mol2ReadParams::default())
     }
     pub fn read_mol2_with_params(
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         params: &Mol2ReadParams,
     ) -> Result<Self, MolecularIoError> {
-        Self::from_mol2_with_params(&read_text(path)?, params)
+        Self::from_mol2_with_params(&read_text(path.as_ref())?, params)
     }
 }
 
@@ -445,12 +451,12 @@ impl Molecule {
             "SDF",
         )
     }
-    pub fn write_mol(&self, path: &str) -> Result<(), MolecularIoError> {
+    pub fn write_mol(&self, path: impl AsRef<std::path::Path>) -> Result<(), MolecularIoError> {
         self.write_mol_with_params(path, &MolBlockWriteParams::default())
     }
     pub fn write_mol_with_params(
         &self,
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         params: &MolBlockWriteParams,
     ) -> Result<(), MolecularIoError> {
         // RDKit❗✔️: void MolToMolFile(const ROMol &mol, const std::string &fName,
@@ -468,7 +474,7 @@ impl Molecule {
         // RDKit❗✔️: }
         // File creation precedes source formatting; write counted bytes without decoding.
         // O(N+L) owner formatting plus one output write; no output clone.
-        let path = expanded_path(path)?;
+        let path = expanded_path(path.as_ref())?;
         let mut file = File::create(&path).map_err(|source| MolecularIoError::Io {
             path: path.clone(),
             source,
@@ -479,12 +485,12 @@ impl Molecule {
             .map_err(|source| MolecularIoError::Io { path, source })
     }
 
-    pub fn write_sdf(&self, path: &str) -> Result<(), MolecularIoError> {
+    pub fn write_sdf(&self, path: impl AsRef<std::path::Path>) -> Result<(), MolecularIoError> {
         self.write_sdf_with_params(path, &MolBlockWriteParams::default())
     }
     pub fn write_sdf_with_params(
         &self,
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         params: &MolBlockWriteParams,
     ) -> Result<(), MolecularIoError> {
         // COSMolKit❗✔️:     fn write_sdf(
@@ -506,7 +512,7 @@ impl Molecule {
         // COSMolKit❗✔️:     }
         // Preserve the frozen public SDF adapter's render-before-create order.
         // The detached owner returns counted bytes; the file path does not decode them.
-        self.write_sdf_path(expanded_path(path)?, params)
+        self.write_sdf_path(expanded_path(path.as_ref())?, params)
     }
     fn write_sdf_path(
         &self,
@@ -531,15 +537,15 @@ impl Molecule {
     }
     pub fn write_sdf_files(
         &self,
-        directory: &str,
-        file_name: Option<&str>,
+        directory: impl AsRef<std::path::Path>,
+        file_name: Option<&std::path::Path>,
     ) -> Result<PathBuf, MolecularIoError> {
         self.write_sdf_files_with_params(directory, file_name, &MolBlockWriteParams::default())
     }
     pub fn write_sdf_files_with_params(
         &self,
-        directory: &str,
-        file_name: Option<&str>,
+        directory: impl AsRef<std::path::Path>,
+        file_name: Option<&std::path::Path>,
         params: &MolBlockWriteParams,
     ) -> Result<PathBuf, MolecularIoError> {
         // COSMolKit❗✔️:     fn write_sdf_to_directory(
@@ -576,7 +582,7 @@ impl Molecule {
         // The Rust projection retains the native PathBuf. Python checks the
         // returned path at its String boundary; raw SDF bytes never pass through it.
         // O(path length + N + L); constant directory metadata checks and one join.
-        let dir = expanded_path(directory)?;
+        let dir = expanded_path(directory.as_ref())?;
         if !dir.exists() {
             return Err(MolecularIoError::Io {
                 path: dir,
@@ -595,8 +601,8 @@ impl Molecule {
                 ),
             });
         }
-        let name = file_name.unwrap_or("molecule.sdf");
-        if name.trim().is_empty() {
+        let name = file_name.unwrap_or_else(|| std::path::Path::new("molecule.sdf"));
+        if name.as_os_str().is_empty() || name.to_str().is_some_and(|s| s.trim().is_empty()) {
             return Err(MolecularIoError::Parameter {
                 name: "file_name",
                 detail: "file_name cannot be empty",
@@ -605,5 +611,50 @@ impl Molecule {
         let path = dir.join(name);
         self.write_sdf_path(path.clone(), params)?;
         Ok(path)
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn native_paths_retain_the_existing_literal_tilde_rules() {
+        for literal in ["plain.sdf", "~someone/file.sdf", "$HOME/file.sdf"] {
+            assert_eq!(
+                expanded_path(std::path::Path::new(literal)).unwrap(),
+                PathBuf::from(literal)
+            );
+        }
+        for (input, suffix) in [
+            ("~", None),
+            ("~/file.sdf", Some("file.sdf")),
+            ("~//file.sdf", Some("/file.sdf")),
+        ] {
+            match std::env::var_os("HOME") {
+                Some(home) => {
+                    let mut expected = PathBuf::from(home);
+                    if let Some(suffix) = suffix {
+                        expected.push(suffix);
+                    }
+                    assert_eq!(
+                        expanded_path(std::path::Path::new(input)).unwrap(),
+                        expected
+                    );
+                }
+                None => assert!(matches!(
+                    expanded_path(std::path::Path::new(input)),
+                    Err(MolecularIoError::Parameter { name: "path", .. })
+                )),
+            }
+        }
+        #[cfg(unix)]
+        if let Some(home) = std::env::var_os("HOME") {
+            use std::os::unix::ffi::OsStringExt;
+            let input = PathBuf::from(std::ffi::OsString::from_vec(b"~/raw\xff.sdf".to_vec()));
+            let expected =
+                PathBuf::from(home).join(std::ffi::OsString::from_vec(b"raw\xff.sdf".to_vec()));
+            assert_eq!(expanded_path(&input).unwrap(), expected);
+        }
     }
 }

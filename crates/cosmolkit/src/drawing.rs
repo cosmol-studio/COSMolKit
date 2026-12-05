@@ -243,10 +243,11 @@ impl Molecule {
     /// Render completely before opening the destination, then write the SVG bytes.
     pub fn write_svg(
         &self,
-        path: &std::path::Path,
+        path: impl AsRef<std::path::Path>,
         width: u32,
         height: u32,
     ) -> Result<(), DrawingWriteError> {
+        let path = path.as_ref();
         let svg = self.to_svg(width, height)?;
         std::fs::write(path, svg.as_bytes()).map_err(|source| DrawingWriteError::Io {
             path: path.to_owned(),
@@ -257,10 +258,11 @@ impl Molecule {
     /// Render completely before opening the destination, then write the PNG bytes.
     pub fn write_png(
         &self,
-        path: &std::path::Path,
+        path: impl AsRef<std::path::Path>,
         width: u32,
         height: u32,
     ) -> Result<(), DrawingWriteError> {
+        let path = path.as_ref();
         let png = self.to_png(width, height)?;
         std::fs::write(path, png).map_err(|source| DrawingWriteError::Io {
             path: path.to_owned(),

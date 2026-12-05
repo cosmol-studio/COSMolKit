@@ -9476,10 +9476,10 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let path_text = crate::molecular_io_calls::path_text(&path)?;
+            let native_path = path.as_path();
             py.detach(|| match params {
-                Some(params) => self.inner.write_mol_with_params(path_text, &params),
-                None => self.inner.write_mol(path_text),
+                Some(params) => self.inner.write_mol_with_params(native_path, &params),
+                None => self.inner.write_mol(native_path),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9572,10 +9572,10 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let path_text = crate::molecular_io_calls::path_text(&path)?;
+            let native_path = path.as_path();
             py.detach(|| match params {
-                Some(params) => self.inner.write_sdf_with_params(path_text, &params),
-                None => self.inner.write_sdf(path_text),
+                Some(params) => self.inner.write_sdf_with_params(native_path, &params),
+                None => self.inner.write_sdf(native_path),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9619,7 +9619,7 @@ pub mod native {
             &self,
             py: Python<'_>,
             directory: std::path::PathBuf,
-            file_name: Option<&str>,
+            file_name: Option<std::path::PathBuf>,
             params: crate::arguments::Argument<
                 Option<PyRef<'_, crate::io_batch_params::MolBlockWriteParams>>,
             >,
@@ -9665,18 +9665,22 @@ pub mod native {
             &self,
             py: Python<'_>,
             directory: std::path::PathBuf,
-            file_name: Option<&str>,
+            file_name: Option<std::path::PathBuf>,
             params: Option<&crate::io_batch_params::MolBlockWriteParams>,
         ) -> PyResult<std::path::PathBuf> {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let path_text = crate::molecular_io_calls::path_text(&directory)?;
+            let native_path = directory.as_path();
             py.detach(|| match params {
-                Some(params) => self
+                Some(params) => self.inner.write_sdf_files_with_params(
+                    native_path,
+                    file_name.as_deref(),
+                    &params,
+                ),
+                None => self
                     .inner
-                    .write_sdf_files_with_params(path_text, file_name, &params),
-                None => self.inner.write_sdf_files(path_text, file_name),
+                    .write_sdf_files(native_path, file_name.as_deref()),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9686,7 +9690,7 @@ pub mod native {
             &self,
             py: Python<'_>,
             directory: std::path::PathBuf,
-            file_name: Option<&str>,
+            file_name: Option<std::path::PathBuf>,
             format: Option<crate::io_batch_params::SdfFormatInput>,
             force_2d: Option<bool>,
             include_stereo: Option<bool>,
@@ -9711,7 +9715,7 @@ pub mod native {
             &self,
             py: Python<'_>,
             directory: std::path::PathBuf,
-            file_name: Option<&str>,
+            file_name: Option<std::path::PathBuf>,
             params: &crate::io_batch_params::MolBlockWriteParams,
         ) -> PyResult<std::path::PathBuf> {
             self._io_write_sdf_files_params(py, directory, file_name, Some(params))
@@ -9864,10 +9868,10 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let path_text = crate::molecular_io_calls::path_text(&path)?;
+            let native_path = path.as_path();
             py.detach(|| match params {
-                Some(params) => self.inner.write_xyz_with_params(path_text, &params),
-                None => self.inner.write_xyz(path_text),
+                Some(params) => self.inner.write_xyz_with_params(native_path, &params),
+                None => self.inner.write_xyz(native_path),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -10169,10 +10173,10 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let path_text = crate::molecular_io_calls::path_text(&path)?;
+            let native_path = path.as_path();
             py.detach(|| match params {
-                Some(params) => ck::Molecule::read_mol2_with_params(path_text, &params),
-                None => ck::Molecule::read_mol2(path_text),
+                Some(params) => ck::Molecule::read_mol2_with_params(native_path, &params),
+                None => ck::Molecule::read_mol2(native_path),
             })
             .map(|inner| Self { inner })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
@@ -10255,10 +10259,10 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let path_text = crate::molecular_io_calls::path_text(&path)?;
+            let native_path = path.as_path();
             py.detach(|| match params {
-                Some(params) => ck::Molecule::read_mol_with_params(path_text, &params),
-                None => ck::Molecule::read_mol(path_text),
+                Some(params) => ck::Molecule::read_mol_with_params(native_path, &params),
+                None => ck::Molecule::read_mol(native_path),
             })
             .map(|inner| Self { inner })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
@@ -10345,10 +10349,10 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let path_text = crate::molecular_io_calls::path_text(&path)?;
+            let native_path = path.as_path();
             py.detach(|| match params {
-                Some(params) => ck::Molecule::read_sdf_with_params(path_text, &params),
-                None => ck::Molecule::read_sdf(path_text),
+                Some(params) => ck::Molecule::read_sdf_with_params(native_path, &params),
+                None => ck::Molecule::read_sdf(native_path),
             })
             .map(|inner| Self { inner })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
@@ -10454,7 +10458,7 @@ pub mod native {
         #[staticmethod]
         /// Read a molecule from a XYZ file at the supplied path using the canonical reader. IO and parsing errors propagate.
         pub(crate) fn read_xyz(py: Python<'_>, path: std::path::PathBuf) -> PyResult<Self> {
-            let value = crate::molecular_io_calls::path_text(&path)?;
+            let value = path.as_path();
             py.detach(|| ck::Molecule::read_xyz(value))
                 .map(|inner| Self { inner })
                 .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)

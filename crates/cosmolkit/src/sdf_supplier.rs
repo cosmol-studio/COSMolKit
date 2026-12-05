@@ -60,14 +60,14 @@ impl<R: BufRead> Iterator for SdfRecordStream<R> {
     }
 }
 impl SdfRecordStream<BufReader<File>> {
-    pub fn open(path: &str) -> Result<Self, crate::MolecularIoError> {
+    pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self, crate::MolecularIoError> {
         Self::open_with_params(path, &SdfReadParams::default())
     }
     pub fn open_with_params(
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         params: &SdfReadParams,
     ) -> Result<Self, crate::MolecularIoError> {
-        let file = crate::molecular_io::open_file(path)?;
+        let file = crate::molecular_io::open_file(path.as_ref())?;
         Ok(Self::with_params(BufReader::new(file), *params))
     }
 }
@@ -80,14 +80,14 @@ pub struct SdfDataset {
     params: SdfReadParams,
 }
 impl SdfDataset {
-    pub fn open(path: &str) -> Result<Self, crate::MolecularIoError> {
+    pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self, crate::MolecularIoError> {
         Self::open_with_params(path, &SdfReadParams::default())
     }
     pub fn open_with_params(
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         params: &SdfReadParams,
     ) -> Result<Self, crate::MolecularIoError> {
-        let path = crate::molecular_io::expanded_path(path)?;
+        let path = crate::molecular_io::expanded_path(path.as_ref())?;
         // Preserve real IO errors before the detached index is constructed.
         File::open(&path).map_err(|source| crate::MolecularIoError::Io {
             path: path.clone(),
@@ -168,15 +168,15 @@ pub struct SdfReader {
     params: SdfReadParams,
 }
 impl SdfReader {
-    pub fn open(path: &str) -> Result<Self, crate::MolecularIoError> {
+    pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self, crate::MolecularIoError> {
         Self::open_with_params(path, &SdfReadParams::default())
     }
     pub fn open_with_params(
-        path: &str,
+        path: impl AsRef<std::path::Path>,
         params: &SdfReadParams,
     ) -> Result<Self, crate::MolecularIoError> {
         Ok(Self {
-            path: crate::molecular_io::expanded_path(path)?,
+            path: crate::molecular_io::expanded_path(path.as_ref())?,
             params: *params,
         })
     }

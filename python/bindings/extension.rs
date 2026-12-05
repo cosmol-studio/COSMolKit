@@ -333,11 +333,8 @@ impl MoleculeBatch {
             n_jobs,
             progress_bar,
         };
-        let path = crate::molecular_io_calls::path_text(&path)?;
-        let report_path = report_path
-            .as_deref()
-            .map(crate::molecular_io_calls::path_text)
-            .transpose()?;
+        let path = path.as_path();
+        let report_path = report_path.as_deref();
         py.detach(|| {
             self.inner.write_sdf_with_params(
                 path,
@@ -370,7 +367,7 @@ impl MoleculeBatch {
         errors: Option<crate::io_batch_params::BatchErrorModeInput>,
         n_jobs: Option<usize>,
         progress_bar: Option<bool>,
-        filenames: Option<Vec<Option<String>>>,
+        filenames: Option<Vec<Option<std::path::PathBuf>>>,
         report_path: Option<std::path::PathBuf>,
     ) -> PyResult<crate::batch_errors::BatchExportReport> {
         let params = pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
@@ -394,11 +391,8 @@ impl MoleculeBatch {
             n_jobs,
             progress_bar,
         };
-        let path = crate::molecular_io_calls::path_text(&directory)?;
-        let report_path = report_path
-            .as_deref()
-            .map(crate::molecular_io_calls::path_text)
-            .transpose()?;
+        let path = directory.as_path();
+        let report_path = report_path.as_deref();
         py.detach(|| {
             self.inner.write_sdf_files_with_params(
                 path,
@@ -417,7 +411,7 @@ impl MoleculeBatch {
         py: Python<'_>,
         directory: std::path::PathBuf,
         params: &crate::io_batch_params::BatchExportParams,
-        filenames: Option<Vec<Option<String>>>,
+        filenames: Option<Vec<Option<std::path::PathBuf>>>,
         report_path: Option<std::path::PathBuf>,
     ) -> PyResult<crate::batch_errors::BatchExportReport> {
         self.write_sdf_files(
@@ -446,7 +440,7 @@ impl MoleculeBatch {
         n_jobs: crate::arguments::Argument<Option<usize>>,
         progress_bar: crate::arguments::Argument<Option<bool>>,
         execution: crate::arguments::Argument<Option<PyRef<'_, crate::io_batch_params::BatchParams>>>,
-        filenames: crate::arguments::Argument<Option<Vec<Option<String>>>>,
+        filenames: crate::arguments::Argument<Option<Vec<Option<std::path::PathBuf>>>>,
         report_path: crate::arguments::Argument<Option<std::path::PathBuf>>,
     ) -> PyResult<crate::batch_errors::BatchExportReport> {
         if execution.is_supplied()
@@ -839,7 +833,7 @@ impl MoleculeBatch {
     ) -> PyResult<Self> {
         let read = read.map(|value| value.to_rust(py)).transpose()?.unwrap_or_default();
         let errors = errors.map(crate::io_batch_params::BatchErrorModeInput::into_rust).transpose()?.unwrap_or_default();
-        let input = crate::molecular_io_calls::path_text(&path)?;
+        let input = path.as_path();
         py.detach(|| ck::MoleculeBatch::read_sdf_with_params(input, &read, errors, n_jobs, progress_bar.unwrap_or(false)))
             .map(|inner| Self { inner })
             .map_err(crate::batch_errors::BatchValidationError::from_rust)

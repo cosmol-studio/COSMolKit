@@ -315,16 +315,6 @@ fn bio_pdbscope_public_text_signatures_defaults_registry_and_bytes() {
 
 #[test]
 fn bio_pdbscope_public_file_output_errors_input_and_protein_projection() {
-    // Compiler-checked signatures through the public facade.
-    let _: for<'a> fn(
-        &'a BioStructure,
-        &std::path::Path,
-    ) -> Result<(), cosmolkit::BioMmcifWriteError> = BioStructure::write_mmcif;
-    let _: for<'a> fn(
-        &'a BioStructure,
-        &std::path::Path,
-        &cosmolkit::BioMmcifWriteParams,
-    ) -> Result<(), cosmolkit::BioMmcifWriteError> = BioStructure::write_mmcif_with_params;
     for id in [
         "BioStructure.write_mmcif",
         "BioStructure.write_mmcif_with_params",

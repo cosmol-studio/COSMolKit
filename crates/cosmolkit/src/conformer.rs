@@ -290,6 +290,13 @@ impl EmbedMoleculeResult {
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
     }
+
+    /// Consume this result and return its finalized molecule without cloning.
+    /// Other result fields are dropped; inspect them before consuming the result.
+    #[must_use]
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
+    }
     pub fn params(&self) -> &EmbedParams {
         &self.params
     }
@@ -331,6 +338,13 @@ impl EmbedMultipleConfsResult {
     }
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
+    }
+
+    /// Consume this result and return its finalized molecule without cloning.
+    /// Other result fields are dropped; inspect them before consuming the result.
+    #[must_use]
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
     }
     pub fn params(&self) -> &EmbedParams {
         &self.params

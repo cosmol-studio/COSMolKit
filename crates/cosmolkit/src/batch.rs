@@ -28,6 +28,16 @@ pub struct MoleculeBatch {
     pub(super) progress_bar: Option<bool>,
 }
 
+/// Consuming iteration retains record order and explicit error records.
+impl IntoIterator for MoleculeBatch {
+    type Item = BatchRecord;
+    type IntoIter = std::vec::IntoIter<BatchRecord>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.records.into_iter()
+    }
+}
+
 impl MoleculeBatch {
     pub fn from_records(
         records: Vec<BatchRecord>,
@@ -77,6 +87,13 @@ impl MoleculeBatch {
     }
     pub fn records(&self) -> &[BatchRecord] {
         &self.records
+    }
+
+    /// Consume the batch and move out every record in order, including errors.
+    /// Batch scheduling settings and the inherited error policy are dropped.
+    #[must_use]
+    pub fn into_records(self) -> Vec<BatchRecord> {
+        self.records
     }
     pub fn valid_mask(&self) -> Vec<bool> {
         self.records
@@ -772,7 +789,7 @@ pub struct BatchImageParams {
     /// Batch scheduling and error-handling options.
     pub execution: BatchParams,
     /// Optional per-record output names; absent entries use generated names.
-    pub filenames: Option<Vec<Option<String>>>,
+    pub filenames: Option<Vec<Option<std::path::PathBuf>>>,
     /// Optional path for the image export report.
     pub report_path: Option<std::path::PathBuf>,
 }
@@ -852,15 +869,16 @@ impl std::error::Error for BatchImageError {
 impl MoleculeBatch {
     pub fn write_images(
         &self,
-        directory: &std::path::Path,
+        directory: impl AsRef<std::path::Path>,
     ) -> Result<crate::BatchExportReport, BatchValidationError> {
         self.write_images_with_params(directory, &BatchImageParams::default())
     }
     pub fn write_images_with_params(
         &self,
-        directory: &std::path::Path,
+        directory: impl AsRef<std::path::Path>,
         options: &BatchImageParams,
     ) -> Result<crate::BatchExportReport, BatchValidationError> {
+        let directory = directory.as_ref();
         // COSMolKit❗✔️: pinned d892ec3 properties/batch.rs::write_images_with_runtime; same indexed order/all-result collection and scalar owner calls.
         // fn write_images_with_runtime(
         //         &self,

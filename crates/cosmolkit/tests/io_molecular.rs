@@ -241,3 +241,58 @@ fn io44_empty_mol_title_survives_record_live_and_batch_boundaries() {
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn native_paths_preserve_non_utf8_read_write_and_error_paths() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+    let mut fixture = FileFixture::new(MOL);
+    let path = fixture.0.with_file_name(OsString::from_vec(
+        [
+            fixture.0.file_name().unwrap().as_encoded_bytes(),
+            b"\xff.sdf",
+        ]
+        .concat(),
+    ));
+    std::fs::rename(&fixture.0, &path).unwrap();
+    fixture.0 = path.clone();
+    assert!(path.to_str().is_none());
+    let molecule = Molecule::read_sdf(&path).unwrap();
+    assert_eq!(molecule.num_atoms(), 1);
+    assert_eq!(Molecule::read_mol(path.clone()).unwrap().num_atoms(), 1);
+    assert_eq!(SdfDataset::open(&path).unwrap().len(), 1);
+    assert_eq!(SdfReader::open(&path).unwrap().path(), path.as_path());
+    assert!(
+        SdfRecordStream::open(&path)
+            .unwrap()
+            .next()
+            .unwrap()
+            .is_ok()
+    );
+    let missing = path.with_extension(OsString::from_vec(b"missing\xff".to_vec()));
+    assert!(
+        matches!(Molecule::read_sdf(&missing), Err(MolecularIoError::Io { path: actual, source })
+        if actual == missing && source.kind() == std::io::ErrorKind::NotFound)
+    );
+    let directory = path.with_extension("directory");
+    std::fs::create_dir(&directory).unwrap();
+    let name = std::path::PathBuf::from(OsString::from_vec(b"output\xff.sdf".to_vec()));
+    let output = molecule.write_sdf_files(&directory, Some(&name)).unwrap();
+    assert_eq!(output, directory.join(&name));
+    assert_eq!(Molecule::read_sdf(&output).unwrap().num_atoms(), 1);
+    #[cfg(feature = "cap-batch")]
+    {
+        let batch = cosmolkit::MoleculeBatch::from_records(
+            vec![cosmolkit::BatchRecord::Molecule(molecule)],
+            cosmolkit::BatchErrorMode::Strict,
+        )
+        .unwrap();
+        let names = [Some(name)];
+        let report = batch
+            .write_sdf_files_with_params(&directory, &Default::default(), Some(&names), None)
+            .unwrap();
+        assert_eq!(report.written, 1);
+    }
+    std::fs::remove_dir_all(directory).unwrap();
+}

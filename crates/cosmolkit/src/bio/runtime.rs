@@ -94,15 +94,15 @@ impl BioStructure {
     }
     /// Read a regular structural file using the selected coordinate format.
     pub fn read_with_format(
-        path: &std::path::Path,
+        path: impl AsRef<std::path::Path>,
         format: BioCoordinateFormat,
     ) -> Result<Self, BioReadError> {
         Ok(Self {
-            data: cosmolkit_io::read_bio_structure_file(path, format)?,
+            data: cosmolkit_io::read_bio_structure_file(path.as_ref(), format)?,
         })
     }
     /// Read a regular structural file, selecting its format from its extension.
-    pub fn read(path: &std::path::Path) -> Result<Self, BioReadError> {
+    pub fn read(path: impl AsRef<std::path::Path>) -> Result<Self, BioReadError> {
         Self::read_with_format(path, BioCoordinateFormat::Unknown)
     }
     /// Experimental Gemmi-aligned PDB text reader; source scope and limits are inherited.
@@ -147,16 +147,19 @@ impl BioStructure {
     /// failures retain the path and underlying IO error.
     pub fn write_mmcif_with_params(
         &self,
-        path: &std::path::Path,
+        path: impl AsRef<std::path::Path>,
         params: &crate::BioMmcifWriteParams,
     ) -> Result<(), crate::BioMmcifWriteError> {
-        cosmolkit_io::write_bio_structure_mmcif_file(&self.data, params, path)
+        cosmolkit_io::write_bio_structure_mmcif_file(&self.data, params, path.as_ref())
     }
     /// Write structure data to an mmCIF file with default options.
     ///
     /// Selected categories and defaults follow
     /// [`BioStructure::to_mmcif_with_params`].
-    pub fn write_mmcif(&self, path: &std::path::Path) -> Result<(), crate::BioMmcifWriteError> {
+    pub fn write_mmcif(
+        &self,
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<(), crate::BioMmcifWriteError> {
         self.write_mmcif_with_params(path, &crate::BioMmcifWriteParams::default())
     }
 
@@ -191,17 +194,20 @@ impl BioStructure {
     /// retain the path and underlying IO error.
     pub fn write_pdb_with_params(
         &self,
-        path: &std::path::Path,
+        path: impl AsRef<std::path::Path>,
         params: &crate::BioPdbWriteParams,
     ) -> Result<(), crate::BioPdbWriteError> {
-        cosmolkit_io::write_bio_structure_pdb_file(&self.data, path, params)
+        cosmolkit_io::write_bio_structure_pdb_file(&self.data, path.as_ref(), params)
     }
 
     /// Write structure coordinates to a PDB file with default options.
     ///
     /// Experimental: same seven-record coordinate projection as
     /// [`BioStructure::to_pdb_with_params`].
-    pub fn write_pdb(&self, path: &std::path::Path) -> Result<(), crate::BioPdbWriteError> {
+    pub fn write_pdb(
+        &self,
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<(), crate::BioPdbWriteError> {
         self.write_pdb_with_params(path, &crate::BioPdbWriteParams::default())
     }
     pub fn protein(&self) -> Result<Protein, ProteinProjectionError> {
@@ -406,7 +412,7 @@ impl Protein {
     }
     /// Read a structural file with explicit format and project its amino acids.
     pub fn read_with_format(
-        path: &std::path::Path,
+        path: impl AsRef<std::path::Path>,
         format: BioCoordinateFormat,
     ) -> Result<Self, ProteinReadError> {
         BioStructure::read_with_format(path, format)
@@ -415,7 +421,7 @@ impl Protein {
             .map_err(ProteinReadError::Projection)
     }
     /// Read a structural file by extension and project its amino acids.
-    pub fn read(path: &std::path::Path) -> Result<Self, ProteinReadError> {
+    pub fn read(path: impl AsRef<std::path::Path>) -> Result<Self, ProteinReadError> {
         BioStructure::read(path)
             .map_err(ProteinReadError::Structure)?
             .protein()

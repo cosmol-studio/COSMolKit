@@ -214,8 +214,21 @@ pub struct ReactionApplyResult {
 }
 
 impl ReactionApplyResult {
+    /// Consume the result, returning the molecule and the source change flag.
+    #[must_use]
+    pub fn into_parts(self) -> (Molecule, bool) {
+        (self.molecule, self.changed)
+    }
+
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
+    }
+
+    /// Consume this result and return its finalized molecule without cloning.
+    /// Other result fields are dropped; inspect them before consuming the result.
+    #[must_use]
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
     }
     pub fn changed(&self) -> bool {
         self.changed

@@ -10,6 +10,12 @@ pub struct SubgraphMapping {
     bonds: Vec<BondId>,
 }
 impl SubgraphMapping {
+    /// Consume the mapping, returning local-to-source atom IDs and bond IDs.
+    #[must_use]
+    pub fn into_parts(self) -> (Vec<AtomId>, Vec<BondId>) {
+        (self.atoms, self.bonds)
+    }
+
     fn from_subset(mapping: &crate::TopologyMapping) -> Result<Self, OperationError> {
         fn source_rows<I: Copy>(
             rows: &[Option<I>],
@@ -45,8 +51,21 @@ pub struct MappedSubgraph {
     mapping: SubgraphMapping,
 }
 impl MappedSubgraph {
+    /// Consume the result, returning its molecule and extraction-time mapping.
+    #[must_use]
+    pub fn into_parts(self) -> (Molecule, SubgraphMapping) {
+        (self.molecule, self.mapping)
+    }
+
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
+    }
+
+    /// Consume this result and return its finalized molecule without cloning.
+    /// Other result fields are dropped; inspect them before consuming the result.
+    #[must_use]
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
     }
     pub fn mapping(&self) -> &SubgraphMapping {
         &self.mapping

@@ -587,6 +587,13 @@ impl UffOptimizationResult {
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
     }
+
+    /// Consume this result and return its finalized molecule without cloning.
+    /// Other result fields are dropped; inspect them before consuming the result.
+    #[must_use]
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
+    }
     pub fn status_code(&self) -> i32 {
         self.outcome.status_code()
     }
@@ -620,6 +627,13 @@ impl UffConformerResult {
 impl UffConformerOptimizationResult {
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
+    }
+
+    /// Consume this result and return its finalized molecule without cloning.
+    /// Other result fields are dropped; inspect them before consuming the result.
+    #[must_use]
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
     }
     pub fn conformer_results(&self) -> &[UffConformerResult] {
         &self.conformers

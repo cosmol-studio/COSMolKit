@@ -95,6 +95,17 @@ fn dataset_keep_preserves_chunks_original_error_indices_jobs_and_duplicate_selec
     let selected =
         MoleculeBatch::from_dataset_indices(&dataset, &[4, 0, 4], BatchErrorMode::Strict).unwrap();
     assert_eq!(positions(&selected), vec![Some(4.0), Some(0.0), Some(4.0)]);
+    let owned: Vec<_> = first
+        .into_iter()
+        .map(|record| match record {
+            BatchRecord::Molecule(m) => Ok(m.coordinates_2d().unwrap()[0][0] as usize),
+            BatchRecord::Error(error) => Err(error.index),
+        })
+        .collect();
+    assert_eq!(owned, [Ok(0), Err(1), Ok(2)]);
+    let records = second.into_records();
+    assert!(matches!(&records[0], BatchRecord::Error(error) if error.index == 3));
+    assert!(matches!(&records[1], BatchRecord::Molecule(_)));
 }
 
 #[test]

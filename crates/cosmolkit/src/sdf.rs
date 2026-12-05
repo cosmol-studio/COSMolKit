@@ -353,6 +353,37 @@ impl SdfRecord {
         &self.graph
     }
 
+    /// Consume the record and return its concrete or query graph without cloning.
+    /// Record-level fields and metadata are dropped.
+    #[must_use]
+    pub fn into_graph(self) -> SdfGraph {
+        self.graph
+    }
+
+    /// Consume the record and take its molecule, retaining the graph-kind check.
+    /// Use `into_graph` to handle either graph kind without discarding a query.
+    pub fn into_molecule(self) -> Result<Molecule, SdfError> {
+        match self.graph {
+            SdfGraph::Molecule(molecule) => Ok(molecule),
+            other => Err(SdfError::WrongGraphKind {
+                expected: "molecule",
+                actual: other.kind(),
+            }),
+        }
+    }
+
+    /// Consume the record and take its query graph, retaining the graph-kind check.
+    /// Use `into_graph` to handle either graph kind without discarding a molecule.
+    pub fn into_query_graph(self) -> Result<QueryGraph, SdfError> {
+        match self.graph {
+            SdfGraph::Query(query) => Ok(query),
+            other => Err(SdfError::WrongGraphKind {
+                expected: "query_graph",
+                actual: other.kind(),
+            }),
+        }
+    }
+
     pub fn molecule(&self) -> Result<&Molecule, SdfError> {
         match &self.graph {
             SdfGraph::Molecule(molecule) => Ok(molecule),
