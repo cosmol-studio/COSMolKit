@@ -38,6 +38,7 @@ fn element_info_covers_dummy_and_every_canonical_source_row_in_order() {
         assert!(!info.valences.is_empty());
         assert!(info.rb0 >= 0.0);
         assert!(info.atomic_weight >= 0.0);
+        assert_eq!(info.most_common_isotope, most_common_isotope(element));
     }
 
     let dummy = element_info(Element::DUMMY);

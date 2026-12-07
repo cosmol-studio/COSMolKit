@@ -178,6 +178,7 @@ fn result_fields_and_module_callable_preserve_existing_owner_contract() {
         valences,
         rb0,
         atomic_weight,
+        most_common_isotope,
     } = ck::element_info(ck::Element::C);
     assert_eq!(
         (element, symbol, atomic_number, period, outer_electrons),
@@ -186,4 +187,5 @@ fn result_fields_and_module_callable_preserve_existing_owner_contract() {
     assert_eq!(valences, &[4]);
     assert_eq!(rb0.to_bits(), 0.77_f64.to_bits());
     assert_eq!(atomic_weight.to_bits(), 12.011_f64.to_bits());
+    assert_eq!(most_common_isotope, 12);
 }

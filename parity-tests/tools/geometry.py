@@ -4,7 +4,7 @@ from rdkit.Chem import AllChem, rdDepictor, rdDistGeom, rdMolAlign, rdForceField
 from rdkit.Chem.Draw import rdMolDraw2D
 from chemistry import state
 
-TASKS = {"coordgen_2d", "coordinates_2d", "svg", "bounds_matrix", "embedding", "alignment",
+TASKS = {"coordgen_2d", "coordinates_2d", "wedged_bonds", "svg", "bounds_matrix", "embedding", "alignment",
          "uff_available", "mmff_available", "uff_optimize", "mmff_optimize",
          "uff_optimize_conformers", "mmff_optimize_conformers", "uff_force_field", "mmff_force_field"}
 
@@ -197,10 +197,12 @@ def geometry(mol, task, p):
     if task == "coordgen_2d":
         facts=coordgen_apply(mol,p)
         return [facts,coordgen_value(mol)]
-    if task == "coordinates_2d":
+    if task in ("coordinates_2d", "wedged_bonds"):
         rdDepictor.Compute2DCoords(mol, canonOrient=p["canonical"], nFlipsPerSample=p["flips"],
                                   nSample=p["samples"], sampleSeed=p["seed"], permuteDeg4Nodes=p["permute"],
                                   useRingTemplates=p["ring_templates"])
+        if task == "wedged_bonds":
+            Chem.WedgeMolBonds(mol, mol.GetConformer())
         return [state(mol), [[float(mol.GetConformer().GetAtomPosition(i)[j]) for j in (0, 1)] for i in range(mol.GetNumAtoms())]]
     if task == "svg":
         draw = rdMolDraw2D.MolDraw2DSVG(p["width"], p["height"], -1, -1, p["no_freetype"])

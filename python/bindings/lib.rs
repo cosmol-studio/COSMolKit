@@ -1539,6 +1539,13 @@ pub mod native {
 
     #[pymethods]
     impl Molecule {
+        /// Return a new molecule with default wedge/dash directions from its single existing 2D conformer. Does not generate coordinates.
+        fn with_wedged_bonds(&self, py: Python<'_>) -> PyResult<Self> {
+            py.detach(|| self.inner.with_wedged_bonds())
+                .map(|inner| Self { inner })
+                .map_err(OperationError::from_rust)
+        }
+
         /// Summarize the molecular graph and stored conformers without running chemistry.
         fn __repr__(&self) -> String {
             format!(

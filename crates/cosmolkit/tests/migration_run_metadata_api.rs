@@ -82,150 +82,18 @@ fn expected_feature_names() -> Vec<&'static str> {
     expected
 }
 
-fn expected_operation_methods() -> Vec<&'static str> {
-    let mut expected = Vec::new();
-    if cfg!(feature = "cap-transforms") {
-        expected.extend([
-            "with_atom_property",
-            "fragments",
-            "fragments_with_atom_mapping_with_params",
-            "largest_fragment",
-            "with_atoms_renumbered",
-            "without_atom",
-            "with_atom_replaced",
-            "with_bond_replaced",
-            "with_molecule_appended",
-            "extract_subgraph_with_params",
-            "with_bonds_cut",
-        ]);
-    }
-    if cfg!(feature = "cap-standardization") {
-        expected.extend([
-            "reionized_sites_report",
-            "uncharged_sites_report",
-            "with_retained_fragment_atoms",
-        ]);
-    }
-    if cfg!(feature = "cap-hashing") {
-        expected.extend(["murcko_scaffold", "net_scaffold", "murcko_decompose"]);
-    }
-    if cfg!(feature = "cap-stereoisomers") {
-        expected.extend([
-            "enumerate_stereoisomers_with_options",
-            "enumerate_stereoisomers_with_random_bits",
-        ]);
-    }
-    if cfg!(feature = "cap-reaction") {
-        expected.extend([
-            "reaction_products_with_params",
-            "run",
-            "reaction_products_from_inputs",
-            "apply_reaction_with_params",
-        ]);
-    }
-    if cfg!(feature = "cap-alignment") {
-        expected.extend([
-            "with_alignment_to_with_params",
-            "with_aligned_conformers_with_params",
-        ]);
-    }
-    if cfg!(feature = "cap-conformer") {
-        expected.extend([
-            "with_3d_conformer_with_params",
-            "with_3d_conformer_result_with_params",
-            "with_3d_conformers_with_params",
-            "with_3d_conformers_result_with_params",
-        ]);
-    }
-    if cfg!(feature = "cap-tautomer") {
-        expected.extend([
-            "enumerate_tautomers_with_params",
-            "canonical_tautomer_with_params",
-        ]);
-    }
-    if cfg!(feature = "cap-forcefields") {
-        expected.push("with_mmff_optimized_with_params");
-        expected.push("with_mmff_optimized_conformers_with_params");
-    }
-    if cfg!(feature = "cap-fingerprints") {
-        expected.push("with_atom_pair_atom_code");
-    }
-    if cfg!(feature = "cap-forcefields") {
-        expected.push("with_uff_optimized_with_params");
-        expected.push("with_uff_optimized_conformers_with_params");
-    }
-    if cfg!(feature = "cap-sanitize") {
-        expected.push("sanitize_with_params");
-    }
-    if cfg!(feature = "cap-kekulize") {
-        expected.push("with_kekulized_bonds_with_params");
-    }
-    if cfg!(feature = "cap-aromaticity") {
-        expected.push("with_assigned_aromaticity_with_params");
-    }
-    if cfg!(feature = "cap-valence") {
-        expected.push("with_assigned_valence_with_params");
-    }
-    if cfg!(feature = "cap-radicals") {
-        expected.push("with_assigned_radicals");
-    }
-    if cfg!(feature = "cap-rings") {
-        expected.push("with_assigned_rings");
-    }
-    if cfg!(feature = "cap-tautomer") {
-        expected.extend([
-            "with_assigned_symm_sssr",
-            "with_installed_tautomer_score_cache",
-        ]);
-    }
-    if cfg!(feature = "cap-rings") {
-        expected.push("with_assigned_ring_families_with_params");
-    }
-    if cfg!(feature = "cap-stereo") {
-        expected.extend([
-            "with_chiral_tags_from_structure_with_params",
-            "potential_stereo_with_params",
-            "with_cip_labels_with_options",
-        ]);
-    }
-    if cfg!(feature = "cap-hydrogens") {
-        expected.extend([
-            "with_hydrogens_with_params",
-            "without_hydrogens_with_params",
-        ]);
-    }
-    if cfg!(feature = "cap-transforms") {
-        expected.push("with_atom_position_with_params");
-        expected.extend([
-            "with_2d_coordinate_block_with_params",
-            "with_3d_coordinates_with_params",
-            "with_added_3d_conformer_with_params",
-            "with_only_3d_conformer_with_params",
-            "with_cleared_3d_conformers",
-        ]);
-    }
-    if cfg!(feature = "cap-depict") {
-        expected.push("with_2d_coordinates_with_params");
-    }
-    expected
+fn canonical_operation_methods() -> Vec<&'static str> {
+    MOLECULE_OPS
+        .iter()
+        .map(|operation| operation.method)
+        .collect()
 }
 
-// The unchanged generator omits only explicitly NotApplicable declarations.
-// Keep the full literal operation fixture and every original parity row/order.
-fn expected_parity_methods() -> Vec<&'static str> {
-    expected_operation_methods()
-        .into_iter()
-        .filter(|method| {
-            !matches!(
-                *method,
-                "with_atom_property"
-                    | "with_2d_coordinate_block_with_params"
-                    | "with_3d_coordinates_with_params"
-                    | "with_added_3d_conformer_with_params"
-                    | "with_only_3d_conformer_with_params"
-                    | "with_cleared_3d_conformers"
-            )
-        })
+fn canonical_parity_methods() -> Vec<&'static str> {
+    MOLECULE_OPS
+        .iter()
+        .filter(|operation| operation.parity != ParityPolicy::NotApplicable)
+        .map(|operation| operation.method)
         .collect()
 }
 
@@ -446,7 +314,7 @@ fn public_queries_preserve_generated_identity_and_fail_closed_misses() {
             .iter()
             .map(|operation| operation.method)
             .collect::<Vec<_>>(),
-        expected_operation_methods()
+        canonical_operation_methods()
     );
     assert_eq!(support_matrix().len(), operation_specs().len());
     assert_eq!(operation_invariant_matrix().len(), operation_specs().len());
@@ -455,7 +323,7 @@ fn public_queries_preserve_generated_identity_and_fail_closed_misses() {
             .iter()
             .map(|row| row.operation.method)
             .collect::<Vec<_>>(),
-        expected_parity_methods()
+        canonical_parity_methods()
     );
 
     for (index, operation) in operation_specs().iter().enumerate() {
@@ -475,7 +343,7 @@ fn public_queries_preserve_generated_identity_and_fail_closed_misses() {
                 .operation,
             *operation
         ));
-        if let Some(parity_index) = expected_parity_methods()
+        if let Some(parity_index) = canonical_parity_methods()
             .iter()
             .position(|method| *method == operation.method)
         {

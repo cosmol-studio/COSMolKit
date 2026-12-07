@@ -29,6 +29,7 @@ use crate::sanitize_errors::SanitizeError;
 use crate::sanitize_leaf_errors::RadicalError;
 use crate::sanitize_support_errors::AromaticityError;
 use crate::scaffold_errors::ScaffoldError;
+use crate::smarts_writer_support_errors::WedgeError;
 use crate::smiles_parse_errors::SmilesParseError;
 use crate::smiles_stereo_errors::SmilesStereoError;
 use crate::standardization::ChargePolicyError;
@@ -47,7 +48,7 @@ type OperationSource = Source<
     >,
     LegacyOperationSource,
 >;
-type ExistingLegacyOperationSource=Source<crate::error_framework::ErrorObject<BondCutError>,Source<crate::error_framework::ErrorObject<MoleculeFragmentsError>,Source<crate::error_framework::ErrorObject<ScaffoldError>,Source<crate::error_framework::ErrorObject<ReactionRunError>,Source<crate::error_framework::ErrorObject<ReactionApplyError>,Source<crate::error_framework::ErrorObject<EnumerationRunError>,Source<crate::error_framework::ErrorObject<AlignmentError>,Source<crate::error_framework::ErrorObject<ConformerRunError>,Source<crate::error_framework::ErrorObject<TautomerRunError>,Source<crate::error_framework::ErrorObject<TopologyValidationError>,Source<crate::error_framework::ErrorObject<TopologyEditError>,Source<crate::error_framework::ErrorObject<CoordinateValidationError>,Source<crate::error_framework::ErrorObject<MoleculePropertyError>,Source<crate::error_framework::ErrorObject<AtomPropertyError>,Source<crate::error_framework::ErrorObject<BondValueError>,Source<crate::error_framework::ErrorObject<ValenceError>,Source<crate::error_framework::ErrorObject<RadicalError>,Source<crate::error_framework::ErrorObject<RingFindingError>,Source<crate::error_framework::ErrorObject<PotentialStereoError>,Source<crate::error_framework::ErrorObject<StereoError>,Source<crate::error_framework::ErrorObject<CipLabelerError>,Source<crate::error_framework::ErrorObject<AtomCodeError>,Source<crate::error_framework::ErrorObject<TransformError>,Source<crate::error_framework::ErrorObject<CoordinateInputError>,Source<crate::error_framework::ErrorObject<Coordinate2DError>,Source<crate::error_framework::ErrorObject<UffOptimizationError>,Source<crate::error_framework::ErrorObject<MmffOptimizationError>,Source<crate::error_framework::ErrorObject<KekulizeError>,Source<crate::error_framework::ErrorObject<AromaticityError>,Source<crate::error_framework::ErrorObject<SanitizeError>,crate::error_framework::ErrorObject<HydrogenError>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+type ExistingLegacyOperationSource=Source<crate::error_framework::ErrorObject<WedgeError>,Source<crate::error_framework::ErrorObject<BondCutError>,Source<crate::error_framework::ErrorObject<MoleculeFragmentsError>,Source<crate::error_framework::ErrorObject<ScaffoldError>,Source<crate::error_framework::ErrorObject<ReactionRunError>,Source<crate::error_framework::ErrorObject<ReactionApplyError>,Source<crate::error_framework::ErrorObject<EnumerationRunError>,Source<crate::error_framework::ErrorObject<AlignmentError>,Source<crate::error_framework::ErrorObject<ConformerRunError>,Source<crate::error_framework::ErrorObject<TautomerRunError>,Source<crate::error_framework::ErrorObject<TopologyValidationError>,Source<crate::error_framework::ErrorObject<TopologyEditError>,Source<crate::error_framework::ErrorObject<CoordinateValidationError>,Source<crate::error_framework::ErrorObject<MoleculePropertyError>,Source<crate::error_framework::ErrorObject<AtomPropertyError>,Source<crate::error_framework::ErrorObject<BondValueError>,Source<crate::error_framework::ErrorObject<ValenceError>,Source<crate::error_framework::ErrorObject<RadicalError>,Source<crate::error_framework::ErrorObject<RingFindingError>,Source<crate::error_framework::ErrorObject<PotentialStereoError>,Source<crate::error_framework::ErrorObject<StereoError>,Source<crate::error_framework::ErrorObject<CipLabelerError>,Source<crate::error_framework::ErrorObject<AtomCodeError>,Source<crate::error_framework::ErrorObject<TransformError>,Source<crate::error_framework::ErrorObject<CoordinateInputError>,Source<crate::error_framework::ErrorObject<Coordinate2DError>,Source<crate::error_framework::ErrorObject<UffOptimizationError>,Source<crate::error_framework::ErrorObject<MmffOptimizationError>,Source<crate::error_framework::ErrorObject<KekulizeError>,Source<crate::error_framework::ErrorObject<AromaticityError>,Source<crate::error_framework::ErrorObject<SanitizeError>,crate::error_framework::ErrorObject<HydrogenError>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
 type LegacyOperationSource =
     Source<ExistingLegacyOperationSource, crate::error_framework::ErrorObject<ChargePolicyError>>;
 fn project_operation_source(inner: &RetainedError<ck::OperationError>) -> Option<PyErr> {
@@ -87,6 +88,7 @@ fn project_operation_source(inner: &RetainedError<ck::OperationError>) -> Option
             PotentialStereoError::from_rust(value.clone())
         }
         ck::OperationError::Stereo(value) => StereoError::from_rust(value.clone()),
+        ck::OperationError::Wedge(value) => WedgeError::from_rust(value.clone()),
         ck::OperationError::CipLabeler(value) => CipLabelerError::from_rust(value.clone()),
         ck::OperationError::AtomCode(value) => AtomCodeError::from_rust(value.clone()),
         ck::OperationError::Transform(value) => TransformError::from_rust(value.clone()),
@@ -294,7 +296,7 @@ impl OperationMappingRequirement {
 error_projection!(retained OperationError,OperationErrorKind,ck::OperationError,"operation",{
  AtomPropertyIndex{atom:usize=>|value:&ck::AtomId|value.index(),atom_count:usize},
  ReservedAtomPropertyKey{key:String},
- Fragments(_),Scaffold(_),ReactionRun(_),ReactionApply(_),Enumeration(_),Alignment(_),Conformer(_),Tautomer(_),InvalidTopology(_),InvalidTopologyEdit(_),InvalidCoordinates(_),InvalidProperty(_),AtomProperty(_),BondProperty(_),Valence(_),Radical(_),Rings(_),PotentialStereo(_),Stereo(_),CipLabeler(_),AtomCode(_),Transform(_),CoordinateInput(_),Coordinate2D(_),UffOptimization(_),MmffOptimization(_),Kekulize(_),Aromaticity(_),Sanitize(_),Hydrogen(_),
+ Fragments(_),Scaffold(_),ReactionRun(_),ReactionApply(_),Enumeration(_),Alignment(_),Conformer(_),Tautomer(_),InvalidTopology(_),InvalidTopologyEdit(_),InvalidCoordinates(_),InvalidProperty(_),AtomProperty(_),BondProperty(_),Valence(_),Radical(_),Rings(_),PotentialStereo(_),Stereo(_),CipLabeler(_),AtomCode(_),Transform(_),CoordinateInput(_),Coordinate2D(_),Wedge(_),UffOptimization(_),MmffOptimization(_),Kekulize(_),Aromaticity(_),Sanitize(_),Hydrogen(_),
  EmptyFragments, UnsupportedFeature{operation,source},Unsupported{operation},
  OutputMismatch{operation,expected,actual},AccessDenied{operation,block},
  BlockCheckedOut{operation,block},BlockNotCheckedOut{operation,block},
@@ -464,6 +466,11 @@ error_projection!(retained OperationError,OperationErrorKind,ck::OperationError,
  let projected=StereoError::from_rust(value.clone());
  projected.value(py).extract().map(Some).map_err(Into::into)},_=>Ok(None)}
  }
+#[getter] #[doc=r#"{"role":"error_payload"}"#]
+#[doc = "Native bond-wedging error, present for OperationError.Wedge."]
+fn wedge(&self, py: Python<'_>) -> PyResult<Option<crate::error_framework::ErrorObject<WedgeError>>> {
+    match self.inner.as_ref() { ck::OperationError::Wedge(value) => Ok(Some(WedgeError::from_rust(value.clone()).value(py).extract()?)), _ => Ok(None) }
+}
 #[getter] #[doc=r#"{"role":"error_payload"}"#] #[doc = "Structured native error payload. Present for `OperationError.CipLabeler`; None when unavailable."] fn cip_labeler(&self,py:Python<'_>)->PyResult<Option<crate::error_framework::ErrorObject<CipLabelerError>>>{
  match self.inner.as_ref(){ck::OperationError::CipLabeler(value)=>{
  let projected=CipLabelerError::from_rust(value.clone());

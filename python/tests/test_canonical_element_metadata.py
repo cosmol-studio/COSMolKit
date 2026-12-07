@@ -137,7 +137,7 @@ ROWS: list[Row] = [
     ('OG', 'Og', 118, 7, 2, [-1], 0.0, 294.0, '0000000000000000', '4072600000000000'),
 ]
 
-INFO_READS = ["element", "symbol", "atomic_number", "period", "outer_electrons", "valences", "rb0", "atomic_weight"]
+INFO_READS = ["element", "symbol", "atomic_number", "period", "outer_electrons", "valences", "rb0", "atomic_weight", "most_common_isotope"]
 ELEMENT_READS = ["atomic_number", "symbol"]
 STUB = Path(__file__).resolve().parents[1] / "artifacts/smoke/package/cosmolkit/__init__.pyi"
 
@@ -316,7 +316,7 @@ class TestElementValue:
         cls = class_nodes()[name]
         methods = {n.name: n for n in cls.body if isinstance(n, ast.FunctionDef)}
         expected = ({"from_atomic_number": "Element | None", "from_symbol": "Element | None", "atomic_number": "int", "symbol": "str", "__hash__": "int", "__eq__": "bool", "__ne__": "bool"}
-                    if name == "Element" else {"element": "Element", "symbol": "str", "atomic_number": "int", "period": "int", "outer_electrons": "int", "valences": "list[int]", "rb0": "float", "atomic_weight": "float"})
+                    if name == "Element" else {"element": "Element", "symbol": "str", "atomic_number": "int", "period": "int", "outer_electrons": "int", "valences": "list[int]", "rb0": "float", "atomic_weight": "float", "most_common_isotope": "int"})
         expected["__repr__"] = "str"
         assert set(methods) == set(expected)
         assert {n: annotation(m.returns) for n, m in methods.items()} == expected

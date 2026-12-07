@@ -7,6 +7,7 @@ use serde_json::{Value as Json, json};
 pub const COORDGEN_TASK: (&str, &str) = ("coordgen_2d", "depiction");
 pub const TASKS: &[(&str, &str)] = &[
     ("coordinates_2d", "depiction"),
+    ("wedged_bonds", "depiction"),
     COORDGEN_TASK,
     ("svg", "depiction"),
     ("bounds_matrix", "conformer"),
@@ -24,7 +25,7 @@ pub const TASKS: &[(&str, &str)] = &[
 
 pub fn profiles(task: &str) -> Result<Vec<Json>> {
     let mut rows:Vec<Json>=match task {
-        "coordinates_2d" => [false,true].map(|canonical|json!({"canonical":canonical,"samples":0,"flips":0,"seed":0,"permute":false,"ring_templates":false})).into(),
+        "coordinates_2d" | "wedged_bonds" => [false,true].map(|canonical|json!({"canonical":canonical,"samples":0,"flips":0,"seed":0,"permute":false,"ring_templates":false})).into(),
         "coordgen_2d" => coordgen_profiles(),
         "svg" => vec![json!({"width":300,"height":300,"no_freetype":true})],
         "bounds_matrix" => vec![json!({"add_hs":false}),json!({"add_hs":true})],
@@ -623,6 +624,10 @@ fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
                 two_d_value(&m.with_2d_coordinates_with_params(&params)?)?,
             ])
         }
+        "wedged_bonds" => two_d_value(
+            &m.with_2d_coordinates_with_params(&two_d_params(p))?
+                .with_wedged_bonds()?,
+        )?,
         "coordinates_2d" => two_d_value(&m.with_2d_coordinates_with_params(&two_d_params(p))?)?,
         "svg" => Value::Bytes(
             namespace(m.to_svg(integer(p, "width") as u32, integer(p, "height") as u32)?)

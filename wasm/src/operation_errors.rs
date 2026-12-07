@@ -202,6 +202,8 @@ extern "C" {
     pub type StereoPayload;
     #[wasm_bindgen(typescript_type = "CipLabelerError")]
     pub type CipLabelerPayload;
+    #[wasm_bindgen(typescript_type = "WedgeError")]
+    pub type WedgePayload;
     #[wasm_bindgen(typescript_type = "SanitizeError")]
     pub type SanitizePayload;
     #[wasm_bindgen(typescript_type = "HydrogenError")]
@@ -331,6 +333,10 @@ fn cause(inner: &ck::OperationError) -> Option<OperationCause> {
             Some(crate::stereo_errors::StereoError::from_rust(value.clone()).unchecked_into())
         }
         #[cfg(feature = "cap-stereo")]
+        ck::OperationError::Wedge(value) => {
+            Some(crate::wedge_errors::WedgeError::from_rust(value.clone()).unchecked_into())
+        }
+        #[cfg(feature = "cap-stereo")]
         ck::OperationError::CipLabeler(value) => Some(
             crate::cip_labeler_errors::CipLabelerError::from_rust(value.clone()).unchecked_into(),
         ),
@@ -447,6 +453,8 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
     Stereo => ck::OperationError::Stereo(_),
     #[cfg(feature = "cap-stereo")]
     CipLabeler => ck::OperationError::CipLabeler(_),
+    #[cfg(feature = "cap-stereo")]
+    Wedge => ck::OperationError::Wedge(_),
     #[cfg(feature = "cap-sanitize")]
     Sanitize => ck::OperationError::Sanitize(_),
     #[cfg(feature = "cap-hydrogens")]
@@ -525,6 +533,11 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
     #[wasm_bindgen(getter, js_name = potentialStereo)] pub fn potential_stereo(&self) -> Option<PotentialStereoPayload> { match self.inner.as_ref() { ck::OperationError::PotentialStereo(value) => Some(crate::potential_stereo_errors::PotentialStereoError::from_rust(value.clone()).unchecked_into()), _ => None } }
     #[cfg(feature = "cap-stereo")]
     #[wasm_bindgen(getter, js_name = stereo)] pub fn stereo(&self) -> Option<StereoPayload> { match self.inner.as_ref() { ck::OperationError::Stereo(value) => Some(crate::stereo_errors::StereoError::from_rust(value.clone()).unchecked_into()), _ => None } }
+    #[cfg(feature = "cap-stereo")]
+    #[wasm_bindgen(getter)]
+    pub fn wedge(&self) -> Option<WedgePayload> {
+        match self.inner.as_ref() { ck::OperationError::Wedge(value) => Some(crate::wedge_errors::WedgeError::from_rust(value.clone()).unchecked_into()), _ => None }
+    }
     #[cfg(feature = "cap-stereo")]
     #[wasm_bindgen(getter, js_name = cipLabeler)] pub fn cip_labeler(&self) -> Option<CipLabelerPayload> { match self.inner.as_ref() { ck::OperationError::CipLabeler(value) => Some(crate::cip_labeler_errors::CipLabelerError::from_rust(value.clone()).unchecked_into()), _ => None } }
     #[cfg(feature = "cap-sanitize")]

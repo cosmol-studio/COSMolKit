@@ -5315,6 +5315,15 @@ binding_contract! {
             parameters: [], output: bool, error: none, state: read_only, operation: none,
             signature: fn(&crate::Molecule) -> bool,
         },
+        #[cfg(feature = "cap-stereo")]
+        {
+            semantic_id: "Molecule.with_wedged_bonds", item: callable, owner: molecule,
+            rust: crate::Molecule::with_wedged_bonds, python: "with_wedged_bonds", javascript: "withWedgedBonds",
+            feature: "cap-stereo", kind: instance, parameters: [],
+            output: crate::Molecule, error: crate::OperationError, state: value_returning,
+            operation: "with_wedged_bonds",
+            signature: fn(&crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
+        },
         #[cfg(feature = "cap-depict")]
         {
             semantic_id: "Molecule.with_2d_coordinates",

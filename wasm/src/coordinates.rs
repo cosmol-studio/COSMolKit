@@ -16,6 +16,16 @@ ck::__ck_configuration_Coordinate2DParams!(
 );
 #[wasm_bindgen]
 impl Molecule {
+    /// Return a new molecule with wedge/dash directions from its single existing 2D conformer. Does not generate coordinates.
+    #[cfg(feature = "cap-stereo")]
+    #[wasm_bindgen(js_name=withWedgedBonds)]
+    pub fn with_wedged_bonds(&self) -> Result<Self, JsValue> {
+        self.0
+            .with_wedged_bonds()
+            .map(Self)
+            .map_err(OperationError::from_rust)
+    }
+
     #[cfg(feature = "cap-depict")]
     #[wasm_bindgen(js_name=with2dCoordinates)]
     pub fn with_2d_coordinates(

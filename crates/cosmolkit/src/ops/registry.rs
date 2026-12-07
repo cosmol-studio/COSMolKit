@@ -1418,6 +1418,26 @@ molecule_ops! {
         inplace_method: clear_3d_conformers_,
     }
 
+    #[cfg(feature = "cap-stereo")]
+    op with_wedged_bonds {
+        docs: "Return a new molecule with RDKit-default wedge/dash bond directions from its single existing 2D conformer. Coordinates are unchanged and never generated. Atom and bond IDs remain stable; bond endpoints may reverse so the wedge begins at its stereocenter. Missing or ambiguous 2D coordinates produce OperationError::Wedge. Available with cap-stereo.",
+        method: with_wedged_bonds,
+        impl_fn: crate::ops::wedging::with_wedged_bonds_impl,
+        domain: topology, kind: weak,
+        access: { read: [coordinates], write: [topology, properties, derived_cache] },
+        may_mutate: [topology, properties, derived_cache], auto_remap: [],
+        derived_effects: {
+            recompute: [rings], preserve: [coordinates],
+            invalidate: [ring_families, valence, aromaticity, stereo, drawing, fingerprint],
+            operation_defined: [],
+        },
+        cip_state: preserve, requires_mapping: none,
+        feature: crate::ops::runtime::registry::STEREO_FEATURE,
+        parity: required_when_supported, parity_profile: "wedged_bonds",
+        io_roundtrip: true, invariant_profile: "wedged_bond_directions",
+        inplace: false,
+    }
+
     #[cfg(feature = "cap-depict")]
     op with_2d_coordinates(params: &crate::Coordinate2DParams) {
         method: with_2d_coordinates_with_params,

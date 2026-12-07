@@ -418,6 +418,12 @@ pub(crate) fn symbol(atomic_number: u8) -> Option<&'static str> {
 /// Return the complete dependency-light public metadata record for an element.
 #[must_use]
 pub fn element_info(element: Element) -> ElementInfo {
+    // RDKit✔️✔️: int getMostCommonIsotope(UINT atomicNumber) const {
+    // RDKit✔️✔️:   PRECONDITION(atomicNumber < byanum.size(), "Atomic number not found");
+    // RDKit✔️✔️:   return byanum[atomicNumber].MostCommonIsotope();
+    // RDKit✔️✔️: }
+    // Populate the metadata field from the same immutable row in O(1),
+    // without another lookup, allocation or isotope selection algorithm.
     let row = &rows()[usize::from(element.atomic_number())];
     ElementInfo {
         element,
@@ -428,6 +434,7 @@ pub fn element_info(element: Element) -> ElementInfo {
         valences: row.valences.as_ref(),
         rb0: row.rb0,
         atomic_weight: row.atomic_weight,
+        most_common_isotope: row.most_common_isotope,
     }
 }
 

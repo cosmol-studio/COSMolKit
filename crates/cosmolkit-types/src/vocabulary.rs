@@ -42,6 +42,8 @@ pub struct ElementInfo {
     /// RDKit's source-defined `Rb0` bond radius in angstroms.
     pub rb0: f64,
     pub atomic_weight: f64,
+    /// Mass number of the source-defined most common isotope; zero for the dummy element.
+    pub most_common_isotope: u16,
 }
 
 macro_rules! define_elements {

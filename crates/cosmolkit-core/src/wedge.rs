@@ -2210,6 +2210,115 @@ fn pick_bonds_to_wedge_kernel<G: StereoGraphMut>(
     Ok(wedges)
 }
 
+/// Apply RDKit's default single-wedge policy to a detached molecule.
+/// The caller selects the conformer explicitly; this function never creates coordinates.
+/// The optional two-wedge policy is not part of this default-policy entry.
+pub fn wedge_mol_bonds(
+    topology: &mut TopologyBlock,
+    conformer: AtropisomerConformer<'_>,
+    rings: &mut RingInfo,
+    properties: Option<&mut cosmolkit_model::MoleculeProperties>,
+) -> Result<(), WedgeError> {
+    // RDKit✔️✔️: void wedgeMolBonds(ROMol &mol, const Conformer *conf,
+    // RDKit✔️✔️:                    const BondWedgingParameters *params) {
+    // RDKit✔️✔️:   PRECONDITION(conf || mol.getNumConformers(), "no conformer available");
+    // RDKit✔️✔️:   if (!conf) {
+    // RDKit✔️✔️:     conf = &mol.getConformer();
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   if (!params) {
+    // RDKit✔️✔️:     params = &defaultWedgingParams;
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   // we need ring info
+    // RDKit✔️✔️:   if (!mol.getRingInfo() || !mol.getRingInfo()->isSssrOrBetter()) {
+    // RDKit✔️✔️:     MolOps::findSSSR(mol);
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   auto wedgeBonds = Chirality::pickBondsToWedge(mol, params, conf);
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   // loop over the bonds we need to wedge:
+    // RDKit✔️✔️:   for (const auto &[wbi, wedgeInfo] : wedgeBonds) {
+    // RDKit✔️✔️:     if (wedgeInfo->getType() ==
+    // RDKit✔️✔️:         Chirality::WedgeInfoType::WedgeInfoTypeAtropisomer) {
+    // RDKit✔️✔️:       mol.getBondWithIdx(wbi)->setBondDir(wedgeInfo->getDir());
+    // RDKit✔️✔️:     } else {  // chiral atom needs wedging
+    // RDKit✔️✔️:       auto bond = mol.getBondWithIdx(wbi);
+    // RDKit✔️✔️:       auto dir =
+    // RDKit✔️✔️:           detail::determineBondWedgeState(bond, wedgeInfo->getIdx(), conf);
+    // RDKit✔️✔️:       if (dir == Bond::BEGINWEDGE || dir == Bond::BEGINDASH) {
+    // RDKit✔️✔️:         bond->setBondDir(dir);
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:         // it is possible that this
+    // RDKit✔️✔️:         // wedging was determined by a chiral atom at the end of the
+    // RDKit✔️✔️:         // bond (instead of at the beginning). In this case we need to
+    // RDKit✔️✔️:         // reverse the begin and end atoms for the bond
+    // RDKit✔️✔️:         if (static_cast<unsigned int>(wedgeInfo->getIdx()) !=
+    // RDKit✔️✔️:             bond->getBeginAtomIdx()) {
+    // RDKit✔️✔️:           auto tmp = bond->getBeginAtomIdx();
+    // RDKit✔️✔️:           bond->setBeginAtomIdx(bond->getEndAtomIdx());
+    // RDKit✔️✔️:           bond->setEndAtomIdx(tmp);
+    // RDKit✔️✔️:         }
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   if (params->wedgeTwoBondsIfPossible) {
+    // RDKit✔️✔️:     // This should probably check whether the existing wedge
+    // RDKit✔️✔️:     // is in agreement with the chiral tag on the atom.
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:     for (const auto atom : mol.atoms()) {
+    // RDKit✔️✔️:       if (atom->getChiralTag() != Atom::CHI_TETRAHEDRAL_CW &&
+    // RDKit✔️✔️:           atom->getChiralTag() != Atom::CHI_TETRAHEDRAL_CCW) {
+    // RDKit✔️✔️:         continue;
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       unsigned numWedged = 0;
+    // RDKit✔️✔️:       Bond *wedgedBond = nullptr;
+    // RDKit✔️✔️:       for (const auto bond : mol.atomBonds(atom)) {
+    // RDKit✔️✔️:         if (bond->getBeginAtom() == atom &&
+    // RDKit✔️✔️:             bond->getBondType() == Bond::SINGLE &&
+    // RDKit✔️✔️:             (bond->getBondDir() == Bond::BEGINWEDGE ||
+    // RDKit✔️✔️:              bond->getBondDir() == Bond::BEGINDASH)) {
+    // RDKit✔️✔️:           ++numWedged;
+    // RDKit✔️✔️:           wedgedBond = bond;
+    // RDKit✔️✔️:         }
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       if (numWedged == 1) {
+    // RDKit✔️✔️:         addSecondWedgeAroundAtom(mol, wedgedBond, conf);
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
+    // The explicit conformer and fixed default policy discharge the null/default
+    // branches above. Default wedgeTwoBondsIfPossible is false. Ring acquisition,
+    // ordered assignments and immediate bond updates follow the native order.
+    // Reuse the existing owners; apply each map entry without a second update
+    // vector or topology clone. Endpoint reversal preserves undirected adjacency.
+    if !rings.is_sssr_or_better() {
+        *rings = find_sssr(topology, &RingSearchParams::default())?;
+    }
+    let assignments = pick_bonds_to_wedge_source(topology, Some(conformer), rings, properties)?;
+    for (id, info) in assignments.iter() {
+        match *info {
+            WedgeInfo::Atropisomer { update } => {
+                topology.bonds[id.index()].set_direction(update.direction);
+            }
+            WedgeInfo::Chiral { center } => {
+                let direction = determine_bond_wedge_state(topology, id, center, Some(conformer))?;
+                if matches!(
+                    direction,
+                    BondDirection::BeginWedge | BondDirection::BeginDash
+                ) {
+                    let bond = &mut topology.bonds[id.index()];
+                    bond.set_direction(direction);
+                    if bond.begin() != center {
+                        let begin = bond.begin();
+                        bond.set_endpoints(bond.end(), begin);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Runs complete native explicit-conformer picking on actual detached state.
 #[doc(hidden)]
 pub fn pick_bonds_to_wedge_source(

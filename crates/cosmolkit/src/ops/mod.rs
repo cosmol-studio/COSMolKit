@@ -29,6 +29,8 @@ mod fragments;
 mod indexed_edits;
 #[cfg(feature = "cap-standardization")]
 mod standardization;
+#[cfg(feature = "cap-stereo")]
+mod wedging;
 #[cfg(feature = "cap-transforms")]
 pub use fragments::{
     __configuration_FragmentExtractionParams, FragmentExtractionParams, MappedFragment,
@@ -139,8 +141,6 @@ pub(crate) use runtime::registry::WithAssignedValenceAccess;
 #[cfg(feature = "cap-transforms")]
 pub(crate) use runtime::registry::WithAtomPositionAccess;
 #[cfg(feature = "cap-stereo")]
-pub(crate) use runtime::registry::WithChiralTagsFromStructureAccess;
-#[cfg(feature = "cap-stereo")]
 pub(crate) use runtime::registry::WithCipLabelsAccess;
 #[cfg(feature = "cap-kekulize")]
 pub(crate) use runtime::registry::WithKekulizedBondsAccess;
@@ -151,6 +151,8 @@ pub(crate) use runtime::registry::{
 };
 #[cfg(feature = "cap-rings")]
 pub(crate) use runtime::registry::{WithAssignedRingFamiliesAccess, WithAssignedRingsAccess};
+#[cfg(feature = "cap-stereo")]
+pub(crate) use runtime::registry::{WithChiralTagsFromStructureAccess, WithWedgedBondsAccess};
 #[cfg(feature = "cap-hydrogens")]
 pub(crate) use runtime::registry::{WithHydrogensAccess, WithoutHydrogensAccess};
 

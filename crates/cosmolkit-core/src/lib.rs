@@ -290,6 +290,7 @@ pub use wedge::{
     determine_bond_wedge_state, get_molfile_bond_stereo_info, pick_bonds_to_wedge,
     pick_bonds_to_wedge_default_source, pick_bonds_to_wedge_source,
     pick_bonds_to_wedge_with_existing_ring_info, pick_bonds_to_wedge_with_ring_info,
+    wedge_mol_bonds,
 };
 
 pub use coordinate_input::{

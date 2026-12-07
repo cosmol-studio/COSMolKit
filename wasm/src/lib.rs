@@ -316,7 +316,8 @@ mod valence_errors;
 #[cfg(any(
     feature = "cap-search",
     feature = "cap-io",
-    feature = "cap-descriptors"
+    feature = "cap-descriptors",
+    feature = "cap-stereo"
 ))]
 mod wedge_errors;
 #[cfg(any(

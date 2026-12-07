@@ -40,6 +40,11 @@ impl ElementInfo {
     pub fn rb0(&self) -> f64 {
         self.0.rb0
     }
+    /// Mass number of the most common isotope; zero for the dummy element.
+    #[wasm_bindgen(getter,js_name=mostCommonIsotope)]
+    pub fn most_common_isotope(&self) -> u16 {
+        self.0.most_common_isotope
+    }
     #[wasm_bindgen(getter,js_name=atomicWeight)]
     pub fn atomic_weight(&self) -> f64 {
         self.0.atomic_weight

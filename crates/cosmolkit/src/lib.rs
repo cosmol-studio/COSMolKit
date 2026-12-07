@@ -263,7 +263,8 @@ mod strict;
 #[cfg(any(
     feature = "cap-search",
     feature = "cap-io",
-    feature = "cap-descriptors"
+    feature = "cap-descriptors",
+    feature = "cap-stereo"
 ))]
 pub use cosmolkit_core::WedgeError;
 #[cfg(any(
@@ -514,8 +515,6 @@ pub(crate) use ops::WithAtomPositionAccess;
 #[cfg(feature = "cap-transforms")]
 pub(crate) use ops::WithAtomPropertyAccess;
 #[cfg(feature = "cap-stereo")]
-pub(crate) use ops::WithChiralTagsFromStructureAccess;
-#[cfg(feature = "cap-stereo")]
 pub(crate) use ops::WithCipLabelsAccess;
 #[cfg(feature = "cap-kekulize")]
 pub(crate) use ops::WithKekulizedBondsAccess;
@@ -550,6 +549,8 @@ pub use ops::{MappedSubgraph, SubgraphMapping};
 pub(crate) use ops::{MultiOutputOpParts, OpParts, PreservationProof};
 #[doc(inline)]
 pub use ops::{OperationError, UnsupportedFeatureError};
+#[cfg(feature = "cap-stereo")]
+pub(crate) use ops::{WithChiralTagsFromStructureAccess, WithWedgedBondsAccess};
 #[cfg(feature = "cap-standardization")]
 pub(crate) use ops::{
     WithReionizedSitesAccess, WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
@@ -577,7 +578,8 @@ pub use topological_torsion::{
 ///
 /// All elements with atomic numbers `0..=118` are supported. The record contains
 /// the canonical symbol, period, outer electron count, complete ordered valence
-/// list, `Rb0` bond radius in angstroms, and atomic weight. Source-defined zeros
+/// list, `Rb0` bond radius in angstroms, atomic weight, and most common isotope
+/// mass number. Source-defined zeros
 /// and the unrestricted-valence sentinel `-1` are preserved.
 ///
 /// The returned symbol and valence slice borrow immutable shared table data.

@@ -570,6 +570,11 @@ impl ElementInfo {
         self.inner.rb0
     }
     #[getter]
+    /// Mass number of the most common isotope; zero for the dummy element.
+    fn most_common_isotope(&self) -> u16 {
+        self.inner.most_common_isotope
+    }
+    #[getter]
     /// Standard atomic weight from the native periodic table.
     fn atomic_weight(&self) -> f64 {
         self.inner.atomic_weight
