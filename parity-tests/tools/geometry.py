@@ -202,7 +202,29 @@ def geometry(mol, task, p):
                                   nSample=p["samples"], sampleSeed=p["seed"], permuteDeg4Nodes=p["permute"],
                                   useRingTemplates=p["ring_templates"])
         if task == "wedged_bonds":
-            Chem.WedgeMolBonds(mol, mol.GetConformer())
+            xy = [[float(mol.GetConformer().GetAtomPosition(i)[j]) for j in (0, 1)] for i in range(mol.GetNumAtoms())]
+            mol.RemoveAllConformers()
+            first = Chem.Conformer(mol.GetNumAtoms()); first.SetId(5); first.Set3D(False)
+            for i, (x,y) in enumerate(xy): first.SetAtomPosition(i,(x,y,0.0))
+            mol.AddConformer(first, assignId=False)
+            if p["selection"] != "auto":
+                second = Chem.Conformer(mol.GetNumAtoms()); second.SetId(11); second.Set3D(False)
+                for i, (x,y) in enumerate(xy): second.SetAtomPosition(i,(-x,y,0.0))
+                mol.AddConformer(second, assignId=False)
+            spatial = Chem.Conformer(mol.GetNumAtoms()); spatial.SetId(23); spatial.Set3D(True)
+            for i, (x,y) in enumerate(xy): spatial.SetAtomPosition(i,(x,y,2.0))
+            mol.AddConformer(spatial, assignId=False)
+            selected = 11 if p["selection"] == "second" else 5
+            # CK's detached builder does not inherit the parser's SymmSSSR
+            # cache. Its wedgeMolBonds owner calls findSSSR for this state;
+            # establish that same source-defined ring set before comparing.
+            if p["ring_preparation"] != "sssr":
+                raise ValueError("invalid wedge ring preparation recipe")
+            Chem.GetSSSR(mol)
+            Chem.WedgeMolBonds(mol, mol.GetConformer(selected))
+            two_d = [[c.GetId(), [[float(c.GetAtomPosition(i)[j]) for j in (0,1)] for i in range(mol.GetNumAtoms())]] for c in mol.GetConformers() if not c.Is3D()]
+            spatial_result = [[c.GetId(), True, [[float(c.GetAtomPosition(i)[j]) for j in (0,1,2)] for i in range(mol.GetNumAtoms())]] for c in mol.GetConformers() if c.Is3D()]
+            return [state(mol), two_d, spatial_result]
         return [state(mol), [[float(mol.GetConformer().GetAtomPosition(i)[j]) for j in (0, 1)] for i in range(mol.GetNumAtoms())]]
     if task == "svg":
         draw = rdMolDraw2D.MolDraw2DSVG(p["width"], p["height"], -1, -1, p["no_freetype"])

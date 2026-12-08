@@ -16,12 +16,16 @@ ck::__ck_configuration_Coordinate2DParams!(
 );
 #[wasm_bindgen]
 impl Molecule {
-    /// Return a new molecule with wedge/dash directions from its single existing 2D conformer. Does not generate coordinates.
+    /// Return a new molecule with wedge/dash directions from the selected existing 2D conformer ID. Omit the ID only when exactly one 2D conformer exists. Does not generate coordinates.
     #[cfg(feature = "cap-stereo")]
     #[wasm_bindgen(js_name=withWedgedBonds)]
-    pub fn with_wedged_bonds(&self) -> Result<Self, JsValue> {
+    pub fn with_wedged_bonds(
+        &self,
+        conformer_id: Option<tsify::Ts<crate::input::IndexInput>>,
+    ) -> Result<Self, JsValue> {
+        let conformer_id = conformer_id.map(crate::input::read::<usize>).transpose()?;
         self.0
-            .with_wedged_bonds()
+            .with_wedged_bonds(conformer_id)
             .map(Self)
             .map_err(OperationError::from_rust)
     }

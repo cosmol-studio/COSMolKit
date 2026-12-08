@@ -1539,9 +1539,10 @@ pub mod native {
 
     #[pymethods]
     impl Molecule {
-        /// Return a new molecule with default wedge/dash directions from its single existing 2D conformer. Does not generate coordinates.
-        fn with_wedged_bonds(&self, py: Python<'_>) -> PyResult<Self> {
-            py.detach(|| self.inner.with_wedged_bonds())
+        /// Return a new molecule with wedge/dash directions from the selected existing 2D conformer ID. Omit the ID only when exactly one 2D conformer exists. Does not generate coordinates.
+        #[pyo3(signature=(*, conformer_id=None))]
+        fn with_wedged_bonds(&self, py: Python<'_>, conformer_id: Option<usize>) -> PyResult<Self> {
+            py.detach(|| self.inner.with_wedged_bonds(conformer_id))
                 .map(|inner| Self { inner })
                 .map_err(OperationError::from_rust)
         }

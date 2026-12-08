@@ -164,7 +164,7 @@ pub fn sample(task: &str, count: usize, seed: u64) -> Result<Vec<Value>> {
                     p[flag] = json!(next() % 2 != 0);
                 }
             }
-            "coordinates_2d" => {
+            "coordinates_2d" | "wedged_bonds" => {
                 p["canonical"] = json!(next() % 2 != 0);
                 p["samples"] = json!(4);
                 p["flips"] = json!(2);

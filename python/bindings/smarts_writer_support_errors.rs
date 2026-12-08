@@ -33,7 +33,8 @@ pub(crate) type WedgeSource = Source<
 >;
 
 error_projection!(WedgeError, WedgeErrorKind, ck::WedgeError, "stereo", {
-    SourcePrecondition { message: &'static str }, SourceStateIndex { state, index, count: usize },
+    Missing2DConformer { conformer_id }, Ambiguous2DConformers { count },
+    SourcePrecondition { message: &'static str }, SourceStateIndex { state, index, count },
     SourceIndexWidth { state, index }, SourceSignedScoreOverflow { atom, operation: &'static str },
     UnsignedRankOverflow { atom, property, value }, Topology(_), Coordinates(_),
     BondOutOfRange { bond, bond_count: usize }, NonSingleBond { bond }, CenterNotIncident { bond, center },
@@ -48,13 +49,25 @@ error_projection!(WedgeError, WedgeErrorKind, ck::WedgeError, "stereo", {
     ck::WedgeError::PotentialStereo(value) => PotentialStereoError::from_rust(value.clone()).cause(py),
     ck::WedgeError::RingFinding(value) => RingFindingError::from_rust(value.clone()).cause(py),
     ck::WedgeError::Atropisomer(value) => AtropisomerError::from_rust(value.clone()).cause(py),
-    ck::WedgeError::SourcePrecondition { .. } | ck::WedgeError::SourceStateIndex { .. }
+    ck::WedgeError::Missing2DConformer { .. } | ck::WedgeError::Ambiguous2DConformers { .. }
+    | ck::WedgeError::SourcePrecondition { .. } | ck::WedgeError::SourceStateIndex { .. }
     | ck::WedgeError::SourceIndexWidth { .. } | ck::WedgeError::SourceSignedScoreOverflow { .. }
     | ck::WedgeError::UnsignedRankOverflow { .. } | ck::WedgeError::BondOutOfRange { .. }
     | ck::WedgeError::NonSingleBond { .. } | ck::WedgeError::CenterNotIncident { .. }
     | ck::WedgeError::UnsupportedCenterTag { .. } | ck::WedgeError::InvalidStereoRank { .. }
     | ck::WedgeError::InvalidStereoRankType { .. } => None,
 }), source = Option<WedgeSource>, methods = {
+    #[getter]
+    /// Requested missing 2D conformer ID; None for automatic selection or other variants.
+    fn conformer_id(&self) -> Option<usize> { match self.inner {
+        ck::WedgeError::Missing2DConformer { conformer_id } => conformer_id, _ => None,
+    } }
+    #[getter]
+    /// Number of ambiguous 2D conformers, or the entry count of a source index error.
+    fn count(&self) -> Option<usize> { match self.inner {
+        ck::WedgeError::Ambiguous2DConformers { count } | ck::WedgeError::SourceStateIndex { count, .. } => Some(count), _ => None,
+    } }
+
     #[getter]
     #[doc = "Native wedge-assignment state whose index failed validation; None otherwise."] fn state(&self) -> Option<&'static str> { match self.inner {
         ck::WedgeError::SourceStateIndex { state, .. } | ck::WedgeError::SourceIndexWidth { state, .. } => Some(state), _ => None,

@@ -36,6 +36,19 @@ pub fn profiles(task: &str) -> Result<Vec<Json>> {
         "mmff_optimize"|"mmff_optimize_conformers"|"mmff_force_field" => ["MMFF94","MMFF94s"].map(|variant|json!({"variant":variant,"iterations":2,"threshold":100.0,"ignore_interfragment":true,"add_hs":true,"seed":17,"fixed_first":false,"force_tolerance":1e-4,"energy_tolerance":1e-6})).into(),
         _ => return Err(format!("unknown geometry task {task}").into()),
     };
+    if task == "wedged_bonds" {
+        rows = rows
+            .into_iter()
+            .flat_map(|base| {
+                ["auto", "first", "second"].map(|selection| {
+                    let mut p = base.clone();
+                    p["selection"] = json!(selection);
+                    p["ring_preparation"] = json!("sssr");
+                    p
+                })
+            })
+            .collect();
+    }
     if task == "embedding" {
         for p in &mut rows {
             p["optimize_existing"] = json!(false);
@@ -125,6 +138,12 @@ pub fn normalize(task: &str, p: Json) -> Result<Json> {
     }
     if task == "uff_optimize" && p["optimizer_observation"] != "retained_optimizer_v1" {
         return Err("invalid UFF optimizer observation policy".into());
+    }
+    if task == "wedged_bonds"
+        && (!matches!(p["selection"].as_str(), Some("auto" | "first" | "second"))
+            || p["ring_preparation"] != "sssr")
+    {
+        return Err("invalid wedge conformer selection recipe".into());
     }
     let object = p.as_object().ok_or("geometry profile must be an object")?;
     let schema = defaults[0].as_object().unwrap();
@@ -615,6 +634,52 @@ fn forcefield(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
         coordinates(&m),
     ]))
 }
+fn wedging_input(m: &Molecule, p: &Json) -> Result<(Molecule, Option<usize>)> {
+    // Construct detached coordinate fixtures with no inherited runtime cache.
+    // wedge_mol_bonds promotes their ring state using findSSSR, matching the
+    // reference recipe's explicit GetSSSR rather than its parser's SymmSSSR.
+    let layout = m.with_2d_coordinates_with_params(&two_d_params(p))?;
+    let xy = layout.coordinates_2d().ok_or("missing generated layout")?;
+    let mut block = CoordinateBlock::default();
+    block.conformers_2d.push(Conformer2D::new(5, xy.to_vec()));
+    block.source_conformer_order = Some(vec![CoordinateDimension::TwoD]);
+    let selected = match p["selection"].as_str().ok_or("missing selection recipe")? {
+        "auto" => None,
+        mode @ ("first" | "second") => {
+            block.conformers_2d.push(Conformer2D::new(
+                11,
+                xy.iter().map(|[x, y]| [-x, *y]).collect(),
+            ));
+            block
+                .source_conformer_order
+                .as_mut()
+                .unwrap()
+                .push(CoordinateDimension::TwoD);
+            Some(if mode == "first" { 5 } else { 11 })
+        }
+        _ => return Err("invalid selection recipe".into()),
+    };
+    block.conformers_3d.push(Conformer3D::new(
+        23,
+        xy.iter().map(|[x, y]| [*x, *y, 2.0]).collect(),
+        true,
+    ));
+    block
+        .source_conformer_order
+        .as_mut()
+        .unwrap()
+        .push(CoordinateDimension::ThreeD);
+    Ok((
+        MoleculeBuilder::from_parts(
+            layout.topology().clone(),
+            block,
+            layout.properties().clone(),
+        )
+        .build()?,
+        selected,
+    ))
+}
+
 fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
     Ok(match task {
         "coordgen_2d" => {
@@ -624,10 +689,28 @@ fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
                 two_d_value(&m.with_2d_coordinates_with_params(&params)?)?,
             ])
         }
-        "wedged_bonds" => two_d_value(
-            &m.with_2d_coordinates_with_params(&two_d_params(p))?
-                .with_wedged_bonds()?,
-        )?,
+        "wedged_bonds" => {
+            let (input, selected) = wedging_input(m, p)?;
+            let result = input.with_wedged_bonds(selected)?;
+            Value::List(vec![
+                crate::chemistry::state(&result),
+                Value::List(
+                    result
+                        .to_builder()
+                        .coordinates()
+                        .conformers_2d
+                        .iter()
+                        .map(|row| {
+                            Value::List(vec![
+                                Value::Int(row.id() as i64),
+                                points(row.coordinates()),
+                            ])
+                        })
+                        .collect(),
+                ),
+                coordinates(&result),
+            ])
+        }
         "coordinates_2d" => two_d_value(&m.with_2d_coordinates_with_params(&two_d_params(p))?)?,
         "svg" => Value::Bytes(
             namespace(m.to_svg(integer(p, "width") as u32, integer(p, "height") as u32)?)
@@ -937,6 +1020,59 @@ mod tests {
             assert!(normalize(task, wrong).is_err());
             assert_eq!(normalize(task, p.clone()).unwrap(), p);
         }
+    }
+    #[test]
+    fn wedging_selects_ids_and_rejects_missing_or_ambiguous_2d() {
+        let m = Molecule::from_smiles("C[C@H](O)F").unwrap();
+        let profiles = profiles("wedged_bonds").unwrap();
+        let (input, _) = wedging_input(&m, &profiles[1]).unwrap();
+        assert_eq!(
+            input
+                .to_builder()
+                .coordinates()
+                .conformers_2d
+                .iter()
+                .map(|c| c.id())
+                .collect::<Vec<_>>(),
+            vec![5, 11]
+        );
+        for id in [0, 7] {
+            assert!(
+                matches!(input.with_wedged_bonds(Some(id)), Err(OperationError::Wedge(WedgeError::Missing2DConformer { conformer_id: Some(actual) })) if actual == id)
+            );
+        }
+        assert!(matches!(
+            input.with_wedged_bonds(None),
+            Err(OperationError::Wedge(WedgeError::Ambiguous2DConformers {
+                count: 2
+            }))
+        ));
+        assert!(matches!(
+            m.with_wedged_bonds(None),
+            Err(OperationError::Wedge(WedgeError::Missing2DConformer {
+                conformer_id: None
+            }))
+        ));
+        let only_3d = MoleculeBuilder::from_parts(
+            input.topology().clone(),
+            CoordinateBlock {
+                conformers_3d: vec![Conformer3D::new(
+                    11,
+                    input.conformers_3d()[0].coordinates().to_vec(),
+                    true,
+                )],
+                ..Default::default()
+            },
+            input.properties().clone(),
+        )
+        .build()
+        .unwrap();
+        assert!(matches!(
+            only_3d.with_wedged_bonds(Some(11)),
+            Err(OperationError::Wedge(WedgeError::Missing2DConformer {
+                conformer_id: Some(11)
+            }))
+        ));
     }
     #[test]
     fn geometry_profiles_and_coordinate_recipe_are_explicit() {

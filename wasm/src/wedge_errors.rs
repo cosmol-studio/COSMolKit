@@ -56,6 +56,8 @@ StereoOrder=>ck::WedgeError::StereoOrder(_),
 PotentialStereo=>ck::WedgeError::PotentialStereo(_),
 RingFinding=>ck::WedgeError::RingFinding(_),
 Atropisomer=>ck::WedgeError::Atropisomer(_),
+Missing2DConformer=>ck::WedgeError::Missing2DConformer{..},
+Ambiguous2DConformers=>ck::WedgeError::Ambiguous2DConformers{..},
 SourcePrecondition=>ck::WedgeError::SourcePrecondition{..},
 SourceStateIndex=>ck::WedgeError::SourceStateIndex{..},
 SourceIndexWidth=>ck::WedgeError::SourceIndexWidth{..},
@@ -78,6 +80,8 @@ InvalidStereoRankType=>ck::WedgeError::InvalidStereoRankType{..},
 #[wasm_bindgen(getter,js_name=message)] pub fn message(&self)->Option<String>{match self.inner.as_ref(){
 ck::WedgeError::SourcePrecondition{message,..}=>Some(message.to_string()),
 _=>None}}
+/// Requested missing 2D conformer ID, absent for automatic selection or other failures.
+#[wasm_bindgen(getter,js_name=conformerId)] pub fn conformer_id(&self)->Option<usize>{match self.inner.as_ref(){ck::WedgeError::Missing2DConformer{conformer_id}=>*conformer_id,_=>None}}
 #[wasm_bindgen(getter,js_name=state)] pub fn state(&self)->Option<String>{match self.inner.as_ref(){
 ck::WedgeError::SourceStateIndex{state,..}=>Some(state.to_string()),
 ck::WedgeError::SourceIndexWidth{state,..}=>Some(state.to_string()),
@@ -87,7 +91,7 @@ ck::WedgeError::SourceStateIndex{index,..}=>Some(*index),
 ck::WedgeError::SourceIndexWidth{index,..}=>Some(*index),
 _=>None}}
 #[wasm_bindgen(getter,js_name=count)] pub fn count(&self)->Option<usize>{match self.inner.as_ref(){
-ck::WedgeError::SourceStateIndex{count,..}=>Some(*count),
+ck::WedgeError::SourceStateIndex{count,..}|ck::WedgeError::Ambiguous2DConformers{count}=>Some(*count),
 _=>None}}
 #[wasm_bindgen(getter,js_name=atom)] pub fn atom(&self)->Option<usize>{match self.inner.as_ref(){
 ck::WedgeError::SourceSignedScoreOverflow{atom,..}=>Some(atom.index()),

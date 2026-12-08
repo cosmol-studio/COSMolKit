@@ -1419,8 +1419,8 @@ molecule_ops! {
     }
 
     #[cfg(feature = "cap-stereo")]
-    op with_wedged_bonds {
-        docs: "Return a new molecule with RDKit-default wedge/dash bond directions from its single existing 2D conformer. Coordinates are unchanged and never generated. Atom and bond IDs remain stable; bond endpoints may reverse so the wedge begins at its stereocenter. Missing or ambiguous 2D coordinates produce OperationError::Wedge. Available with cap-stereo.",
+    op with_wedged_bonds(conformer_id: Option<usize>) {
+        docs: "Return a new molecule with RDKit-default wedge/dash bond directions from the existing 2D conformer selected by ID, or the unique existing 2D conformer when None. Coordinates are unchanged and never generated. Atom and bond IDs remain stable; bond endpoints may reverse so the wedge begins at its stereocenter. Missing or ambiguous 2D coordinates produce OperationError::Wedge. Available with cap-stereo.",
         method: with_wedged_bonds,
         impl_fn: crate::ops::wedging::with_wedged_bonds_impl,
         domain: topology, kind: weak,

@@ -5319,10 +5319,10 @@ binding_contract! {
         {
             semantic_id: "Molecule.with_wedged_bonds", item: callable, owner: molecule,
             rust: crate::Molecule::with_wedged_bonds, python: "with_wedged_bonds", javascript: "withWedgedBonds",
-            feature: "cap-stereo", kind: instance, parameters: [],
+            feature: "cap-stereo", kind: instance, parameters: [{name: conformer_id, type: Option<usize>, default: none}],
             output: crate::Molecule, error: crate::OperationError, state: value_returning,
             operation: "with_wedged_bonds",
-            signature: fn(&crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
+            signature: fn(&crate::Molecule, Option<usize>) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-depict")]
         {

@@ -110,6 +110,12 @@ impl WedgeAssignments {
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum WedgeError {
+    #[error(
+        "requested 2D conformer {conformer_id:?} does not exist; generate or select an existing 2D conformer"
+    )]
+    Missing2DConformer { conformer_id: Option<usize> },
+    #[error("{count} 2D conformers are available; specify conformer_id explicitly")]
+    Ambiguous2DConformers { count: usize },
     #[error("source wedge precondition: {message}")]
     SourcePrecondition { message: &'static str },
     #[error("source wedge {state} index {index} is outside {count} entries")]
