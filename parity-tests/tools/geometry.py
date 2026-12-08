@@ -224,7 +224,11 @@ def geometry(mol, task, p):
             Chem.WedgeMolBonds(mol, mol.GetConformer(selected))
             two_d = [[c.GetId(), [[float(c.GetAtomPosition(i)[j]) for j in (0,1)] for i in range(mol.GetNumAtoms())]] for c in mol.GetConformers() if not c.Is3D()]
             spatial_result = [[c.GetId(), True, [[float(c.GetAtomPosition(i)[j]) for j in (0,1,2)] for i in range(mol.GetNumAtoms())]] for c in mol.GetConformers() if c.Is3D()]
+            if p["graph"] == "query":
+                return query_geometry_value(mol, selected)
             return [state(mol), two_d, spatial_result]
+        if p["graph"] == "query":
+            return query_geometry_value(mol, mol.GetConformer().GetId())
         return [state(mol), [[float(mol.GetConformer().GetAtomPosition(i)[j]) for j in (0, 1)] for i in range(mol.GetNumAtoms())]]
     if task == "svg":
         draw = rdMolDraw2D.MolDraw2DSVG(p["width"], p["height"], -1, -1, p["no_freetype"])
@@ -253,3 +257,13 @@ def geometry(mol, task, p):
                list(rdDistGeom.EmbedMultipleConfs(mol, p["count"], params)))
         return [ids, conformers(mol), list(params.GetFailureCounts())]
     raise ValueError(f"unknown geometry task {task}")
+
+
+def query_geometry_value(query, selected_2d):
+    # Match CK's explicit 2D selection for the SMARTS observation only;
+    # compare every original coordinate set independently below.
+    selected = Chem.Mol(query, False, selected_2d)
+    return [Chem.MolToSmarts(selected),
+            [[b.GetIdx(),b.GetBeginAtomIdx(),b.GetEndAtomIdx(),int(b.GetBondType()),int(b.GetBondDir())] for b in query.GetBonds()],
+            [[c.GetId(),[[float(c.GetAtomPosition(i)[j]) for j in (0,1)] for i in range(query.GetNumAtoms())]] for c in query.GetConformers() if not c.Is3D()],
+            [[c.GetId(),True,[[float(c.GetAtomPosition(i)[j]) for j in (0,1,2)] for i in range(query.GetNumAtoms())]] for c in query.GetConformers() if c.Is3D()]]

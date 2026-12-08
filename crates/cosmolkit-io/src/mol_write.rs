@@ -750,16 +750,25 @@ fn prepare_mol_for_writing<'a>(
         return Err(MolWriteError::MissingCapability("depict"));
         #[cfg(feature = "depict")]
         {
-            let conformer = cosmolkit_depict::compute_2d_coordinates(
-                &mol.topology,
-                mol.properties,
-                &cosmolkit_depict::Compute2DCoordinatesParams {
-                    // RDKit✔️✔️: bool canonOrient = false, bool clearConfs = true,
-                    // RDDepictor.h: prepareMol uses the C++ default, not the Python default.
-                    canonical_orientation: false,
-                    ..Default::default()
-                },
-            )?;
+            let layout_params = cosmolkit_depict::Compute2DCoordinatesParams {
+                // RDKit✔️✔️: bool canonOrient = false, bool clearConfs = true,
+                // RDDepictor.h: prepareMol uses the C++ default, not the Python default.
+                canonical_orientation: false,
+                ..Default::default()
+            };
+            let conformer = match mol.query {
+                Some(query) => cosmolkit_depict::compute_2d_coordinates_with_query(
+                    &mol.topology,
+                    mol.properties,
+                    &layout_params,
+                    query,
+                )?,
+                None => cosmolkit_depict::compute_2d_coordinates(
+                    &mol.topology,
+                    mol.properties,
+                    &layout_params,
+                )?,
+            };
             let coordinates = mol.coordinates.to_mut();
             coordinates.record_source_conformer_append(CoordinateDimension::TwoD)?;
             coordinates.conformers_2d.push(conformer);

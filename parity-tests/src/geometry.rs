@@ -49,6 +49,23 @@ pub fn profiles(task: &str) -> Result<Vec<Json>> {
             })
             .collect();
     }
+    if matches!(task, "coordinates_2d" | "wedged_bonds") {
+        rows = rows
+            .into_iter()
+            .flat_map(|base| {
+                ["molecule", "query"].map(|graph| {
+                    let mut p = base.clone();
+                    p["graph"] = json!(graph);
+                    p["result"] = json!(if graph == "query" {
+                        "query_geometry_selected_2d_v1"
+                    } else {
+                        "molecule_geometry_v1"
+                    });
+                    p
+                })
+            })
+            .collect();
+    }
     if task == "embedding" {
         for p in &mut rows {
             p["optimize_existing"] = json!(false);
@@ -115,6 +132,21 @@ fn coordgen_profiles() -> Vec<Json> {
 
 pub fn normalize(task: &str, p: Json) -> Result<Json> {
     let defaults = profiles(task)?;
+    if matches!(task, "coordinates_2d" | "wedged_bonds")
+        && !matches!(p["graph"].as_str(), Some("molecule" | "query"))
+    {
+        return Err("invalid layout graph representation".into());
+    }
+    if matches!(task, "coordinates_2d" | "wedged_bonds")
+        && p["result"]
+            != if p["graph"] == "query" {
+                "query_geometry_selected_2d_v1"
+            } else {
+                "molecule_geometry_v1"
+            }
+    {
+        return Err("invalid geometry observation recipe".into());
+    }
     if task == "coordgen_2d"
         && (!matches!(
             p["coordinate_map"].as_str(),
@@ -797,6 +829,97 @@ fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
         _ => forcefield(m, task, p)?,
     })
 }
+
+fn query_geometry_value(query: &QueryGraph, selected_2d: usize) -> Result<Value> {
+    // Observe SMARTS using the explicitly selected 2D set. CK-COORD-002
+    // rejects implicit mixed-coordinate selection; the complete actual 2D/3D
+    // collections remain compared below, without erasure or normalization.
+    let mut selected = QueryGraph::from_parts(
+        query.atoms().to_vec(),
+        query.bonds().to_vec(),
+        query.ordered_props().map(|(k, v)| (k.clone(), v.clone())),
+        vec![
+            query
+                .conformer_2d(selected_2d)
+                .ok_or("missing selected query layout")?
+                .clone(),
+        ],
+        vec![],
+        query.stereo_groups().to_vec(),
+    )?;
+    selected.replace_source_ring_info(query.source_ring_info().clone());
+    Ok(Value::List(vec![
+        Value::Text(
+            write_smarts(&selected, &SmartsWriteParams::default())?
+                .as_str()?
+                .to_owned(),
+        ),
+        Value::List(
+            query
+                .bonds()
+                .iter()
+                .map(|b| {
+                    Value::List(vec![
+                        Value::Int(b.id().index() as i64),
+                        Value::Int(b.begin().index() as i64),
+                        Value::Int(b.end().index() as i64),
+                        Value::Int(b.order().rdkit_code()),
+                        Value::Int(b.direction().rdkit_code()),
+                    ])
+                })
+                .collect(),
+        ),
+        Value::List(
+            query
+                .conformers_2d()
+                .iter()
+                .map(|c| Value::List(vec![Value::Int(c.id() as i64), points(c.coordinates())]))
+                .collect(),
+        ),
+        Value::List(
+            query
+                .conformers_3d()
+                .iter()
+                .map(|c| {
+                    Value::List(vec![
+                        Value::Int(c.id() as i64),
+                        Value::Bool(c.is_3d()),
+                        points(c.coordinates()),
+                    ])
+                })
+                .collect(),
+        ),
+    ]))
+}
+
+fn query_scalar(query: &QueryGraph, task: &str, p: &Json) -> Result<Value> {
+    let layout = query.with_2d_coordinates(&two_d_params(p))?;
+    if task == "coordinates_2d" {
+        return query_geometry_value(&layout, 0);
+    }
+    let xy = layout.coordinates_2d().ok_or("missing query layout")?;
+    let mut input = layout.clone();
+    input.clear_2d_conformers();
+    input.add_conformer_2d(Conformer2D::new(5, xy.to_vec()))?;
+    let selection = if p["selection"] == "auto" {
+        None
+    } else {
+        input.add_conformer_2d(Conformer2D::new(
+            11,
+            xy.iter().map(|[x, y]| [-x, *y]).collect(),
+        ))?;
+        Some(if p["selection"] == "first" { 5 } else { 11 })
+    };
+    input.add_conformer_3d(Conformer3D::new(
+        23,
+        xy.iter().map(|[x, y]| [*x, *y, 2.0]).collect(),
+        true,
+    ))?;
+    // This detached coordinate fixture has no trusted ring cache; use the
+    // same explicit SSSR preparation recipe as the ordinary graph fixture.
+    input.replace_source_ring_info(Default::default());
+    query_geometry_value(&input.with_wedged_bonds(selection)?, selection.unwrap_or(5))
+}
 pub fn evaluate(
     task: &str,
     profiles: &[Json],
@@ -805,6 +928,60 @@ pub fn evaluate(
     threads: usize,
     pool: &rayon::ThreadPool,
 ) -> Result<Vec<Vec<Vec<u8>>>> {
+    if matches!(task, "coordinates_2d" | "wedged_bonds")
+        && profiles.iter().any(|p| p["graph"] == "query")
+    {
+        let ordinary: Vec<_> = profiles
+            .iter()
+            .filter(|p| p["graph"] == "molecule")
+            .cloned()
+            .collect();
+        let native = if ordinary.is_empty() {
+            vec![vec![]; rows.len()]
+        } else {
+            evaluate(task, &ordinary, rows, first, threads, pool)?
+        };
+        return Ok(pool.install(|| {
+            rows.par_iter()
+                .enumerate()
+                .map(|(index, text)| {
+                    let parsed = parse_smarts(text);
+                    let mut ordinary_index = 0;
+                    profiles
+                        .iter()
+                        .map(|p| {
+                            if p["graph"] == "molecule" {
+                                let value = native[index][ordinary_index].clone();
+                                ordinary_index += 1;
+                                value
+                            } else {
+                                match &parsed {
+                                    Err(error) => match error {
+                                        SmartsParseError::UnclosedBracket(_)
+                                        | SmartsParseError::UnexpectedCharacter { .. }
+                                        | SmartsParseError::UnexpectedEnd(_)
+                                        | SmartsParseError::InvalidAtomPrimitive { .. }
+                                        | SmartsParseError::UnclosedParenthesis(_)
+                                        | SmartsParseError::UnbalancedRingClosure(_)
+                                        | SmartsParseError::SelfRingClosure { .. }
+                                        | SmartsParseError::DuplicateRingBond { .. }
+                                        | SmartsParseError::CxSmiles(_)
+                                        | SmartsParseError::Parse(_) => {
+                                            tasks::outcome(1, Value::Text("parse_rejected".into()))
+                                        }
+                                        _ => tasks::failed_error(error),
+                                    },
+                                    Ok(query) => query_scalar(query, task, p)
+                                        .map(tasks::success)
+                                        .unwrap_or_else(|e| tasks::failed_error(e.as_ref())),
+                                }
+                            }
+                        })
+                        .collect()
+                })
+                .collect()
+        }));
+    }
     if matches!(task, "svg" | "bounds_matrix") {
         return query_batch(task, profiles, rows, first, threads, pool);
     }
@@ -1025,7 +1202,11 @@ mod tests {
     fn wedging_selects_ids_and_rejects_missing_or_ambiguous_2d() {
         let m = Molecule::from_smiles("C[C@H](O)F").unwrap();
         let profiles = profiles("wedged_bonds").unwrap();
-        let (input, _) = wedging_input(&m, &profiles[1]).unwrap();
+        let profile = profiles
+            .iter()
+            .find(|p| p["selection"] == "first" && p["graph"] == "molecule")
+            .unwrap();
+        let (input, _) = wedging_input(&m, profile).unwrap();
         assert_eq!(
             input
                 .to_builder()

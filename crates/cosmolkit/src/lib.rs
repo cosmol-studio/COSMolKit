@@ -80,6 +80,10 @@ pub use ops::{
 mod descriptors;
 #[cfg(feature = "cap-depict")]
 mod drawing;
+#[cfg(any(feature = "cap-depict", feature = "cap-stereo", feature = "cap-search"))]
+mod query_depiction;
+#[cfg(any(feature = "cap-depict", feature = "cap-stereo", feature = "cap-search"))]
+pub use query_depiction::QueryGraphDepiction;
 #[cfg(feature = "cap-descriptors")]
 mod estate;
 #[cfg(feature = "cap-descriptors")]

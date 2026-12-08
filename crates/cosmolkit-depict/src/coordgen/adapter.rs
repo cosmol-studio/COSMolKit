@@ -19,6 +19,7 @@ pub(crate) struct Input<'a> {
     pub params: &'a CoordGenParams,
     pub ring_info: Option<&'a RingInfo>,
     pub valence: Option<&'a ValenceAssignment>,
+    pub query_state: Option<cosmolkit_model::QueryStateRef<'a>>,
 }
 pub(crate) struct Output {
     pub coordinates: Vec<[f64; 2]>,
@@ -27,6 +28,7 @@ pub(crate) struct Output {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum AdapterError {
     TemplateMatch(SubstructMatchError),
+    QueryState(cosmolkit_model::QueryStateError),
 }
 
 pub(crate) fn generate(input: Input<'_>) -> Result<Output, AdapterError> {
@@ -139,6 +141,12 @@ pub(crate) fn generate(input: Input<'_>) -> Result<Output, AdapterError> {
             input.ring_info,
             input.valence,
         );
+        let target = match input.query_state {
+            Some(state) => target
+                .try_with_query_state(state)
+                .map_err(AdapterError::QueryState)?,
+            None => target,
+        };
         let params = SubstructMatchParams {
             max_matches: 1,
             recursion_possible: true,
@@ -423,6 +431,7 @@ mod tests {
             params,
             ring_info: None,
             valence: None,
+            query_state: None,
         })
         .unwrap()
     }

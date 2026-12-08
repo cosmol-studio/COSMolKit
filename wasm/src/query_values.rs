@@ -1,9 +1,70 @@
 //! Readonly query payloads retain native owners; no query interpretation.
+use crate::fields::Field;
+use crate::storage::NativeField;
 use crate::storage::ReadonlyValue;
+#[cfg(any(feature = "cap-depict", feature = "cap-stereo", feature = "cap-search"))]
+use ck::QueryGraphDepiction;
 use cosmolkit as ck;
 use wasm_bindgen::{JsCast, prelude::*};
 #[wasm_bindgen]
 pub struct QueryAtom(pub(crate) ReadonlyValue<ck::QueryAtom>);
+impl QueryAtom {
+    fn from_native(value: ck::QueryAtom) -> Self {
+        Self(ReadonlyValue::owned(value))
+    }
+}
+crate::fields::value_field!(
+    ck::QueryAtom,
+    QueryAtom,
+    QueryAtomInput,
+    "QueryAtom",
+    QueryAtom::from_native
+);
+crate::fields::value_array!(ck::QueryAtom, QueryAtoms, "ReadonlyArray<QueryAtom>");
+
+#[wasm_bindgen]
+pub struct QueryBond(pub(crate) ReadonlyValue<ck::QueryBond>);
+impl QueryBond {
+    fn from_native(value: ck::QueryBond) -> Self {
+        Self(ReadonlyValue::owned(value))
+    }
+}
+crate::fields::value_field!(
+    ck::QueryBond,
+    QueryBond,
+    QueryBondInput,
+    "QueryBond",
+    QueryBond::from_native
+);
+crate::fields::value_array!(ck::QueryBond, QueryBonds, "ReadonlyArray<QueryBond>");
+#[wasm_bindgen]
+impl QueryBond {
+    /// Bond ID in the query graph.
+    #[wasm_bindgen(getter)]
+    pub fn id(&self) -> usize {
+        self.0.id().index()
+    }
+    /// Beginning atom ID for the drawing direction.
+    #[wasm_bindgen(getter)]
+    pub fn begin(&self) -> usize {
+        self.0.begin().index()
+    }
+    /// Ending atom ID for the drawing direction.
+    #[wasm_bindgen(getter)]
+    pub fn end(&self) -> usize {
+        self.0.end().index()
+    }
+    /// Stored bond order, independent of its query predicate.
+    #[wasm_bindgen(getter)]
+    pub fn order(&self) -> crate::enums::BondOrder {
+        self.0.order().into()
+    }
+    /// Drawing direction relative to begin/end.
+    #[wasm_bindgen(getter)]
+    pub fn direction(&self) -> crate::enums::BondDirection {
+        self.0.direction().into()
+    }
+}
 #[wasm_bindgen]
 impl QueryAtom {
     #[wasm_bindgen(getter)]
@@ -60,6 +121,115 @@ crate::fields::value_field!(
 crate::fields::value_array!(ck::QueryGraph, QueryGraphArray, "ReadonlyArray<QueryGraph>");
 #[wasm_bindgen]
 impl QueryGraph {
+    /// Format the full atom predicate with the native SMARTS writer.
+    #[cfg(feature = "cap-search")]
+    #[wasm_bindgen(js_name=atomToSmarts)]
+    pub fn atom_to_smarts(
+        &self,
+        id: tsify::Ts<crate::input::IndexInput>,
+        params: Option<crate::query_calls::SmartsWriteParamsInput>,
+    ) -> Result<String, JsValue> {
+        let id = ck::AtomId::new(crate::input::read(id)?);
+        crate::query_calls::SmartsWriteParams::with_input(params.as_ref(), |p| {
+            self.0
+                .atom_to_smarts(id, p)
+                .map_err(crate::smarts_errors::SmartsWriteError::from_rust)
+                .and_then(|s| crate::property_errors::text(&s))
+        })
+    }
+    /// Format the full bond predicate with the native SMARTS writer.
+    #[cfg(feature = "cap-search")]
+    #[wasm_bindgen(js_name=bondToSmarts)]
+    pub fn bond_to_smarts(
+        &self,
+        id: tsify::Ts<crate::input::IndexInput>,
+    ) -> Result<String, JsValue> {
+        self.0
+            .bond_to_smarts(ck::BondId::new(crate::input::read(id)?))
+            .map_err(crate::smarts_errors::SmartsWriteError::from_rust)
+            .and_then(|s| crate::property_errors::text(&s))
+    }
+    /// Query atoms in source row order.
+    #[wasm_bindgen(getter)]
+    pub fn atoms(&self) -> Result<QueryAtoms, JsValue> {
+        Vec::<ck::QueryAtom>::get(NativeField::owned(self.0.atoms().to_vec()))
+    }
+    /// Query bonds in source row order.
+    #[wasm_bindgen(getter)]
+    pub fn bonds(&self) -> Result<QueryBonds, JsValue> {
+        Vec::<ck::QueryBond>::get(NativeField::owned(self.0.bonds().to_vec()))
+    }
+    /// Atom by query ID, absent when out of range.
+    pub fn atom(
+        &self,
+        id: tsify::Ts<crate::input::IndexInput>,
+    ) -> Result<Option<QueryAtom>, JsValue> {
+        Ok(self
+            .0
+            .atom(ck::AtomId::new(crate::input::read(id)?))
+            .cloned()
+            .map(QueryAtom::from_native))
+    }
+    /// Bond by query ID, absent when out of range.
+    pub fn bond(
+        &self,
+        id: tsify::Ts<crate::input::IndexInput>,
+    ) -> Result<Option<QueryBond>, JsValue> {
+        Ok(self
+            .0
+            .bond(ck::BondId::new(crate::input::read(id)?))
+            .cloned()
+            .map(QueryBond::from_native))
+    }
+    /// Stored 2D layouts, without coordinate generation.
+    #[wasm_bindgen(getter,js_name=conformers2d)]
+    pub fn conformers_2d(&self) -> Result<crate::detached_coordinates::Conformers2D, JsValue> {
+        Vec::<ck::Conformer2D>::get(NativeField::owned(self.0.conformers_2d().to_vec()))
+    }
+    /// Stored 3D conformers, independent of layouts.
+    #[wasm_bindgen(getter,js_name=conformers3d)]
+    pub fn conformers_3d(&self) -> Result<crate::detached_coordinates::Conformers3D, JsValue> {
+        Vec::<ck::Conformer3D>::get(NativeField::owned(self.0.conformers_3d().to_vec()))
+    }
+    /// Existing 2D conformer by ID, never collection position.
+    #[wasm_bindgen(js_name=conformer2d)]
+    pub fn conformer_2d(
+        &self,
+        id: tsify::Ts<crate::input::IndexInput>,
+    ) -> Result<Option<crate::detached_coordinates::Conformer2D>, JsValue> {
+        Ok(self
+            .0
+            .conformer_2d(crate::input::read(id)?)
+            .cloned()
+            .map(crate::detached_coordinates::Conformer2D))
+    }
+    /// Generate a query layout in a new value, preserving predicates and 3D data.
+    #[cfg(feature = "cap-depict")]
+    #[wasm_bindgen(js_name=with2dCoordinates)]
+    pub fn with_2d_coordinates(
+        &self,
+        params: Option<crate::coordinates::Coordinate2DParamsInput>,
+    ) -> Result<Self, JsValue> {
+        crate::coordinates::Coordinate2DParams::with_input(params.as_ref(), |params| {
+            self.0
+                .with_2d_coordinates(params)
+                .map(Self::from_native)
+                .map_err(crate::depict_errors::Coordinate2DError::from_rust)
+        })
+    }
+    /// Assign wedges using an existing unique or explicitly selected 2D layout.
+    #[cfg(feature = "cap-stereo")]
+    #[wasm_bindgen(js_name=withWedgedBonds)]
+    pub fn with_wedged_bonds(
+        &self,
+        conformer_id: Option<tsify::Ts<crate::input::IndexInput>>,
+    ) -> Result<Self, JsValue> {
+        let id = conformer_id.map(crate::input::read::<usize>).transpose()?;
+        self.0
+            .with_wedged_bonds(id)
+            .map(Self::from_native)
+            .map_err(crate::wedge_errors::WedgeError::from_rust)
+    }
     #[wasm_bindgen(getter,js_name=numAtoms)]
     pub fn num_atoms(&self) -> usize {
         self.0.num_atoms()

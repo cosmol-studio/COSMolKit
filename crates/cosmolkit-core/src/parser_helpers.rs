@@ -173,6 +173,42 @@ fn get_bond_ordering<B: ParserBond>(
     Ok((ordering, ring_closures.len()))
 }
 
+/// Apply the source branch/ring-token correction before closing ring bookmarks.
+#[doc(hidden)]
+pub fn check_ring_closure_branch_status(
+    atom: &mut impl ParserAtom,
+    atom_id: AtomId,
+    degree: usize,
+    atom_count: usize,
+) {
+    // BEGIN RDKIT CPP FUNCTION CheckRingClosureBranchStatus
+    // RDKit✔️✔️: void CheckRingClosureBranchStatus(RDKit::Atom *atom, RDKit::RWMol *mp) {
+    // RDKit✔️✔️:   // github #786 and #1652: if the ring closure comes after a branch,
+    // RDKit✔️✔️:   // the stereochem is wrong.
+    // RDKit✔️✔️:   PRECONDITION(atom, "bad atom");
+    // RDKit✔️✔️:   PRECONDITION(mp, "bad mol");
+    // RDKit✔️✔️:   if (atom->getIdx() != mp->getNumAtoms(true) - 1 &&
+    // RDKit✔️✔️:       (atom->getDegree() == 1 ||
+    // RDKit✔️✔️:        (atom->getDegree() == 2 && atom->getIdx() != 0) ||
+    // RDKit✔️✔️:        (atom->getDegree() == 3 && atom->getIdx() == 0)) &&
+    // RDKit✔️✔️:       (atom->getChiralTag() == Atom::CHI_TETRAHEDRAL_CW ||
+    // RDKit✔️✔️:        atom->getChiralTag() == Atom::CHI_TETRAHEDRAL_CCW)) {
+    // RDKit✔️✔️:     atom->invertChirality();
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
+    // END RDKIT CPP FUNCTION CheckRingClosureBranchStatus
+    // Constant-time member reads and a tag update; no graph copy or scan.
+    let should_invert = atom_id.index() != atom_count.saturating_sub(1)
+        && (degree == 1
+            || (degree == 2 && atom_id.index() != 0)
+            || (degree == 3 && atom_id.index() == 0));
+    if should_invert {
+        atom.set_chiral_tag(crate::parser_stereo_order::invert_tetrahedral_tag(
+            atom.chiral_tag(),
+        ));
+    }
+}
+
 pub fn parser_chirality_assignments<
     A: ParserAtom,
     B: ParserBond,

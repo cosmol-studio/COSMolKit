@@ -1474,6 +1474,16 @@ impl QueryBond {
     pub fn end(&self) -> AtomId {
         self.bond.end()
     }
+
+    /// Stored bond order, independent of the full query predicate.
+    pub fn order(&self) -> BondOrder {
+        self.bond.order()
+    }
+
+    /// Stored drawing direction; begin/end identify its orientation.
+    pub fn direction(&self) -> crate::BondDirection {
+        self.bond.direction()
+    }
 }
 
 /// First-class SMARTS/MCS query graph value.
@@ -2047,6 +2057,43 @@ impl QueryGraph {
     #[must_use]
     pub fn conformers_2d(&self) -> &[Conformer2D] {
         &self.conformers_2d
+    }
+
+    /// Borrow an existing 2D conformer by its ID, never its collection position.
+    pub fn conformer_2d(&self, id: usize) -> Option<&Conformer2D> {
+        self.conformers_2d.iter().find(|c| c.id() == id)
+    }
+
+    /// Remove only 2D rows, preserving independent 3D data and its source order.
+    pub fn clear_2d_conformers(&mut self) {
+        self.conformers_2d.clear();
+        if let Some(order) = &mut self.source_conformer_order {
+            order.retain(|d| *d != crate::CoordinateDimension::TwoD);
+        }
+    }
+
+    /// Append a validated detached 2D row with its explicit dimension-local ID.
+    pub fn add_conformer_2d(&mut self, conformer: Conformer2D) -> Result<(), QueryGraphError> {
+        conformer
+            .validate_for_atom_count(self.num_atoms())
+            .map_err(QueryGraphError::CoordinateValidation)?;
+        if self.conformer_2d(conformer.id()).is_some() {
+            return Err(QueryGraphError::CoordinateValidation(
+                CoordinateValidationError::DuplicateConformerId {
+                    dimension: "2D",
+                    id: conformer.id(),
+                },
+            ));
+        }
+        crate::coordinates::record_source_append(
+            &mut self.source_conformer_order,
+            self.conformers_2d.len(),
+            self.conformers_3d.len(),
+            crate::CoordinateDimension::TwoD,
+        )
+        .map_err(QueryGraphError::CoordinateValidation)?;
+        self.conformers_2d.push(conformer);
+        Ok(())
     }
 
     #[must_use]

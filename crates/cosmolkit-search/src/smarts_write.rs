@@ -8481,13 +8481,18 @@ mod fragment_smarts_construct_source_tests {
         ]));
         let predicate = q.bond(0.into()).unwrap().predicate().clone();
         let _ = run(&mut q, 0, &[true; 2], None).unwrap();
-        assert_eq!(
-            q.atom(0.into()).unwrap().source_valence_facts(),
-            SourceAtomValenceFacts {
-                explicit_valence: 1,
-                implicit_valence: 0
-            }
-        );
+        // RDKit 2026.09.3 QueryBond::getValenceContrib returns zero for
+        // complex bond-type queries, even when their carrier remains SINGLE.
+        for atom in q.atoms() {
+            assert_eq!(
+                atom.source_valence_facts(),
+                SourceAtomValenceFacts {
+                    explicit_valence: 0,
+                    implicit_valence: 0,
+                }
+            );
+        }
+        assert_eq!(q.bond(0.into()).unwrap().order(), BondOrder::Single);
         assert!(q.bond(0.into()).unwrap().bond().query().is_none());
         assert_eq!(q.bond(0.into()).unwrap().predicate(), &predicate);
     }

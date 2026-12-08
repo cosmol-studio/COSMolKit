@@ -492,7 +492,7 @@ pub mod native {
         MolecularForceFieldErrorKind, ParityPolicy, RotatableBondsOptions,
     };
     #[pymodule_export]
-    use super::query_compiler::{CompiledQuery, QueryGraph, compile_query};
+    use super::query_compiler::{CompiledQuery, QueryBond, QueryGraph, compile_query};
     #[pymodule_export]
     use super::query_model_errors::{QueryGraphError, QueryGraphErrorKind};
     #[pymodule_export]
@@ -16113,6 +16113,13 @@ pub mod native {
                 .cloned()
                 .map(|inner| Conformer3D { inner })
                 .collect()
+        }
+        /// Return an existing 2D conformer by ID without generating coordinates.
+        fn conformer_2d(&self, id: usize) -> Option<Conformer2D> {
+            self.inner
+                .conformer_2d(id)
+                .cloned()
+                .map(|inner| Conformer2D { inner })
         }
         #[pyo3(signature = (params=Argument::Missing, *, n_bits=Argument::Missing))]
         /// Calculate MACCS keys using MaccsFingerprintParams or the n_bits keyword, not both.

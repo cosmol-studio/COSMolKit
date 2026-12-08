@@ -13,6 +13,15 @@ use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 impl Molecule {
+    /// Existing 2D conformer by ID without coordinate generation.
+    #[wasm_bindgen(js_name=conformer2d)]
+    pub fn conformer_2d(&self, id: Ts<input::IndexInput>) -> Result<Option<Conformer2D>, JsValue> {
+        Ok(self
+            .0
+            .conformer_2d(input::read(id)?)
+            .cloned()
+            .map(Conformer2D))
+    }
     #[wasm_bindgen(getter, js_name = conformers3d)]
     pub fn conformers_3d(&self) -> Result<Conformers3D, JsValue> {
         Vec::<ck::Conformer3D>::get(NativeField::owned(self.0.conformers_3d().to_vec()))

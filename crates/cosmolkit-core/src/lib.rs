@@ -290,7 +290,7 @@ pub use wedge::{
     determine_bond_wedge_state, get_molfile_bond_stereo_info, pick_bonds_to_wedge,
     pick_bonds_to_wedge_default_source, pick_bonds_to_wedge_source,
     pick_bonds_to_wedge_with_existing_ring_info, pick_bonds_to_wedge_with_ring_info,
-    wedge_mol_bonds,
+    select_wedge_conformer, wedge_mol_bonds, wedge_query_bonds,
 };
 
 pub use coordinate_input::{
@@ -335,6 +335,8 @@ pub use potential_stereo::potential_tetrahedral_center_from_source;
 #[doc(hidden)]
 pub use wedge::pick_bond_to_wedge_with_source_properties;
 
+#[doc(hidden)]
+pub use valence::assign_query_valence_for_depiction;
 #[doc(hidden)]
 pub use valence::update_query_atom_property_cache_source;
 

@@ -4,6 +4,61 @@ use cosmolkit::{
     Conformer2D, Conformer3D, Coordinate2DParams, CoordinateBlock, DrawingWriteError, Molecule,
 };
 
+#[cfg(all(feature = "cap-search", feature = "cap-stereo"))]
+#[test]
+fn query_layout_and_wedging_preserve_query_data_and_select_existing_2d_ids() {
+    use cosmolkit::{QueryGraphDepiction, WedgeError};
+    let mut query = cosmolkit::parse_smarts("C[C@H](O)F")
+        .unwrap()
+        .with_name("query layout");
+    query
+        .add_conformer_3d(Conformer3D::new(19, vec![[1.0, -0.0, 3.0]; 4], true))
+        .unwrap();
+    let before = query.clone();
+    assert!(matches!(
+        query.with_wedged_bonds(Some(19)),
+        Err(WedgeError::Missing2DConformer {
+            conformer_id: Some(19)
+        })
+    ));
+    let laid_out = query.with_2d_coordinates(&Default::default()).unwrap();
+    assert_eq!(query, before);
+    assert_eq!(laid_out.atoms(), query.atoms());
+    assert_eq!(laid_out.bonds(), query.bonds());
+    assert_eq!(laid_out.conformers_3d(), query.conformers_3d());
+    assert_eq!(laid_out.name().unwrap(), query.name().unwrap());
+    assert!(laid_out.conformer_2d(0).is_some());
+    assert!(laid_out.conformer_2d(19).is_none());
+    let multiple = laid_out
+        .with_2d_coordinates(&Coordinate2DParams {
+            clear_existing_2d: false,
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(matches!(
+        multiple.with_wedged_bonds(None),
+        Err(WedgeError::Ambiguous2DConformers { count: 2 })
+    ));
+    let wedged = multiple.with_wedged_bonds(Some(1)).unwrap();
+    assert_eq!(wedged.conformers_2d(), multiple.conformers_2d());
+    assert_eq!(wedged.conformers_3d(), multiple.conformers_3d());
+    assert!(wedged.bonds().iter().any(|b| matches!(
+        b.direction(),
+        cosmolkit::BondDirection::BeginWedge | cosmolkit::BondDirection::BeginDash
+    )));
+    for (after, before) in wedged.bonds().iter().zip(multiple.bonds()) {
+        assert_eq!(after.predicate(), before.predicate());
+    }
+    let query = cosmolkit::parse_smarts("C1-,=;@CC1").unwrap();
+    let laid_out = query.with_2d_coordinates(&Default::default()).unwrap();
+    let wedged = laid_out.with_wedged_bonds(None).unwrap();
+    assert_eq!(wedged.bonds()[0].predicate(), query.bonds()[0].predicate());
+    assert_eq!(
+        wedged.bond_to_smarts(cosmolkit::BondId::new(0)).unwrap(),
+        query.bond_to_smarts(cosmolkit::BondId::new(0)).unwrap()
+    );
+}
+
 #[test]
 fn draw_complete_value_inplace_and_presence_preserve_peer_and_3d() {
     let parsed = Molecule::from_smiles("CCO").unwrap();

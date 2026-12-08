@@ -1066,40 +1066,6 @@ fn parse_ring_number(text: &str, cursor: &mut usize) -> Result<u32, SmilesParseE
     }
 }
 
-fn check_ring_closure_branch_status(atoms: &mut [Atom], degrees: &[usize], atom: AtomId) {
-    // BEGIN RDKIT CPP FUNCTION CheckRingClosureBranchStatus
-    // RDKit✔️✔️: void CheckRingClosureBranchStatus(RDKit::Atom *atom, RDKit::RWMol *mp) {
-    // RDKit✔️✔️:   // github #786 and #1652: if the ring closure comes after a branch,
-    // RDKit✔️✔️:   // the stereochem is wrong.
-    // RDKit✔️✔️:   PRECONDITION(atom, "bad atom");
-    // RDKit✔️✔️:   PRECONDITION(mp, "bad mol");
-    // RDKit✔️✔️:   if (atom->getIdx() != mp->getNumAtoms(true) - 1 &&
-    // RDKit✔️✔️:       (atom->getDegree() == 1 ||
-    // RDKit✔️✔️:        (atom->getDegree() == 2 && atom->getIdx() != 0) ||
-    // RDKit✔️✔️:        (atom->getDegree() == 3 && atom->getIdx() == 0)) &&
-    // RDKit✔️✔️:       (atom->getChiralTag() == Atom::CHI_TETRAHEDRAL_CW ||
-    // RDKit✔️✔️:        atom->getChiralTag() == Atom::CHI_TETRAHEDRAL_CCW)) {
-    // RDKit✔️✔️:     atom->invertChirality();
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️: }
-    // END RDKIT CPP FUNCTION CheckRingClosureBranchStatus
-    let degree = degrees[atom.index()];
-    let should_invert = atom.index() != atoms.len().saturating_sub(1)
-        && (degree == 1
-            || (degree == 2 && atom.index() != 0)
-            || (degree == 3 && atom.index() == 0));
-    if should_invert {
-        let inverted = match atoms[atom.index()].chiral_tag() {
-            ChiralTag::TetrahedralCw => Some(ChiralTag::TetrahedralCcw),
-            ChiralTag::TetrahedralCcw => Some(ChiralTag::TetrahedralCw),
-            _ => None,
-        };
-        if let Some(inverted) = inverted {
-            atoms[atom.index()].set_chiral_tag(inverted);
-        }
-    }
-}
-
 fn close_ring_closures(
     atoms: &[Atom],
     bonds: &mut Vec<Bond>,
@@ -1767,7 +1733,13 @@ fn parse_smiles_stages(
                     offset: ring_offset,
                     message: "ring index has no preceding atom".into(),
                 })?;
-                check_ring_closure_branch_status(&mut atoms, &degrees, atom);
+                let atom_count = atoms.len();
+                cosmolkit_core::parser_helpers::check_ring_closure_branch_status(
+                    &mut atoms[atom.index()],
+                    atom,
+                    degrees[atom.index()],
+                    atom_count,
+                );
                 ring_closures_by_atom[atom.index()].push(RingClosureRecord { ring, bond: None });
                 let partial = RingPartial {
                     atom,

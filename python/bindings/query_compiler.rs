@@ -1,9 +1,49 @@
 //! Immutable native query transport and the single facade compiler.
+use crate::chemical_values::{BondDirection, BondOrder};
+use crate::coordgen::{CoordGenParams, Coordinate2DBackend};
+use crate::coordinates::{Conformer2D, Conformer3D};
 use crate::notation_params::SmartsParseParams;
+use crate::optional_configuration::Coordinate2DParams;
+use crate::search_callbacks::QueryAtom;
 use crate::string_errors::QueryCompileError;
+use ck::QueryGraphDepiction;
 use cosmolkit as ck;
 use pyo3::prelude::*;
 use std::sync::Arc;
+
+crate::configuration::type_projection! {
+    value(eq)
+    /// Readonly query bond. Its stored order and drawing direction do not replace its query predicate.
+    pub struct QueryBond { pub(crate) inner: ck::QueryBond }
+}
+#[pymethods]
+impl QueryBond {
+    /// Bond ID in its query graph.
+    #[getter]
+    fn id(&self) -> usize {
+        self.inner.id().index()
+    }
+    /// Atom ID at the beginning of the drawing direction.
+    #[getter]
+    fn begin(&self) -> usize {
+        self.inner.begin().index()
+    }
+    /// Atom ID at the end of the drawing direction.
+    #[getter]
+    fn end(&self) -> usize {
+        self.inner.end().index()
+    }
+    /// Stored bond order, independent of its matching predicate.
+    #[getter]
+    fn order(&self) -> BondOrder {
+        self.inner.order().into()
+    }
+    /// Drawing direction relative to begin and end.
+    #[getter]
+    fn direction(&self) -> BondDirection {
+        self.inner.direction().into()
+    }
+}
 
 #[derive(Clone)]
 enum QueryOwner {
@@ -25,6 +65,18 @@ pub struct QueryGraph {
 }
 
 impl QueryGraph {
+    fn layout_query(
+        &self,
+        py: Python<'_>,
+        params: Option<&ck::Coordinate2DParams>,
+    ) -> PyResult<Self> {
+        let default = ck::Coordinate2DParams::default();
+        let params = params.unwrap_or(&default);
+        let query = self.inner();
+        py.detach(|| query.with_2d_coordinates(params))
+            .map(Self::from_rust)
+            .map_err(crate::coordinate_2d_errors::Coordinate2DError::from_rust)
+    }
     pub(crate) fn from_rust(inner: ck::QueryGraph) -> Self {
         Self {
             owner: QueryOwner::Graph(Arc::new(inner)),
@@ -98,6 +150,195 @@ impl QueryGraph {
 
 #[pymethods]
 impl QueryGraph {
+    /// Format a query atom's full predicate using the native SMARTS writer.
+    #[pyo3(signature=(id, params=None))]
+    fn atom_to_smarts(
+        &self,
+        py: Python<'_>,
+        id: usize,
+        params: Option<&crate::params::SmartsWriteParams>,
+    ) -> PyResult<String> {
+        let defaults = ck::SmartsWriteParams::default();
+        let params = params.map(|p| p.to_rust(py)).transpose()?;
+        self.inner()
+            .atom_to_smarts(ck::AtomId::new(id), params.as_ref().unwrap_or(&defaults))
+            .map_err(crate::smarts_writer::SmartsWriteError::from_rust)
+            .and_then(crate::smarts_writer::text)
+    }
+    /// Format a query bond's full predicate using the native SMARTS writer.
+    fn bond_to_smarts(&self, id: usize) -> PyResult<String> {
+        self.inner()
+            .bond_to_smarts(ck::BondId::new(id))
+            .map_err(crate::smarts_writer::SmartsWriteError::from_rust)
+            .and_then(crate::smarts_writer::text)
+    }
+    /// Readonly query atom values in source atom order.
+    #[getter]
+    fn atoms(&self) -> Vec<QueryAtom> {
+        self.inner()
+            .atoms()
+            .iter()
+            .cloned()
+            .map(|inner| QueryAtom { inner })
+            .collect()
+    }
+    /// Readonly query bond values in source bond order.
+    #[getter]
+    fn bonds(&self) -> Vec<QueryBond> {
+        self.inner()
+            .bonds()
+            .iter()
+            .cloned()
+            .map(|inner| QueryBond { inner })
+            .collect()
+    }
+    /// Query atom for the given ID, or None if absent.
+    fn atom(&self, id: usize) -> Option<QueryAtom> {
+        self.inner()
+            .atom(ck::AtomId::new(id))
+            .cloned()
+            .map(|inner| QueryAtom { inner })
+    }
+    /// Query bond for the given ID, or None if absent.
+    fn bond(&self, id: usize) -> Option<QueryBond> {
+        self.inner()
+            .bond(ck::BondId::new(id))
+            .cloned()
+            .map(|inner| QueryBond { inner })
+    }
+    /// Stored 2D layouts, without generating coordinates.
+    #[getter]
+    fn conformers_2d(&self) -> Vec<Conformer2D> {
+        self.inner()
+            .conformers_2d()
+            .iter()
+            .cloned()
+            .map(|inner| Conformer2D { inner })
+            .collect()
+    }
+    /// Stored 3D conformers, preserved independently of layouts.
+    #[getter]
+    fn conformers_3d(&self) -> Vec<Conformer3D> {
+        self.inner()
+            .conformers_3d()
+            .iter()
+            .cloned()
+            .map(|inner| Conformer3D { inner })
+            .collect()
+    }
+    /// Existing 2D conformer by ID, or None; an ID is not a list position.
+    fn conformer_2d(&self, id: usize) -> Option<Conformer2D> {
+        self.inner()
+            .conformer_2d(id)
+            .cloned()
+            .map(|inner| Conformer2D { inner })
+    }
+    /// Return a new query with wedges from an existing 2D layout. Omit the ID only for a unique layout.
+    #[pyo3(signature=(*, conformer_id=None))]
+    fn with_wedged_bonds(&self, py: Python<'_>, conformer_id: Option<usize>) -> PyResult<Self> {
+        py.detach(|| self.inner().with_wedged_bonds(conformer_id))
+            .map(Self::from_rust)
+            .map_err(crate::smarts_writer_support_errors::WedgeError::from_rust)
+    }
+    #[pyo3(signature=(params=crate::arguments::Argument::Missing, *, backend=crate::arguments::Argument::Missing,coordgen=crate::arguments::Argument::Missing,coordinate_map=crate::arguments::Argument::Missing,canonical_orientation=crate::arguments::Argument::Missing,clear_existing_2d=crate::arguments::Argument::Missing,flips_per_sample=crate::arguments::Argument::Missing,samples=crate::arguments::Argument::Missing,sample_seed=crate::arguments::Argument::Missing,permute_degree_four=crate::arguments::Argument::Missing,force_rdkit=crate::arguments::Argument::Missing,use_ring_templates=crate::arguments::Argument::Missing,use_path_angle_expansion=crate::arguments::Argument::Missing))]
+    /// Generate a 2D depiction layout in a new query. Supply Coordinate2DParams or keyword layout options, not both; the source is unchanged.
+    fn with_2d_coordinates(
+        &self,
+        py: Python<'_>,
+        params: crate::arguments::Argument<Option<PyRef<'_, Coordinate2DParams>>>,
+        backend: crate::arguments::Argument<Option<Coordinate2DBackend>>,
+        coordgen: crate::arguments::Argument<Option<PyRef<'_, CoordGenParams>>>,
+        coordinate_map: crate::arguments::Argument<
+            Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
+        >,
+        canonical_orientation: crate::arguments::Argument<Option<bool>>,
+        clear_existing_2d: crate::arguments::Argument<Option<bool>>,
+        flips_per_sample: crate::arguments::Argument<Option<u32>>,
+        samples: crate::arguments::Argument<Option<u32>>,
+        sample_seed: crate::arguments::Argument<Option<i32>>,
+        permute_degree_four: crate::arguments::Argument<Option<bool>>,
+        force_rdkit: crate::arguments::Argument<Option<bool>>,
+        use_ring_templates: crate::arguments::Argument<Option<bool>>,
+        use_path_angle_expansion: crate::arguments::Argument<Option<bool>>,
+    ) -> PyResult<Self> {
+        let keyword_form = backend.is_supplied()
+            || coordgen.is_supplied()
+            || coordinate_map.is_supplied()
+            || canonical_orientation.is_supplied()
+            || clear_existing_2d.is_supplied()
+            || flips_per_sample.is_supplied()
+            || samples.is_supplied()
+            || sample_seed.is_supplied()
+            || permute_degree_four.is_supplied()
+            || force_rdkit.is_supplied()
+            || use_ring_templates.is_supplied()
+            || use_path_angle_expansion.is_supplied();
+        crate::arguments::configuration_arguments!(params; backend, coordgen, coordinate_map, canonical_orientation, clear_existing_2d, flips_per_sample, samples, sample_seed, permute_degree_four, force_rdkit, use_ring_templates, use_path_angle_expansion);
+        let params = params.as_deref();
+        if keyword_form {
+            self._with_2d_coordinates_keywords(
+                py,
+                backend,
+                coordgen.as_deref(),
+                coordinate_map,
+                canonical_orientation,
+                clear_existing_2d,
+                flips_per_sample,
+                samples,
+                sample_seed,
+                permute_degree_four,
+                force_rdkit,
+                use_ring_templates,
+                use_path_angle_expansion,
+            )
+        } else {
+            self._with_2d_coordinates_params(py, params)
+        }
+    }
+    #[doc = r#"{"role":"overload","target":"QueryGraph.with_2d_coordinates"}"#]
+    #[pyo3(signature=(params=None))]
+    fn _with_2d_coordinates_params(
+        &self,
+        py: Python<'_>,
+        params: Option<&Coordinate2DParams>,
+    ) -> PyResult<Self> {
+        let params = params.map(|value| value.to_rust(py)).transpose()?;
+        self.layout_query(py, params.as_ref())
+    }
+    #[doc = r#"{"role":"overload","target":"QueryGraph.with_2d_coordinates"}"#]
+    #[pyo3(signature=(*, backend=None,coordgen=None,coordinate_map=None,canonical_orientation=None,clear_existing_2d=None,flips_per_sample=None,samples=None,sample_seed=None,permute_degree_four=None,force_rdkit=None,use_ring_templates=None,use_path_angle_expansion=None))]
+    fn _with_2d_coordinates_keywords(
+        &self,
+        py: Python<'_>,
+        backend: Option<Coordinate2DBackend>,
+        coordgen: Option<&CoordGenParams>,
+        coordinate_map: Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
+        canonical_orientation: Option<bool>,
+        clear_existing_2d: Option<bool>,
+        flips_per_sample: Option<u32>,
+        samples: Option<u32>,
+        sample_seed: Option<i32>,
+        permute_degree_four: Option<bool>,
+        force_rdkit: Option<bool>,
+        use_ring_templates: Option<bool>,
+        use_path_angle_expansion: Option<bool>,
+    ) -> PyResult<Self> {
+        let params = super::coordinate_calls::layout(
+            backend.map(Into::into),
+            coordgen.map(|p| p.to_rust(py)).transpose()?,
+            coordinate_map,
+            canonical_orientation,
+            clear_existing_2d,
+            flips_per_sample,
+            samples,
+            sample_seed,
+            permute_degree_four,
+            force_rdkit,
+            use_ring_templates,
+            use_path_angle_expansion,
+        );
+        self.layout_query(py, Some(&params))
+    }
     fn __repr__(&self) -> String {
         format!(
             "QueryGraph(num_atoms={}, num_bonds={})",

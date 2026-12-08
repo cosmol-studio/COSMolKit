@@ -1,0 +1,9 @@
+# Synthetic fixed query drawing cases: RDKit 2026.09.3 MolFromSmarts,
+# Compute2DCoords and WedgeMolBonds; compare through existing geometry tasks.
+C[C@H](O)F
+[C,N]1=CC=CC=C1
+[#6]-,=[#8]
+C1-,=;@CC1
+[#6;H1]([#9])([#17])[#35]
+[$([#6]=[#8]),#7]-[#6]
+C1CCC

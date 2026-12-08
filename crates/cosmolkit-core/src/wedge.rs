@@ -2216,11 +2216,53 @@ fn pick_bonds_to_wedge_kernel<G: StereoGraphMut>(
     Ok(wedges)
 }
 
+/// Resolve only the existing 2D collection using the approved unique-or-ID rule.
+#[doc(hidden)]
+pub fn select_wedge_conformer(
+    conformers: &[cosmolkit_model::Conformer2D],
+    id: Option<usize>,
+) -> Result<&cosmolkit_model::Conformer2D, WedgeError> {
+    match id {
+        Some(id) => {
+            conformers
+                .iter()
+                .find(|c| c.id() == id)
+                .ok_or(WedgeError::Missing2DConformer {
+                    conformer_id: Some(id),
+                })
+        }
+        None => match conformers {
+            [one] => Ok(one),
+            [] => Err(WedgeError::Missing2DConformer { conformer_id: None }),
+            rows => Err(WedgeError::Ambiguous2DConformers { count: rows.len() }),
+        },
+    }
+}
+
 /// Apply RDKit's default single-wedge policy to a detached molecule.
 /// The caller selects the conformer explicitly; this function never creates coordinates.
 /// The optional two-wedge policy is not part of this default-policy entry.
 pub fn wedge_mol_bonds(
     topology: &mut TopologyBlock,
+    conformer: AtropisomerConformer<'_>,
+    rings: &mut RingInfo,
+    properties: Option<&mut cosmolkit_model::MoleculeProperties>,
+) -> Result<(), WedgeError> {
+    wedge_graph_bonds(topology, conformer, rings, properties)
+}
+
+/// Apply the same default wedge algorithm to actual query rows and predicates.
+pub fn wedge_query_bonds(
+    query: &mut cosmolkit_model::QueryGraph,
+    conformer: AtropisomerConformer<'_>,
+    rings: &mut RingInfo,
+    properties: Option<&mut cosmolkit_model::MoleculeProperties>,
+) -> Result<(), WedgeError> {
+    wedge_graph_bonds(query, conformer, rings, properties)
+}
+
+fn wedge_graph_bonds<G: StereoGraphMut>(
+    topology: &mut G,
     conformer: AtropisomerConformer<'_>,
     rings: &mut RingInfo,
     properties: Option<&mut cosmolkit_model::MoleculeProperties>,
@@ -2298,21 +2340,31 @@ pub fn wedge_mol_bonds(
     // Reuse the existing owners; apply each map entry without a second update
     // vector or topology clone. Endpoint reversal preserves undirected adjacency.
     if !rings.is_sssr_or_better() {
-        *rings = find_sssr(topology, &RingSearchParams::default())?;
+        crate::rings::find_sssr_with_source_outputs_from_graph(
+            topology, rings, None, None, false, false,
+        )?;
     }
-    let assignments = pick_bonds_to_wedge_source(topology, Some(conformer), rings, properties)?;
+    let assignments = pick_bonds_to_wedge_kernel(
+        &mut SourceWedgeGraph::Mutable(topology),
+        Some(conformer),
+        rings,
+        properties,
+    )?;
     for (id, info) in assignments.iter() {
         match *info {
             WedgeInfo::Atropisomer { update } => {
-                topology.bonds[id.index()].set_direction(update.direction);
+                topology
+                    .source_bond_mut(id.index())
+                    .set_direction(update.direction);
             }
             WedgeInfo::Chiral { center } => {
-                let direction = determine_bond_wedge_state(topology, id, center, Some(conformer))?;
+                let direction =
+                    determine_bond_wedge_state_graph(topology, id, center, Some(conformer))?;
                 if matches!(
                     direction,
                     BondDirection::BeginWedge | BondDirection::BeginDash
                 ) {
-                    let bond = &mut topology.bonds[id.index()];
+                    let bond = topology.source_bond_mut(id.index());
                     bond.set_direction(direction);
                     if bond.begin() != center {
                         let begin = bond.begin();

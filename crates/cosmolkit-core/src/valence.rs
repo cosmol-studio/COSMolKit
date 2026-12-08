@@ -703,6 +703,20 @@ fn calculate_explicit_valence<A: SourceValenceAtom>(
     strict: bool,
     check_it: bool,
 ) -> Result<i32, ValenceError> {
+    calculate_explicit_valence_with_query_bonds(
+        atoms, bonds, adjacency, atom_id, strict, check_it, None,
+    )
+}
+
+fn calculate_explicit_valence_with_query_bonds<A: SourceValenceAtom>(
+    atoms: &[A],
+    bonds: &[Bond],
+    adjacency: &AdjacencyList,
+    atom_id: AtomId,
+    strict: bool,
+    check_it: bool,
+    source_complex_bonds: Option<&[bool]>,
+) -> Result<i32, ValenceError> {
     // BEGIN RDKIT CPP FUNCTION calculateExplicitValence complete source
     // RDKit✔️✔️: int calculateExplicitValence(const Atom &atom, bool strict, bool checkIt) {
     // RDKit✔️✔️:   // FIX: contributions of bonds to valence are being done at best
@@ -830,7 +844,19 @@ fn calculate_explicit_valence<A: SourceValenceAtom>(
     let mut accum = f64::from(atom.explicit_hydrogens());
     let mut min_accum = accum;
     for bond in incident_bonds_from_parts(atoms.len(), bonds, adjacency, atom_id)? {
-        let contribution = bond_valence_contrib(bond, atom_id)?;
+        // RDKit✔️✔️: double QueryBond::getValenceContrib(const Atom *atom) const {
+        // RDKit✔️✔️:   if (!hasQuery() || !QueryOps::hasComplexBondTypeQuery(*getQuery())) {
+        // RDKit✔️✔️:     return Bond::getValenceContrib(atom);
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   return 0;
+        // RDKit✔️✔️: }
+        // An aligned query supplies its classification without copying ASTs
+        // into carrier bonds. Ordinary topology retains its existing path.
+        let contribution = if source_complex_bonds.is_some_and(|rows| rows[bond.id().index()]) {
+            0.0
+        } else {
+            bond_valence_contrib(bond, atom_id)?
+        };
         accum += contribution;
         min_accum += if bond.is_aromatic() {
             1.0
@@ -907,6 +933,19 @@ fn calculate_cached_explicit_valence<A: SourceValenceAtom>(
     atom_id: AtomId,
     strict: bool,
 ) -> Result<i32, ValenceError> {
+    calculate_cached_explicit_valence_with_query_bonds(
+        atoms, bonds, adjacency, atom_id, strict, None,
+    )
+}
+
+fn calculate_cached_explicit_valence_with_query_bonds<A: SourceValenceAtom>(
+    atoms: &[A],
+    bonds: &[Bond],
+    adjacency: &AdjacencyList,
+    atom_id: AtomId,
+    strict: bool,
+    source_complex_bonds: Option<&[bool]>,
+) -> Result<i32, ValenceError> {
     // BEGIN RDKIT CPP FUNCTION Atom::calcExplicitValence complete source
     // RDKit✔️✔️: int Atom::calcExplicitValence(bool strict) {
     // RDKit✔️✔️:   bool checkIt = false;
@@ -918,9 +957,15 @@ fn calculate_cached_explicit_valence<A: SourceValenceAtom>(
     // The pinned C++20 signed8 store precedes promotion of the returned cache.
     // Reuse this sole detached cache projection; scalar kernel returns int.
     // The fixed cast performs no allocation, graph copy, or extra traversal.
-    Ok(i32::from(
-        calculate_explicit_valence(atoms, bonds, adjacency, atom_id, strict, false)? as i8,
-    ))
+    Ok(i32::from(calculate_explicit_valence_with_query_bonds(
+        atoms,
+        bonds,
+        adjacency,
+        atom_id,
+        strict,
+        false,
+        source_complex_bonds,
+    )? as i8))
 }
 
 /// Calculate one atom's explicit valence from a detached topology.
@@ -1154,9 +1199,15 @@ fn calculate_implicit_valence<A: SourceValenceAtom>(
     }
     let stored_explicit_valence = explicit_valence;
     let explicit_valence = if stored_explicit_valence == -1 {
-        i32::from(
-            calculate_explicit_valence(atoms, bonds, adjacency, atom_id, strict, check_it)? as i8,
-        )
+        i32::from(calculate_explicit_valence_with_query_bonds(
+            atoms,
+            bonds,
+            adjacency,
+            atom_id,
+            strict,
+            check_it,
+            source_complex_bonds,
+        )? as i8)
     } else {
         stored_explicit_valence
     };
@@ -1297,8 +1348,14 @@ fn calculate_cached_implicit_valence<A: SourceValenceAtom>(
     // Successful source state transitions remain ordered; errors propagate
     // before the implicit store. No graph clone or additional allocation.
     if *explicit_valence == -1 {
-        *explicit_valence =
-            calculate_cached_explicit_valence(atoms, bonds, adjacency, atom_id, strict)?;
+        *explicit_valence = calculate_cached_explicit_valence_with_query_bonds(
+            atoms,
+            bonds,
+            adjacency,
+            atom_id,
+            strict,
+            source_complex_bonds,
+        )?;
     }
     Ok(i32::from(calculate_implicit_valence(
         atoms,
@@ -1350,7 +1407,14 @@ fn calculate_cached_valence_state_with_facts<A: SourceValenceAtom>(
     // The detached facts preserve each completed native signed8 store, including
     // the explicit store if the following implicit calculation returns an error.
     // Both readonly assignment and mutable detached consumers use this one kernel.
-    let mut explicit = calculate_cached_explicit_valence(atoms, bonds, adjacency, atom_id, strict)?;
+    let mut explicit = calculate_cached_explicit_valence_with_query_bonds(
+        atoms,
+        bonds,
+        adjacency,
+        atom_id,
+        strict,
+        source_complex_bonds,
+    )?;
     facts.explicit_valence = explicit as i8;
     let implicit = calculate_cached_implicit_valence(
         atoms,
@@ -1565,6 +1629,54 @@ pub fn assign_valence(
         params.model,
         params.strict,
     )
+}
+
+/// Prepare query cache values for a caller-validated, aligned carrier topology.
+#[doc(hidden)]
+pub fn assign_query_valence_for_depiction(
+    query: &cosmolkit_model::QueryGraph,
+    topology: &TopologyBlock,
+) -> Result<ValenceAssignment, ValenceError> {
+    // RDKit✔️✔️:   if (mol.needsUpdatePropertyCache()) {
+    // RDKit✔️✔️:     mol.updatePropertyCache(false);
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   for (auto atom : atoms()) {
+    // RDKit✔️✔️:     atom->updatePropertyCache(strict);
+    // RDKit✔️✔️:   }
+    // RDDepictor.cpp / ROMol.cpp: preserve already initialized query caches;
+    // otherwise reuse the sole Atom cache kernel for every row. Predicate
+    // classification is borrowed from QueryBond, never its plain carrier.
+    // O(V+E+Q) including query predicate traversal, two result vectors and one
+    // bond-mask vector; no query AST or carrier copies.
+    // The overlay supplies predicates only. A writer may already have changed
+    // carrier chemistry (for example, by kekulizing its scratch topology).
+    let update = topology.atoms.iter().any(source_atom_needs_cache_update);
+    if !update {
+        return Ok(ValenceAssignment::from_source_atoms(&topology.atoms));
+    }
+    let complex: Vec<_> = query
+        .bonds()
+        .iter()
+        .map(crate::query_ops::query_bond_has_complex_type_query)
+        .collect();
+    let mut explicit_valence = Vec::with_capacity(query.num_atoms());
+    let mut implicit_hydrogens = Vec::with_capacity(query.num_atoms());
+    for atom in &topology.atoms {
+        let (explicit, implicit) = calculate_cached_valence_state(
+            &topology.atoms,
+            &topology.bonds,
+            &topology.adjacency,
+            atom.id(),
+            false,
+            Some(&complex),
+        )?;
+        explicit_valence.push(explicit);
+        implicit_hydrogens.push(if atom.no_implicit() { 0 } else { implicit });
+    }
+    Ok(ValenceAssignment {
+        explicit_valence,
+        implicit_hydrogens,
+    })
 }
 
 /// Assign valence from borrowed detached topology parts without cloning them.

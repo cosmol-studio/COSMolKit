@@ -8,9 +8,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 crate::configuration::type_projection! {
-    #[pyclass(module = "cosmolkit", frozen, from_py_object)]
-    #[derive(Clone)]
-    /// Detached native query-atom value passed to substructure callbacks; not a molecular Atom.
+    value(eq)
+    /// Readonly native query-atom value used by query graphs and matching callbacks; distinct from a molecular Atom.
     pub struct QueryAtom {
         pub(crate) inner: ck::QueryAtom,
     }

@@ -1604,6 +1604,15 @@ impl Molecule {
             .map(Conformer2D::coordinates)
     }
 
+    /// Borrow an existing 2D conformer by its ID without generating coordinates.
+    pub fn conformer_2d(&self, id: usize) -> Option<&Conformer2D> {
+        self.state
+            .coordinates
+            .conformers_2d
+            .iter()
+            .find(|c| c.id() == id)
+    }
+
     /// Whether a stored 2D layout exists, including a stored empty layout.
     /// This query never generates coordinates or inspects 3D conformers.
     #[must_use]

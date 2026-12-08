@@ -16,7 +16,7 @@ extern "C" {
     #[derive(Clone)]
     pub type Coordinate2DLayoutCause;
     #[wasm_bindgen(
-        typescript_type = "TopologyValidationError | ValenceError | RingFindingError | LegacyStereoError | Coordinate2DTemplateError | Coordinate2DLayoutError | CoordinateValidationError | QueryGraphError | SubstructMatchError"
+        typescript_type = "TopologyValidationError | ValenceError | RingFindingError | LegacyStereoError | Coordinate2DTemplateError | Coordinate2DLayoutError | CoordinateValidationError | QueryGraphError | SubstructMatchError | QueryStateError | QueryAtomConversionError"
     )]
     #[derive(Clone)]
     pub type Coordinate2DCause;
@@ -96,6 +96,11 @@ fn depict_source(e: &ck::Coordinate2DError) -> Option<Coordinate2DCause> {
     use ck::Coordinate2DError as E;
     Some(
         match e {
+            E::QueryGraph(v) => crate::query_model_errors::QueryGraphError::from_rust(v.clone()),
+            E::QueryState(v) => crate::query_errors::QueryStateError::from_rust(v.clone()),
+            E::QueryAtom(v) => {
+                crate::query_model_errors::QueryAtomConversionError::from_rust(v.clone())
+            }
             E::InvalidTopology(v) => {
                 crate::model_errors::TopologyValidationError::from_rust(v.clone())
             }
@@ -121,6 +126,7 @@ fn depict_source(e: &ck::Coordinate2DError) -> Option<Coordinate2DCause> {
     )
 }
 enum_error!(Coordinate2DError,Coordinate2DErrorKind,ck::Coordinate2DError,{
+    QueryGraph=>ck::Coordinate2DError::QueryGraph(_), QueryState=>ck::Coordinate2DError::QueryState(_), QueryAtom=>ck::Coordinate2DError::QueryAtom(_),
     InvalidTopology=>ck::Coordinate2DError::InvalidTopology(_),PropertyCache=>ck::Coordinate2DError::PropertyCache(_),RingFinding=>ck::Coordinate2DError::RingFinding(_),StereoAssignment=>ck::Coordinate2DError::StereoAssignment(_),TemplateLoading=>ck::Coordinate2DError::TemplateLoading(_),Fragment=>ck::Coordinate2DError::Fragment(_),CoordinateValidation=>ck::Coordinate2DError::CoordinateValidation(_),ConformerIdOverflow=>ck::Coordinate2DError::ConformerIdOverflow{..},CoordGenUnavailable=>ck::Coordinate2DError::CoordGenUnavailable,
     CoordGenTemplateCoordinatesMissing=>ck::Coordinate2DError::CoordGenTemplateCoordinatesMissing,
     CoordGenTemplateCoordinatesAmbiguous=>ck::Coordinate2DError::CoordGenTemplateCoordinatesAmbiguous{..},

@@ -62,6 +62,8 @@ use cosmolkit_model::AtomSpec;
 struct QueryGraphBuilder {
     /// One complete source query carrier per atom in the pattern.
     atoms: Vec<QueryAtom>,
+    /// Source construction degrees, before deferred ring bookmarks become bonds.
+    atom_degrees: Vec<usize>,
     /// Query trees for source-ordered bonds, including reconciled ring closures.
     bond_queries: Vec<QueryNode<BondQueryPredicate>>,
     /// Source QueryBond types aligned with `bond_queries`.
@@ -108,6 +110,7 @@ impl QueryGraphBuilder {
         let mut carrier = atom.carrier.with_id(AtomId::new(index));
         carrier.set_atom_map(atom.atom_map);
         self.atoms.push(carrier);
+        self.atom_degrees.push(0);
         index
     }
 
@@ -128,6 +131,8 @@ impl QueryGraphBuilder {
         self.bond_source_indexes.push(source_index);
         self.bond_unspecified_orders.push(bond.unspecified_order);
         self.bond_edges.push((begin, end));
+        self.atom_degrees[begin] += 1;
+        self.atom_degrees[end] += 1;
     }
 
     fn has_bond_between(&self, first: usize, second: usize) -> bool {
@@ -305,6 +310,7 @@ impl QueryGraphBuilder {
             bond_unspecified_orders,
             bond_edges,
             bond_pairs: _,
+            atom_degrees: _,
         } = self;
 
         if bond_queries.len() != bond_directions.len()
@@ -6069,7 +6075,15 @@ impl<'a> SmartsParser<'a> {
         // RDKit❗✔️: tmp.push_back(-($2+1));
         // Preserve the source token-position placeholders on the atom carrier;
         // explicit wrapping spells out the source signed carrier conversion.
+        let atom_count = graph.atoms.len();
         let atom = &mut graph.atoms[atom_idx];
+        // RDKit✔️✔️: SmilesParseOps::CheckRingClosureBranchStatus(atom,mp);
+        cosmolkit_core::parser_helpers::check_ring_closure_branch_status(
+            atom,
+            AtomId::new(atom_idx),
+            graph.atom_degrees[atom_idx],
+            atom_count,
+        );
         let mut closures = match atom.prop("_RingClosures") {
             Some(cosmolkit_model::PropertyValue::IntVector(ids)) => ids.clone(),
             None => Vec::new(),
@@ -11678,6 +11692,32 @@ mod smarts_source_state_tests {
         assert_eq!(unchanged.query, previous);
         assert_eq!(unchanged.carrier_order, BondOrder::Single);
         assert!(!reverse);
+    }
+
+    #[test]
+    fn ring_token_after_branch_preserves_source_chirality() {
+        // RDKit 2026.09.3 CheckRingClosureBranchStatus (#786/#1652/#1972):
+        // degree at the ring token, before CloseMolRings, controls inversion.
+        for (text, tag) in [
+            ("[C@@](Cl)1(F)I.Br1", ChiralTag::TetrahedralCw),
+            ("[C@@]1(Cl)(F)I.Br1", ChiralTag::TetrahedralCcw),
+            ("[C@@](Cl)(F)1I.Br1", ChiralTag::TetrahedralCcw),
+            ("[C@@](Cl)(F)(I)1.Br1", ChiralTag::TetrahedralCw),
+        ] {
+            let graph = parse_smarts(text, &Default::default()).unwrap();
+            assert_eq!(graph.atoms()[0].chiral_tag(), tag, "{text}");
+        }
+        let graph = parse_smarts("Cl[C@@](C)1CC[C@@](C)(C1)Cl", &Default::default()).unwrap();
+        assert_eq!(graph.atoms()[1].chiral_tag(), ChiralTag::TetrahedralCcw);
+        assert_eq!(graph.atoms()[5].chiral_tag(), ChiralTag::TetrahedralCw);
+        #[cfg(feature = "smiles-integration")]
+        assert_eq!(
+            crate::write_smarts(&graph, &Default::default())
+                .unwrap()
+                .as_str()
+                .unwrap(),
+            "Cl[C@]1(C)CC[C@@](C)(C1)Cl"
+        );
     }
 
     #[test]

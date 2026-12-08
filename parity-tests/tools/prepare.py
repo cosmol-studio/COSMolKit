@@ -227,6 +227,8 @@ def _iter_outcomes(
             if task in CHEMISTRY_TASKS:
                 mol = parse_chemistry(text,task,profile)
             selected=retained if task not in CHEMISTRY_TASKS and profile.get("remove_hs") is False else mol
+            if task in ("coordinates_2d", "wedged_bonds") and profile["graph"] == "query":
+                selected = Chem.MolFromSmarts(text)
             if selected is None:
                 output = b"\1" + encode("parse_rejected")
             else:

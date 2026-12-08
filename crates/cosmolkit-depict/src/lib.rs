@@ -46,6 +46,9 @@ mod coordinate_rounding_tests;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DepictError {
+    QueryGraph(cosmolkit_model::QueryGraphError),
+    QueryState(cosmolkit_model::QueryStateError),
+    QueryAtom(cosmolkit_model::QueryAtomConversionError),
     InvalidTopology(TopologyValidationError),
     PropertyCache(ValenceError),
     RingFinding(RingFindingError),
@@ -72,6 +75,9 @@ pub enum DepictError {
 impl fmt::Display for DepictError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::QueryGraph(source) => write!(formatter, "invalid query layout: {source}"),
+            Self::QueryState(source) => write!(formatter, "invalid query layout state: {source}"),
+            Self::QueryAtom(source) => write!(formatter, "query layout carrier: {source}"),
             Self::InvalidTopology(source) => write!(formatter, "invalid topology: {source}"),
             Self::PropertyCache(detail) => {
                 write!(formatter, "property-cache assignment failed: {detail}")
@@ -117,6 +123,9 @@ impl fmt::Display for DepictError {
 impl Error for DepictError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
+            Self::QueryGraph(source) => Some(source),
+            Self::QueryState(source) => Some(source),
+            Self::QueryAtom(source) => Some(source),
             Self::InvalidTopology(source) => Some(source),
             Self::PropertyCache(source) => Some(source),
             Self::RingFinding(source) => Some(source),
@@ -917,6 +926,89 @@ pub fn compute_2d_coordinates_with_cached_state(
     ring_info: Option<&cosmolkit_core::RingInfo>,
     valence: Option<&cosmolkit_core::ValenceAssignment>,
 ) -> Result<Conformer2D, DepictError> {
+    compute_2d_coordinates_impl(
+        std::borrow::Cow::Borrowed(topology),
+        properties,
+        params,
+        ring_info,
+        valence,
+        None,
+    )
+}
+
+/// Compute a layout while retaining the aligned query identity and predicates.
+pub fn compute_2d_coordinates_with_query(
+    topology: &TopologyBlock,
+    properties: &MoleculeProperties,
+    params: &Compute2DCoordinatesParams,
+    query: &cosmolkit_model::QueryGraph,
+) -> Result<Conformer2D, DepictError> {
+    let state =
+        cosmolkit_model::QueryStateRef::try_for_topology(query.atoms(), query.bonds(), topology)
+            .map_err(DepictError::QueryState)?;
+    compute_2d_coordinates_impl(
+        std::borrow::Cow::Borrowed(topology),
+        properties,
+        params,
+        None,
+        None,
+        Some((query, state)),
+    )
+}
+
+/// Compute atom-ordered coordinates directly from the canonical query value.
+pub fn compute_query_2d_coordinates(
+    query: &cosmolkit_model::QueryGraph,
+    properties: &MoleculeProperties,
+    params: &Compute2DCoordinatesParams,
+) -> Result<Conformer2D, DepictError> {
+    let topology = TopologyBlock::try_from_parts(
+        query
+            .atoms()
+            .iter()
+            .map(cosmolkit_model::QueryAtom::try_to_atom)
+            .collect::<Result<_, _>>()
+            .map_err(DepictError::QueryAtom)?,
+        query.bonds().iter().map(|b| b.bond().clone()).collect(),
+        cosmolkit_model::query_substance_groups(query).to_vec(),
+        query.stereo_groups().to_vec(),
+    )
+    .map_err(DepictError::InvalidTopology)?;
+    let state =
+        cosmolkit_model::QueryStateRef::try_for_topology(query.atoms(), query.bonds(), &topology)
+            .map_err(DepictError::QueryState)?;
+    // The query's newly built carrier is already owned scratch state. Move it
+    // into the shared source algorithm instead of cloning a second topology.
+    compute_2d_coordinates_impl(
+        std::borrow::Cow::Owned(topology),
+        properties,
+        params,
+        None,
+        None,
+        Some((query, state)),
+    )
+}
+
+fn compute_2d_coordinates_impl(
+    input_topology: std::borrow::Cow<'_, TopologyBlock>,
+    properties: &MoleculeProperties,
+    params: &Compute2DCoordinatesParams,
+    ring_info: Option<&cosmolkit_core::RingInfo>,
+    valence: Option<&cosmolkit_core::ValenceAssignment>,
+    query: Option<(
+        &cosmolkit_model::QueryGraph,
+        cosmolkit_model::QueryStateRef<'_>,
+    )>,
+) -> Result<Conformer2D, DepictError> {
+    let topology = input_topology.as_ref();
+    // RDKit✔️✔️:   if (mol.needsUpdatePropertyCache()) {
+    // RDKit✔️✔️:     mol.updatePropertyCache(false);
+    // RDKit✔️✔️:   }
+    // Query cache preparation precedes either backend, as in the native owner.
+    let query_valence = query
+        .map(|(query, _)| cosmolkit_core::assign_query_valence_for_depiction(query, topology))
+        .transpose()
+        .map_err(DepictError::PropertyCache)?;
     // RDKit✔️✔️:   if (!params.forceRDKit && preferCoordGen) {
     // RDKit✔️✔️:     RDKit::CoordGen::CoordGenParams coordgen_params;
     // RDKit✔️✔️:     if (params.coordMap) {
@@ -937,12 +1029,14 @@ pub fn compute_2d_coordinates_with_cached_state(
             template: params.coordgen.template.as_ref(),
             params: &params.coordgen,
             ring_info,
-            valence,
+            valence: query_valence.as_ref().or(valence),
+            query_state: query.map(|(_, state)| state),
         })
         .map_err(|error| match error {
             coordgen::adapter::AdapterError::TemplateMatch(source) => {
                 DepictError::CoordGenTemplateMatch(source)
             }
+            coordgen::adapter::AdapterError::QueryState(source) => DepictError::QueryState(source),
         })?;
         let _clean_pose = output.clean_pose; // RDKit wrapper deliberately ignores false
         let conformer = Conformer2D::new(0, output.coordinates);
@@ -1034,13 +1128,17 @@ pub fn compute_2d_coordinates_with_cached_state(
     // alone applies dimension-separated clear/append semantics.
     // Complexity review: one temporary topology clone and final coordinate
     // allocation match source clone/copy shape; helper costs are unchanged.
-    let valence = assign_valence(
-        topology,
-        &ValenceParams {
-            model: ValenceModel::RdkitLike,
-            strict: false,
-        },
-    )
+    let valence = if let Some(valence) = query_valence {
+        Ok(valence)
+    } else {
+        assign_valence(
+            topology,
+            &ValenceParams {
+                model: ValenceModel::RdkitLike,
+                strict: false,
+            },
+        )
+    }
     .map_err(DepictError::PropertyCache)?;
 
     let rings = symmetrized_sssr(
@@ -1051,7 +1149,10 @@ pub fn compute_2d_coordinates_with_cached_state(
         },
     )
     .map_err(DepictError::RingFinding)?;
-    let copied_topology = topology.clone();
+    let mut copied_topology = input_topology.into_owned();
+    if query.is_some() {
+        valence.store_on_atoms(&mut copied_topology.atoms);
+    }
 
     // Pinned Chirality.cpp:2889-2905; MolOps.h defaults force=false and
     // flagPossibleStereoCenters=false. The fixed source profile is legacy.
@@ -1069,8 +1170,29 @@ pub fn compute_2d_coordinates_with_cached_state(
     } else {
         #[cfg(test)]
         d2_probe1_tests::prepared_properties::observe_dispatch();
-        assign_legacy_stereochemistry_for_depiction(copied_topology, &valence, &rings)
-            .map_err(DepictError::StereoAssignment)?
+        if let Some((_, state)) = query {
+            // RDKit✔️✔️:   RDKit::MolOps::assignStereochemistry(mol, false);
+            // Keep the source cleanIt=false / flagPossibleStereoCenters=false
+            // profile, carrying query identity into the existing rank owner.
+            // Same single scratch topology; no copied predicates or algorithm.
+            let mut ring_update = None;
+            let mut atom_updates = Vec::new();
+            cosmolkit_core::assign_legacy_stereochemistry_source(
+                &mut copied_topology,
+                &valence,
+                &rings,
+                Some(state),
+                false,
+                false,
+                &mut ring_update,
+                &mut atom_updates,
+            )
+            .map_err(DepictError::StereoAssignment)?;
+            copied_topology
+        } else {
+            assign_legacy_stereochemistry_for_depiction(copied_topology, &valence, &rings)
+                .map_err(DepictError::StereoAssignment)?
+        }
     };
     #[cfg(test)]
     d2_probe1_tests::prepared_properties::observe_working(&working);
@@ -1275,6 +1397,73 @@ mod d2_probe1_tests {
     };
 
     use super::{Compute2DCoordinatesParams, compute_2d_coordinates};
+
+    #[test]
+    fn query_layout_preserves_predicates_and_uses_native_query_preparation() {
+        // RDKit 2026.09.3: MolFromSmarts followed by Compute2DCoords with
+        // canonOrient=false. Fixed local preparation/geometry regressions;
+        // the corpus adapter owns broader reference comparisons.
+        for (smarts, expected) in [
+            (
+                "C[C@H](O)F",
+                vec![
+                    [0, 0],
+                    [0x3ff4c8dc2e423980, 0x3fe7fffffffffffe],
+                    [0x4004c8dc2e423980, 0xbcc8000000000000],
+                    [0x3ff4c8dc2e423980, 0x4002000000000000],
+                ],
+            ),
+            (
+                "[#6]-,=[#8]",
+                vec![[0, 0], [0x3ff4c8dc2e423980, 0x3fe7fffffffffffe]],
+            ),
+        ] {
+            let query = cosmolkit_search::parse_smarts(smarts, &Default::default()).unwrap();
+            let before = query.clone();
+            let result = super::compute_query_2d_coordinates(
+                &query,
+                &query.source_molecule_properties(),
+                &Compute2DCoordinatesParams {
+                    canonical_orientation: false,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                result
+                    .coordinates()
+                    .iter()
+                    .map(|p| p.map(f64::to_bits))
+                    .collect::<Vec<_>>(),
+                expected
+            );
+            assert_eq!(query, before);
+        }
+        let query = cosmolkit_search::parse_smarts("[#6]-,=[#8]", &Default::default()).unwrap();
+        let topology = TopologyBlock::try_from_parts(
+            query
+                .atoms()
+                .iter()
+                .map(|a| a.try_to_atom().unwrap())
+                .collect(),
+            query.bonds().iter().map(|b| b.bond().clone()).collect(),
+            vec![],
+            vec![],
+        )
+        .unwrap();
+        let valence =
+            cosmolkit_core::assign_query_valence_for_depiction(&query, &topology).unwrap();
+        assert_eq!(valence.explicit_valence, vec![0, 0]);
+        assert_eq!(valence.implicit_hydrogens, vec![0, 0]);
+        let mut changed_carrier = topology;
+        changed_carrier.atoms[0].set_explicit_hydrogens(1);
+        let valence =
+            cosmolkit_core::assign_query_valence_for_depiction(&query, &changed_carrier).unwrap();
+        // Atom.cpp starts at atom.getNumExplicitHs(); the retained predicate
+        // overlay must not replace chemistry from the writer's current carrier.
+        assert_eq!(valence.explicit_valence, vec![1, 0]);
+        assert_eq!(query.atoms()[0].explicit_hydrogens(), 0);
+    }
 
     pub(super) mod prepared_properties {
         use super::*;

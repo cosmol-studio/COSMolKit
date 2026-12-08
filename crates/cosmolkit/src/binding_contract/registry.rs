@@ -1,5 +1,7 @@
 //! Canonical cross-language naming registry.
 
+#[cfg(any(feature = "cap-depict", feature = "cap-stereo", feature = "cap-search"))]
+use crate::QueryGraphDepiction;
 use cosmolkit_macros::binding_contract;
 
 /// Additional language-only collections (native collections use canonical records).
@@ -526,6 +528,28 @@ binding_contract! {
             rust: crate::QueryGraph, python: "QueryGraph", javascript: "QueryGraph",
             feature: "metadata", status: experimental, role: value,
         },
+        #[cfg(feature="cap-search")]
+        {semantic_id:"QueryGraph.atom_to_smarts",item:callable,owner:type_,rust:crate::QueryGraph::atom_to_smarts,python:"atom_to_smarts",javascript:"atomToSmarts",feature:"cap-search",status:experimental,kind:instance,parameters:[{name:id,type:crate::AtomId,default:required},{name:params,type:&crate::SmartsWriteParams,default:required}],output:crate::PropertyText,error:crate::SmartsWriteError,state:read_only,operation:none,signature:for<'a,'b> fn(&'a crate::QueryGraph,crate::AtomId,&'b crate::SmartsWriteParams)->Result<crate::PropertyText,crate::SmartsWriteError>,},
+        #[cfg(feature="cap-search")]
+        {semantic_id:"QueryGraph.bond_to_smarts",item:callable,owner:type_,rust:crate::QueryGraph::bond_to_smarts,python:"bond_to_smarts",javascript:"bondToSmarts",feature:"cap-search",status:experimental,kind:instance,parameters:[{name:id,type:crate::BondId,default:required}],output:crate::PropertyText,error:crate::SmartsWriteError,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryGraph,crate::BondId)->Result<crate::PropertyText,crate::SmartsWriteError>,},
+        {semantic_id:"types.QueryBond",item:type,owner:type_,rust:crate::QueryBond,python:"QueryBond",javascript:"QueryBond",feature:"metadata",status:experimental,role:value,},
+        {semantic_id:"QueryGraph.atoms",item:callable,owner:type_,rust:crate::QueryGraph::atoms,python:"atoms",python_property:getter,javascript:"atoms",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:&'a [crate::QueryAtom],error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryGraph)->&'a [crate::QueryAtom],},
+        {semantic_id:"QueryGraph.bonds",item:callable,owner:type_,rust:crate::QueryGraph::bonds,python:"bonds",python_property:getter,javascript:"bonds",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:&'a [crate::QueryBond],error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryGraph)->&'a [crate::QueryBond],},
+        {semantic_id:"QueryGraph.conformers_2d",item:callable,owner:type_,rust:crate::QueryGraph::conformers_2d,python:"conformers_2d",python_property:getter,javascript:"conformers2d",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:&'a [crate::Conformer2D],error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryGraph)->&'a [crate::Conformer2D],},
+        {semantic_id:"QueryGraph.conformers_3d",item:callable,owner:type_,rust:crate::QueryGraph::conformers_3d,python:"conformers_3d",python_property:getter,javascript:"conformers3d",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:&'a [crate::Conformer3D],error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryGraph)->&'a [crate::Conformer3D],},
+        {semantic_id:"QueryGraph.atom",item:callable,owner:type_,rust:crate::QueryGraph::atom,python:"atom",javascript:"atom",feature:"metadata",status:experimental,kind:instance,parameters:[{name:id,type:crate::AtomId,default:required}],output:Option<&'a crate::QueryAtom>,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryGraph,crate::AtomId)->Option<&'a crate::QueryAtom>,},
+        {semantic_id:"QueryGraph.bond",item:callable,owner:type_,rust:crate::QueryGraph::bond,python:"bond",javascript:"bond",feature:"metadata",status:experimental,kind:instance,parameters:[{name:id,type:crate::BondId,default:required}],output:Option<&'a crate::QueryBond>,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryGraph,crate::BondId)->Option<&'a crate::QueryBond>,},
+        {semantic_id:"QueryGraph.conformer_2d",item:callable,owner:type_,rust:crate::QueryGraph::conformer_2d,python:"conformer_2d",javascript:"conformer2d",feature:"metadata",status:experimental,kind:instance,parameters:[{name:id,type:usize,default:required}],output:Option<&'a crate::Conformer2D>,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryGraph,usize)->Option<&'a crate::Conformer2D>,},
+        {semantic_id:"Molecule.conformer_2d",item:callable,owner:type_,rust:crate::Molecule::conformer_2d,python:"conformer_2d",javascript:"conformer2d",feature:"metadata",status:experimental,kind:instance,parameters:[{name:id,type:usize,default:required}],output:Option<&'a crate::Conformer2D>,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::Molecule,usize)->Option<&'a crate::Conformer2D>,},
+        {semantic_id:"QueryBond.id",item:callable,owner:type_,rust:crate::QueryBond::id,python:"id",python_property:getter,javascript:"id",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:crate::BondId,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryBond)->crate::BondId,},
+        {semantic_id:"QueryBond.begin",item:callable,owner:type_,rust:crate::QueryBond::begin,python:"begin",python_property:getter,javascript:"begin",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:crate::AtomId,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryBond)->crate::AtomId,},
+        {semantic_id:"QueryBond.end",item:callable,owner:type_,rust:crate::QueryBond::end,python:"end",python_property:getter,javascript:"end",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:crate::AtomId,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryBond)->crate::AtomId,},
+        {semantic_id:"QueryBond.order",item:callable,owner:type_,rust:crate::QueryBond::order,python:"order",python_property:getter,javascript:"order",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:crate::BondOrder,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryBond)->crate::BondOrder,},
+        {semantic_id:"QueryBond.direction",item:callable,owner:type_,rust:crate::QueryBond::direction,python:"direction",python_property:getter,javascript:"direction",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:crate::BondDirection,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryBond)->crate::BondDirection,},
+        #[cfg(feature="cap-depict")]
+        {semantic_id:"QueryGraph.with_2d_coordinates",item:callable,owner:type_,rust:crate::QueryGraph::with_2d_coordinates,python:"with_2d_coordinates",javascript:"with2dCoordinates",feature:"cap-depict",status:experimental,kind:instance,parameters:[{name:params,type:&crate::Coordinate2DParams,default:required}],output:crate::QueryGraph,error:crate::Coordinate2DError,state:value_returning,operation:none,signature:for<'a,'b> fn(&'a crate::QueryGraph,&'b crate::Coordinate2DParams)->Result<crate::QueryGraph,crate::Coordinate2DError>,},
+        #[cfg(feature="cap-stereo")]
+        {semantic_id:"QueryGraph.with_wedged_bonds",item:callable,owner:type_,rust:crate::QueryGraph::with_wedged_bonds,python:"with_wedged_bonds",javascript:"withWedgedBonds",feature:"cap-stereo",status:experimental,kind:instance,parameters:[{name:conformer_id,type:Option<usize>,default:none}],output:crate::QueryGraph,error:crate::WedgeError,state:value_returning,operation:none,signature:for<'a> fn(&'a crate::QueryGraph,Option<usize>)->Result<crate::QueryGraph,crate::WedgeError>,},
         {
             semantic_id: "QueryGraph.name", javascript_property: getter, item: callable, owner: type_,
             rust: crate::QueryGraph::name, python: "name", python_property: getter, javascript: "name",
@@ -1315,81 +1339,71 @@ binding_contract! {
             state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::MatchResult) -> Vec<(crate::AtomId, crate::AtomId)>,
         },
-        #[cfg(feature = "cap-search")]
         {
             semantic_id: "types.QueryAtom", item: type, owner: type_,
             rust: crate::QueryAtom, python: "QueryAtom", javascript: "QueryAtom",
-            feature: "cap-search", status: experimental, role: value,
+            feature: "metadata", status: experimental, role: value,
         },
-        #[cfg(feature = "cap-search")]
         {
             semantic_id: "QueryAtom.id", javascript_property: getter, item: callable, owner: type_,
             rust: crate::QueryAtom::id, python: "id", python_property: getter, javascript: "id",
-            feature: "cap-search", status: experimental, kind: instance,
+            feature: "metadata", status: experimental, kind: instance,
             parameters: [], output: crate::AtomId, error: none, state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::QueryAtom) -> crate::AtomId,
         },
-        #[cfg(feature = "cap-search")]
         {
             semantic_id: "QueryAtom.atomic_number", javascript_property: getter, item: callable, owner: type_,
             rust: crate::QueryAtom::atomic_number, python: "atomic_number", python_property: getter, javascript: "atomicNumber",
-            feature: "cap-search", status: experimental, kind: instance,
+            feature: "metadata", status: experimental, kind: instance,
             parameters: [], output: u8, error: none, state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::QueryAtom) -> u8,
         },
-        #[cfg(feature = "cap-search")]
         {
             semantic_id: "QueryAtom.formal_charge", javascript_property: getter, item: callable, owner: type_,
             rust: crate::QueryAtom::formal_charge, python: "formal_charge", python_property: getter, javascript: "formalCharge",
-            feature: "cap-search", status: experimental, kind: instance,
+            feature: "metadata", status: experimental, kind: instance,
             parameters: [], output: i8, error: none, state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::QueryAtom) -> i8,
         },
-        #[cfg(feature = "cap-search")]
         {
             semantic_id: "QueryAtom.explicit_hydrogens", javascript_property: getter, item: callable, owner: type_,
             rust: crate::QueryAtom::explicit_hydrogens, python: "explicit_hydrogens", python_property: getter, javascript: "explicitHydrogens",
-            feature: "cap-search", status: experimental, kind: instance,
+            feature: "metadata", status: experimental, kind: instance,
             parameters: [], output: u8, error: none, state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::QueryAtom) -> u8,
         },
-        #[cfg(feature = "cap-search")]
         {
             semantic_id: "QueryAtom.isotope", javascript_property: getter, item: callable, owner: type_,
             rust: crate::QueryAtom::isotope, python: "isotope", python_property: getter, javascript: "isotope",
-            feature: "cap-search", status: experimental, kind: instance,
+            feature: "metadata", status: experimental, kind: instance,
             parameters: [], output: Option<u16>, error: none, state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::QueryAtom) -> Option<u16>,
         },
-        #[cfg(feature = "cap-search")]
         {
             semantic_id: "QueryAtom.atom_map", javascript_property: getter, item: callable, owner: type_,
             rust: crate::QueryAtom::atom_map, python: "atom_map", python_property: getter, javascript: "atomMap",
-            feature: "cap-search", status: experimental, kind: instance,
+            feature: "metadata", status: experimental, kind: instance,
             parameters: [], output: Option<u32>, error: none, state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::QueryAtom) -> Option<u32>,
         },
-        #[cfg(feature = "cap-search")]
         {
             semantic_id: "QueryAtom.is_aromatic", javascript_property: getter, item: callable, owner: type_,
             rust: crate::QueryAtom::is_aromatic, python: "is_aromatic", python_property: getter, javascript: "isAromatic",
-            feature: "cap-search", status: experimental, kind: instance,
+            feature: "metadata", status: experimental, kind: instance,
             parameters: [], output: bool, error: none, state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::QueryAtom) -> bool,
         },
-        #[cfg(feature = "cap-search")]
         {
             semantic_id: "QueryAtom.no_implicit", javascript_property: getter, item: callable, owner: type_,
             rust: crate::QueryAtom::no_implicit, python: "no_implicit", python_property: getter, javascript: "noImplicit",
-            feature: "cap-search", status: experimental, kind: instance,
+            feature: "metadata", status: experimental, kind: instance,
             parameters: [], output: bool, error: none, state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::QueryAtom) -> bool,
         },
-        #[cfg(feature = "cap-search")]
         {
             semantic_id: "QueryAtom.radical_electrons", javascript_property: getter, item: callable, owner: type_,
             rust: crate::QueryAtom::radical_electrons, python: "radical_electrons", python_property: getter, javascript: "radicalElectrons",
-            feature: "cap-search", status: experimental, kind: instance,
+            feature: "metadata", status: experimental, kind: instance,
             parameters: [], output: u8, error: none, state: read_only, operation: none,
             signature: for<'a> fn(&'a crate::QueryAtom) -> u8,
         },

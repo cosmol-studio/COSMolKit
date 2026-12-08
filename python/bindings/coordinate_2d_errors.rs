@@ -4,6 +4,7 @@ use crate::io_source_errors::{ErrorRef, IoError};
 use crate::match_errors::SubstructMatchError;
 use crate::matrix_errors::MatrixError;
 use crate::model_edit_errors::QueryAtomConversionError;
+use crate::model_edit_errors::QueryStateError;
 use crate::model_errors::{CoordinateValidationError, TopologyValidationError};
 use crate::path_errors::PathError;
 use crate::property_numeric_errors::PropertyUIntReadError;
@@ -49,7 +50,8 @@ fn project(node: ErrorRef) -> PyErr {
         MatrixError,
         SubstructMatchError,
         PropertyUIntReadError,
-        QueryGraphError
+        QueryGraphError,
+        QueryStateError
     );
     unreachable!("unmodeled concrete native 2D error source")
 }
@@ -157,10 +159,17 @@ pub(crate) type CoordinateSource = Source<
     ExistingCoordinateSource,
     Source<
         crate::error_framework::ErrorObject<QueryGraphError>,
-        crate::error_framework::ErrorObject<SubstructMatchError>,
+        Source<
+            crate::error_framework::ErrorObject<SubstructMatchError>,
+            Source<
+                crate::error_framework::ErrorObject<QueryAtomConversionError>,
+                crate::error_framework::ErrorObject<QueryStateError>,
+            >,
+        >,
     >,
 >;
 error_projection!(retained Coordinate2DError,Coordinate2DErrorKind,ck::Coordinate2DError,"depict",{
+    QueryGraph(_), QueryState(_), QueryAtom(_),
     InvalidTopology(_),PropertyCache(_),RingFinding(_),StereoAssignment(_),
     TemplateLoading(_),Fragment(_),CoordinateValidation(_),
     ConformerIdOverflow {max_id:usize},CoordGenUnavailable,

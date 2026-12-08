@@ -9,30 +9,9 @@ pub(crate) fn with_wedged_bonds_impl(conformer_id: Option<usize>) -> Result<(), 
         // CK-COORD-002: select a dimension-local ID, never a vector position or
         // a 3D conformer. Only the chosen borrowed layout reaches the unchanged
         // native wedge algorithm; no generation, conversion or reordering.
-        let layout = match conformer_id {
-            Some(id) => coordinates
-                .conformers_2d
-                .iter()
-                .find(|row| row.id() == id)
-                .ok_or(OperationError::Wedge(
-                    crate::WedgeError::Missing2DConformer {
-                        conformer_id: Some(id),
-                    },
-                ))?,
-            None => match coordinates.conformers_2d.as_slice() {
-                [layout] => layout,
-                [] => {
-                    return Err(OperationError::Wedge(
-                        crate::WedgeError::Missing2DConformer { conformer_id: None },
-                    ));
-                }
-                rows => {
-                    return Err(OperationError::Wedge(
-                        crate::WedgeError::Ambiguous2DConformers { count: rows.len() },
-                    ));
-                }
-            },
-        };
+        let layout =
+            cosmolkit_core::select_wedge_conformer(&coordinates.conformers_2d, conformer_id)
+                .map_err(OperationError::Wedge)?;
         let mut rings = cache.valid_ring_info().cloned().unwrap_or_else(|| {
             cosmolkit_core::RingInfo::new(
                 cosmolkit_core::RingFindType::Fast,
