@@ -558,3 +558,37 @@ fn single_output_contract_makes_multi_candidate_semantics_not_applicable() {
             .all(|row| row.callable.unwrap().state_model == StateModel::ValueReturning)
     );
 }
+
+#[cfg(all(
+    feature = "cap-smiles",
+    feature = "cap-sanitize",
+    feature = "cap-hydrogens"
+))]
+#[test]
+fn multiaxis_cip_accepts_source_sparse_ring_suffixes_after_sanitize() {
+    // Exposed CheMatic v1.3.2 multiaxis cases 2869/2870; expected native
+    // RDKit 2026.09.3 endpoint labels. Normal parsing/cleanup remains enabled.
+    for (smiles, label) in [
+        (
+            "Cc1c(-c2ccc(-n3ccnc3)cc2)cc(C#N)c(=O)n1C |wU:6.12,2.15|",
+            CipDescriptor::LowerP,
+        ),
+        (
+            "Cc1c(-c2ccc(-n3ccnc3)cc2)cnc(O)c1C#N |wU:6.12,2.15|",
+            CipDescriptor::LowerM,
+        ),
+    ] {
+        let mol = Molecule::from_smiles(smiles).unwrap();
+        let labeled = mol.with_cip_labels().unwrap();
+        let actual = labeled
+            .bonds()
+            .into_iter()
+            .filter_map(|b| {
+                b.cip_descriptor()
+                    .unwrap()
+                    .map(|descriptor| ((b.begin().index(), b.end().index()), descriptor))
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(actual, vec![((2, 3), label), ((6, 7), label)]);
+    }
+}

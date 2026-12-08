@@ -280,14 +280,16 @@ fn invalid_atropisomer_cleanup_rejects_mismatched_assignments_before_mutation() 
         ),
         Err(AtropisomerError::RingInfoNotSssr)
     );
+    // Source getters allow omitted non-ring suffixes. Reject genuinely
+    // oversized assignments, retaining the detached boundary error coverage.
     assert_eq!(
         cleanup_invalid_atropisomers(
             &input,
             &hybridization(2, &[]),
-            &RingInfo::new(RingFindType::Sssr, 1, 1),
+            &RingInfo::new(RingFindType::Sssr, 3, 1),
         ),
         Err(AtropisomerError::RingAtomRowCount {
-            actual: 1,
+            actual: 3,
             expected: 2,
         })
     );
@@ -295,10 +297,10 @@ fn invalid_atropisomer_cleanup_rejects_mismatched_assignments_before_mutation() 
         cleanup_invalid_atropisomers(
             &input,
             &hybridization(2, &[]),
-            &RingInfo::new(RingFindType::Sssr, 2, 0),
+            &RingInfo::new(RingFindType::Sssr, 2, 2),
         ),
         Err(AtropisomerError::RingBondRowCount {
-            actual: 0,
+            actual: 2,
             expected: 1,
         })
     );

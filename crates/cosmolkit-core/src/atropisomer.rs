@@ -3924,13 +3924,25 @@ fn validate_rings(topology: &TopologyBlock, rings: &RingInfo) -> Result<(), Atro
     if !rings.is_sssr_or_better() {
         return Err(AtropisomerError::RingInfoNotSssr);
     }
-    if rings.atom_row_count() != topology.atoms.len() {
+    // RDKit 2026.09.3 RingInfo.cpp permits omitted non-ring suffixes:
+    // RDKit✔️✔️: unsigned int RingInfo::numBondRings(unsigned int idx) const {
+    // RDKit✔️✔️:   PRECONDITION(df_init, "RingInfo not initialized");
+    // RDKit✔️✔️:   if (idx < d_bondMembers.size()) {
+    // RDKit✔️✔️:     return rdcast<unsigned int>(d_bondMembers[idx].size());
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   return 0;
+    // RDKit✔️✔️: }
+    // MolOps.cpp checkBond consumes these getters, not dense table dimensions.
+    // CK's structural guard rejects oversized detached assignments and invalid
+    // ring member IDs below, while retaining the source's valid sparse rows.
+    // No padding, graph copy or ring recomputation; same bounded row scan.
+    if rings.atom_row_count() > topology.atoms.len() {
         return Err(AtropisomerError::RingAtomRowCount {
             actual: rings.atom_row_count(),
             expected: topology.atoms.len(),
         });
     }
-    if rings.bond_row_count() != topology.bonds.len() {
+    if rings.bond_row_count() > topology.bonds.len() {
         return Err(AtropisomerError::RingBondRowCount {
             actual: rings.bond_row_count(),
             expected: topology.bonds.len(),
@@ -4795,6 +4807,27 @@ mod cleanup_ring_state_tests {
     }
 
     #[test]
+    fn sparse_ring_memberships_preserve_native_atrop_cleanup() {
+        // Native RingInfo::numBondRings returns zero beyond the stored prefix.
+        // One tagged acyclic axis has no ring entries at all; a dense empty
+        // suffix has exactly the same chemistry, without becoming authoritative.
+        let mut graph = cycle(6, BondStereo::AtropCw);
+        graph.bonds.pop();
+        graph.adjacency = cosmolkit_model::AdjacencyList::from_topology(6, &graph.bonds);
+        let hybrids = hybs(all(6, Hybridization::Sp2));
+        let sparse = RingInfo::new(RingFindType::Sssr, 0, 0);
+        let dense = RingInfo::new(RingFindType::Sssr, 6, 5);
+        let (actual, retained) =
+            cleanup_invalid_atropisomers_with_ring_state(&graph, &hybrids, Some(sparse.clone()))
+                .unwrap();
+        let (expected, _) =
+            cleanup_invalid_atropisomers_with_ring_state(&graph, &hybrids, Some(dense)).unwrap();
+        assert_eq!(actual, expected);
+        assert_eq!(actual.bonds[0].stereo(), BondStereo::AtropCw);
+        assert_eq!(retained.unwrap(), sparse);
+    }
+
+    #[test]
     fn sanitize_ring_l05_malformed_inputs_and_vocabulary_controls() {
         // Bad hybridization length is rejected before the engine runs.
         let tagged = cycle(6, BondStereo::AtropCw);
@@ -4835,7 +4868,7 @@ mod cleanup_ring_state_tests {
                 }
             ))
         ));
-        let bond_rows_wrong = RingInfo::new(RingFindType::Sssr, 6, 5);
+        let bond_rows_wrong = RingInfo::new(RingFindType::Sssr, 6, 7);
         assert!(matches!(
             cleanup_invalid_atropisomers_with_ring_state(
                 &tagged,
@@ -4844,7 +4877,7 @@ mod cleanup_ring_state_tests {
             ),
             Err(super::AtropisomerCleanupError::Algorithm(
                 AtropisomerError::RingBondRowCount {
-                    actual: 5,
+                    actual: 7,
                     expected: 6
                 }
             ))
@@ -7193,15 +7226,9 @@ mod source658_whole_atrop_wedge_tests {
         );
     }
     #[test]
-    fn source658_checked_query_keeps_exact_row_guard_while_source_adapter_accepts_sparse() {
+    fn source658_checked_query_and_source_adapter_accept_the_same_sparse_rows() {
         let t = graph(&edges(), BondStereo::AtropCcw);
-        assert!(matches!(
-            wedge_bonds_from_atropisomers(&t, &sparse(), None, &BTreeSet::new()),
-            Err(AtropisomerError::RingAtomRowCount {
-                actual: 0,
-                expected: 6
-            })
-        ));
+        let checked = wedge_bonds_from_atropisomers(&t, &sparse(), None, &BTreeSet::new()).unwrap();
         let mut r = sparse();
         let a = wedge_bonds_from_atropisomers_projected_source(
             &t,
@@ -7211,6 +7238,7 @@ mod source658_whole_atrop_wedge_tests {
             &BTreeSet::new(),
         )
         .unwrap();
+        assert_eq!(checked, a);
         assert_eq!(a.source_map_writes, vec![BondId::new(1)]);
         assert_eq!(r.atom_row_count(), 0);
     }
