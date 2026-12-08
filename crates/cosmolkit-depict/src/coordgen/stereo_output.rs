@@ -138,7 +138,7 @@ pub(super) fn write_stereochemistry(
     // CoordGen✔️✔️:     }
     // CoordGen✔️✔️:     assignPseudoZ();
     // CoordGen✔️✔️: }
-    // Behavior/cost: same actual atom stereo owner then pseudo-Z helper; atom/CIP comparisons use actual stable object addresses, same source call order.
+    // Behavior/cost: same actual atom stereo owner then pseudo-Z helper; atom/CIP ties intentionally use stable indices, same source call order.
     for &a in atoms {
         if g.atoms[a.0].has_stereochemistry_set {
             g.write_stereochemistry(a);

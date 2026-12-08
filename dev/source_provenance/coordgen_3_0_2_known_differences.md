@@ -11,10 +11,21 @@ comparisons. Ordinary Rust owner regressions remain enabled.
 This is a backend-wide comparison exemption. It does not claim that every
 historical mismatch was individually diagnosed, or that untested behavior has
 passed. Historical references and failed reports retain their original results.
-No tolerance, coordinate alignment, output selection or chemistry change is
-introduced. Preserving upstream pointer-order behavior cannot guarantee one
-portable coordinate vector; replacing it with a stable atom-index order would
-be a separate algorithm decision.
+No tolerance, coordinate alignment or output selection was introduced by
+that exemption. The source evidence below records the original address-order
+implementation and its historical comparisons.
+
+On 2026-12-08 the maintainer approved replacing the identified address-dependent
+orders with stable working-graph atom indices: atom map/set keys, clockwise
+neighbor angle ties, ring-neighbor angle ties and equal-atomic-number CIP
+group ties (retaining null-ghost ordering and the source reverse step). These
+now use index order by default, including peptide constraints and coordinate-map
+consumers. Atom maps/sets directly use AtomIndex; the address-key wrapper is
+removed. Atom storage is Vec<Atom>, with index-based relationships preserved
+across vector growth, rather than one Box allocation per atom. No new
+parameter, layout algorithm or binding adaptation is introduced. The existing
+comparison exemption is unchanged; historical results below are not results of
+this ordering adjustment.
 
 ## Source and first divergent state
 

@@ -1355,7 +1355,7 @@ pub(super) fn initialize_ring_neighbor_variables(
     // CoordGen✔️✔️:         angles.push_back(-biggestGap / (orderedNeighbors.size() + 1));
     // CoordGen✔️✔️:     }
     // CoordGen✔️✔️: }
-    // Behavior/cost: all source gap scoring/order/strict ties and f32 trig retained with actual stable Atom-address secondary sort keys; same sorting and nested ring geometry scans.
+    // Behavior/cost: all source gap scoring/order/strict ties and f32 trig retained with stable atom-index secondary sort keys (intentional CK difference); same sorting and nested ring geometry scans.
     let mut ring_neighbors = Vec::new();
     ordered.clear();
     for &neighbor in &g.atoms[atom.0].neighbors {
@@ -1370,15 +1370,12 @@ pub(super) fn initialize_ring_neighbor_variables(
             ordered.push(neighbor);
         }
     }
-    // Source pointer secondary key is the actual stable object address.
-    // No allocation-index assumption or additional sorting is used.
+    // Intentional CK difference: equal angles use stable atom indices
+    // instead of the upstream pointer secondary key.
     ring_neighbors.sort_by(|a, b| {
         a.0.partial_cmp(&b.0)
             .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| {
-                super::graph::atom_address(a.1, &g.atoms)
-                    .cmp(&super::graph::atom_address(b.1, &g.atoms))
-            })
+            .then_with(|| a.1.cmp(&b.1))
     });
     let mut gaps = Vec::new();
     let mut scaled_gaps = Vec::new();
@@ -1477,7 +1474,7 @@ pub(super) fn initialize_neighbor_variables(
     // CoordGen✔️✔️:     }
     // CoordGen✔️✔️:     angles = neighborsAnglesAtCenter(atom);
     // CoordGen✔️✔️: }
-    // Behavior/cost: same source four-neighbor priority routine and queue rotation; ring ties use actual Atom addresses; same bounded buffers and traversal.
+    // Behavior/cost: same source four-neighbor priority routine and queue rotation; ring ties use stable atom indices (intentional CK difference); same bounded buffers and traversal.
     if !g.atoms[atom.0].rings.is_empty() {
         initialize_ring_neighbor_variables(g, atom, start, ordered, angles);
         return;
@@ -1666,7 +1663,7 @@ pub(super) fn build_non_ring_atoms(g: &mut Graph, fragment: FragmentIndex, even_
     // CoordGen✔️✔️:                                                        fragment);
     // CoordGen✔️✔️:     }
     // CoordGen✔️✔️: }
-    // Behavior/cost: same initial ring queue/parent endpoint writes and full queue drain; set queried only for membership, ring-angle ties use actual Atom addresses.
+    // Behavior/cost: same initial ring queue/parent endpoint writes and full queue drain; set queried only for membership, ring-angle ties use stable atom indices (intentional CK difference).
     let mut visited = BTreeSet::new();
     let mut queue = std::collections::VecDeque::new();
     for &a in &g.fragments[fragment].atoms {

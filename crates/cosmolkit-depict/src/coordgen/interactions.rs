@@ -152,7 +152,7 @@ impl Interaction {
         };
         interaction
     }
-    pub fn base_energy(&self, atoms: &[Box<Atom>], e: &mut f32) {
+    pub fn base_energy(&self, atoms: &[Atom], e: &mut f32) {
         // CoordGen✔️✔️:     virtual void energy(float& e)
         // CoordGen✔️✔️:     {
         // CoordGen✔️✔️:         sketcherMinimizerPointF l = atom1->coordinates - atom2->coordinates;
@@ -164,7 +164,7 @@ impl Interaction {
         let dr = (((l.x * l.x + l.y * l.y) as f64).sqrt() - self.rest as f64) as f32;
         *e += 0.5_f32 * self.k * dr * dr;
     }
-    pub fn angle(&self, atoms: &[Box<Atom>], atom3: AtomIndex) -> f32 {
+    pub fn angle(&self, atoms: &[Atom], atom3: AtomIndex) -> f32 {
         // CoordGen✔️✔️:     float angle()
         // CoordGen✔️✔️:     {
         // CoordGen✔️✔️:         float x1 = atom1->coordinates.x();
@@ -214,7 +214,7 @@ impl Interaction {
     }
     pub fn inversion(
         &self,
-        atoms: &[Box<Atom>],
+        atoms: &[Atom],
         atom3: AtomIndex,
         atom4: AtomIndex,
         is_z: bool,
@@ -233,7 +233,7 @@ impl Interaction {
             atoms[atom3.0].coordinates,
         ) != is_z
     }
-    fn bend_energy(&self, atoms: &[Box<Atom>], e: &mut f32, atom3: AtomIndex, k2: f32) {
+    fn bend_energy(&self, atoms: &[Atom], e: &mut f32, atom3: AtomIndex, k2: f32) {
         // CoordGen✔️✔️:     void energy(float& e) override
         // CoordGen✔️✔️:     {
         // CoordGen✔️✔️:         float dA = angle() - restV;
@@ -245,7 +245,7 @@ impl Interaction {
         let da = self.angle(atoms, atom3) - self.rest;
         *e += 0.5_f32 * self.k * k2 * da * da * 10.0;
     }
-    fn clash_energy(&mut self, atoms: &[Box<Atom>], e: &mut f32, atom3: AtomIndex, k2: f32) {
+    fn clash_energy(&mut self, atoms: &[Atom], e: &mut f32, atom3: AtomIndex, k2: f32) {
         // CoordGen✔️✔️:     void energy(float& e) override
         // CoordGen✔️✔️:     {
         // CoordGen✔️✔️:         squaredDistance = sketcherMinimizerMaths::squaredDistancePointSegment(
@@ -280,7 +280,7 @@ impl Interaction {
             *e += 0.5_f32 * self.k * k2 * dr;
         }
     }
-    fn constraint_energy(&self, atoms: &[Box<Atom>], e: &mut f32, origin: Point) {
+    fn constraint_energy(&self, atoms: &[Atom], e: &mut f32, origin: Point) {
         // CoordGen✔️✔️:     void energy(float& e) override
         // CoordGen✔️✔️:     {
         // CoordGen✔️✔️:         e += k * sketcherMinimizerMaths::squaredDistance(atom1->coordinates,
@@ -291,7 +291,7 @@ impl Interaction {
     }
     fn ez_energy(
         &self,
-        atoms: &[Box<Atom>],
+        atoms: &[Atom],
         e: &mut f32,
         atom3: AtomIndex,
         atom4: AtomIndex,
@@ -308,7 +308,7 @@ impl Interaction {
             *e += 5000.0;
         }
     }
-    pub fn energy(&mut self, atoms: &[Box<Atom>], e: &mut f32) {
+    pub fn energy(&mut self, atoms: &[Atom], e: &mut f32) {
         match self.kind {
             Kind::Basic | Kind::Stretch { .. } => self.base_energy(atoms, e),
             Kind::Bend { atom3, k2, .. } => self.bend_energy(atoms, e, atom3, k2),
@@ -319,7 +319,7 @@ impl Interaction {
             } => self.ez_energy(atoms, e, atom3, atom4, is_z),
         }
     }
-    fn basic_score(&mut self, atoms: &mut [Box<Atom>], total: &mut f32) {
+    fn basic_score(&mut self, atoms: &mut [Atom], total: &mut f32) {
         // CoordGen✔️✔️:     virtual void score(float& totalE, bool = false)
         // CoordGen✔️✔️:     {
         // CoordGen✔️✔️:         sketcherMinimizerPointF l = atom1->coordinates - atom2->coordinates;
@@ -367,7 +367,7 @@ impl Interaction {
         atoms[self.atom1.0].force += force;
         atoms[self.atom2.0].force -= force;
     }
-    fn stretch_score(&mut self, atoms: &mut [Box<Atom>], total: &mut f32, tolerance: f32) {
+    fn stretch_score(&mut self, atoms: &mut [Atom], total: &mut f32, tolerance: f32) {
         // CoordGen✔️✔️:     void score(float& totalE, bool = false) override
         // CoordGen✔️✔️:     {
         // CoordGen✔️✔️:         energy(totalE);
@@ -414,7 +414,7 @@ impl Interaction {
         atoms[self.atom1.0].force += l;
         atoms[self.atom2.0].force -= l;
     }
-    fn bend_score(&mut self, atoms: &mut [Box<Atom>], total: &mut f32, atom3: AtomIndex, k2: f32) {
+    fn bend_score(&mut self, atoms: &mut [Atom], total: &mut f32, atom3: AtomIndex, k2: f32) {
         // CoordGen✔️✔️:     void score(float& totalE, bool = false) override
         // CoordGen✔️✔️:     {
         // CoordGen✔️✔️:         float a = angle();
@@ -543,7 +543,7 @@ impl Interaction {
     }
     fn clash_score(
         &mut self,
-        atoms: &mut [Box<Atom>],
+        atoms: &mut [Atom],
         total: &mut f32,
         skip_force: bool,
         atom3: AtomIndex,
@@ -598,14 +598,14 @@ impl Interaction {
         atoms[self.atom1.0].force -= force * 0.5;
         atoms[atom3.0].force -= force * 0.5;
     }
-    fn constraint_score(&mut self, atoms: &mut [Box<Atom>], total: &mut f32) {
+    fn constraint_score(&mut self, atoms: &mut [Atom], total: &mut f32) {
         // CoordGen✔️✔️:     void score(float& totalE, bool = false) override { energy(totalE); }
         // Behavior/cost: source constraint score adds energy only; no invented restoring force, constant work.
         self.energy(atoms, total);
     }
     fn ez_score(
         &mut self,
-        atoms: &mut [Box<Atom>],
+        atoms: &mut [Atom],
         total: &mut f32,
         atom3: AtomIndex,
         atom4: AtomIndex,
@@ -686,7 +686,7 @@ impl Interaction {
             atoms[center.0].force -= force;
         }
     }
-    pub fn score(&mut self, atoms: &mut [Box<Atom>], total: &mut f32, skip_force: bool) {
+    pub fn score(&mut self, atoms: &mut [Atom], total: &mut f32, skip_force: bool) {
         match self.kind {
             Kind::Basic => self.basic_score(atoms, total),
             Kind::Stretch { tolerance } => self.stretch_score(atoms, total, tolerance),
@@ -712,14 +712,12 @@ impl Interaction {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn atoms(points: &[Point]) -> Vec<Box<Atom>> {
+    fn atoms(points: &[Point]) -> Vec<Atom> {
         points
             .iter()
-            .map(|&coordinates| {
-                Box::new(Atom {
-                    coordinates,
-                    ..Atom::default()
-                })
+            .map(|&coordinates| Atom {
+                coordinates,
+                ..Atom::default()
             })
             .collect()
     }

@@ -7,20 +7,17 @@ use std::collections::BTreeMap;
 /// Only the ordinary CIP graph and the two source stereo stack locals.
 /// This bounded borrow never escapes a priority call or owns/allocates atoms.
 enum CipAtomSources<'a> {
-    Graph(&'a [Box<Atom>]),
+    Graph(&'a [Atom]),
     Stereo {
-        graph: &'a [Box<Atom>],
+        graph: &'a [Atom],
         locals: &'a [Atom; 2],
     },
 }
 impl CipAtomSources<'_> {
-    fn graph(&self) -> &[Box<Atom>] {
+    fn graph(&self) -> &[Atom] {
         match self {
             Self::Graph(graph) | Self::Stereo { graph, .. } => graph,
         }
-    }
-    fn address(&self, atom: AtomIndex) -> usize {
-        &self[atom.0] as *const Atom as usize
     }
 }
 impl std::ops::Index<usize> for CipAtomSources<'_> {
@@ -641,8 +638,9 @@ fn expand(
     // CoordGen❗✔️:     return newV;
     // CoordGen❗✔️: }
     // Behavior: source grouped expansion, visited levels, multiple-bond/H
-    // ghosts, stable pair sort then reverse. Same-number ties compare actual
-    // resolved Atom addresses; null ghost stays0. Cost: same expansion
+    // ghosts, stable pair sort then reverse. Intentional CK difference: equal
+    // atomic numbers use stable indices; None still sorts before live atoms.
+    // Cost: same expansion
     // vectors and logarithmic visited lookups; unused visitedThisRound omitted.
     let mut new = Vec::new();
     for entry in old {
@@ -679,7 +677,7 @@ fn expand(
             for _ in 0..atoms[a.0].implicit_hs {
                 these.push((1, None));
             }
-            these.sort_by_key(|&(number, atom)| (number, atom.map_or(0, |a| atoms.address(a))));
+            these.sort_by_key(|&(number, atom)| (number, atom));
             these.reverse();
             new.push(Entry::new(these, a, parents));
         }
@@ -691,7 +689,7 @@ pub(super) fn priority(
     a: AtomIndex,
     b: AtomIndex,
     center: AtomIndex,
-    atoms: &[Box<Atom>],
+    atoms: &[Atom],
     bonds: &[Bond],
     rings: &RingArena,
 ) -> Option<AtomIndex> {
@@ -879,7 +877,7 @@ pub(super) struct AtomPriority {
 pub(super) fn set_priorities(
     priorities: &mut [AtomPriority],
     center: AtomIndex,
-    atoms: &[Box<Atom>],
+    atoms: &[Atom],
     locals: &[Atom; 2],
     bonds: &[Bond],
     rings: &RingArena,
@@ -961,11 +959,9 @@ pub(super) fn set_priorities(
 #[cfg(test)]
 mod tests {
     #[test]
-    fn real_address_expansion_and_stack_stereo_sources_keep_null_ghosts_distinct() {
+    fn index_ordered_expansion_and_stack_stereo_sources_keep_null_ghosts_distinct() {
         let mut g = Graph::default();
-        g.atoms = (0..4).map(|_| Box::new(Atom::default())).collect();
-        g.atoms
-            .sort_by_key(|a| std::cmp::Reverse(a.as_ref() as *const Atom as usize));
+        g.atoms = (0..4).map(|_| Atom::default()).collect();
         let c = g.add_component();
         for i in 0..4 {
             g.atoms[i].component = Some(c);
@@ -991,9 +987,9 @@ mod tests {
         assert_eq!(
             expanded[0].these,
             vec![
-                (6, Some(AtomIndex(1))),
-                (6, Some(AtomIndex(2))),
                 (6, Some(AtomIndex(3))),
+                (6, Some(AtomIndex(2))),
+                (6, Some(AtomIndex(1))),
                 (1, None)
             ]
         );
@@ -1011,14 +1007,8 @@ mod tests {
         };
         let hydrogen = AtomIndex(g.atoms.len());
         let lone_pair = AtomIndex(g.atoms.len() + 1);
-        assert_eq!(
-            sources.address(hydrogen),
-            &locals[0] as *const Atom as usize
-        );
-        assert_eq!(
-            sources.address(lone_pair),
-            &locals[1] as *const Atom as usize
-        );
+        assert!(std::ptr::eq(&sources[hydrogen.0], &locals[0]));
+        assert!(std::ptr::eq(&sources[lone_pair.0], &locals[1]));
         assert_eq!(
             priority_with_sources(
                 AtomIndex(1),

@@ -42,7 +42,7 @@ pub(super) fn load_templates() -> &'static [Template] {
     })
 }
 
-pub(super) fn normalize_template(atoms: &mut [Box<Atom>], bonds: &[Bond], component: &Component) {
+pub(super) fn normalize_template(atoms: &mut [Atom], bonds: &[Bond], component: &Component) {
     // CoordGen✔️✔️: static void normalizeTemplate(sketcherMinimizerMolecule* mol)
     // CoordGen✔️✔️: {
     // CoordGen✔️✔️:     // normalize bond length and set _generalUseN on atoms.
@@ -119,7 +119,7 @@ pub(super) fn normalize_template(atoms: &mut [Box<Atom>], bonds: &[Bond], compon
 }
 
 pub(super) fn morgan_scores(
-    atoms: &[Box<Atom>],
+    atoms: &[Atom],
     bonds: &[Bond],
     atom_order: &[AtomIndex],
     bond_order: &[BondIndex],
@@ -216,7 +216,7 @@ pub(super) fn morgan_scores(
 }
 
 pub(super) fn canonical_ordering(
-    atoms: &mut [Box<Atom>],
+    atoms: &mut [Atom],
     bonds: &mut [Bond],
     component: &mut Component,
 ) {

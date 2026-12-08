@@ -1,7 +1,6 @@
 //! Source minimizer helpers used by fragment construction.
 use super::graph::{
-    AtomIndex, AtomOrderKey, BondIndex, ComponentIndex, DofIndex, FragmentIndex, Graph, RingIndex,
-    atom_order_key,
+    AtomIndex, BondIndex, ComponentIndex, DofIndex, FragmentIndex, Graph, RingIndex,
 };
 use super::interactions::{Interaction, InteractionArena, InteractionIndex};
 use super::maths::{BOND_LENGTH, EPSILON, Point};
@@ -1319,7 +1318,7 @@ impl Minimizer {
         // CoordGen✔️✔️: }
         // Behavior/cost: source per-atom interaction order, sticky inversion
         // flag and rest-angle redistribution retained; same local lists and
-        // bounded neighbor/ring scans. Clockwise ties now compare actual stable Atom addresses.
+        // bounded neighbor/ring scans. Clockwise ties now compare stable atom indices (intentional CK difference).
         for &at in &g.components[c.0].atoms {
             let mut interactions: Vec<Interaction> = Vec::new();
             let mut ring_interactions = Vec::new();
@@ -1491,7 +1490,7 @@ impl Minimizer {
         // CoordGen✔️✔️:     addBendInteractionsOfMolecule(molecule);
         // CoordGen✔️✔️:     addChiralInversionConstraintsOfMolecule(molecule);
         // CoordGen✔️✔️: }
-        // Behavior/cost: same helper order and actual complete owners, no added constraint or peptide call; clockwise ties use actual Atom addresses.
+        // Behavior/cost: same helper order and actual complete owners, no added constraint or peptide call; clockwise ties use stable atom indices (intentional CK difference).
         self.add_clash_interactions(g, c, intra_fragment);
         self.add_stretch_interactions(g, c);
         self.add_bend_interactions(g, c);
@@ -1649,7 +1648,7 @@ impl Minimizer {
     }
 }
 
-pub(super) fn cheto_cs(g: &Graph, atoms: &[AtomIndex]) -> std::collections::BTreeSet<AtomOrderKey> {
+pub(super) fn cheto_cs(g: &Graph, atoms: &[AtomIndex]) -> std::collections::BTreeSet<AtomIndex> {
     // CoordGen❗✔️: /* return a set of all carbons part of a carbonyl group, i.e. doubly bonded to
     // CoordGen❗✔️:  * an oxygen. */
     // CoordGen❗✔️: std::set<sketcherMinimizerAtom*> CoordgenMinimizer::getChetoCs(
@@ -1672,7 +1671,7 @@ pub(super) fn cheto_cs(g: &Graph, atoms: &[AtomIndex]) -> std::collections::BTre
     // CoordGen❗✔️:     }
     // CoordGen❗✔️:     return chetoCs;
     // CoordGen❗✔️: }
-    // Behavior/cost: same carbonyl membership and ordered scans/logarithmic set insertion; set traversal uses actual Atom address keys at the four-chain consumer.
+    // Behavior/cost: same carbonyl membership and ordered scans/logarithmic set insertion; set traversal uses stable atom-index keys (intentional CK difference) at the four-chain consumer.
     let mut out = std::collections::BTreeSet::new();
     for &a in atoms {
         if g.atoms[a.0].atomic_number != 6 {
@@ -1682,7 +1681,7 @@ pub(super) fn cheto_cs(g: &Graph, atoms: &[AtomIndex]) -> std::collections::BTre
             if g.atoms[neighbor.0].atomic_number == 8 {
                 let b = g.atoms[a.0].bond_to(neighbor);
                 if b.is_some_and(|b| g.bonds[b.0].order == 2) {
-                    out.insert(atom_order_key(a, &g.atoms));
+                    out.insert(a);
                     continue;
                 }
             }
@@ -1691,7 +1690,7 @@ pub(super) fn cheto_cs(g: &Graph, atoms: &[AtomIndex]) -> std::collections::BTre
     out
 }
 
-pub(super) fn amino_ns(g: &Graph, atoms: &[AtomIndex]) -> std::collections::BTreeSet<AtomOrderKey> {
+pub(super) fn amino_ns(g: &Graph, atoms: &[AtomIndex]) -> std::collections::BTreeSet<AtomIndex> {
     // CoordGen❗✔️: /* return a set of all amino nitrogens. Not chemically accurate, doesn't filter
     // CoordGen❗✔️:  * out nitro Ns for instance. */
     // CoordGen❗✔️: std::set<sketcherMinimizerAtom*> CoordgenMinimizer::getAminoNs(
@@ -1705,11 +1704,11 @@ pub(super) fn amino_ns(g: &Graph, atoms: &[AtomIndex]) -> std::collections::BTre
     // CoordGen❗✔️:     }
     // CoordGen❗✔️:     return aminoNs;
     // CoordGen❗✔️: }
-    // Behavior/cost: source includes every N without a nitro or bond-order filter; same set insertion cost, actual-address traversal retained at consumer.
+    // Behavior/cost: source includes every N without a nitro or bond-order filter; same set insertion cost, stable atom-index traversal at consumer (intentional CK difference).
     let mut out = std::collections::BTreeSet::new();
     for &a in atoms {
         if g.atoms[a.0].atomic_number == 7 {
-            out.insert(atom_order_key(a, &g.atoms));
+            out.insert(a);
         }
     }
     out
@@ -1718,9 +1717,9 @@ pub(super) fn amino_ns(g: &Graph, atoms: &[AtomIndex]) -> std::collections::BTre
 pub(super) fn alpha_cs(
     g: &Graph,
     atoms: &[AtomIndex],
-    cheto: &std::collections::BTreeSet<AtomOrderKey>,
-    amino: &std::collections::BTreeSet<AtomOrderKey>,
-) -> std::collections::BTreeSet<AtomOrderKey> {
+    cheto: &std::collections::BTreeSet<AtomIndex>,
+    amino: &std::collections::BTreeSet<AtomIndex>,
+) -> std::collections::BTreeSet<AtomIndex> {
     // CoordGen❗✔️: /* return a set of all aminoacid alpha carbon, i.e. a carbon that is bound to a
     // CoordGen❗✔️:  nitrogen
     // CoordGen❗✔️:  and a cheto carbon. */
@@ -1753,7 +1752,7 @@ pub(super) fn alpha_cs(
     // CoordGen❗✔️:     }
     // CoordGen❗✔️:     return alphaCs;
     // CoordGen❗✔️: }
-    // Behavior/cost: same membership and source two flags with no early break; logarithmic set lookups, actual-address traversal retained at consumer.
+    // Behavior/cost: same membership and source two flags with no early break; logarithmic set lookups, stable atom-index traversal at consumer (intentional CK difference).
     let mut out = std::collections::BTreeSet::new();
     for &a in atoms {
         let mut bonded_to_cheto = false;
@@ -1761,19 +1760,19 @@ pub(super) fn alpha_cs(
         if g.atoms[a.0].atomic_number != 6 {
             continue;
         }
-        if cheto.contains(&atom_order_key(a, &g.atoms)) {
+        if cheto.contains(&a) {
             continue;
         }
         for neighbor in &g.atoms[a.0].neighbors {
-            if cheto.contains(&atom_order_key(*neighbor, &g.atoms)) {
+            if cheto.contains(&*neighbor) {
                 bonded_to_cheto = true;
             }
-            if amino.contains(&atom_order_key(*neighbor, &g.atoms)) {
+            if amino.contains(&*neighbor) {
                 bonded_to_amino = true;
             }
         }
         if bonded_to_cheto && bonded_to_amino {
-            out.insert(atom_order_key(a, &g.atoms));
+            out.insert(a);
         }
     }
     out
@@ -1782,10 +1781,10 @@ pub(super) fn alpha_cs(
 pub(super) fn four_consecutive_atoms(
     g: &Graph,
     groups: &mut Vec<[AtomIndex; 4]>,
-    first: &std::collections::BTreeSet<AtomOrderKey>,
-    second: &std::collections::BTreeSet<AtomOrderKey>,
-    third: &std::collections::BTreeSet<AtomOrderKey>,
-    fourth: &std::collections::BTreeSet<AtomOrderKey>,
+    first: &std::collections::BTreeSet<AtomIndex>,
+    second: &std::collections::BTreeSet<AtomIndex>,
+    third: &std::collections::BTreeSet<AtomIndex>,
+    fourth: &std::collections::BTreeSet<AtomIndex>,
 ) {
     // CoordGen❗✔️: /* find chains of four bound atoms that are part of the four provided sets.
     // CoordGen❗✔️:  Useful to detect portions of a peptide backbone for instance. */
@@ -1820,21 +1819,21 @@ pub(super) fn four_consecutive_atoms(
     // CoordGen❗✔️:         }
     // CoordGen❗✔️:     }
     // CoordGen❗✔️: }
-    // Behavior/cost: same neighbor nesting and group appends with actual-address initial pointer-set traversal; fixed four-entry array replaces four-entry vector without semantic loss or extra cost.
-    // Native firstSet and this set iterate actual stable Atom addresses;
+    // Behavior/cost: same neighbor nesting and group appends with stable atom-index initial set traversal (intentional CK difference); fixed four-entry array replaces four-entry vector without semantic loss or extra cost.
+    // CK intentionally traverses firstSet in stable atom-index order;
     // neighbor adjacency vectors and source group appends remain untouched.
     for key in first {
-        let a1 = key.atom;
+        let a1 = *key;
         for &a2 in &g.atoms[a1.0].neighbors {
-            if !second.contains(&atom_order_key(a2, &g.atoms)) {
+            if !second.contains(&a2) {
                 continue;
             }
             for &a3 in &g.atoms[a2.0].neighbors {
-                if !third.contains(&atom_order_key(a3, &g.atoms)) {
+                if !third.contains(&a3) {
                     continue;
                 }
                 for &a4 in &g.atoms[a3.0].neighbors {
-                    if !fourth.contains(&atom_order_key(a4, &g.atoms)) {
+                    if !fourth.contains(&a4) {
                         continue;
                     }
                     groups.push([a1, a2, a3, a4]);
@@ -1881,7 +1880,7 @@ impl Minimizer {
         // CoordGen❗✔️:     }
         // CoordGen❗✔️: }
         // Behavior/cost: source minimum set sizes, three sequence-call order,
-        // cis=false and interaction-list append order; firstSet actual-address order
+        // cis=false and interaction-list append order; firstSet stable atom-index order (intentional CK difference)
         // is preserved. Same scans and logarithmic memberships.
         let atoms = &g.components[c.0].atoms;
         let cheto = cheto_cs(g, atoms);
@@ -2636,7 +2635,7 @@ impl Minimizer {
         // CoordGen✔️✔️:         fragment->setCoordinates(position, angle);
         // CoordGen✔️✔️:     }
         // CoordGen✔️✔️: }
-        // Behavior/cost: same source fragment order, .cpp f32 atan2, true parent-direction branch and actual fragment coordinate/DOF application; source coordinate map uses actual Atom addresses.
+        // Behavior/cost: same source fragment order, .cpp f32 atan2, true parent-direction branch and actual fragment coordinate/DOF application; source coordinate map uses stable atom indices (intentional CK difference).
         for i in 0..g.components[c.0].fragments.len() {
             let f = g.components[c.0].fragments[i];
             let mut angle = 0.0_f32;
@@ -3225,7 +3224,7 @@ impl Minimizer {
         // CoordGen❗✔️:     }
         // CoordGen❗✔️:     return cleanPose;
         // CoordGen❗✔️: }
-        // Behavior/cost: same clear/setup/extra ordering, actual scoring/search/terminal/minimize bodies, and cleanPose returned independently. Peptide order uses actual Atom addresses; cross-build undefined precision conversion and retained extra-map stale refs remain qualified.
+        // Behavior/cost: same clear/setup/extra ordering, actual scoring/search/terminal/minimize bodies, and cleanPose returned independently. Peptide order uses stable atom indices (intentional CK difference); cross-build undefined precision conversion and retained extra-map stale refs remain qualified.
         self.clear_interactions();
         self.add_clash_interactions(g, c, false);
         self.add_peptide_bond_inversion_constraints(g, c);

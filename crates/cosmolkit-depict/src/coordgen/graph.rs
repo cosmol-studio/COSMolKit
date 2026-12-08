@@ -17,41 +17,6 @@ index_type!(
     DofIndex
 );
 
-/// The upstream Atom* key: real stable object address, typed access payload.
-/// Keys live only inside their owning working Graph; no atom is removed from
-/// that graph before its maps/sets finish using the key. The address is never
-/// dereferenced or synthesized from an index.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct AtomOrderKey {
-    address: usize,
-    pub atom: AtomIndex,
-}
-impl PartialEq for AtomOrderKey {
-    fn eq(&self, rhs: &Self) -> bool {
-        self.address == rhs.address
-    }
-}
-impl Eq for AtomOrderKey {}
-impl PartialOrd for AtomOrderKey {
-    fn partial_cmp(&self, rhs: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(rhs))
-    }
-}
-impl Ord for AtomOrderKey {
-    fn cmp(&self, rhs: &Self) -> std::cmp::Ordering {
-        self.address.cmp(&rhs.address)
-    }
-}
-pub(super) fn atom_address(atom: AtomIndex, atoms: &[Box<Atom>]) -> usize {
-    atoms[atom.0].as_ref() as *const Atom as usize
-}
-pub(super) fn atom_order_key(atom: AtomIndex, atoms: &[Box<Atom>]) -> AtomOrderKey {
-    AtomOrderKey {
-        address: atom_address(atom, atoms),
-        atom,
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) struct RingIndex(pub usize, u64);
 
@@ -404,7 +369,7 @@ impl Default for Component {
 
 #[derive(Debug, Default)]
 pub(super) struct Graph {
-    pub atoms: Vec<Box<Atom>>,
+    pub atoms: Vec<Atom>,
     pub bonds: Vec<Bond>,
     pub rings: RingArena,
     pub components: Vec<Component>,
@@ -427,14 +392,14 @@ impl Graph {
         // CoordGen✔️✔️: }
         // CoordGen✔️✔️:
         // Behavior: same owner assignment and append order, with stable typed
-        // handles for access and one stable Box allocation per source new.
-        // Address keys use this real object; vector growth moves only Boxes.
-        // Cost: source individual object allocation plus amortized pointer append.
+        // handles for access. Atoms live directly in contiguous storage; all
+        // graph relationships retain indices across vector growth.
+        // Cost: amortized append without one heap allocation per atom.
         let index = AtomIndex(self.atoms.len());
-        self.atoms.push(Box::new(Atom {
+        self.atoms.push(Atom {
             component: Some(component),
             ..Atom::default()
-        }));
+        });
         self.components[component.0].atoms.push(index);
         index
     }
@@ -473,7 +438,7 @@ impl Graph {
 }
 
 impl Component {
-    pub fn total_charge(&self, atoms: &[Box<Atom>]) -> i32 {
+    pub fn total_charge(&self, atoms: &[Atom]) -> i32 {
         // CoordGen✔️✔️: int sketcherMinimizerMolecule::totalCharge()
         // CoordGen✔️✔️: {
         // CoordGen✔️✔️:     int charge = 0;
@@ -491,7 +456,7 @@ impl Component {
         }
         charge
     }
-    pub fn bounding_box(&self, atoms: &[Box<Atom>]) -> (Point, Point) {
+    pub fn bounding_box(&self, atoms: &[Atom]) -> (Point, Point) {
         // CoordGen✔️✔️: void sketcherMinimizerMolecule::boundingBox(sketcherMinimizerPointF& min,
         // CoordGen✔️✔️:                                             sketcherMinimizerPointF& max)
         // CoordGen✔️✔️: {
@@ -559,7 +524,7 @@ impl Component {
         // Behavior/cost: same constant-time flag read.
         self.require_minimization
     }
-    pub fn center(&self, atoms: &[Box<Atom>]) -> Point {
+    pub fn center(&self, atoms: &[Atom]) -> Point {
         // CoordGen✔️✔️: sketcherMinimizerPointF sketcherMinimizerMolecule::center()
         // CoordGen✔️✔️: {
         // CoordGen✔️✔️:     if (_atoms.empty()) {
@@ -642,7 +607,7 @@ pub(super) fn expected_valence(atomic_number: u32) -> u32 {
     }
 }
 
-pub(super) fn find_hs_number(atom: AtomIndex, atoms: &[Box<Atom>], bonds: &[Bond]) -> i32 {
+pub(super) fn find_hs_number(atom: AtomIndex, atoms: &[Atom], bonds: &[Bond]) -> i32 {
     // CoordGen✔️✔️: int sketcherMinimizerAtom::findHsNumber() const
     // CoordGen✔️✔️: {
     // CoordGen✔️✔️:     int valence = _valence;
@@ -727,7 +692,7 @@ pub(super) fn find_hs_number(atom: AtomIndex, atoms: &[Box<Atom>], bonds: &[Bond
 }
 
 pub(super) fn assign_bonds_and_neighbors(
-    atoms: &mut [Box<Atom>],
+    atoms: &mut [Atom],
     bonds: &mut [Bond],
     atom_order: &[AtomIndex],
     bond_order: &[BondIndex],
@@ -802,7 +767,7 @@ pub(super) fn assign_bonds_and_neighbors(
 }
 
 pub(super) fn force_update_struct(
-    atoms: &mut [Box<Atom>],
+    atoms: &mut [Atom],
     bonds: &mut [Bond],
     arena: &mut RingArena,
     atom_order: &[AtomIndex],
@@ -927,7 +892,7 @@ pub(super) fn add_ring(arena: &mut RingArena, ring: Ring, ring_order: &mut Vec<R
 }
 
 pub(super) fn find_rings(
-    atoms: &[Box<Atom>],
+    atoms: &[Atom],
     bonds: &mut [Bond],
     arena: &mut RingArena,
     bond_order: &[BondIndex],
@@ -1045,7 +1010,7 @@ pub(super) fn find_rings(
 }
 
 impl Ring {
-    pub fn find_center(&self, atoms: &[Box<Atom>]) -> Point {
+    pub fn find_center(&self, atoms: &[Atom]) -> Point {
         // CoordGen✔️✔️: sketcherMinimizerPointF sketcherMinimizerRing::findCenter()
         // CoordGen✔️✔️: {
         // CoordGen✔️✔️:     sketcherMinimizerPointF o(0.f, 0.f);
@@ -1063,7 +1028,7 @@ impl Ring {
         center /= self.atoms.len();
         center
     }
-    pub fn is_benzene(&self, atoms: &[Box<Atom>], bonds: &[Bond]) -> bool {
+    pub fn is_benzene(&self, atoms: &[Atom], bonds: &[Bond]) -> bool {
         // CoordGen✔️✔️: bool sketcherMinimizerRing::isBenzene()
         // CoordGen✔️✔️: {
         // CoordGen✔️✔️:     if (_atoms.size() != 6) {
@@ -1113,7 +1078,7 @@ impl Ring {
         }
         true
     }
-    pub fn is_aromatic(&self, atoms: &[Box<Atom>], bonds: &[Bond]) -> bool {
+    pub fn is_aromatic(&self, atoms: &[Atom], bonds: &[Bond]) -> bool {
         // CoordGen✔️✔️: bool sketcherMinimizerRing::isAromatic() // not chemically accurate, but good
         // CoordGen✔️✔️:                                          // enough for minimizer
         // CoordGen✔️✔️: {
@@ -1257,7 +1222,7 @@ impl Ring {
         }
         true
     }
-    pub fn contains(&self, p: Point, atoms: &[Box<Atom>], bonds: &[Bond]) -> bool {
+    pub fn contains(&self, p: Point, atoms: &[Atom], bonds: &[Bond]) -> bool {
         // CoordGen✔️✔️: bool sketcherMinimizerRing::contains(const sketcherMinimizerPointF& p)
         // CoordGen✔️✔️: {
         // CoordGen✔️✔️:
@@ -1313,22 +1278,17 @@ impl Ring {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn real_atom_address_keys_survive_pointer_vector_growth_and_drive_consumers() {
-        // Deliberately assign handles to actual boxes in reverse address order
-        // before publishing any handle. This witnesses the key boundary without
-        // depending on a test process allocator's allocation order.
+    fn atom_indices_order_consumers_and_survive_storage_growth() {
+        // Atom identity and traversal use indices, including after the
+        // contiguous atom vector grows beyond its initial capacity.
         let mut g = Graph::default();
-        g.atoms = (0..4).map(|_| Box::new(Atom::default())).collect();
-        g.atoms
-            .sort_by_key(|a| std::cmp::Reverse(a.as_ref() as *const Atom as usize));
+        g.atoms = (0..4).map(|_| Atom::default()).collect();
         let c = g.add_component();
         for i in 0..4 {
             g.atoms[i].component = Some(c);
             g.components[c.0].atoms.push(AtomIndex(i));
         }
-        let keys: Vec<_> = (0..4)
-            .map(|i| atom_order_key(AtomIndex(i), &g.atoms))
-            .collect();
+        let keys: Vec<_> = (0..4).rev().map(AtomIndex).collect();
         let set: std::collections::BTreeSet<_> = keys.iter().copied().collect();
         let map: std::collections::BTreeMap<_, _> = keys
             .iter()
@@ -1336,24 +1296,29 @@ mod tests {
             .map(|k| (k, Point::default()))
             .collect();
         assert_eq!(
-            set.iter().map(|k| k.atom.0).collect::<Vec<_>>(),
-            vec![3, 2, 1, 0]
+            set.iter().map(|k| k.0).collect::<Vec<_>>(),
+            vec![0, 1, 2, 3]
         );
         assert_eq!(
-            map.keys().map(|k| k.atom.0).collect::<Vec<_>>(),
-            vec![3, 2, 1, 0]
+            map.keys().map(|k| k.0).collect::<Vec<_>>(),
+            vec![0, 1, 2, 3]
         );
-        g.atoms[0].neighbors = vec![AtomIndex(1), AtomIndex(2), AtomIndex(3)];
+        g.atoms[0].neighbors = vec![AtomIndex(3), AtomIndex(1), AtomIndex(2)];
         assert_eq!(
             super::super::atom::clockwise_ordered_neighbors(AtomIndex(0), &g.atoms),
-            vec![AtomIndex(3), AtomIndex(2), AtomIndex(1)]
+            vec![AtomIndex(1), AtomIndex(2), AtomIndex(3)]
         );
         for _ in 0..96 {
             g.add_atom(c);
         }
-        for (i, key) in keys.iter().enumerate() {
-            assert_eq!(*key, atom_order_key(AtomIndex(i), &g.atoms));
-        }
+        assert_eq!(
+            set.into_iter().collect::<Vec<_>>(),
+            (0..4).map(AtomIndex).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            g.atoms[0].neighbors,
+            vec![AtomIndex(3), AtomIndex(1), AtomIndex(2)]
+        );
     }
     use super::*;
 

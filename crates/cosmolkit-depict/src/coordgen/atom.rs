@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, VecDeque};
 pub(super) fn share_a_ring(
     a: AtomIndex,
     b: AtomIndex,
-    atoms: &[Box<Atom>],
+    atoms: &[Atom],
     rings: &RingArena,
 ) -> Option<RingIndex> {
     // CoordGen✔️✔️: sketcherMinimizerRing*
@@ -70,7 +70,7 @@ pub(super) fn same_ring_three(
     a: AtomIndex,
     b: AtomIndex,
     c: AtomIndex,
-    atoms: &[Box<Atom>],
+    atoms: &[Atom],
     rings: &RingArena,
 ) -> Option<RingIndex> {
     // CoordGen✔️✔️: sketcherMinimizerRing*
@@ -231,7 +231,7 @@ impl Atom {
     }
 }
 
-pub(super) fn clockwise_ordered_neighbors(a: AtomIndex, atoms: &[Box<Atom>]) -> Vec<AtomIndex> {
+pub(super) fn clockwise_ordered_neighbors(a: AtomIndex, atoms: &[Atom]) -> Vec<AtomIndex> {
     // CoordGen❗✔️: vector<sketcherMinimizerAtom*>
     // CoordGen❗✔️: sketcherMinimizerAtom::clockwiseOrderedNeighbors() const
     // CoordGen❗✔️: {
@@ -256,7 +256,7 @@ pub(super) fn clockwise_ordered_neighbors(a: AtomIndex, atoms: &[Box<Atom>]) -> 
     // CoordGen❗✔️:     return orderedNeighs;
     // CoordGen❗✔️: }
     // Behavior: source signed-angle sanitization and pair sorting. Same-angle
-    // ties compare the real stable Atom addresses, not handles. Cost: same O(d log d) buffers.
+    // ties intentionally compare stable atom indices. Cost: same O(d log d) buffers.
     let atom = &atoms[a.0];
     let mut ranked = Vec::with_capacity(atom.neighbors.len());
     for &n in &atom.neighbors {
@@ -273,18 +273,14 @@ pub(super) fn clockwise_ordered_neighbors(a: AtomIndex, atoms: &[Box<Atom>]) -> 
         ranked.push((angle, n));
     }
     ranked.sort_unstable_by(|a, b| {
-        a.0.partial_cmp(&b.0).expect("NaN replaced").then_with(|| {
-            super::graph::atom_address(a.1, atoms).cmp(&super::graph::atom_address(b.1, atoms))
-        })
+        a.0.partial_cmp(&b.0)
+            .expect("NaN replaced")
+            .then_with(|| a.1.cmp(&b.1))
     });
     ranked.into_iter().map(|(_, a)| a).collect()
 }
 
-pub(super) fn single_addition_vector(
-    a: AtomIndex,
-    atoms: &[Box<Atom>],
-    rings: &RingArena,
-) -> Point {
+pub(super) fn single_addition_vector(a: AtomIndex, atoms: &[Atom], rings: &RingArena) -> Point {
     // CoordGen✔️✔️: sketcherMinimizerPointF sketcherMinimizerAtom::getSingleAdditionVector() const
     // CoordGen✔️✔️: {
     // CoordGen✔️✔️:     sketcherMinimizerPointF out(0.f, 0.f);
@@ -324,7 +320,7 @@ pub(super) fn single_addition_vector(
     out
 }
 
-pub(super) fn addition_vector_of_group(group: &[AtomIndex], atoms: &[Box<Atom>]) -> Point {
+pub(super) fn addition_vector_of_group(group: &[AtomIndex], atoms: &[Atom]) -> Point {
     // CoordGen✔️✔️: sketcherMinimizerPointF sketcherMinimizerAtom::getSingleAdditionVector(
     // CoordGen✔️✔️:     const vector<sketcherMinimizerAtom*>& ats)
     // CoordGen✔️✔️: {
@@ -447,12 +443,7 @@ pub(super) fn is_metal(n: u32) -> bool {
     matches!(n,3..=4|11..=12|19..=20|37..=38|55..=56|87..=88|21..=30|39..=48|72..=80|104..=112|57..=71|89..=103|13|31|49|81|32|50|82|51|83|84)
 }
 
-pub(super) fn mirror_coordinates(
-    a: AtomIndex,
-    b: BondIndex,
-    atoms: &mut [Box<Atom>],
-    bonds: &[Bond],
-) {
+pub(super) fn mirror_coordinates(a: AtomIndex, b: BondIndex, atoms: &mut [Atom], bonds: &[Bond]) {
     // CoordGen✔️✔️: void sketcherMinimizerAtom::mirrorCoordinates(sketcherMinimizerAtom* at,
     // CoordGen✔️✔️:                                               const sketcherMinimizerBond* bond)
     // CoordGen✔️✔️: {
@@ -470,11 +461,7 @@ pub(super) fn mirror_coordinates(
     atoms[a.0].set_coordinates(p);
 }
 
-pub(super) fn submolecule(
-    a: AtomIndex,
-    excluded: AtomIndex,
-    atoms: &[Box<Atom>],
-) -> Vec<AtomIndex> {
+pub(super) fn submolecule(a: AtomIndex, excluded: AtomIndex, atoms: &[Atom]) -> Vec<AtomIndex> {
     // CoordGen✔️✔️: vector<sketcherMinimizerAtom*>
     // CoordGen✔️✔️: sketcherMinimizerAtom::getSubmolecule(sketcherMinimizerAtom* excludedAtom)
     // CoordGen✔️✔️: {
@@ -628,10 +615,7 @@ impl Graph {
 
 // These two source functions use the same clockwise walk (with incremental
 // angle anchors, rather than the separately exported absolute-angle sort).
-fn ordered_for_stereo(
-    a: AtomIndex,
-    atoms: &[Box<Atom>],
-) -> (Vec<AtomIndex>, Vec<BondIndex>, Vec<f32>) {
+fn ordered_for_stereo(a: AtomIndex, atoms: &[Atom]) -> (Vec<AtomIndex>, Vec<BondIndex>, Vec<f32>) {
     let atom = &atoms[a.0];
     let mut neighbors = atom.neighbors.clone();
     let mut bonds = atom.bonds.clone();

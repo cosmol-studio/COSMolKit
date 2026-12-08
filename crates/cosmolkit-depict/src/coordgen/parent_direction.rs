@@ -30,16 +30,16 @@ pub(super) fn constrained(g: &Graph, f: FragmentIndex, position: Point, angle: f
     // CoordGen❗✔️:         roundToTwoDecimalDigits(RMSD(templates, flippedCoordinates));
     // CoordGen❗✔️:     return (scoreFlipped < scorePlain);
     // CoordGen❗✔️: }
-    // Behavior/cost: same f32 trig, coordinate transforms and rounded RMSD comparison; actual stable Atom address-map traversal, same buffers and linear work.
+    // Behavior/cost: same f32 trig, coordinate transforms and rounded RMSD comparison; stable atom-index map traversal (intentional CK difference), same buffers and linear work.
     let mut templates = Vec::new();
     let mut plain = Vec::new();
     let mut flipped = Vec::new();
     let sine = angle.sin();
     let cosine = angle.cos();
-    // Source coordinate map and this map both iterate actual Atom addresses;
-    // preserve that order in the observable RMSD accumulation.
+    // CK intentionally uses stable atom-index order for the coordinate map
+    // and therefore for the RMSD accumulation.
     for (key, &p) in &g.fragments[f].coordinates {
-        let a = key.atom;
+        let a = *key;
         if g.atoms[a.0].constrained {
             let mut p_plain = p;
             let mut p_flipped = Point::new(p.x, -p.y);
@@ -294,14 +294,8 @@ pub(super) fn score_directions(
         if g.atoms[bond.start.0].fragment != Some(f) {
             continue;
         }
-        let start = *g.fragments[f]
-            .coordinates
-            .entry(crate::coordgen::graph::atom_order_key(bond.start, &g.atoms))
-            .or_default();
-        let end = *g.fragments[f]
-            .coordinates
-            .entry(crate::coordgen::graph::atom_order_key(bond.end, &g.atoms))
-            .or_default();
+        let start = *g.fragments[f].coordinates.entry(bond.start).or_default();
+        let end = *g.fragments[f].coordinates.entry(bond.end).or_default();
         let mut plain = (start + end) * 0.5 - Point::new(-BOND_LENGTH * 0.5, 0.0);
         plain.normalize();
         let mut flipped = Point::new(plain.x, -plain.y);
@@ -383,7 +377,7 @@ pub(super) fn align(g: &mut Graph, f: FragmentIndex, position: Point, angle: f32
     // CoordGen✔️✔️:         }
     // CoordGen✔️✔️:     }
     // CoordGen✔️✔️: }
-    // Behavior/cost: same constrained branch, raw coordinate y negation and wedge toggles including repeated shared-bond toggles; constrained map uses actual Atom addresses.
+    // Behavior/cost: same constrained branch, raw coordinate y negation and wedge toggles including repeated shared-bond toggles; constrained map uses stable atom indices (intentional CK difference).
     if g.fragments[f].fixed {
         return;
     }
@@ -471,10 +465,7 @@ pub(super) fn assign_longest_chain(g: &mut Graph, f: FragmentIndex) {
             .bond_to_parent
             .expect("source fragment parent bond");
         let a = g.bonds[b.0].end;
-        from_parent = *g.fragments[parent]
-            .coordinates
-            .entry(crate::coordgen::graph::atom_order_key(a, &g.atoms))
-            .or_default();
+        from_parent = *g.fragments[parent].coordinates.entry(a).or_default();
     }
     g.fragments[f].longest_chain = longest + from_parent.length();
 }
@@ -493,18 +484,12 @@ mod tests {
         g.update_component(c);
         g.add_atom_to_fragment(f, a);
         g.fragments[f].constrained = true;
-        g.fragments[f].coordinates.insert(
-            crate::coordgen::graph::atom_order_key(a, &g.atoms),
-            Point::new(1.0, 1.0),
-        );
+        g.fragments[f].coordinates.insert(a, Point::new(1.0, 1.0));
         g.atoms[a.0].constrained = true;
         g.atoms[a.0].template_coordinates = Point::new(1.0, -1.0);
         g.atoms[a.0].has_stereochemistry_set = true;
         align(&mut g, f, Point::new(0.0, 0.0), 0.0);
-        assert_eq!(
-            g.fragments[f].coordinates[&crate::coordgen::graph::atom_order_key(a, &g.atoms)],
-            Point::new(1.0, -1.0)
-        );
+        assert_eq!(g.fragments[f].coordinates[&a], Point::new(1.0, -1.0));
         assert!(g.bonds[bond.0].is_wedge);
     }
 }

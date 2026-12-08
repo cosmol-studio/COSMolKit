@@ -83,18 +83,17 @@ pub(super) fn maybe_flip_peptides(g: &Graph, atoms: &[AtomIndex], score_x: &mut 
     // CoordGen❗✔️:         }
     // CoordGen❗✔️:     }
     // CoordGen❗✔️: }
-    // Behavior/cost: same source last matching neighbors and fixed score contributions; alpha set uses actual stable Atom address traversal, same membership/neighbor costs.
+    // Behavior/cost: same source last matching neighbors and fixed score contributions; alpha set uses stable atom-index traversal (intentional CK difference), same membership/neighbor costs.
     let cheto = cheto_cs(g, atoms);
     let amino = amino_ns(g, atoms);
     let alpha = alpha_cs(g, atoms, &cheto, &amino);
-    for key in alpha {
-        let a = key.atom;
+    for a in alpha {
         let mut amino_n = None;
         let mut cheto_c = None;
         for &neighbor in &g.atoms[a.0].neighbors {
-            if amino.contains(&super::graph::atom_order_key(neighbor, &g.atoms)) {
+            if amino.contains(&neighbor) {
                 amino_n = Some(neighbor);
-            } else if cheto.contains(&super::graph::atom_order_key(neighbor, &g.atoms)) {
+            } else if cheto.contains(&neighbor) {
                 cheto_c = Some(neighbor);
             }
         }
@@ -136,18 +135,17 @@ pub(super) fn add_peptide_rotation(g: &Graph, angles: &mut Vec<(f32, f32)>, atom
     // CoordGen❗✔️:         }
     // CoordGen❗✔️:     }
     // CoordGen❗✔️: }
-    // Behavior/cost: same source last neighbors, .cpp float atan2 and weight1000; alpha set uses actual Atom address traversal, same list insertion cost.
+    // Behavior/cost: same source last neighbors, .cpp float atan2 and weight1000; alpha set uses stable atom-index traversal (intentional CK difference), same list insertion cost.
     let cheto = cheto_cs(g, atoms);
     let amino = amino_ns(g, atoms);
     let alpha = alpha_cs(g, atoms, &cheto, &amino);
-    for key in alpha {
-        let a = key.atom;
+    for a in alpha {
         let mut amino_n = None;
         let mut cheto_c = None;
         for &neighbor in &g.atoms[a.0].neighbors {
-            if amino.contains(&super::graph::atom_order_key(neighbor, &g.atoms)) {
+            if amino.contains(&neighbor) {
                 amino_n = Some(neighbor);
-            } else if cheto.contains(&super::graph::atom_order_key(neighbor, &g.atoms)) {
+            } else if cheto.contains(&neighbor) {
                 cheto_c = Some(neighbor);
             }
         }
@@ -358,7 +356,7 @@ pub(super) fn best_rotation(g: &mut Graph, components: &[ComponentIndex]) {
     // CoordGen❗✔️:         }
     // CoordGen❗✔️:     }
     // CoordGen❗✔️: }
-    // Behavior/cost: same source candidate order and duplicate neighbor-j carbon bonus, rounded angle insertion, six bond directions, ring scores and first weight tie. Unused local fusion-vector copies omitted; peptide traversal uses actual Atom addresses.
+    // Behavior/cost: same source candidate order and duplicate neighbor-j carbon bonus, rounded angle insertion, six bond directions, ring scores and first weight tie. Unused local fusion-vector copies omitted; peptide traversal uses stable atom indices (intentional CK difference).
     for &c in components {
         let m = &g.components[c.0];
         let mut angles = Vec::new();
@@ -671,7 +669,7 @@ pub(super) fn maybe_flip(g: &mut Graph, components: &[ComponentIndex]) {
     // CoordGen❗✔️:         }
     // CoordGen❗✔️:     }
     // CoordGen❗✔️: }
-    // Behavior/cost: same source score order, sentinel bbox with else-if (not corrected), raw reflection and constrained/fixed skips; peptide set uses actual Atom address traversal; same linear scans.
+    // Behavior/cost: same source score order, sentinel bbox with else-if (not corrected), raw reflection and constrained/fixed skips; peptide set uses stable atom-index traversal (intentional CK difference); same linear scans.
     for &c in components {
         let m = &g.components[c.0];
         if m.has_fixed_fragments {

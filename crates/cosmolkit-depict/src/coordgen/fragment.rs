@@ -1,7 +1,6 @@
 //! Fragment coordinate state and source degrees of freedom.
 use super::graph::{
-    Atom, AtomIndex, AtomOrderKey, Bond, BondIndex, ComponentIndex, DofIndex, FragmentIndex, Graph,
-    RingIndex, atom_order_key,
+    Atom, AtomIndex, Bond, BondIndex, ComponentIndex, DofIndex, FragmentIndex, Graph, RingIndex,
 };
 use super::maths::{BOND_LENGTH, Point, mirror_point};
 use std::collections::BTreeMap;
@@ -16,7 +15,7 @@ pub(super) struct Fragment {
     pub dofs_for_atom: BTreeMap<AtomIndex, Vec<DofIndex>>,
     pub inter_fragment_bonds: Vec<BondIndex>,
     pub children: Vec<FragmentIndex>,
-    pub coordinates: BTreeMap<AtomOrderKey, Point>,
+    pub coordinates: BTreeMap<AtomIndex, Point>,
     pub parent_start_coordinates: Point,
     pub parent_end_coordinates: Point,
     pub fixed: bool,
@@ -71,7 +70,7 @@ impl Fragment {
             parent: None,
         }
     }
-    pub fn total_weight(&self, atoms: &[Box<Atom>]) -> u32 {
+    pub fn total_weight(&self, atoms: &[Atom]) -> u32 {
         // CoordGen✔️✔️: unsigned int sketcherMinimizerFragment::totalWeight() const
         // CoordGen✔️✔️: {
         // CoordGen✔️✔️:     int n = 0;
@@ -110,7 +109,7 @@ impl Fragment {
         }
         n
     }
-    pub fn count_heavy_atoms(&self, atoms: &[Box<Atom>]) -> u32 {
+    pub fn count_heavy_atoms(&self, atoms: &[Atom]) -> u32 {
         // CoordGen✔️✔️: unsigned int sketcherMinimizerFragment::countHeavyAtoms() const
         // CoordGen✔️✔️: {
         // CoordGen✔️✔️:     int n = 0;
@@ -131,7 +130,7 @@ impl Fragment {
         }
         n
     }
-    pub fn count_constrained_atoms(&self, atoms: &[Box<Atom>]) -> u32 {
+    pub fn count_constrained_atoms(&self, atoms: &[Atom]) -> u32 {
         // CoordGen✔️✔️: unsigned int sketcherMinimizerFragment::countConstrainedAtoms() const
         // CoordGen✔️✔️: {
         // CoordGen✔️✔️:     int n = 0;
@@ -151,7 +150,7 @@ impl Fragment {
         }
         n
     }
-    pub fn count_fixed_atoms(&self, atoms: &[Box<Atom>]) -> u32 {
+    pub fn count_fixed_atoms(&self, atoms: &[Atom]) -> u32 {
         // CoordGen✔️✔️: unsigned int sketcherMinimizerFragment::countFixedAtoms() const
         // CoordGen✔️✔️: {
         // CoordGen✔️✔️:     int n = 0;
@@ -780,8 +779,7 @@ impl Graph {
         // CoordGen❗✔️:     }
         // CoordGen❗✔️: }
         // Behavior: exact variant-specific arithmetic/setter versus raw writes.
-        // Source map traversal uses actual stable Atom address keys; typed
-        // handles are only payload for accesses, never comparison keys.
+        // CK intentionally traverses the source map in stable atom-index order.
         // Cost: source coordinate/atom scans, no per-application graph copy.
         let dof = &self.dofs[d];
         if dof.current == 0 {
@@ -791,7 +789,7 @@ impl Graph {
         match dof.kind {
             DofKind::FlipFragment => {
                 for key in self.fragments[dof.fragment].coordinates.keys() {
-                    let a = key.atom;
+                    let a = *key;
                     self.atoms[a.0].coordinates.y = -self.atoms[a.0].coordinates.y;
                 }
             }
@@ -801,7 +799,7 @@ impl Graph {
                     scale = 1.0 / scale;
                 }
                 for key in self.fragments[dof.fragment].coordinates.keys() {
-                    let a = key.atom;
+                    let a = *key;
                     let p = self.atoms[a.0].coordinates * scale;
                     self.atoms[a.0].set_coordinates(p);
                 }
@@ -820,7 +818,7 @@ impl Graph {
                 }
                 let move_by = BOND_LENGTH * (scale - 1.0);
                 for key in self.fragments[dof.fragment].coordinates.keys() {
-                    let a = key.atom;
+                    let a = *key;
                     self.atoms[a.0].coordinates.x += move_by;
                 }
             }
@@ -832,7 +830,7 @@ impl Graph {
                 let sine = (angle as f64).sin() as f32;
                 let cosine = (angle as f64).cos() as f32;
                 for key in self.fragments[dof.fragment].coordinates.keys() {
-                    let a = key.atom;
+                    let a = *key;
                     let origin = Point::new(-BOND_LENGTH, 0.0);
                     let mut coords = self.atoms[a.0].coordinates - origin;
                     coords.rotate(sine, cosine);
@@ -954,9 +952,7 @@ impl Graph {
         for &a in &fragment.atoms {
             let mut c = self.atoms[a.0].coordinates - origin;
             c.rotate(sine, cosine);
-            fragment
-                .coordinates
-                .insert(atom_order_key(a, &self.atoms), c);
+            fragment.coordinates.insert(a, c);
         }
         // Split borrows after finishing parent mutations; no vector/graph clone.
         for i in 0..self.fragments[f].children.len() {
@@ -967,9 +963,7 @@ impl Graph {
             let a = self.bonds[b.0].end;
             let mut c = self.atoms[a.0].coordinates - origin;
             c.rotate(sine, cosine);
-            self.fragments[f]
-                .coordinates
-                .insert(atom_order_key(a, &self.atoms), c);
+            self.fragments[f].coordinates.insert(a, c);
         }
     }
     pub fn set_fragment_coordinates(&mut self, f: FragmentIndex, position: Point, angle: f32) {
@@ -993,7 +987,7 @@ impl Graph {
         // CoordGen❗✔️:     }
         // CoordGen❗✔️: }
         // Behavior: source reset/apply-in-source-DOF-order/rotate/translate;
-        // map iteration now uses actual stable Atom addresses as source keys.
+        // map iteration intentionally uses stable atom indices instead of source addresses.
         // Cost: same map passes, DOF applications and constant temporary points.
         let sine = (angle as f64).sin() as f32;
         let cosine = (angle as f64).cos() as f32;
@@ -1002,7 +996,7 @@ impl Graph {
             self.fragments[f].atoms.len() + self.fragments[f].children.len()
         );
         for (key, &p) in &self.fragments[f].coordinates {
-            let a = key.atom;
+            let a = *key;
             self.atoms[a.0].set_coordinates(p);
         }
         for i in 0..self.fragments[f].dofs.len() {
@@ -1010,7 +1004,7 @@ impl Graph {
             self.apply_dof(d);
         }
         for key in self.fragments[f].coordinates.keys() {
-            let a = key.atom;
+            let a = *key;
             let mut p = self.atoms[a.0].coordinates;
             p.rotate(sine, cosine);
             self.atoms[a.0].set_coordinates(p + position);
@@ -1219,14 +1213,8 @@ mod tests {
         assert_eq!(g.fragments[f].count_heavy_atoms(&g.atoms), 1);
         assert_eq!(g.fragments[f].total_weight(&g.atoms), 10);
         g.store_fragment_coordinates(f);
-        assert_eq!(
-            g.fragments[f].coordinates[&atom_order_key(a, &g.atoms)],
-            Point::default()
-        );
-        assert_eq!(
-            g.fragments[f].coordinates[&atom_order_key(b, &g.atoms)],
-            Point::new(50.0, 0.0)
-        );
+        assert_eq!(g.fragments[f].coordinates[&a], Point::default());
+        assert_eq!(g.fragments[f].coordinates[&b], Point::new(50.0, 0.0));
         g.set_fragment_coordinates(f, Point::new(10.0, 20.0), 0.0);
         assert_eq!(g.atoms[a.0].coordinates, Point::new(10.0, 20.0));
         assert_eq!(g.atoms[b.0].coordinates, Point::new(60.0, 20.0));
