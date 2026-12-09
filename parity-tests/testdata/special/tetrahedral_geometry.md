@@ -13,3 +13,10 @@ The regular prepare command generates references using the runner's current pin.
 The predicate and scalar/batch coverage restore commit `24cfdb1`'s
 `tetrahedral_stereo_ordered_ligands_match_rdkit_etkdg_positive_volume`.
 See the runner README for the shared prepare/compare workflow.
+
+Four explicit-hydrogen ring inputs cover GEOM810 case 006 and reduced examples
+of the same ordered-ligand defect, including the opposite enantiomer. Their
+`add_hs` option calls the native AddHs operation on both sides before embedding;
+the original 30 inputs keep their existing preparation. The current matrix has
+34 inputs. Seed-42 RDKit coordinates remain the independent orientation witness;
+no reference orientation comes from CK or from FindPotentialStereo descriptors.

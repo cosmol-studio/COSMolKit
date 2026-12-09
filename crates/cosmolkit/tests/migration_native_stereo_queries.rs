@@ -114,3 +114,34 @@ fn native_perception_and_modern_chiral_centers_retain_read_only_receivers() {
     assert!(Molecule::new().tetrahedral_stereo(true).unwrap().is_empty());
     Molecule::new().perceive_stereochemistry().unwrap();
 }
+
+#[cfg(feature = "cap-hydrogens")]
+#[test]
+fn tetrahedral_ligands_keep_incident_orientation_after_explicit_hydrogens() {
+    // Reduced GEOM810 case 006: explicit-H ring refinement can return Tet_CCW
+    // for a CW atom without changing controllingAtoms. Native RDKit 2026.09.3
+    // does the same; ordered ligands must follow the atom tag and bond order.
+    for (smiles, expected) in [
+        ("C[C@H]1CCCC[C@@H]1O", [[0, 2, 11, 6], [1, 5, 7, 20]]),
+        ("C[C@@H]1CCCC[C@H]1O", [[0, 2, 6, 11], [1, 5, 20, 7]]),
+    ] {
+        let molecule = Molecule::from_smiles(smiles)
+            .unwrap()
+            .with_hydrogens()
+            .unwrap();
+        let actual = molecule.tetrahedral_stereo(false).unwrap();
+        assert_eq!(
+            actual
+                .iter()
+                .map(|row| row.center.index())
+                .collect::<Vec<_>>(),
+            [1, 6]
+        );
+        for (row, expected) in actual.iter().zip(expected) {
+            assert_eq!(
+                row.ligands.unwrap(),
+                expected.map(|id| LigandRef::Atom(AtomId::new(id)))
+            );
+        }
+    }
+}

@@ -28,6 +28,12 @@ Python returns `list[tuple[int, list[int | None] | None]]`:
 `F[C@H](Cl)Br`, these are `F=0, C=1, Cl=2, Br=3`, so
 `(1, [0, 2, 3, None])` means center C with ordered positions F, Cl, Br, H.
 
+Direction comes from the stored CW/CCW atom tag and its incident-bond neighbor
+order. Potential-stereo perception selects eligible centers; its descriptor is
+not used to orient the returned ligands because refinement can express that
+descriptor relative to topology ranks. Canonicalization uses only even
+permutations, preserving the original configuration.
+
 The fourth position is the reference ligand. For matching nondegenerate 3D
 geometry, when the first three positions have atom coordinates, the order
 encodes positive orientation:

@@ -63,9 +63,13 @@ fn observe(input: &str, expected: &[u8]) -> Result<Value> {
         .collect::<Result<Vec<_>>>()?;
     let row: serde_json::Value = serde_json::from_str(input)?;
     let smiles = row["smiles"].as_str().ok_or("missing smiles")?;
-    let mol = Molecule::from_smiles(smiles)?;
+    let mut mol = Molecule::from_smiles(smiles)?;
+    let mut batch = MoleculeBatch::from_smiles_list(&[smiles.to_owned(), smiles.to_owned()])?;
+    if row["add_hs"].as_bool().unwrap_or(false) {
+        mol = mol.with_hydrogens()?;
+        batch = batch.with_hydrogens()?;
+    }
     let scalar = verify(&mol, &positions)?;
-    let batch = MoleculeBatch::from_smiles_list(&[smiles.to_owned(), smiles.to_owned()])?;
     let mut batch_value = None;
     for record in batch.iter() {
         let BatchRecord::Molecule(mol) = record else {

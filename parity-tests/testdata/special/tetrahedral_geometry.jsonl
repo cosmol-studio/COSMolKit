@@ -28,3 +28,7 @@
 {"case_id":"historical_29","smiles":"O=C(NC[C@]12C[C@H]3C[C@H](C[C@H](C3)C1)C2)[C@@H]1C[C@H]2c3ccccc3[C@@H]1c1ccccc12","seed":42}
 {"case_id":"historical_30","smiles":"COc1ccc(/C=c2\\sc3n(c2=O)N[C@@]2(c4ccccc4)N(C)C(=O)N(C)[C@]2(c2ccccc2)N=3)cc1","seed":42}
 {"case_id":"historical_31","smiles":"[#6]-[#8]-[#6]-1-[#6](-[#8])-[#6]-[#6]C2([#6]-[#8]2)[#6]-1[C@@]1([#6])[#8]-[#6]1-[#6]\\[#6]=[#6](\\[#6])-[#6]","seed":42}
+{"case_id":"explicit_h_ring_cw","smiles":"C[C@H]1CCCC[C@@H]1O","seed":42,"add_hs":true}
+{"case_id":"explicit_h_ring_ccw","smiles":"C[C@@H]1CCCC[C@H]1O","seed":42,"add_hs":true}
+{"case_id":"explicit_h_amino_ring","smiles":"N[C@H]1CCCC[C@@H]1C(=O)O","seed":42,"add_hs":true}
+{"case_id":"geom810_006_explicit_h","smiles":"O=C(O)Cc1ccc(NC(=O)[C@H]2CCCC[C@@H]2C(=O)O)cc1","seed":42,"add_hs":true}

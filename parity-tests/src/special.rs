@@ -648,7 +648,7 @@ mod tests {
     fn special_inputs_are_self_contained_and_have_complete_censuses() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         for (task, count) in [
-            ("tetrahedral_geometry", 30),
+            ("tetrahedral_geometry", 34),
             ("structure_tags", 77),
             ("forcefield_optimizers", 24),
             ("molalign_focused", 8),

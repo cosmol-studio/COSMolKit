@@ -512,6 +512,8 @@ def observe(task: str, text: str) -> ReferenceValue:
         mol = Chem.MolFromSmiles(row["smiles"])
         if mol is None:
             raise ValueError("geometry input rejected")
+        if row.get("add_hs", False):
+            mol = Chem.AddHs(mol)
         centers = [a.GetIdx() for a in mol.GetAtoms() if a.GetChiralTag() in
                    (Chem.ChiralType.CHI_TETRAHEDRAL_CW, Chem.ChiralType.CHI_TETRAHEDRAL_CCW)]
         params = AllChem.ETKDGv3()

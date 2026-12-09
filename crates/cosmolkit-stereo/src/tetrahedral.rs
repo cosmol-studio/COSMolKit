@@ -7,7 +7,7 @@ use cosmolkit_core::{RingInfo, ValenceAssignment};
 use cosmolkit_model::{
     AtomId, BondId, LigandRef, TetrahedralStereo, TopologyBlock, TopologyValidationError,
 };
-use cosmolkit_types::BondOrder;
+use cosmolkit_types::{BondOrder, ChiralTag};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum StereoReadError {
@@ -55,20 +55,23 @@ pub fn tetrahedral_stereo(
     // _chiralPermutation after residue chirality cleanup). Treat that result
     // as undetermined here without altering the source perception or topology.
     for info in perception.stereo {
-        let determined = info.specified == PotentialStereoSpecified::Specified
-            && matches!(
-                info.descriptor,
-                PotentialStereoDescriptor::TetrahedralClockwise
-                    | PotentialStereoDescriptor::TetrahedralCounterclockwise
-            );
-        if info.stereo_type != PotentialStereoType::AtomTetrahedral
-            || (!include_unassigned && !determined)
-        {
+        if info.stereo_type != PotentialStereoType::AtomTetrahedral {
             continue;
         }
         let PotentialStereoCenter::Atom(center) = info.centered_on else {
             unreachable!("tetrahedral perception uses atom identifiers");
         };
+        let tag = topology.atoms[center.index()].chiral_tag();
+        let determined = info.specified == PotentialStereoSpecified::Specified
+            && matches!(
+                info.descriptor,
+                PotentialStereoDescriptor::TetrahedralClockwise
+                    | PotentialStereoDescriptor::TetrahedralCounterclockwise
+            )
+            && matches!(tag, ChiralTag::TetrahedralCw | ChiralTag::TetrahedralCcw);
+        if !include_unassigned && !determined {
+            continue;
+        }
         if !determined {
             result.push(TetrahedralStereo {
                 center,
@@ -76,17 +79,24 @@ pub fn tetrahedral_stereo(
             });
             continue;
         }
-        // FindStereo.cpp::getStereoInfo already folds neighbor-order parity
-        // into Tet_CW/Tet_CCW relative to the sorted controlling atoms.
-        // RDKit✔️✔️:   std::sort(sinfo.controllingAtoms.begin(), sinfo.controllingAtoms.end());
-        // The source permits P/As with two atom neighbors plus H and a lone
-        // pair, and pyramidal N/P/As/S/Se with three occupied positions.
-        // Eligibility is decided only by the perception owner, never here.
+        // RDKit FindStereo.cpp::getStereoInfo(const Atom *):
+        // RDKit✔️✔️:   for (const auto &nbri : boost::make_iterator_range(mol.getAtomBonds(atom))) {
+        // RDKit✔️✔️:     sinfo.controllingAtoms.push_back(bnd->getOtherAtomIdx(atom->getIdx()));
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   std::vector<unsigned> origNbrOrder = sinfo.controllingAtoms;
+        // RDKit✔️✔️:     Atom::ChiralType stereo = atom->getChiralTag();
+        // The stored CW/CCW tag is relative to this incident-neighbor order.
+        // updateAtoms may rank-normalize the public perception descriptor
+        // without reordering controllingAtoms; use perception only for center
+        // eligibility, never to orient a separate ligand sequence. The existing
+        // even-permutation canonicalization normalizes our value convention.
+        // Cost: one degree-bounded neighbor pass, no graph copy or CIP ranking.
+        let neighbors = topology.adjacency.neighbors_of(center.index());
         let hydrogens = cosmolkit_core::total_hydrogen_count_from_validated(
             topology, &*valence, center, false,
         )? as usize;
-        let occupied = info.controlling_atoms.len() + hydrogens;
-        if !(3..=4).contains(&occupied) || info.controlling_atoms.iter().any(Option::is_none) {
+        let occupied = neighbors.len() + hydrogens;
+        if !(3..=4).contains(&occupied) {
             return Err(cosmolkit_core::PotentialStereoError::InvalidAtomDegree {
                 atom: center,
                 degree: occupied,
@@ -94,16 +104,16 @@ pub fn tetrahedral_stereo(
             .into());
         }
         let mut ligands = [LigandRef::LonePair; 4];
-        for (slot, neighbor) in ligands.iter_mut().zip(&info.controlling_atoms) {
-            *slot = LigandRef::Atom(neighbor.expect("checked controlling atom"));
+        for (slot, neighbor) in ligands.iter_mut().zip(neighbors) {
+            *slot = LigandRef::Atom(AtomId::new(neighbor.atom_index));
         }
-        for slot in &mut ligands[info.controlling_atoms.len()..occupied] {
+        for slot in &mut ligands[neighbors.len()..occupied] {
             *slot = LigandRef::ImplicitHydrogen;
         }
-        match info.descriptor {
-            PotentialStereoDescriptor::TetrahedralClockwise => ligands.swap(0, 1),
-            PotentialStereoDescriptor::TetrahedralCounterclockwise => {}
-            _ => unreachable!("determined tetrahedral configuration has a CW/CCW descriptor"),
+        match tag {
+            ChiralTag::TetrahedralCw => ligands.swap(0, 1),
+            ChiralTag::TetrahedralCcw => {}
+            _ => unreachable!("determined tetrahedral configuration has a CW/CCW tag"),
         }
         result.push(TetrahedralStereo {
             center,
