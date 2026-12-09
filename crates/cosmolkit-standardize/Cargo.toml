@@ -12,10 +12,10 @@ readme = "../cosmolkit/README.md"
 documentation = "https://docs.rs/cosmolkit"
 
 [dependencies]
-cosmolkit-macros = { version = "0.6.5", path = "../cosmolkit-macros" }
-cosmolkit-core = { version = "0.6.5", path = "../cosmolkit-core" }
-cosmolkit-model = { version = "0.6.5", path = "../cosmolkit-model" }
-cosmolkit-smiles = { version = "0.6.5", path = "../cosmolkit-smiles" }
-cosmolkit-search = { version = "0.6.5", path = "../cosmolkit-search", default-features = false }
-cosmolkit-types = { version = "0.6.5", path = "../cosmolkit-types" }
+cosmolkit-macros = { version = "0.6.6-rc.1", path = "../cosmolkit-macros" }
+cosmolkit-core = { version = "0.6.6-rc.1", path = "../cosmolkit-core" }
+cosmolkit-model = { version = "0.6.6-rc.1", path = "../cosmolkit-model" }
+cosmolkit-smiles = { version = "0.6.6-rc.1", path = "../cosmolkit-smiles" }
+cosmolkit-search = { version = "0.6.6-rc.1", path = "../cosmolkit-search", default-features = false }
+cosmolkit-types = { version = "0.6.6-rc.1", path = "../cosmolkit-types" }
 thiserror = "2"
