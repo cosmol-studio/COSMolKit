@@ -399,10 +399,10 @@ fn cause(inner: &ck::OperationError) -> Option<OperationCause> {
         | ck::OperationError::IncompleteCommit { .. }
         | ck::OperationError::MappingContract { .. }
         | ck::OperationError::InvalidTopologyMapping { .. }
-        | ck::OperationError::AutoRemapContract { .. }
+
         | ck::OperationError::OperationContract { .. }
         | ck::OperationError::SemanticPreconditionContract { .. }
-        | ck::OperationError::CoordinateAppendRequiresValues { .. }
+
         | ck::OperationError::DerivedEffectContract { .. }
         | ck::OperationError::DerivedPreservationMismatch { .. }
         | ck::OperationError::CipStateContract { .. }
@@ -465,9 +465,8 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
     EmptyFragments => ck::OperationError::EmptyFragments, UnsupportedFeature => ck::OperationError::UnsupportedFeature { .. }, Unsupported => ck::OperationError::Unsupported { .. },
     OutputMismatch => ck::OperationError::OutputMismatch { .. }, AccessDenied => ck::OperationError::AccessDenied { .. }, BlockCheckedOut => ck::OperationError::BlockCheckedOut { .. },
     BlockNotCheckedOut => ck::OperationError::BlockNotCheckedOut { .. }, IncompleteCommit => ck::OperationError::IncompleteCommit { .. }, MappingContract => ck::OperationError::MappingContract { .. },
-    InvalidTopologyMapping => ck::OperationError::InvalidTopologyMapping { .. }, AutoRemapContract => ck::OperationError::AutoRemapContract { .. }, OperationContract => ck::OperationError::OperationContract { .. },
-    SemanticPreconditionContract => ck::OperationError::SemanticPreconditionContract { .. }, CoordinateAppendRequiresValues => ck::OperationError::CoordinateAppendRequiresValues { .. },
-    DerivedEffectContract => ck::OperationError::DerivedEffectContract { .. }, DerivedPreservationMismatch => ck::OperationError::DerivedPreservationMismatch { .. }, CipStateContract => ck::OperationError::CipStateContract { .. },
+    InvalidTopologyMapping => ck::OperationError::InvalidTopologyMapping { .. }, OperationContract => ck::OperationError::OperationContract { .. },
+    SemanticPreconditionContract => ck::OperationError::SemanticPreconditionContract { .. }, DerivedEffectContract => ck::OperationError::DerivedEffectContract { .. }, DerivedPreservationMismatch => ck::OperationError::DerivedPreservationMismatch { .. }, CipStateContract => ck::OperationError::CipStateContract { .. },
     InvalidTopology => ck::OperationError::InvalidTopology(_), InvalidTopologyEdit => ck::OperationError::InvalidTopologyEdit(_), InvalidCoordinates => ck::OperationError::InvalidCoordinates(_),
     InvalidProperty => ck::OperationError::InvalidProperty(_), AtomProperty => ck::OperationError::AtomProperty(_), BondProperty => ck::OperationError::BondProperty(_), #[cfg(any(
         feature = "cap-inchi",
@@ -578,17 +577,17 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
         ck::OperationError::UnsupportedFeature { operation, .. } => Some(JsValue::from(MoleculeOpSpec(operation)).unchecked_into()),
         ck::OperationError::Unsupported { operation } | ck::OperationError::OutputMismatch { operation, .. } | ck::OperationError::AccessDenied { operation, .. }
         | ck::OperationError::BlockCheckedOut { operation, .. } | ck::OperationError::BlockNotCheckedOut { operation, .. } | ck::OperationError::IncompleteCommit { operation, .. }
-        | ck::OperationError::MappingContract { operation, .. } | ck::OperationError::InvalidTopologyMapping { operation, .. } | ck::OperationError::AutoRemapContract { operation, .. }
-        | ck::OperationError::OperationContract { operation, .. } | ck::OperationError::SemanticPreconditionContract { operation, .. } | ck::OperationError::CoordinateAppendRequiresValues { operation }
+        | ck::OperationError::MappingContract { operation, .. } | ck::OperationError::InvalidTopologyMapping { operation, .. }
+        | ck::OperationError::OperationContract { operation, .. } | ck::OperationError::SemanticPreconditionContract { operation, .. }
         | ck::OperationError::DerivedEffectContract { operation, .. } | ck::OperationError::DerivedPreservationMismatch { operation, .. } | ck::OperationError::CipStateContract { operation, .. }
         | ck::OperationError::InvalidAlgorithmResult { operation, .. } | ck::OperationError::InvalidReconstructionOrigin { operation, .. } | ck::OperationError::Algorithm { operation, .. } => Some(JsValue::from_str(operation).unchecked_into()), _ => None,
     } }
     #[wasm_bindgen(getter)] pub fn block(&self) -> Option<String> { match *self.inner {
         ck::OperationError::AccessDenied { block, .. } | ck::OperationError::BlockCheckedOut { block, .. } | ck::OperationError::BlockNotCheckedOut { block, .. }
-        | ck::OperationError::IncompleteCommit { block, .. } | ck::OperationError::AutoRemapContract { block, .. } => Some(block.into()), _ => None,
+        | ck::OperationError::IncompleteCommit { block, .. }  => Some(block.into()), _ => None,
     } }
     #[wasm_bindgen(getter)] pub fn issue(&self) -> Option<String> { match *self.inner {
-        ck::OperationError::MappingContract { issue, .. } | ck::OperationError::AutoRemapContract { issue, .. } | ck::OperationError::OperationContract { issue, .. }
+        ck::OperationError::MappingContract { issue, .. }  | ck::OperationError::OperationContract { issue, .. }
         | ck::OperationError::SemanticPreconditionContract { issue, .. } | ck::OperationError::DerivedEffectContract { issue, .. } | ck::OperationError::CipStateContract { issue, .. } => Some(issue.into()), _ => None,
     } }
     #[wasm_bindgen(getter)] pub fn field(&self) -> Option<String> { match self.inner.as_ref() {

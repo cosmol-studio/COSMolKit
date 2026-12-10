@@ -66,25 +66,33 @@ pub(crate) fn apply_reaction_impl(
         )
     };
     let has_candidate = changes.change.is_some();
-    let mapping = if let Some((topology, mapping)) = changes.change {
-        // Stage the already owned detached graph; retain the original borrowed
-        // properties without an extra graph/property clone or commit authority.
-        parts.stage_topology_properties_cow(|_, properties, _| {
-            Ok(((), Some((Cow::Owned(topology), properties))))
+    if let Some((topology, mapping)) = changes.change {
+        // The owner already materialized source valence on this graph. Stage
+        // it before the scoped side-state edit so that edit does not clone and
+        // materialize the old topology only to replace it with this owned value.
+        parts.stage_topology_properties_cow(|_, original, _| {
+            Ok((
+                (),
+                Some((
+                    Cow::Owned(topology),
+                    changes.properties.map(Cow::Owned).unwrap_or(original),
+                )),
+            ))
         })?;
-        mapping
+        parts.edit_mapped_blocks(
+            |_, _, _| Ok((mapping, changes.coordinates)),
+            |_, coordinates, _, (mapping, coords)| {
+                if let Some(value) = coords {
+                    *coordinates = Cow::Owned(value);
+                }
+                Ok(mapping)
+            },
+        )?;
     } else {
-        cosmolkit_model::TopologyMapping::identity(rows.0, rows.1)
-    };
-    parts.record_topology_mapping(mapping)?;
-    parts.apply_runtime_remap()?;
-    if changes.clears_computed_properties {
-        let mut properties = parts.checkout_properties()?;
-        properties
-            .clear_computed_props()
-            .map_err(OperationError::InvalidProperty)?;
-        parts.install_properties(properties)?;
+        parts
+            .record_topology_mapping(cosmolkit_model::TopologyMapping::identity(rows.0, rows.1))?;
     }
+
     if has_candidate {
         parts.clear_cache(
             DerivedState::VALENCE
@@ -106,7 +114,8 @@ mod tests {
     use super::*;
     use cosmolkit_model::{
         Atom, AtomId, AtomSpec, Bond, BondId, BondOrder, BondSpec, Conformer2D, Conformer3D,
-        CoordinateBlock, CoordinateDimension, Element, MoleculeProperties, TopologyBlock,
+        CoordinateBlock, CoordinateDimension, Element, MoleculeProperties, PropertyValue,
+        SdfPropertyList, SdfPropertyListTarget, TopologyBlock,
     };
     use std::sync::Arc;
 
@@ -317,7 +326,17 @@ mod tests {
         let mut source = Molecule::from_parts(
             source.topology().clone(),
             coordinates,
-            MoleculeProperties::default(),
+            MoleculeProperties::default()
+                .with_sdf_property_list(SdfPropertyList::new(
+                    SdfPropertyListTarget::Atom,
+                    "atoms",
+                    vec![Some(PropertyValue::Int(10)), Some(PropertyValue::Int(20))],
+                ))
+                .with_sdf_property_list(SdfPropertyList::new(
+                    SdfPropertyListTarget::Bond,
+                    "bonds",
+                    vec![Some(PropertyValue::Int(100))],
+                )),
         )
         .unwrap();
         let observer = source.clone();
@@ -325,6 +344,9 @@ mod tests {
         let result = source.apply_reaction(&mut reaction).unwrap();
         assert!(result.changed);
         assert_eq!(result.molecule.topology().atoms.len(), 1);
+        let lists = result.molecule.properties().sdf_property_lists();
+        assert_eq!(lists[0].values(), &[Some(PropertyValue::Int(10))]);
+        assert!(lists[1].values().is_empty());
         assert_eq!(
             result.molecule.coordinate_block_runtime().conformers_2d[0].coordinates(),
             &[[1.0, 2.0]]

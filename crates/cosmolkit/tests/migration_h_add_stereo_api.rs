@@ -219,11 +219,6 @@ fn generated_registry_and_four_matrices_share_the_strong_append_operation() {
             .union(BlockSet::PROPERTIES)
             .union(BlockSet::DERIVED_CACHE)
     );
-
-    assert_eq!(
-        spec.auto_remap,
-        BlockSet::COORDINATES.union(BlockSet::PROPERTIES)
-    );
     assert_eq!(format!("{:?}", spec.requires_mapping), "Required");
     assert_eq!(spec.derived_effects.recompute.bits(), 0);
     assert_eq!(spec.derived_effects.preserve.bits(), (1 << 0) | (1 << 1));

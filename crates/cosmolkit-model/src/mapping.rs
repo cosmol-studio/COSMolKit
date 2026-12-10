@@ -1,8 +1,8 @@
 //! Detached atom and bond row mappings.
 //!
 //! This module validates local old/new index-space relationships. Applying a
-//! mapping to live molecule state and authorizing an operation commit remain
-//! responsibilities of the parent runtime.
+//! mapping to detached data belongs to the calling algorithm; the parent
+//! runtime validates operation contracts and authorizes live-state commit.
 
 use crate::{AtomId, BondId};
 

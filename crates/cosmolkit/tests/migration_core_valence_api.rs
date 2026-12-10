@@ -186,7 +186,7 @@ fn generated_registry_and_all_four_matrices_share_one_operation() {
     assert_eq!(spec.access.read(), BlockSet::TOPOLOGY);
     assert_eq!(spec.access.write(), BlockSet::DERIVED_CACHE);
     assert_eq!(spec.access.write(), BlockSet::DERIVED_CACHE);
-    assert_eq!(spec.auto_remap, BlockSet::NONE);
+
     // These metadata value types are intentionally not top-level API names. Their
     // public projections still expose exact discriminants/bits for matrix review.
     assert_eq!(format!("{:?}", spec.requires_mapping), "None");

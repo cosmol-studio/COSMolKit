@@ -117,7 +117,6 @@ fn molecule_rows_preserve_every_block_effect_precondition_and_profile() {
                 read: [topology, properties],
                 write: [coordinates, derived_cache],
             },
-            auto_remap: [coordinates],
             derived_effects: {
                 recompute: [rings, ring_families],
                 preserve: [valence, aromaticity],
@@ -294,7 +293,6 @@ fn molecule_reaction_transition_is_generated_without_rewriting_its_policy() {
             impl_fn: crate::apply_reaction_impl,
             output: single, kind: strong,
             access: { read: [], write: [topology, coordinates, properties, derived_cache] },
-            auto_remap: [coordinates, properties],
             derived_effects: { recompute: [], preserve: [], invalidate: [], operation_defined: [] },
             cip_state: reaction_source_transition, requires_mapping: required,
             feature: crate::REACTION_FEATURE, parity: not_applicable, invariant_profile: "reaction"

@@ -38,7 +38,6 @@ fn spec(
         kind: MoleculeOpKind::Weak,
         access,
 
-        auto_remap: BlockSet::NONE,
         derived_effects: no_effects(),
         cip_state: CipStatePolicy::Preserve,
         semantic_preconditions: preconditions,
@@ -263,7 +262,6 @@ fn abort_clears_all_staged_blocks_and_contract_evidence() {
         cache.mark_valid(DerivedState::RINGS);
         parts.install_derived_cache_runtime(cache).unwrap();
         parts.topology_mapping = Some(TopologyMapping::identity(2, 1));
-        parts.remapped_blocks = BlockSet::COORDINATES.union(BlockSet::PROPERTIES);
         parts.effect_trace = EffectTrace {
             updated: DerivedState::RINGS,
             cleared: DerivedState::VALENCE,
@@ -279,7 +277,6 @@ fn abort_clears_all_staged_blocks_and_contract_evidence() {
         assert!(matches!(parts.properties, WorkingBlock::Shared));
         assert!(matches!(parts.derived_cache, WorkingBlock::Shared));
         assert_eq!(parts.topology_mapping, None);
-        assert!(parts.remapped_blocks.is_empty());
         assert_eq!(parts.effect_trace, EffectTrace::default());
     }
     assert_eq!(target, before);

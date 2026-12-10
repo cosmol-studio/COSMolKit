@@ -1,7 +1,8 @@
 use crate::materialize::{invariant, inversion_flag, update_from_template};
 use crate::{Reaction, ReactionApplyError, ReactionApplyParams, ReactionInput, ReactionRole};
 use cosmolkit_model::{
-    AtomId, BondSpec, QueryGraph, TopologyBatchEdit, TopologyBlock, TopologyMapping,
+    AtomId, BondSpec, CoordinateBlock, MoleculeProperties, QueryGraph, SdfPropertyListTarget,
+    TopologyBatchEdit, TopologyBlock, TopologyMapping,
 };
 use cosmolkit_types::{BondOrder, ChiralTag};
 use std::{
@@ -9,11 +10,13 @@ use std::{
     collections::{BTreeMap, VecDeque},
 };
 
-/// Detached changes only: the sole runtime remaps coordinates/properties and
-/// marks stale cache facts before atomic commit. No-match carries no block copy.
+/// Detached source changes. Optional side blocks carry actual source edits;
+/// absent side blocks retain the caller's original storage. No-match copies none.
 #[doc(hidden)]
 pub struct ReactionApplyChanges {
     pub change: Option<(TopologyBlock, TopologyMapping)>,
+    pub coordinates: Option<CoordinateBlock>,
+    pub properties: Option<MoleculeProperties>,
     /// Exact source operation bool, independent of graph equality.
     pub changed: bool,
     /// RWMol::commitBatchEdit clears computed molecule properties on removal.
@@ -1155,6 +1158,8 @@ fn apply_reaction_source(
     let Some(matches) = matches.first() else {
         return Ok(ReactionApplyChanges {
             change: None,
+            coordinates: None,
+            properties: None,
             changed: false,
             clears_computed_properties: false,
         });
@@ -1186,9 +1191,9 @@ fn apply_reaction_source(
     }
     // Source commit runs after every match, including an identity reaction.
     // Template-property writes contribute to the bool through the sole helper.
-    // Copy only side blocks reached by actual removals,
-    // execute their canonical source validation, then let the runtime apply
-    // the returned row mapping/property-clear effect at its single boundary.
+    // Copy only side blocks reached by actual removals and preserve the source
+    // commit's coordinate/property validation and error order. Return the actual
+    // processed values instead of discarding them and remapping source copies.
     let mut coordinates = if atoms_removed {
         input.coordinates.clone()
     } else {
@@ -1210,10 +1215,31 @@ fn apply_reaction_source(
             cosmolkit_core::property_value_to_string(value).map_err(ReactionApplyError::from)
         },
     )?;
+    // CK's SDF row tables are independent of the native dictionaries cleared
+    // above. Deletion compacts rows; appended bonds need a new missing-value row.
+    // Stable-index atom/bond updates leave both table kinds untouched.
+    let property_rows_changed = input
+        .properties
+        .sdf_property_lists()
+        .iter()
+        .any(|list| match list.target() {
+            SdfPropertyListTarget::Atom => atoms_removed,
+            SdfPropertyListTarget::Bond => {
+                bonds_removed || change.0.bonds.len() != input.topology.bonds.len()
+            }
+        });
+    if property_rows_changed {
+        if !atoms_removed && !bonds_removed {
+            properties = input.properties.clone();
+        }
+        properties.remap_topology(change.1.atoms().new_to_old(), change.1.bonds().new_to_old());
+    }
     // The source does not updatePropertyCache here. The runtime invalidates
-    // stale derived facts and remaps every coordinate set on validated commit.
+    // stale derived facts and installs these detached values at validated commit.
     Ok(ReactionApplyChanges {
         change: changed.then_some(change),
+        coordinates: atoms_removed.then_some(coordinates),
+        properties: (atoms_removed || bonds_removed || property_rows_changed).then_some(properties),
         changed,
         clears_computed_properties: atoms_removed || bonds_removed,
     })
@@ -2713,7 +2739,7 @@ mod complete_apply_reaction_source_tests {
     use super::*;
     use cosmolkit_model::{
         AdjacencyList, Atom, AtomSpec, Bond, BondId, Conformer3D, CoordinateBlock,
-        MoleculeProperties, PropertyValue, SourceAtomValenceFacts,
+        MoleculeProperties, PropertyValue, SdfPropertyList, SourceAtomValenceFacts,
     };
     use cosmolkit_types::Element;
     fn topology(elements: &[Element], edges: &[(usize, usize, BondOrder)]) -> TopologyBlock {
@@ -2872,6 +2898,7 @@ mod complete_apply_reaction_source_tests {
         )
         .unwrap();
         assert!(!out.changed && !out.clears_computed_properties && out.change.is_none());
+        assert!(out.coordinates.is_none() && out.properties.is_none());
         assert_eq!(c.conformers_3d[0].coordinates().len(), 0);
     }
     #[test]
@@ -2936,6 +2963,7 @@ mod complete_apply_reaction_source_tests {
         });
         let out = run(&r, &t, false).unwrap();
         assert!(out.changed && !out.clears_computed_properties);
+        assert!(out.coordinates.is_none() && out.properties.is_none());
         let (t2, m) = out.change.unwrap();
         assert_eq!(t2.atoms[0].element(), Element::N);
         assert_eq!(t2.atoms[0].source_valence_facts().explicit_valence, 4);
@@ -2957,6 +2985,21 @@ mod complete_apply_reaction_source_tests {
         props
             .set_computed_prop("molecule", PropertyValue::Int(3))
             .unwrap();
+        props = props
+            .with_sdf_property_list(SdfPropertyList::new(
+                SdfPropertyListTarget::Atom,
+                "atoms",
+                vec![
+                    Some(PropertyValue::Int(10)),
+                    Some(PropertyValue::Int(20)),
+                    Some(PropertyValue::Int(30)),
+                ],
+            ))
+            .with_sdf_property_list(SdfPropertyList::new(
+                SdfPropertyListTarget::Bond,
+                "bonds",
+                vec![Some(PropertyValue::Int(100)), Some(PropertyValue::Int(200))],
+            ));
         let c = CoordinateBlock {
             conformers_3d: vec![Conformer3D::new(
                 8,
@@ -2974,6 +3017,20 @@ mod complete_apply_reaction_source_tests {
         )
         .unwrap();
         assert!(out.changed && out.clears_computed_properties);
+        assert_eq!(
+            out.coordinates.as_ref().unwrap().conformers_3d[0].coordinates(),
+            &[[0.0; 3], [2.0; 3]]
+        );
+        let final_properties = out.properties.as_ref().unwrap();
+        assert!(final_properties.prop("molecule").is_none());
+        assert_eq!(
+            final_properties.sdf_property_lists()[0].values(),
+            &[Some(PropertyValue::Int(10)), Some(PropertyValue::Int(30))]
+        );
+        assert_eq!(
+            final_properties.sdf_property_lists()[1].values(),
+            &[Some(PropertyValue::Int(200))]
+        );
         let (t2, m) = out.change.unwrap();
         assert_eq!(
             t2.atoms.iter().map(Atom::element).collect::<Vec<_>>(),
@@ -3037,6 +3094,33 @@ mod complete_apply_reaction_source_tests {
         assert!(t.bonds[0].prop("kept").is_some());
         assert_eq!(t.atoms[0].source_valence_facts().explicit_valence, 4);
         assert_eq!(m, TopologyMapping::identity(2, 1));
+    }
+    #[test]
+    fn appended_bond_transports_only_affected_tables_without_source_property_clear() {
+        let r = reaction("([C:1].[C:2])>>[C:1][C:2]");
+        let t = topology(&[Element::C; 2], &[]);
+        let c = CoordinateBlock::default();
+        for target in [SdfPropertyListTarget::Atom, SdfPropertyListTarget::Bond] {
+            let rows = if target == SdfPropertyListTarget::Atom {
+                vec![Some(PropertyValue::Int(10)), Some(PropertyValue::Int(20))]
+            } else {
+                vec![]
+            };
+            let mut p = MoleculeProperties::default()
+                .with_sdf_property_list(SdfPropertyList::new(target, "rows", rows));
+            p.set_computed_prop("retained", PropertyValue::Int(7))
+                .unwrap();
+            let out = apply_reaction_source(&r, input(&t, &c, &p), &Default::default()).unwrap();
+            assert!(out.changed && !out.clears_computed_properties);
+            assert!(out.coordinates.is_none());
+            if target == SdfPropertyListTarget::Atom {
+                assert!(out.properties.is_none());
+            } else {
+                let transported = out.properties.unwrap();
+                assert_eq!(transported.prop("retained"), p.prop("retained"));
+                assert_eq!(transported.sdf_property_lists()[0].values(), &[None]);
+            }
+        }
     }
     #[test]
     fn native_one_match_cap_precedes_protection_filter_without_refilling() {

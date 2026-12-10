@@ -232,7 +232,6 @@ fn spec(
         kind: MoleculeOpKind::Weak,
         access,
 
-        auto_remap: BlockSet::NONE,
         derived_effects: DerivedEffects::new(
             DerivedState::NONE,
             DerivedState::NONE,

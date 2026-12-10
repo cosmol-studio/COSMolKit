@@ -203,7 +203,6 @@ fn generated_registry_and_all_four_matrices_share_one_single_output_operation() 
             .union(BlockSet::DERIVED_CACHE)
     );
 
-    assert_eq!(spec.auto_remap, BlockSet::NONE);
     assert_eq!(format!("{:?}", spec.requires_mapping), "None");
     assert_eq!(spec.derived_effects.recompute.bits(), 0);
     assert_eq!(

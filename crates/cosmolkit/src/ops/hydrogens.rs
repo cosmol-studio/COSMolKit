@@ -30,7 +30,7 @@ pub(crate) fn add_hydrogens_impl(params: &AddHsParams) -> Result<(), OperationEr
     parts.install_coordinates(result.coordinates)?;
     parts.install_properties(result.properties)?;
     parts.record_topology_mapping(result.mapping)?;
-    parts.apply_runtime_remap()?;
+
     parts.clear_cache(
         DerivedState::AROMATICITY
             .union(DerivedState::STEREO)
@@ -290,7 +290,6 @@ pub(crate) fn remove_hydrogens_impl(
     parts.install_coordinates(result.coordinates)?;
     parts.install_properties(result.properties)?;
     parts.record_topology_mapping(result.mapping)?;
-    parts.apply_runtime_remap()?;
 
     // BEGIN RDKIT CPP FUNCTION MolOps::removeHs source scalar publication
     // RDKit✔️✔️:   for (auto atom : mol.atoms()) {

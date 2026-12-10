@@ -160,7 +160,6 @@ fn generated_registry_and_all_four_matrices_share_the_coordinate_operation() {
             .union(BlockSet::DERIVED_CACHE)
     );
 
-    assert_eq!(spec.auto_remap, BlockSet::NONE);
     assert_eq!(format!("{:?}", spec.requires_mapping), "None");
     assert_eq!(spec.derived_effects.recompute.bits(), 0);
     assert_eq!(
@@ -382,5 +381,4 @@ fn single_output_no_mapping_contract_excludes_multi_output_ordering() {
     assert_eq!(spec.output, MoleculeOpOutput::Single);
     assert_eq!(spec.result_type, "Molecule");
     assert_eq!(format!("{:?}", spec.requires_mapping), "None");
-    assert_eq!(spec.auto_remap, BlockSet::NONE);
 }

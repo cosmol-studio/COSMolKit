@@ -17,16 +17,8 @@ fn spec(
     kind: MoleculeOpKind,
     requirement: MappingRequirement,
     access: BlockAccess,
-    auto_remap: BlockSet,
 ) -> &'static MoleculeOpSpec {
-    spec_with_cip(
-        method,
-        kind,
-        requirement,
-        access,
-        auto_remap,
-        CipStatePolicy::Preserve,
-    )
+    spec_with_cip(method, kind, requirement, access, CipStatePolicy::Preserve)
 }
 
 fn spec_with_cip(
@@ -34,7 +26,7 @@ fn spec_with_cip(
     kind: MoleculeOpKind,
     requirement: MappingRequirement,
     access: BlockAccess,
-    auto_remap: BlockSet,
+
     cip_state: CipStatePolicy,
 ) -> &'static MoleculeOpSpec {
     Box::leak(Box::new(MoleculeOpSpec {
@@ -46,7 +38,6 @@ fn spec_with_cip(
         kind,
         access,
 
-        auto_remap,
         derived_effects: DerivedEffects::new(
             DerivedState::NONE,
             DerivedState::NONE,
@@ -94,133 +85,82 @@ fn bonded_topology() -> TopologyBlock {
     .unwrap()
 }
 
-#[test]
-fn remap_trusts_shared_source_but_still_rejects_invalid_installed_topology() {
-    let source = Molecule::from_parts(
-        bonded_topology(),
-        CoordinateBlock::default(),
-        MoleculeProperties::default(),
-    )
-    .unwrap();
-    let operation = spec(
-        "remap-source-audit",
-        MoleculeOpKind::Weak,
-        MappingRequirement::None,
-        all_write(),
-        BlockSet::NONE,
-    );
-    let mut shared = OpParts::<MappingAccess>::new(&source, operation).unwrap();
-    shared.apply_runtime_remap_runtime().unwrap();
-    assert!(matches!(shared.topology, WorkingBlock::Shared));
-    assert!(std::ptr::eq(
-        shared.current_topology_candidate().unwrap(),
-        source.topology()
-    ));
-
-    let mut installed = OpParts::<MappingAccess>::new(&source, operation).unwrap();
-    let mut malformed = source.topology().clone();
-    malformed.bonds.clear();
-    // Bypass the installer only inside this private runtime test, so remap's
-    // own candidate guard must catch the stale adjacency in either build.
-    installed.topology = WorkingBlock::Installed(malformed);
-    assert!(matches!(
-        installed.apply_runtime_remap_runtime(),
-        Err(OperationError::InvalidTopology(
-            cosmolkit_model::TopologyValidationError::AdjacencyMismatch
-        ))
-    ));
-    assert_eq!(installed.remapped_blocks, BlockSet::NONE);
-    assert!(matches!(installed.coordinates, WorkingBlock::Shared));
-    assert!(matches!(installed.properties, WorkingBlock::Shared));
-    source.topology().validate().unwrap();
-}
-
-fn mapping(
-    atom_old_to_new: Vec<Option<usize>>,
-    atom_new_to_old: Vec<Option<usize>>,
-    bond_old_to_new: Vec<Option<usize>>,
-    bond_new_to_old: Vec<Option<usize>>,
-) -> TopologyMapping {
-    TopologyMapping {
-        atoms: AtomMapping {
-            old_to_new: atom_old_to_new
-                .into_iter()
-                .map(|row| row.map(AtomId::new))
-                .collect(),
-            new_to_old: atom_new_to_old
-                .into_iter()
-                .map(|row| row.map(AtomId::new))
-                .collect(),
-        },
-        bonds: BondMapping {
-            old_to_new: bond_old_to_new
-                .into_iter()
-                .map(|row| row.map(BondId::new))
-                .collect(),
-            new_to_old: bond_new_to_old
-                .into_iter()
-                .map(|row| row.map(BondId::new))
-                .collect(),
-        },
-    }
-}
-
-fn properties(
-    atom_values: Vec<Option<&str>>,
-    bond_values: Vec<Option<&str>>,
-) -> MoleculeProperties {
-    MoleculeProperties::default()
-        .with_name("source")
-        .with_sdf_property_list(SdfPropertyList::new(
-            SdfPropertyListTarget::Atom,
-            "atoms",
-            atom_values
-                .into_iter()
-                .map(|value| value.map(cosmolkit_model::PropertyValue::from))
-                .collect(),
-        ))
-        .with_sdf_property_list(SdfPropertyList::new(
-            SdfPropertyListTarget::Bond,
-            "bonds",
-            bond_values
-                .into_iter()
-                .map(|value| value.map(cosmolkit_model::PropertyValue::from))
-                .collect(),
-        ))
-}
-
-fn molecule_with_rows(has_coordinates: bool) -> Molecule {
-    let coordinates = if has_coordinates {
-        CoordinateBlock {
-            conformers_2d: vec![Conformer2D::new(
-                4,
-                vec![[10.0, 11.0], [20.0, 21.0], [30.0, 31.0]],
-            )],
-            conformers_3d: vec![Conformer3D::new(
-                9,
-                vec![[10.0, 11.0, 12.0], [20.0, 21.0, 22.0], [30.0, 31.0, 32.0]],
-                true,
-            )],
-            ..Default::default()
-        }
-    } else {
-        CoordinateBlock::default()
-    };
-    Molecule::from_parts(
-        topology(&[Element::C, Element::N, Element::O]),
-        coordinates,
-        properties(vec![Some("c"), None, Some("o")], Vec::new()),
-    )
-    .unwrap()
-}
-
 fn all_write() -> BlockAccess {
     BlockAccess::new(
         BlockSet::NONE,
         BlockSet::TOPOLOGY
             .union(BlockSet::COORDINATES)
-            .union(BlockSet::PROPERTIES),
+            .union(BlockSet::PROPERTIES)
+            .union(BlockSet::DERIVED_CACHE),
     )
+}
+
+fn mapping(
+    old_atoms: Vec<Option<usize>>,
+    new_atoms: Vec<Option<usize>>,
+    old_bonds: Vec<Option<usize>>,
+    new_bonds: Vec<Option<usize>>,
+) -> TopologyMapping {
+    TopologyMapping {
+        atoms: AtomMapping {
+            old_to_new: old_atoms
+                .into_iter()
+                .map(|id| id.map(AtomId::new))
+                .collect(),
+            new_to_old: new_atoms
+                .into_iter()
+                .map(|id| id.map(AtomId::new))
+                .collect(),
+        },
+        bonds: BondMapping {
+            old_to_new: old_bonds
+                .into_iter()
+                .map(|id| id.map(BondId::new))
+                .collect(),
+            new_to_old: new_bonds
+                .into_iter()
+                .map(|id| id.map(BondId::new))
+                .collect(),
+        },
+    }
+}
+
+fn molecule_with_rows(with_coordinates: bool) -> Molecule {
+    let coordinates = if with_coordinates {
+        CoordinateBlock {
+            conformers_2d: vec![Conformer2D::new(
+                0,
+                vec![[0.0, 0.0], [1.0, 2.0], [3.0, 4.0]],
+            )],
+            conformers_3d: vec![Conformer3D::new(
+                1,
+                vec![[0.0; 3], [1.0; 3], [2.0; 3]],
+                true,
+            )],
+            source_conformer_order: Some(vec![
+                cosmolkit_model::CoordinateDimension::TwoD,
+                cosmolkit_model::CoordinateDimension::ThreeD,
+            ]),
+            ..Default::default()
+        }
+    } else {
+        CoordinateBlock::default()
+    };
+    let properties = MoleculeProperties::default().with_sdf_property_list(SdfPropertyList::new(
+        SdfPropertyListTarget::Atom,
+        "source-rows",
+        vec![
+            Some(10_i32.into()),
+            Some(20_i32.into()),
+            Some(30_i32.into()),
+        ],
+    ));
+    Molecule::from_parts(
+        topology(&[Element::C, Element::N, Element::O]),
+        coordinates,
+        properties,
+    )
+    .unwrap()
 }
 
 #[test]
@@ -231,7 +171,6 @@ fn requirement_profiles_reject_missing_unexpected_and_nonidentity_mappings() {
         MoleculeOpKind::Weak,
         MappingRequirement::None,
         BlockAccess::new(BlockSet::TOPOLOGY, BlockSet::NONE),
-        BlockSet::NONE,
     );
     assert_eq!(
         OpParts::<MappingAccess>::validate_mapping_obligation(
@@ -265,7 +204,6 @@ fn requirement_profiles_reject_missing_unexpected_and_nonidentity_mappings() {
         MoleculeOpKind::Weak,
         MappingRequirement::Identity,
         all_write(),
-        BlockSet::NONE,
     );
     assert!(matches!(
         OpParts::<MappingAccess>::validate_mapping_obligation(
@@ -317,7 +255,6 @@ fn weak_operations_reject_changed_row_identity_without_an_edit_label() {
         MoleculeOpKind::Weak,
         MappingRequirement::None,
         all_write(),
-        BlockSet::NONE,
     );
     let mut changed_id = before.clone();
     changed_id.atoms[0] = changed_id.atoms[0].clone().with_id(AtomId::new(7));
@@ -348,7 +285,6 @@ fn mapping_records_are_at_most_once_without_edit_labels() {
         MoleculeOpKind::Strong,
         MappingRequirement::Required,
         all_write(),
-        BlockSet::NONE,
     );
     let mut parts = OpParts::<MappingAccess>::new(&source, operation).unwrap();
     parts
@@ -371,7 +307,6 @@ fn atom_mapping_failures_preserve_exact_direction_and_fields() {
         MoleculeOpKind::Weak,
         MappingRequirement::Required,
         all_write(),
-        BlockSet::NONE,
     );
     let cases = [
         (
@@ -457,7 +392,6 @@ fn bond_mapping_failures_preserve_exact_direction_and_fields() {
         MoleculeOpKind::Weak,
         MappingRequirement::Required,
         all_write(),
-        BlockSet::NONE,
     );
     let atoms = || (vec![Some(0), Some(1)], vec![Some(0), Some(1)]);
     let cases = [
@@ -555,7 +489,7 @@ fn bond_mapping_failures_preserve_exact_direction_and_fields() {
 }
 
 #[test]
-fn malformed_mapping_is_rejected_before_projection_or_any_installation() {
+fn malformed_mapping_is_rejected_before_commit() {
     let source = molecule_with_rows(true);
     let original_coordinates = source.coordinate_block_runtime().clone();
     let original_properties = source.properties().clone();
@@ -564,7 +498,6 @@ fn malformed_mapping_is_rejected_before_projection_or_any_installation() {
         MoleculeOpKind::Strong,
         MappingRequirement::Required,
         all_write(),
-        BlockSet::COORDINATES.union(BlockSet::PROPERTIES),
     );
     let mut parts = OpParts::<MappingAccess>::new(&source, compact).unwrap();
     let _ = parts.checkout_topology_runtime().unwrap();
@@ -581,7 +514,7 @@ fn malformed_mapping_is_rejected_before_projection_or_any_installation() {
         .unwrap();
 
     assert!(matches!(
-        parts.apply_runtime_remap_runtime(),
+        parts.validate_mapping_completion(),
         Err(OperationError::InvalidTopologyMapping {
             source: MappingValidationError::OutOfRange {
                 entity: "atom",
@@ -600,210 +533,6 @@ fn malformed_mapping_is_rejected_before_projection_or_any_installation() {
 }
 
 #[test]
-fn deletion_and_reorder_remap_all_coordinate_and_property_rows_in_new_order() {
-    let source = molecule_with_rows(true);
-    let compact = spec_with_cip(
-        "delete-reorder",
-        MoleculeOpKind::Strong,
-        MappingRequirement::Required,
-        all_write(),
-        BlockSet::COORDINATES.union(BlockSet::PROPERTIES),
-        CipStatePolicy::ClearComputed,
-    );
-    let mut parts = OpParts::<MappingAccess>::new(&source, compact).unwrap();
-    let _ = parts.checkout_topology_runtime().unwrap();
-    parts
-        .install_topology_runtime(topology(&[Element::O, Element::C]))
-        .unwrap();
-    parts
-        .record_topology_mapping_runtime(mapping(
-            vec![Some(1), None, Some(0)],
-            vec![Some(2), Some(0)],
-            Vec::new(),
-            Vec::new(),
-        ))
-        .unwrap();
-    parts.apply_runtime_remap_runtime().unwrap();
-    parts.apply_cip_policy_runtime().unwrap();
-    let output = parts.finish().unwrap();
-
-    assert_eq!(
-        output.coordinate_block_runtime().conformers_2d[0].coordinates(),
-        &[[30.0, 31.0], [10.0, 11.0]]
-    );
-    assert_eq!(
-        output.coordinate_block_runtime().conformers_3d[0].coordinates(),
-        &[[30.0, 31.0, 32.0], [10.0, 11.0, 12.0]]
-    );
-    assert_eq!(
-        output.properties().sdf_property_lists()[0].values(),
-        &[
-            Some(cosmolkit_model::PropertyValue::from("o")),
-            Some(cosmolkit_model::PropertyValue::from("c"))
-        ]
-    );
-    assert_eq!(source.topology().atoms.len(), 3);
-    assert_eq!(
-        source.properties().name().map(|value| value.as_bytes()),
-        Some(b"source".as_slice())
-    );
-}
-
-#[test]
-fn append_distinguishes_empty_coordinates_owner_values_and_property_none_rows() {
-    let append_spec = spec_with_cip(
-        "append",
-        MoleculeOpKind::Strong,
-        MappingRequirement::Required,
-        all_write(),
-        BlockSet::COORDINATES.union(BlockSet::PROPERTIES),
-        CipStatePolicy::ClearComputed,
-    );
-    let candidate = || topology(&[Element::C, Element::N, Element::O, Element::H]);
-
-    let source = molecule_with_rows(true);
-    let mut rejected = OpParts::<MappingAccess>::new(&source, append_spec).unwrap();
-    let _ = rejected.checkout_topology_runtime().unwrap();
-    rejected.install_topology_runtime(candidate()).unwrap();
-    rejected
-        .record_topology_mapping_runtime(TopologyMapping::with_appended(3, 0, 1, 0))
-        .unwrap();
-    assert_eq!(
-        rejected.apply_runtime_remap_runtime(),
-        Err(OperationError::CoordinateAppendRequiresValues {
-            operation: "append",
-        })
-    );
-    assert!(matches!(rejected.properties, WorkingBlock::Shared));
-
-    let source = molecule_with_rows(false);
-    let mut empty = OpParts::<MappingAccess>::new(&source, append_spec).unwrap();
-    let _ = empty.checkout_topology_runtime().unwrap();
-    empty.install_topology_runtime(candidate()).unwrap();
-    empty
-        .record_topology_mapping_runtime(TopologyMapping::with_appended(3, 0, 1, 0))
-        .unwrap();
-    empty.apply_runtime_remap_runtime().unwrap();
-    empty.apply_cip_policy_runtime().unwrap();
-    let output = empty.finish().unwrap();
-    assert!(output.coordinate_block_runtime().conformers_2d.is_empty());
-    assert_eq!(
-        output.properties().sdf_property_lists()[0].values(),
-        &[
-            Some(cosmolkit_model::PropertyValue::from("c")),
-            None,
-            Some(cosmolkit_model::PropertyValue::from("o")),
-            None
-        ]
-    );
-
-    let source = molecule_with_rows(true);
-    let mut supplied = OpParts::<MappingAccess>::new(&source, append_spec).unwrap();
-    let _ = supplied.checkout_topology_runtime().unwrap();
-    supplied.install_topology_runtime(candidate()).unwrap();
-    let _ = supplied.checkout_coordinates_runtime().unwrap();
-    supplied
-        .install_coordinates_runtime(CoordinateBlock {
-            conformers_2d: vec![Conformer2D::new(
-                0,
-                vec![[1.0, 1.0], [2.0, 2.0], [3.0, 3.0], [4.0, 4.0]],
-            )],
-            ..Default::default()
-        })
-        .unwrap();
-    supplied
-        .record_topology_mapping_runtime(TopologyMapping::with_appended(3, 0, 1, 0))
-        .unwrap();
-    supplied.apply_runtime_remap_runtime().unwrap();
-    supplied.apply_cip_policy_runtime().unwrap();
-    assert_eq!(
-        supplied
-            .finish()
-            .unwrap()
-            .coordinate_block_runtime()
-            .conformers_2d[0]
-            .coordinates()
-            .len(),
-        4
-    );
-}
-
-#[test]
-fn auto_remap_requires_write_authority_and_is_at_most_once() {
-    let source = molecule_with_rows(false);
-    let denied_spec = spec(
-        "denied",
-        MoleculeOpKind::Weak,
-        MappingRequirement::Identity,
-        BlockAccess::new(BlockSet::TOPOLOGY, BlockSet::NONE),
-        BlockSet::COORDINATES,
-    );
-    let mut denied = OpParts::<MappingAccess>::new(&source, denied_spec).unwrap();
-    denied
-        .record_topology_mapping_runtime(TopologyMapping::identity(3, 0))
-        .unwrap();
-    assert_eq!(
-        denied.apply_runtime_remap_runtime(),
-        Err(OperationError::AccessDenied {
-            operation: "denied",
-            block: "coordinates",
-        })
-    );
-
-    let allowed_spec = spec(
-        "once",
-        MoleculeOpKind::Weak,
-        MappingRequirement::Identity,
-        all_write(),
-        BlockSet::COORDINATES,
-    );
-    let mut allowed = OpParts::<MappingAccess>::new(&source, allowed_spec).unwrap();
-    allowed
-        .record_topology_mapping_runtime(TopologyMapping::identity(3, 0))
-        .unwrap();
-    allowed.apply_runtime_remap_runtime().unwrap();
-    assert!(matches!(
-        allowed.apply_runtime_remap_runtime(),
-        Err(OperationError::AutoRemapContract {
-            block: "coordinates",
-            issue: "remap was already applied",
-            ..
-        })
-    ));
-}
-
-#[test]
-fn invalid_candidate_property_rows_fail_before_any_auto_remap_is_retained() {
-    let source = molecule_with_rows(false);
-    let local = spec(
-        "bad-property-candidate",
-        MoleculeOpKind::Weak,
-        MappingRequirement::Identity,
-        all_write(),
-        BlockSet::COORDINATES.union(BlockSet::PROPERTIES),
-    );
-    let mut parts = OpParts::<MappingAccess>::new(&source, local).unwrap();
-    let _ = parts.checkout_properties_runtime().unwrap();
-    parts
-        .install_properties_runtime(properties(vec![Some("only-one")], Vec::new()))
-        .unwrap();
-    parts
-        .record_topology_mapping_runtime(TopologyMapping::identity(3, 0))
-        .unwrap();
-    assert!(matches!(
-        parts.apply_runtime_remap_runtime(),
-        Err(OperationError::InvalidPropertyList {
-            target: "atom",
-            values: 1,
-            expected: 3,
-            ..
-        })
-    ));
-    assert!(!parts.remapped_blocks.contains(BlockSet::COORDINATES));
-    assert!(!parts.remapped_blocks.contains(BlockSet::PROPERTIES));
-}
-
-#[test]
 fn source_guards_keep_mapping_runtime_private_and_algorithm_free() {
     let context = include_str!("../../src/ops/context.rs");
     let model_mapping = include_str!("../../../cosmolkit-model/src/mapping.rs");
@@ -813,9 +542,9 @@ fn source_guards_keep_mapping_runtime_private_and_algorithm_free() {
         .find("fn validate_mapping_obligation(")
         .expect("mapping-obligation validator must remain present");
     let obligation_end = context[obligation_start..]
-        .find("pub(super) fn apply_runtime_remap_runtime")
+        .find("fn effect_error(")
         .map(|offset| obligation_start + offset)
-        .expect("mapping-obligation validator must end before remapping");
+        .expect("mapping-obligation validator must end before effect handling");
     let obligation = &context[obligation_start..obligation_end];
     let required_mapping = obligation
         .find("required mapping was not recorded")
@@ -889,7 +618,7 @@ fn source_guards_keep_mapping_runtime_private_and_algorithm_free() {
         ],
         "every mapping-dimension validation must belong to an audited authority boundary"
     );
-    assert_eq!(context.matches(".remap_topology(").count(), 2);
+    assert!(!context.contains(".remap_topology("));
     assert_eq!(
         model_mapping.matches("pub fn validate_for_counts(").count(),
         1

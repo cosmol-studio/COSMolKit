@@ -96,7 +96,6 @@ fn expand_molecule_operation(operation: &MoleculeOperation) -> syn::Result<Matri
     let domain = molecule_domain(fields.domain);
     let kind = operation_kind(fields.kind);
     let access = molecule_access(&fields.access);
-    let auto_remap = molecule_blocks(&fields.auto_remap);
     let recompute = derived_states(&fields.derived_effects.recompute);
     let preserve = derived_states(&fields.derived_effects.preserve);
     let invalidate = derived_states(&fields.derived_effects.invalidate);
@@ -120,7 +119,6 @@ fn expand_molecule_operation(operation: &MoleculeOperation) -> syn::Result<Matri
             domain: #domain,
             kind: #kind,
             access: #access,
-            auto_remap: #auto_remap,
             derived_effects: crate::ops::DerivedEffects::new(
                 #recompute,
                 #preserve,

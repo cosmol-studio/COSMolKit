@@ -61,7 +61,6 @@ molecule_ops! {
         domain: coordinate,
         kind: weak,
         access: { read: [topology], write: [coordinates] },
-        auto_remap: [],
         derived_effects: {
             recompute: [], preserve: [], invalidate: [], operation_defined: [],
         },

@@ -61,7 +61,6 @@ fn spec(method: &'static str, fields: SpecFields) -> &'static MoleculeOpSpec {
         kind: fields.kind,
         access: fields.access,
 
-        auto_remap: BlockSet::NONE,
         derived_effects: fields.effects,
         cip_state: fields.cip,
         semantic_preconditions: SemanticPreconditionSet::NONE,

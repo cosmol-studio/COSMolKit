@@ -84,11 +84,6 @@ pub enum OperationError {
         operation: &'static str,
         source: MappingValidationError,
     },
-    AutoRemapContract {
-        operation: &'static str,
-        block: &'static str,
-        issue: &'static str,
-    },
     OperationContract {
         operation: &'static str,
         field: &'static str,
@@ -100,9 +95,6 @@ pub enum OperationError {
         operation: &'static str,
         missing: super::SemanticPreconditionSet,
         issue: &'static str,
-    },
-    CoordinateAppendRequiresValues {
-        operation: &'static str,
     },
     DerivedEffectContract {
         operation: &'static str,
@@ -282,14 +274,6 @@ impl fmt::Display for OperationError {
                 formatter,
                 "operation `{operation}` supplied an invalid topology mapping: {source}"
             ),
-            Self::AutoRemapContract {
-                operation,
-                block,
-                issue,
-            } => write!(
-                formatter,
-                "operation `{operation}` cannot auto-remap {block}: {issue}"
-            ),
             Self::OperationContract {
                 operation,
                 field,
@@ -308,10 +292,6 @@ impl fmt::Display for OperationError {
                 formatter,
                 "operation `{operation}` lacks semantic-precondition evidence for mask {:#x}: {issue}",
                 missing.bits()
-            ),
-            Self::CoordinateAppendRequiresValues { operation } => write!(
-                formatter,
-                "operation `{operation}` appends atoms to populated conformers without complete coordinates"
             ),
             Self::DerivedEffectContract {
                 operation,

@@ -256,7 +256,6 @@ pub(crate) struct OpParts<'a, Access> {
     // Only the multiple runtime sets this after checking actual input counts
     // against every typed origin. An ordinary operation cannot manufacture it.
     reconstruction_validated: bool,
-    remapped_blocks: BlockSet,
     effect_trace: EffectTrace,
     in_place_target: Option<&'a mut Molecule>,
     access: PhantomData<Access>,
@@ -331,7 +330,6 @@ impl<'a, Access> OpParts<'a, Access> {
             derived_cache: WorkingBlock::Shared,
             topology_mapping: None,
             reconstruction_validated: false,
-            remapped_blocks: BlockSet::NONE,
             effect_trace: EffectTrace::default(),
             in_place_target,
             access: PhantomData,
@@ -1339,191 +1337,6 @@ impl<'a, Access> OpParts<'a, Access> {
         Ok(())
     }
 
-    pub(super) fn apply_runtime_remap_runtime(&mut self) -> Result<(), OperationError> {
-        let source_topology = self.source.topology();
-        // Source blocks belong to an already constructed immutable Molecule;
-        // only strict builds repeat their boundary checks during remapping.
-        #[cfg(feature = "runtime-invariants")]
-        {
-            source_topology
-                .validate()
-                .map_err(OperationError::InvalidTopology)?;
-            self.source
-                .coordinate_block_runtime()
-                .validate_for_atom_count(source_topology.atoms.len())
-                .map_err(OperationError::InvalidCoordinates)?;
-            Self::validate_property_lists(
-                self.source.properties(),
-                source_topology.atoms.len(),
-                source_topology.bonds.len(),
-            )?;
-        }
-
-        let candidate_topology = match &self.topology {
-            WorkingBlock::Shared => source_topology,
-            WorkingBlock::Installed(topology) => topology,
-            WorkingBlock::CheckedOut => {
-                return Err(OperationError::BlockCheckedOut {
-                    operation: self.spec.method,
-                    block: "topology",
-                });
-            }
-        };
-        #[cfg(feature = "runtime-invariants")]
-        candidate_topology
-            .validate()
-            .map_err(OperationError::InvalidTopology)?;
-        #[cfg(feature = "op-contracts")]
-        Self::validate_mapping_obligation(
-            self.spec,
-            self.original_atom_ids(),
-            self.original_bond_ids(),
-            candidate_topology,
-            self.topology_mapping.as_ref(),
-            self.reconstruction_validated,
-        )?;
-
-        if self.spec.auto_remap.intersects(BlockSet::TOPOLOGY)
-            || self.spec.auto_remap.intersects(BlockSet::DERIVED_CACHE)
-        {
-            return Err(OperationError::AutoRemapContract {
-                operation: self.spec.method,
-                block: "non-dependent-state",
-                issue: "only coordinates and properties support generic topology remap",
-            });
-        }
-
-        let mapping = self.topology_mapping.as_ref();
-        let new_atom_count = candidate_topology.atoms.len();
-        let new_bond_count = candidate_topology.bonds.len();
-
-        // Identity projection leaves both dependent source blocks intact.
-        // The actual mapping, topology, coordinates and property-list rows
-        // were validated above. Retain the shared allocations, and still
-        // reject repeated remap or missing authority before recording effects.
-        if mapping.is_some_and(|value| {
-            *value == TopologyMapping::identity(new_atom_count, new_bond_count)
-        }) && matches!(self.coordinates, WorkingBlock::Shared)
-            && matches!(self.properties, WorkingBlock::Shared)
-        {
-            for (block, name) in [
-                (BlockSet::COORDINATES, "coordinates"),
-                (BlockSet::PROPERTIES, "properties"),
-            ] {
-                if self.spec.auto_remap.contains(block) {
-                    #[cfg(feature = "op-contracts")]
-                    self.ensure_write_access(block, name)?;
-                    if self.remapped_blocks.contains(block) {
-                        return Err(OperationError::AutoRemapContract {
-                            operation: self.spec.method,
-                            block: name,
-                            issue: "remap was already applied",
-                        });
-                    }
-                }
-            }
-            self.remapped_blocks = self.remapped_blocks.union(self.spec.auto_remap);
-            return Ok(());
-        }
-
-        let coordinate_candidate = if self.spec.auto_remap.contains(BlockSet::COORDINATES) {
-            #[cfg(feature = "op-contracts")]
-            self.ensure_write_access(BlockSet::COORDINATES, "coordinates")?;
-            if self.remapped_blocks.contains(BlockSet::COORDINATES) {
-                return Err(OperationError::AutoRemapContract {
-                    operation: self.spec.method,
-                    block: "coordinates",
-                    issue: "remap was already applied",
-                });
-            }
-            let mut coordinates = match &self.coordinates {
-                WorkingBlock::Shared => self.source.coordinate_block_runtime().clone(),
-                WorkingBlock::Installed(coordinates) => {
-                    #[cfg(feature = "runtime-invariants")]
-                    coordinates
-                        .validate_for_atom_count(new_atom_count)
-                        .map_err(OperationError::InvalidCoordinates)?;
-                    coordinates.clone()
-                }
-                WorkingBlock::CheckedOut => {
-                    return Err(OperationError::BlockCheckedOut {
-                        operation: self.spec.method,
-                        block: "coordinates",
-                    });
-                }
-            };
-            if matches!(&self.coordinates, WorkingBlock::Shared) {
-                let mapping = mapping.ok_or(OperationError::MappingContract {
-                    operation: self.spec.method,
-                    issue: "auto-remap requires a recorded mapping",
-                    requirement: self.spec.requires_mapping,
-                })?;
-                let has_appended_atoms = mapping.atoms().new_to_old().iter().any(Option::is_none);
-                let has_conformers =
-                    !coordinates.conformers_2d.is_empty() || !coordinates.conformers_3d.is_empty();
-                if has_appended_atoms && has_conformers {
-                    return Err(OperationError::CoordinateAppendRequiresValues {
-                        operation: self.spec.method,
-                    });
-                }
-                coordinates.remap_topology(&mapping.retained_atom_indices());
-            }
-            #[cfg(feature = "runtime-invariants")]
-            coordinates
-                .validate_for_atom_count(new_atom_count)
-                .map_err(OperationError::InvalidCoordinates)?;
-            Some(coordinates)
-        } else {
-            None
-        };
-
-        let property_candidate = if self.spec.auto_remap.contains(BlockSet::PROPERTIES) {
-            #[cfg(feature = "op-contracts")]
-            self.ensure_write_access(BlockSet::PROPERTIES, "properties")?;
-            if self.remapped_blocks.contains(BlockSet::PROPERTIES) {
-                return Err(OperationError::AutoRemapContract {
-                    operation: self.spec.method,
-                    block: "properties",
-                    issue: "remap was already applied",
-                });
-            }
-            let mut properties = match &self.properties {
-                WorkingBlock::Shared => self.source.properties().clone(),
-                WorkingBlock::Installed(properties) => properties.clone(),
-                WorkingBlock::CheckedOut => {
-                    return Err(OperationError::BlockCheckedOut {
-                        operation: self.spec.method,
-                        block: "properties",
-                    });
-                }
-            };
-            if matches!(&self.properties, WorkingBlock::Shared) {
-                let mapping = mapping.ok_or(OperationError::MappingContract {
-                    operation: self.spec.method,
-                    issue: "auto-remap requires a recorded mapping",
-                    requirement: self.spec.requires_mapping,
-                })?;
-                properties
-                    .remap_topology(mapping.atoms().new_to_old(), mapping.bonds().new_to_old());
-            }
-            #[cfg(feature = "runtime-invariants")]
-            Self::validate_property_lists(&properties, new_atom_count, new_bond_count)?;
-            Some(properties)
-        } else {
-            None
-        };
-
-        if let Some(coordinates) = coordinate_candidate {
-            self.coordinates = WorkingBlock::Installed(coordinates);
-            self.remapped_blocks = self.remapped_blocks.union(BlockSet::COORDINATES);
-        }
-        if let Some(properties) = property_candidate {
-            self.properties = WorkingBlock::Installed(properties);
-            self.remapped_blocks = self.remapped_blocks.union(BlockSet::PROPERTIES);
-        }
-        Ok(())
-    }
-
     fn effect_error(
         spec: &'static MoleculeOpSpec,
         action: &'static str,
@@ -1673,11 +1486,7 @@ impl<'a, Access> OpParts<'a, Access> {
                 let mapped = spec.kind == crate::MoleculeOpKind::Strong
                     && spec.requires_mapping == MappingRequirement::Required
                     && (indexed || spec.access.write() == blocks);
-                if !allowed
-                    || (!indexed && !spec.access.read().is_empty())
-                    || !spec.auto_remap.is_empty()
-                    || !(local || mapped)
-                {
+                if !allowed || (!indexed && !spec.access.read().is_empty()) || !(local || mapped) {
                     return Err(OperationError::CipStateContract {
                         operation: spec.method,
                         policy: spec.cip_state,
@@ -1698,7 +1507,6 @@ impl<'a, Access> OpParts<'a, Access> {
                     || spec.requires_mapping != MappingRequirement::Required
                     || !spec.access.read().is_empty()
                     || spec.access.write() != blocks
-                    || spec.auto_remap != BlockSet::COORDINATES.union(BlockSet::PROPERTIES)
                 {
                     return Err(OperationError::CipStateContract {
                         operation: spec.method,
@@ -1716,12 +1524,10 @@ impl<'a, Access> OpParts<'a, Access> {
                     spec.method,
                     "reaction_products_with_params" | "reaction_products_from_inputs" | "run"
                 ) && spec.output == MoleculeOpOutput::Multiple
-                    && spec.requires_mapping == MappingRequirement::Reconstruction
-                    && spec.auto_remap.is_empty();
+                    && spec.requires_mapping == MappingRequirement::Reconstruction;
                 let apply = spec.method == "apply_reaction_with_params"
                     && spec.output == MoleculeOpOutput::Single
-                    && spec.requires_mapping == MappingRequirement::Required
-                    && spec.auto_remap == BlockSet::COORDINATES.union(BlockSet::PROPERTIES);
+                    && spec.requires_mapping == MappingRequirement::Required;
                 if !(product || apply)
                     || spec.kind != crate::MoleculeOpKind::Strong
                     || !spec.access.read().is_empty()
@@ -3597,16 +3403,6 @@ impl<'a, Access> OpParts<'a, Access> {
                 actual: read_write_overlap.bits(),
             });
         }
-        let unauthorized_remap = spec.auto_remap.difference(spec.access.write());
-        if !unauthorized_remap.is_empty() {
-            return Err(OperationError::OperationContract {
-                operation: spec.method,
-                field: "auto_remap",
-                issue: "contains a block without write authority",
-                expected: spec.access.write().bits(),
-                actual: spec.auto_remap.bits(),
-            });
-        }
         Ok(())
     }
 
@@ -3651,26 +3447,6 @@ impl<'a, Access> OpParts<'a, Access> {
             self.reconstruction_validated,
         )?;
 
-        let missing = self.spec.auto_remap.difference(self.remapped_blocks);
-        if !missing.is_empty() {
-            return Err(OperationError::OperationContract {
-                operation: self.spec.method,
-                field: "auto_remap",
-                issue: "declared remap was not completed",
-                expected: self.spec.auto_remap.bits(),
-                actual: self.remapped_blocks.bits(),
-            });
-        }
-        let unexpected = self.remapped_blocks.difference(self.spec.auto_remap);
-        if !unexpected.is_empty() {
-            return Err(OperationError::OperationContract {
-                operation: self.spec.method,
-                field: "auto_remap",
-                issue: "an undeclared remap was recorded",
-                expected: self.spec.auto_remap.bits(),
-                actual: self.remapped_blocks.bits(),
-            });
-        }
         Ok(())
     }
 
@@ -3832,7 +3608,6 @@ impl<'a, Access> OpParts<'a, Access> {
         self.properties = WorkingBlock::Shared;
         self.derived_cache = WorkingBlock::Shared;
         self.topology_mapping = None;
-        self.remapped_blocks = BlockSet::NONE;
         self.effect_trace = EffectTrace::default();
     }
 
@@ -4016,7 +3791,6 @@ pub(super) fn validate_multiple_candidate(
         derived_cache: WorkingBlock::Shared,
         topology_mapping: mapping,
         reconstruction_validated,
-        remapped_blocks: spec.auto_remap,
         effect_trace: EffectTrace::default(),
         in_place_target: None,
         access: PhantomData,

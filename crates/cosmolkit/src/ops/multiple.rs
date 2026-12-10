@@ -119,7 +119,6 @@ impl<'a, Access> MultiOutputOpParts<'a, Access> {
         if spec.output != MoleculeOpOutput::Multiple
             || spec.requires_mapping != super::MappingRequirement::Reconstruction
             || spec.access.write() != all
-            || !spec.auto_remap.is_empty()
             || !spec.derived_effects.preserve.is_empty()
             || !spec.derived_effects.operation_defined.is_empty()
             || spec.derived_effects.recompute

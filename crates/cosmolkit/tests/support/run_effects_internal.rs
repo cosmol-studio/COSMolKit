@@ -71,7 +71,7 @@ fn spec(
         domain: OperationDomain::Topology,
         kind: MoleculeOpKind::Weak,
         access,
-        auto_remap: BlockSet::NONE,
+
         derived_effects: effects,
         cip_state,
         semantic_preconditions: SemanticPreconditionSet::NONE,
@@ -1523,7 +1523,7 @@ fn reaction_source_transition_rejects_other_runtime_shapes() {
             .unwrap();
         assert_eq!(good.cip_state, CipStatePolicy::ReactionSourceTransition);
         assert!(OpParts::<EffectsAccess>::validate_effect_contract(good).is_ok());
-        for case in 0..11 {
+        for case in 0..10 {
             let mut bad = *good;
             match case {
                 0 => bad.method = "other_operation",
@@ -1531,21 +1531,21 @@ fn reaction_source_transition_rejects_other_runtime_shapes() {
                 2 => bad.kind = MoleculeOpKind::Weak,
                 3 => bad.requires_mapping = MappingRequirement::Identity,
                 4 => bad.requires_mapping = MappingRequirement::None,
-                5 => bad.auto_remap = BlockSet::COORDINATES,
-                6 => bad.access = BlockAccess::new(BlockSet::TOPOLOGY, blocks),
-                7 => {
+
+                5 => bad.access = BlockAccess::new(BlockSet::TOPOLOGY, blocks),
+                6 => {
                     bad.access =
                         BlockAccess::new(BlockSet::NONE, blocks.difference(BlockSet::TOPOLOGY))
                 }
-                8 => {
+                7 => {
                     bad.access =
                         BlockAccess::new(BlockSet::NONE, blocks.difference(BlockSet::COORDINATES))
                 }
-                9 => {
+                8 => {
                     bad.access =
                         BlockAccess::new(BlockSet::NONE, blocks.difference(BlockSet::PROPERTIES))
                 }
-                10 => {
+                9 => {
                     bad.access =
                         BlockAccess::new(BlockSet::NONE, blocks.difference(BlockSet::DERIVED_CACHE))
                 }
@@ -1555,7 +1555,7 @@ fn reaction_source_transition_rejects_other_runtime_shapes() {
             let error =
                 OpParts::<EffectsAccess>::validate_effect_contract(Box::leak(Box::new(bad)))
                     .expect_err("illegal reaction policy must be rejected");
-            if case == 10 {
+            if case == 9 {
                 // Declared cache effects require write authority and are
                 // checked before the independent CIP policy allow-list.
                 assert!(

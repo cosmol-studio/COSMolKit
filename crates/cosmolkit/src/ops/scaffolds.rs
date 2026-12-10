@@ -27,7 +27,7 @@ pub(crate) fn murcko_scaffold_impl() -> Result<(), OperationError> {
     parts.install_coordinates(result.coordinates)?;
     parts.install_properties(result.properties)?;
     parts.record_topology_mapping(result.mapping)?;
-    parts.apply_runtime_remap()?;
+
     parts.clear_cache(
         DerivedState::RING_FAMILIES
             .union(DerivedState::AROMATICITY)
@@ -63,7 +63,7 @@ pub(crate) fn net_scaffold_impl() -> Result<(), OperationError> {
     parts.install_coordinates(result.coordinates)?;
     parts.install_properties(result.properties)?;
     parts.record_topology_mapping(result.mapping)?;
-    parts.apply_runtime_remap()?;
+
     parts.clear_cache(
         DerivedState::RING_FAMILIES
             .union(DerivedState::AROMATICITY)
@@ -95,7 +95,7 @@ pub(crate) fn murcko_decompose_impl() -> Result<(), OperationError> {
     parts.install_coordinates(result.coordinates)?;
     parts.install_properties(result.properties)?;
     parts.record_topology_mapping(result.mapping)?;
-    parts.apply_runtime_remap()?;
+
     parts.clear_cache(
         DerivedState::VALENCE
             .union(DerivedState::RINGS)

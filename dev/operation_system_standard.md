@@ -86,7 +86,7 @@ Responsibilities are separated:
 
 - the registry declares allowed and required behavior
 - the wrapper constructs `OpParts` and calls the implementation
-- `OpParts` controls copy-on-write mutation, remap, mapping, trace, and invalidation
+- `OpParts` controls copy-on-write mutation, mapping validation, trace, and invalidation
 - the operation body delegates chemistry to its unique detached algorithm owner
 - `finish()` validates the contract in strict builds and returns the result
 
@@ -125,7 +125,6 @@ result_type
 domain
 kind
 access
-auto_remap
 derived_effects
 semantic_preconditions
 requires_mapping
@@ -138,7 +137,7 @@ The `molecule_ops!` entry must explicitly provide `method`, `impl_fn`, `kind`,
 `access`, `derived_effects`, `feature`, `parity`, and `invariant_profile`.
 Every parity policy other than `not_applicable` also requires
 `parity_profile`. The macro supplies defined defaults for optional inputs such
-as `domain`, `auto_remap`,
+as `domain`,
 `semantic_preconditions`, `requires_mapping`, and `io_roundtrip`; entries
 should still spell out behaviorally meaningful values when omission would make
 review ambiguous.
@@ -193,11 +192,10 @@ new block permissions and is not available to in-place or multiple-output
 operations; their existing lifecycles are unchanged. Validation feature gates
 do not disable pending ownership, single-use, or module-privacy enforcement.
 
-Strong topology operations must declare their mapping and remap requirements:
+Strong topology operations declare their mapping requirements:
 
 ```text
 requires_mapping
-auto_remap
 ```
 
 These fields are either runtime contract inputs or generated evidence
@@ -425,7 +423,7 @@ authorized working value. Concrete generated extraction/staging APIs follow
 the architecture's capability projection, not an independent handwritten list.
 
 Block lifecycle machinery remains internal, materializes only write-owned
-blocks, and keeps access, remapping, and finalization under runtime control.
+blocks, and keeps access enforcement, COW and finalization under runtime control.
 A strong operation supplies its required mapping or validated reconstruction
 origins. A weak operation preserves row identity. The domain owner computes
 row changes and detached mappings, while the thin body stages them and records
@@ -478,13 +476,20 @@ capabilities remain structured errors, never effect categories.
 
 Strong topology operations must record topology mapping when required by the registry.
 
-If `auto_remap` declares a block, the operation must apply the topology mapping
-to that write-owned local block and record the mapping artifact through
-`OpParts`; strict trace validation verifies that the registry-required remap
-surface was covered.
+Domain algorithms own coordinate and property migration at the stages required
+by their source algorithm. Existing detached Model remap tools are optional
+execution utilities, callable by an authorized implementation when appropriate.
+The operation returns or stages the resulting blocks through its declared
+capabilities; untouched blocks retain shared storage.
+
+OPS validates recorded mappings and final molecule invariants independently of
+how migration was performed. Installing a block is not evidence that it was
+remapped, and OPS neither infers nor records remap completion. A final mapping
+must not be reapplied to already migrated values. New atom coordinates remain
+the algorithm's responsibility rather than a generic index projection.
 
 Operation bodies must not mutate unbegun blocks or directly edit molecule
-internals to satisfy remap requirements.
+internals to perform migration.
 
 If a block cannot be remapped meaningfully, the operation must explicitly drop it, return structured unsupported behavior, or use an approved policy change.
 
@@ -499,7 +504,7 @@ mapping artifact was recorded.
 Operation bodies return `Result<(), OperationError>` and do not classify a
 successful source execution as changed or unchanged. Contract obligations are
 derived from structural trace facts such as claimed and committed writable
-blocks, mappings, reconstruction origins, remaps, and derived-state effects.
+blocks, mappings, reconstruction origins, and derived-state effects.
 Whether the source algorithm happened to produce an equal value is not a
 generic operation-contract dimension and belongs in source-parity tests when it
 is externally observable.

@@ -263,7 +263,6 @@ pub struct MoleculeOpSpec {
     pub domain: OperationDomain,
     pub kind: MoleculeOpKind,
     pub access: BlockAccess,
-    pub auto_remap: BlockSet,
     pub derived_effects: DerivedEffects,
     pub cip_state: CipStatePolicy,
     pub semantic_preconditions: SemanticPreconditionSet,

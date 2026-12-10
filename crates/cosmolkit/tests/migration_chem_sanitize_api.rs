@@ -250,7 +250,6 @@ fn generated_registry_and_all_four_matrices_share_one_exact_operation() {
             .union(BlockSet::DERIVED_CACHE)
     );
 
-    assert_eq!(spec.auto_remap, BlockSet::NONE);
     assert_eq!(format!("{:?}", spec.requires_mapping), "None");
     // ROOT CK-4b988 approved the exact Weak sanitize source transition:
     // rings are recomputed; native valence rows use operation-defined handling.
@@ -506,7 +505,7 @@ fn sanitize_has_no_mapping_multiple_output_or_separate_inplace_operation() {
     assert_eq!(spec.output, MoleculeOpOutput::Single);
     assert_eq!(spec.result_type, "Molecule");
     assert_eq!(format!("{:?}", spec.requires_mapping), "None");
-    assert_eq!(spec.auto_remap, BlockSet::NONE);
+
     // Canonical generated in-place methods share the one sanitize operation;
     // they do not introduce a second operation declaration or broader effects.
     assert_eq!(

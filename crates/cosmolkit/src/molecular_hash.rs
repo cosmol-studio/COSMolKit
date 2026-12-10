@@ -2,6 +2,7 @@
 #[cfg(all(test, feature = "cap-smiles", feature = "cap-rings"))]
 mod scaffold_tests {
     use crate::*;
+    use cosmolkit_model::{SdfPropertyList, SdfPropertyListTarget};
     type Transform = fn(&Molecule) -> Result<Molecule, OperationError>;
     const TRANSFORMS: [Transform; 3] = [
         Molecule::murcko_scaffold,
@@ -77,83 +78,131 @@ mod scaffold_tests {
     }
     #[test]
     fn scaffold_mapping_preserves_all_conformers_and_ordinary_metadata() {
-        let parsed = Molecule::from_smiles("CCOc1ccccc1").unwrap();
-        let mut graph = parsed.topology().clone();
-        for (i, atom) in graph.atoms.iter_mut().enumerate() {
-            atom.set_atom_map(Some(i as u32 + 1));
-            atom.set_prop("label", format!("original-{i}")).unwrap();
-        }
-        let n = graph.atoms.len();
-        let coordinates = CoordinateBlock {
-            conformers_2d: vec![
-                Conformer2D::new(5, (0..n).map(|i| [i as f64, -0.0]).collect())
-                    .with_prop("kind", "2d"),
-            ],
-            conformers_3d: vec![
-                Conformer3D::new(7, (0..n).map(|i| [i as f64, -0.0, 3.0]).collect(), true)
-                    .with_prop("kind", "first"),
-                Conformer3D::new(11, (0..n).map(|i| [i as f64, 5.0, -0.0]).collect(), false)
-                    .with_prop("kind", "second"),
-            ],
-            source_coordinate_dim: None,
-            source_conformer_order: Some(vec![
-                CoordinateDimension::TwoD,
-                CoordinateDimension::ThreeD,
-                CoordinateDimension::ThreeD,
-            ]),
-        };
-        let properties = MoleculeProperties::default()
-            .with_prop("kept", "ordinary")
-            .unwrap()
-            .with_computed_prop("discarded", 9_i32)
-            .unwrap();
-        // from_parts intentionally has no prepared runtime valence cache;
-        // prepare it explicitly, just as native MolHash requires cached Hs.
-        let source = Molecule::from_parts(graph, coordinates, properties)
-            .unwrap()
-            .with_assigned_valence()
-            .unwrap()
-            .with_assigned_symm_sssr()
-            .unwrap();
-        let before = source.clone();
-        for transform in TRANSFORMS {
-            let output = transform(&source).unwrap();
-            assert_eq!(output.property("kept"), source.property("kept"));
-            assert!(output.property("discarded").is_none());
-            assert_eq!(output.conformers_3d().len(), 2);
-            let out_coords = output.coordinate_block_runtime();
-            assert_eq!(
-                out_coords.source_conformer_order,
-                source.coordinate_block_runtime().source_conformer_order
-            );
-            for (new, atom) in output.atoms().iter().enumerate() {
-                let old = atom.atom_map().unwrap() as usize - 1;
-                assert_eq!(atom.prop("label"), source.atoms()[old].prop("label"));
-                for (actual, original) in out_coords
-                    .conformers_2d
-                    .iter()
-                    .zip(&source.coordinate_block_runtime().conformers_2d)
-                {
-                    assert_eq!(actual.id(), original.id());
-                    assert_eq!(actual.props(), original.props());
-                    assert_eq!(
-                        actual.coordinates()[new].map(f64::to_bits),
-                        original.coordinates()[old].map(f64::to_bits)
-                    );
-                }
-                for (actual, original) in
-                    out_coords.conformers_3d.iter().zip(source.conformers_3d())
-                {
-                    assert_eq!(actual.id(), original.id());
-                    assert_eq!(actual.is_3d(), original.is_3d());
-                    assert_eq!(actual.props(), original.props());
-                    assert_eq!(
-                        actual.coordinates()[new].map(f64::to_bits),
-                        original.coordinates()[old].map(f64::to_bits)
-                    );
-                }
+        // Preserve the original prefix-deletion fixture and cover interior
+        // deletions with multiple pruning rounds as well.
+        for input in ["CCOc1ccccc1", "C1(CCO)CCCCC1"] {
+            let parsed = Molecule::from_smiles(input).unwrap();
+            let mut graph = parsed.topology().clone();
+            for (i, atom) in graph.atoms.iter_mut().enumerate() {
+                atom.set_atom_map(Some(i as u32 + 1));
+                atom.set_prop("label", format!("original-{i}")).unwrap();
             }
-            assert_eq!(source, before);
+            for (i, bond) in graph.bonds.iter_mut().enumerate() {
+                bond.set_prop("source-bond-row", i as i32).unwrap();
+            }
+            let n = graph.atoms.len();
+            let atom_rows = (0..n)
+                .map(|i| Some(PropertyValue::Int(10 + i as i32)))
+                .collect::<Vec<_>>();
+            let bond_rows = (0..graph.bonds.len())
+                .map(|i| Some(PropertyValue::Int(100 + i as i32)))
+                .collect::<Vec<_>>();
+            let coordinates = CoordinateBlock {
+                conformers_2d: vec![
+                    Conformer2D::new(5, (0..n).map(|i| [i as f64, -0.0]).collect())
+                        .with_prop("kind", "2d"),
+                ],
+                conformers_3d: vec![
+                    Conformer3D::new(7, (0..n).map(|i| [i as f64, -0.0, 3.0]).collect(), true)
+                        .with_prop("kind", "first"),
+                    Conformer3D::new(11, (0..n).map(|i| [i as f64, 5.0, -0.0]).collect(), false)
+                        .with_prop("kind", "second"),
+                ],
+                source_coordinate_dim: None,
+                source_conformer_order: Some(vec![
+                    CoordinateDimension::TwoD,
+                    CoordinateDimension::ThreeD,
+                    CoordinateDimension::ThreeD,
+                ]),
+            };
+            let properties = MoleculeProperties::default()
+                .with_prop("kept", "ordinary")
+                .unwrap()
+                .with_computed_prop("discarded", 9_i32)
+                .unwrap()
+                .with_sdf_property_list(SdfPropertyList::new(
+                    SdfPropertyListTarget::Atom,
+                    "atom-rows",
+                    atom_rows.clone(),
+                ))
+                .with_sdf_property_list(SdfPropertyList::new(
+                    SdfPropertyListTarget::Bond,
+                    "bond-rows",
+                    bond_rows.clone(),
+                ));
+            // from_parts intentionally has no prepared runtime valence cache;
+            // prepare it explicitly, just as native MolHash requires cached Hs.
+            let source = Molecule::from_parts(graph, coordinates, properties)
+                .unwrap()
+                .with_assigned_valence()
+                .unwrap()
+                .with_assigned_symm_sssr()
+                .unwrap();
+            let before = source.clone();
+            for transform in TRANSFORMS {
+                let output = transform(&source).unwrap();
+                assert!(
+                    output.num_atoms() < n,
+                    "fixture must exercise deletion: {input}"
+                );
+                assert_eq!(output.property("kept"), source.property("kept"));
+                assert!(output.property("discarded").is_none());
+                assert_eq!(output.conformers_3d().len(), 2);
+                let lists = output.properties().sdf_property_lists();
+                assert_eq!(lists.len(), 2);
+                assert_eq!(lists[0].target(), SdfPropertyListTarget::Atom);
+                assert_eq!(lists[1].target(), SdfPropertyListTarget::Bond);
+                let expected_atoms = output
+                    .atoms()
+                    .iter()
+                    .map(|atom| atom_rows[atom.atom_map().unwrap() as usize - 1].clone())
+                    .collect::<Vec<_>>();
+                let expected_bonds = output
+                    .bonds()
+                    .iter()
+                    .map(|bond| {
+                        let Some(PropertyValue::Int(old)) = bond.prop("source-bond-row") else {
+                            panic!("retained bond lost its source row label");
+                        };
+                        bond_rows[*old as usize].clone()
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(lists[0].values(), expected_atoms, "atom lists: {input}");
+                assert_eq!(lists[1].values(), expected_bonds, "bond lists: {input}");
+                let out_coords = output.coordinate_block_runtime();
+                assert_eq!(
+                    out_coords.source_conformer_order,
+                    source.coordinate_block_runtime().source_conformer_order
+                );
+                for (new, atom) in output.atoms().iter().enumerate() {
+                    let old = atom.atom_map().unwrap() as usize - 1;
+                    assert_eq!(atom.prop("label"), source.atoms()[old].prop("label"));
+                    for (actual, original) in out_coords
+                        .conformers_2d
+                        .iter()
+                        .zip(&source.coordinate_block_runtime().conformers_2d)
+                    {
+                        assert_eq!(actual.id(), original.id());
+                        assert_eq!(actual.props(), original.props());
+                        assert_eq!(
+                            actual.coordinates()[new].map(f64::to_bits),
+                            original.coordinates()[old].map(f64::to_bits)
+                        );
+                    }
+                    for (actual, original) in
+                        out_coords.conformers_3d.iter().zip(source.conformers_3d())
+                    {
+                        assert_eq!(actual.id(), original.id());
+                        assert_eq!(actual.is_3d(), original.is_3d());
+                        assert_eq!(actual.props(), original.props());
+                        assert_eq!(
+                            actual.coordinates()[new].map(f64::to_bits),
+                            original.coordinates()[old].map(f64::to_bits)
+                        );
+                    }
+                }
+                assert_eq!(source, before);
+            }
         }
     }
     #[test]

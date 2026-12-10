@@ -358,8 +358,8 @@ pub struct CoordinateBlock {
     /// Zero or more 2D conformers.
     ///
     /// Coordinates are stored in the same atom-index order as `TopologyBlock`.
-    /// Any operation changing atom indices must remap or drop this block through
-    /// a topology report. Do not mutate this block directly from operation code.
+    /// Algorithms changing atom indices must migrate or drop these detached rows
+    /// at the appropriate edit stage before returning them to the runtime.
     pub conformers_2d: Vec<Conformer2D>,
     pub conformers_3d: Vec<Conformer3D>,
     pub source_coordinate_dim: Option<CoordinateDimension>,
@@ -435,8 +435,8 @@ impl CoordinateBlock {
 
     /// Remap conformer rows after a topology operation removes atoms.
     ///
-    /// The runtime computes the authoritative topology mapping and passes only
-    /// the retained old atom rows into this local value operation.
+    /// The caller supplies retained old atom rows at the appropriate stage of
+    /// its detached edit. This utility does not own runtime commit authority.
     /// Conformer IDs, collection order, properties and dimensionality are retained.
     pub fn remap_topology(&mut self, kept_old_indices: &[usize]) {
         // Pinned RDKit RWMol.cpp:901-913 (batchRemoveAtoms coordinate stage).

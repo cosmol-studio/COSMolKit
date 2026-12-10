@@ -19,7 +19,6 @@ struct SpecFields {
     output: MoleculeOpOutput,
     access: BlockAccess,
 
-    auto_remap: BlockSet,
     effects: DerivedEffects,
     cip: CipStatePolicy,
     preconditions: SemanticPreconditionSet,
@@ -41,7 +40,6 @@ fn base_fields() -> SpecFields {
         output: MoleculeOpOutput::Single,
         access: BlockAccess::new(BlockSet::NONE, BlockSet::NONE),
 
-        auto_remap: BlockSet::NONE,
         effects: no_effects(),
         cip: CipStatePolicy::Preserve,
         preconditions: SemanticPreconditionSet::NONE,
@@ -60,7 +58,6 @@ fn spec(method: &'static str, fields: SpecFields) -> &'static MoleculeOpSpec {
         kind: fields.kind,
         access: fields.access,
 
-        auto_remap: fields.auto_remap,
         derived_effects: fields.effects,
         cip_state: fields.cip,
         semantic_preconditions: fields.preconditions,
@@ -197,29 +194,17 @@ fn output_mismatch_precedes_precondition_and_body_access() {
 #[test]
 fn finish_rejects_each_general_declaration_error_with_exact_masks() {
     let source = molecule();
-    let rows = [
-        (
-            "overlap",
-            BlockAccess::new(BlockSet::TOPOLOGY, BlockSet::TOPOLOGY),
-            BlockSet::NONE,
-            "access",
-            0,
-            BlockSet::TOPOLOGY.bits(),
-        ),
-        (
-            "unauthorized-remap",
-            BlockAccess::new(BlockSet::NONE, BlockSet::TOPOLOGY),
-            BlockSet::COORDINATES,
-            "auto_remap",
-            BlockSet::TOPOLOGY.bits(),
-            BlockSet::COORDINATES.bits(),
-        ),
-    ];
-    for (method, access, auto_remap, field, expected, actual) in rows {
+    let rows = [(
+        "overlap",
+        BlockAccess::new(BlockSet::TOPOLOGY, BlockSet::TOPOLOGY),
+        "access",
+        0,
+        BlockSet::TOPOLOGY.bits(),
+    )];
+    for (method, access, field, expected, actual) in rows {
         let mut fields = base_fields();
         fields.access = access;
 
-        fields.auto_remap = auto_remap;
         assert_eq!(
             OpParts::<CommitAccess>::new(&source, spec(method, fields))
                 .unwrap()
@@ -227,11 +212,7 @@ fn finish_rejects_each_general_declaration_error_with_exact_masks() {
             Err(OperationError::OperationContract {
                 operation: method,
                 field,
-                issue: if field == "access" {
-                    "read and write sets overlap"
-                } else {
-                    "contains a block without write authority"
-                },
+                issue: "read and write sets overlap",
                 expected,
                 actual,
             })
@@ -320,56 +301,6 @@ fn finish_closes_none_identity_and_required_mapping_profiles() {
             },
         })
     ));
-}
-
-#[test]
-fn finish_requires_exact_remap_completion_and_accepts_one_validated_application() {
-    let source = molecule();
-    let mut fields = base_fields();
-    fields.access = BlockAccess::new(
-        BlockSet::NONE,
-        BlockSet::TOPOLOGY
-            .union(BlockSet::COORDINATES)
-            .union(BlockSet::PROPERTIES),
-    );
-
-    fields.auto_remap = BlockSet::COORDINATES.union(BlockSet::PROPERTIES);
-    fields.kind = MoleculeOpKind::Weak;
-    fields.mapping = MappingRequirement::Identity;
-    let operation = spec("remap", fields);
-
-    for completed in [BlockSet::NONE, BlockSet::COORDINATES, BlockSet::PROPERTIES] {
-        let mut parts = OpParts::<CommitAccess>::new(&source, operation).unwrap();
-        parts.topology_mapping = Some(TopologyMapping::identity(2, 1));
-        parts.remapped_blocks = completed;
-        assert_eq!(
-            parts.finish(),
-            Err(OperationError::OperationContract {
-                operation: "remap",
-                field: "auto_remap",
-                issue: "declared remap was not completed",
-                expected: fields.auto_remap.bits(),
-                actual: completed.bits(),
-            })
-        );
-    }
-
-    let mut complete = OpParts::<CommitAccess>::new(&source, operation).unwrap();
-    let detached = complete.checkout_topology_runtime().unwrap();
-    complete.install_topology_runtime(detached).unwrap();
-    complete
-        .record_topology_mapping_runtime(TopologyMapping::identity(2, 1))
-        .unwrap();
-    complete.apply_runtime_remap_runtime().unwrap();
-    complete.apply_cip_policy_runtime().unwrap();
-    let output = complete.finish().unwrap();
-    assert_eq!(output.topology(), source.topology());
-    assert_eq!(
-        output.coordinate_block_runtime().conformers_2d[0].coordinates(),
-        source.coordinate_block_runtime().conformers_2d[0].coordinates()
-    );
-    assert_eq!(output.coordinate_block_runtime().conformers_2d[0].id(), 3);
-    assert_eq!(output.properties(), source.properties());
 }
 
 #[test]

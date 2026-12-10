@@ -172,8 +172,8 @@ fn bond_order(order: BondOrder) -> u32 {
 }
 
 fn remove_rows(value: &mut ScaffoldResult, removed: &[AtomId]) -> Result<(), ScaffoldError> {
-    // The sole source batch kernel owns neighbor/stereo/SGroups/property/coordinate
-    // transport. Moving the topology into it avoids the borrowed edit's clone.
+    // The source batch kernel transports native dictionaries, coordinates,
+    // neighbors, stereo and SGroups. Moving topology avoids the borrowed clone.
     let topology = std::mem::take(&mut value.topology);
     let mut edit = topology.into_batch_edit()?;
     for id in removed {
@@ -185,6 +185,14 @@ fn remove_rows(value: &mut ScaffoldResult, removed: &[AtomId]) -> Result<(), Sca
         &mut |v| crate::property_value_to_uint(v).map_err(ScaffoldError::from),
         &mut |v| crate::property_value_to_string(v).map_err(ScaffoldError::from),
     )?;
+    // CK stores SDF row tables separately from native property dictionaries.
+    // Project them through this deletion step before composing source origins;
+    // a later pruning round consumes rows indexed by the current topology.
+    if !removed.is_empty() {
+        value
+            .properties
+            .remap_topology(mapping.atoms().new_to_old(), mapping.bonds().new_to_old());
+    }
     // Compose original -> current -> next without rebuilding retained atom/bond
     // values. Both directions remain reciprocal and are validated at commit.
     for row in &mut value.mapping.atoms.old_to_new {

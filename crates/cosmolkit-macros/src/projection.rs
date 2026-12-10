@@ -426,7 +426,6 @@ fn expand_molecule_marker(operation: &MoleculeOperation) -> syn::Result<proc_mac
     }
 
     if operation.fields.output == MoleculeOutput::Single
-        && operation.fields.auto_remap.is_empty()
         && operation
             .fields
             .access
@@ -463,13 +462,6 @@ fn expand_molecule_marker(operation: &MoleculeOperation) -> syn::Result<proc_mac
         methods.push(quote! {
             pub(crate) fn record_topology_mapping(&mut self, mapping: cosmolkit_model::TopologyMapping) -> Result<(), crate::OperationError> {
                 self.record_topology_mapping_runtime(mapping).map(|_| ())
-            }
-        });
-    }
-    if !operation.fields.auto_remap.is_empty() {
-        methods.push(quote! {
-            pub(crate) fn apply_runtime_remap(&mut self) -> Result<(), crate::OperationError> {
-                self.apply_runtime_remap_runtime()
             }
         });
     }

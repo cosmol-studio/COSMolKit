@@ -23,7 +23,6 @@ fn molecule_source() -> String {
                 read: [topology, properties],
                 write: [coordinates, derived_cache],
             },
-            auto_remap: [coordinates],
             derived_effects: {
                 recompute: [rings, ring_families],
                 preserve: [valence, aromaticity],
@@ -422,7 +421,7 @@ fn reaction_source_transition_requires_exact_identity_mapping_and_authority() {
             method:{method},impl_fn:crate::reaction_impl,
             output:{output},kind:strong,
             access:{{read:[],write:[topology,coordinates,properties,derived_cache]}},
-            auto_remap:{remap},
+
             derived_effects:{{recompute:[],preserve:[],invalidate:[],operation_defined:[]}},
             cip_state:reaction_source_transition,requires_mapping:{mapping},
             feature:crate::REACTION_FEATURE,parity:not_applicable,invariant_profile:"reaction"
@@ -449,10 +448,6 @@ fn reaction_source_transition_requires_exact_identity_mapping_and_authority() {
             (
                 format!("requires_mapping:{mapping}"),
                 "requires_mapping:none".to_owned(),
-            ),
-            (
-                format!("auto_remap:{remap}"),
-                "auto_remap:[coordinates]".to_owned(),
             ),
             ("read:[]".to_owned(), "read:[topology]".to_owned()),
             (
@@ -589,13 +584,6 @@ fn molecule_rejects_unknown_typed_vocabulary() {
 
 #[test]
 fn molecule_permission_relationships_are_enforced() {
-    let remap = replace(
-        &molecule_source(),
-        "auto_remap: [coordinates]",
-        "auto_remap: [properties]",
-    );
-    assert!(molecule_error(&remap).contains("auto_remap block"));
-
     let cache = replace(
         &molecule_source(),
         "write: [coordinates, derived_cache]",
@@ -1162,7 +1150,6 @@ fn source_add_hs_operation_defined_guard_requires_exact_canonical_contract() {
         method: with_hydrogens_with_params, impl_fn: crate::add_hydrogens_impl,
         kind: strong,
         access: { read: [], write: [topology, coordinates, properties, derived_cache] },
-        auto_remap: [coordinates, properties],
         derived_effects: { recompute: [], preserve: [rings, ring_families], invalidate: [aromaticity, stereo, drawing, fingerprint], operation_defined: [valence] },
         cip_state: clear, requires_mapping: required, feature: crate::HYDROGEN_FEATURE,
         parity: required_now, parity_profile: "add_hydrogens_rdkit", invariant_profile: "strong_topology_with_coordinates",
@@ -1224,7 +1211,6 @@ fn weak_source_valence_guard_requires_both_exact_approved_shapes() {
             r#"op {operation}(params: crate::Params) {{
             method: {method}, impl_fn: crate::source_impl, kind: weak,
             access: {{ read: [], write: [topology, properties, derived_cache] }},
-            auto_remap: [],
             derived_effects: {{ recompute: [rings], preserve: [{preserve}], invalidate: [{invalidate}], operation_defined: [valence] }},
             cip_state: {cip}, requires_mapping: none, feature: crate::FEATURE,
             parity: required_now, parity_profile: "source_valence", invariant_profile: "weak_source",

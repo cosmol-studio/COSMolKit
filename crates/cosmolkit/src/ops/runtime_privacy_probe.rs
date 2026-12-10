@@ -297,7 +297,7 @@ fn declaration_generated_capabilities_are_visible(
     let cache = parts.checkout_derived_cache()?;
     parts.install_derived_cache(cache)?;
     parts.record_topology_mapping(cosmolkit_model::TopologyMapping::identity(0, 0))?;
-    parts.apply_runtime_remap()?;
+
     parts.clear_cache(crate::DerivedState::RINGS)?;
     parts.apply_cip_policy()
 }

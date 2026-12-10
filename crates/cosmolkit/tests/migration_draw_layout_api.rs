@@ -489,7 +489,6 @@ fn coordinate_layout_operation_contract_and_feature_isolation() {
         BlockSet::COORDINATES.union(BlockSet::DERIVED_CACHE)
     );
 
-    assert_eq!(spec.auto_remap, BlockSet::NONE);
     assert_eq!(spec.derived_effects.invalidate.bits(), (1 << 4) | (1 << 6));
     assert_eq!(format!("{:?}", spec.cip_state), "Preserve");
     assert_eq!(spec.status, cosmolkit::FunctionStatus::Experimental);
