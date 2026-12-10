@@ -1567,15 +1567,12 @@ impl<'a, Access> OpParts<'a, Access> {
             .recompute
             .union(effects.invalidate)
             .union(effects.operation_defined);
-        if !mutations.is_empty()
-            && (!spec.access.can_write(BlockSet::DERIVED_CACHE)
-                || !spec.may_mutate.contains(BlockSet::DERIVED_CACHE))
-        {
+        if !mutations.is_empty() && !spec.access.can_write(BlockSet::DERIVED_CACHE) {
             return Err(Self::effect_error(
                 spec,
                 "declaration",
                 mutations,
-                "derived effects require derived_cache write and may_mutate authority",
+                "derived effects require derived_cache write authority",
             ));
         }
 
@@ -1638,9 +1635,7 @@ impl<'a, Access> OpParts<'a, Access> {
         }
 
         let writes_cip_blocks = spec.access.can_write(BlockSet::TOPOLOGY)
-            && spec.access.can_write(BlockSet::PROPERTIES)
-            && spec.may_mutate.contains(BlockSet::TOPOLOGY)
-            && spec.may_mutate.contains(BlockSet::PROPERTIES);
+            && spec.access.can_write(BlockSet::PROPERTIES);
         match spec.cip_state {
             CipStatePolicy::Preserve => {}
             CipStatePolicy::FragmentSourceTransition
@@ -1677,7 +1672,7 @@ impl<'a, Access> OpParts<'a, Access> {
                     && spec.requires_mapping == MappingRequirement::None;
                 let mapped = spec.kind == crate::MoleculeOpKind::Strong
                     && spec.requires_mapping == MappingRequirement::Required
-                    && (indexed || (spec.access.write() == blocks && spec.may_mutate == blocks));
+                    && (indexed || spec.access.write() == blocks);
                 if !allowed
                     || (!indexed && !spec.access.read().is_empty())
                     || !spec.auto_remap.is_empty()
@@ -1703,7 +1698,6 @@ impl<'a, Access> OpParts<'a, Access> {
                     || spec.requires_mapping != MappingRequirement::Required
                     || !spec.access.read().is_empty()
                     || spec.access.write() != blocks
-                    || spec.may_mutate != blocks
                     || spec.auto_remap != BlockSet::COORDINATES.union(BlockSet::PROPERTIES)
                 {
                     return Err(OperationError::CipStateContract {
@@ -1732,7 +1726,6 @@ impl<'a, Access> OpParts<'a, Access> {
                     || spec.kind != crate::MoleculeOpKind::Strong
                     || !spec.access.read().is_empty()
                     || spec.access.write() != blocks
-                    || spec.may_mutate != blocks
                 {
                     return Err(OperationError::CipStateContract {
                         operation: spec.method,
@@ -1745,7 +1738,7 @@ impl<'a, Access> OpParts<'a, Access> {
                 return Err(OperationError::CipStateContract {
                     operation: spec.method,
                     policy: spec.cip_state,
-                    issue: "clear requires topology and properties write and may_mutate authority",
+                    issue: "clear requires topology and properties write authority",
                 });
             }
             CipStatePolicy::Assign
@@ -1766,11 +1759,6 @@ impl<'a, Access> OpParts<'a, Access> {
                     "enumerate_stereoisomers_with_options"
                         | "enumerate_stereoisomers_with_random_bits"
                 ) || !writes_cip_blocks
-                    || spec.may_mutate
-                        != BlockSet::TOPOLOGY
-                            .union(BlockSet::COORDINATES)
-                            .union(BlockSet::PROPERTIES)
-                            .union(BlockSet::DERIVED_CACHE)
                     || spec.output != MoleculeOpOutput::LazyMultiple
                     || spec.kind != crate::MoleculeOpKind::Weak
                     || spec.requires_mapping != MappingRequirement::None
@@ -3607,15 +3595,6 @@ impl<'a, Access> OpParts<'a, Access> {
                 issue: "read and write sets overlap",
                 expected: 0,
                 actual: read_write_overlap.bits(),
-            });
-        }
-        if spec.may_mutate != spec.access.write() {
-            return Err(OperationError::OperationContract {
-                operation: spec.method,
-                field: "may_mutate",
-                issue: "must equal access.write",
-                expected: spec.access.write().bits(),
-                actual: spec.may_mutate.bits(),
             });
         }
         let unauthorized_remap = spec.auto_remap.difference(spec.access.write());

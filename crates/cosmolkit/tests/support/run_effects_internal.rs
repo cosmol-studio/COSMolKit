@@ -30,7 +30,6 @@ fn indexed_transition_accepts_independent_block_authority() {
                 "with_bond_replaced",
                 MoleculeOpOutput::Single,
                 BlockAccess::new(read, write),
-                write,
                 effects(
                     DerivedState::NONE,
                     DerivedState::NONE,
@@ -60,7 +59,7 @@ fn spec(
     method: &'static str,
     output: MoleculeOpOutput,
     access: BlockAccess,
-    may_mutate: BlockSet,
+
     effects: DerivedEffects,
     cip_state: CipStatePolicy,
 ) -> &'static MoleculeOpSpec {
@@ -72,7 +71,6 @@ fn spec(
         domain: OperationDomain::Topology,
         kind: MoleculeOpKind::Weak,
         access,
-        may_mutate,
         auto_remap: BlockSet::NONE,
         derived_effects: effects,
         cip_state,
@@ -188,7 +186,6 @@ fn empty_and_each_independent_category_validate() {
             "independent",
             MoleculeOpOutput::Single,
             all_effect_access(),
-            all_effect_access().write(),
             declared,
             CipStatePolicy::Preserve,
         );
@@ -217,7 +214,6 @@ fn every_pairwise_overlap_reports_the_exact_state() {
             "overlap",
             MoleculeOpOutput::Single,
             all_effect_access(),
-            all_effect_access().write(),
             declared,
             CipStatePolicy::Preserve,
         );
@@ -235,41 +231,29 @@ fn every_pairwise_overlap_reports_the_exact_state() {
 
 #[test]
 #[cfg(feature = "op-contracts")]
-fn effects_require_cache_write_and_may_mutate_authority() {
+fn effects_require_cache_write_authority() {
     let declared = effects(
         DerivedState::RINGS,
         DerivedState::NONE,
         DerivedState::NONE,
         DerivedState::NONE,
     );
-    for (access, may_mutate) in [
-        (
-            BlockAccess::new(BlockSet::NONE, BlockSet::NONE),
-            BlockSet::NONE,
-        ),
-        (
-            BlockAccess::new(BlockSet::NONE, BlockSet::DERIVED_CACHE),
-            BlockSet::NONE,
-        ),
-    ] {
-        let operation = spec(
-            "authority",
-            MoleculeOpOutput::Single,
-            access,
-            may_mutate,
-            declared,
-            CipStatePolicy::Preserve,
-        );
-        assert!(matches!(
-            OpParts::<EffectsAccess>::validate_effect_contract(operation),
-            Err(OperationError::DerivedEffectContract {
-                operation: "authority",
-                action: "declaration",
-                states: DerivedState::RINGS,
-                issue: "derived effects require derived_cache write and may_mutate authority",
-            })
-        ));
-    }
+    let operation = spec(
+        "authority",
+        MoleculeOpOutput::Single,
+        BlockAccess::new(BlockSet::NONE, BlockSet::NONE),
+        declared,
+        CipStatePolicy::Preserve,
+    );
+    assert!(matches!(
+        OpParts::<EffectsAccess>::validate_effect_contract(operation),
+        Err(OperationError::DerivedEffectContract {
+            operation: "authority",
+            action: "declaration",
+            states: DerivedState::RINGS,
+            issue: "derived effects require derived_cache write authority",
+        })
+    ));
 }
 
 #[test]
@@ -280,7 +264,6 @@ fn operation_defined_allow_list_is_exact() {
             method,
             MoleculeOpOutput::Single,
             all_effect_access(),
-            all_effect_access().write(),
             effects(
                 DerivedState::NONE,
                 DerivedState::NONE,
@@ -306,7 +289,6 @@ fn operation_defined_allow_list_is_exact() {
             method,
             MoleculeOpOutput::Single,
             all_effect_access(),
-            all_effect_access().write(),
             effects(
                 DerivedState::NONE,
                 DerivedState::NONE,
@@ -334,7 +316,6 @@ fn update_and_clear_change_only_declared_cache_bits() {
         "cache",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::VALENCE,
             DerivedState::NONE,
@@ -377,7 +358,6 @@ fn empty_wrong_category_and_duplicate_actions_are_atomic() {
         "bad-actions",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::VALENCE,
             DerivedState::NONE,
@@ -438,7 +418,6 @@ fn preserve_only_runtime_category_access_product() {
                 "without_hydrogens",
                 MoleculeOpOutput::Single,
                 BlockAccess::new(read, write),
-                write,
                 effects(masks[0], masks[1], masks[2], masks[3]),
                 CipStatePolicy::Preserve,
             );
@@ -459,7 +438,6 @@ fn preserve_only_runtime_category_access_product() {
             "without_hydrogens",
             MoleculeOpOutput::Single,
             BlockAccess::new(BlockSet::DERIVED_CACHE, BlockSet::NONE),
-            BlockSet::NONE,
             effects(masks[0], masks[1], masks[2], masks[3]),
             CipStatePolicy::Preserve,
         );
@@ -489,7 +467,6 @@ fn preserve_only_borrow_proof_and_commit_keep_cache_storage() {
                 "preserve_only",
                 MoleculeOpOutput::Single,
                 BlockAccess::new(read, BlockSet::COORDINATES),
-                BlockSet::COORDINATES,
                 effects(
                     DerivedState::NONE,
                     DerivedState::RINGS,
@@ -600,7 +577,6 @@ fn preserve_only_cache_inspection_borrows_installed_values_and_rejects_checkout(
         "cache_borrow",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::NONE,
             DerivedState::RINGS,
@@ -639,7 +615,6 @@ fn preservation_requires_an_objective_supported_proof() {
         "preserve",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::NONE,
             DerivedState::RINGS,
@@ -684,7 +659,6 @@ fn leaf_append_proof_rejects_mapping_and_output_corruption_at_runtime_boundary()
         "leaf_append_audit",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::NONE,
             DerivedState::RINGS,
@@ -790,7 +764,6 @@ fn unchanged_input_proof_preserves_nan_bits_and_rejects_real_coordinate_changes(
         "unchanged_nan",
         MoleculeOpOutput::Single,
         access,
-        access.write(),
         effects(
             DerivedState::NONE,
             DerivedState::COORDINATES,
@@ -870,7 +843,6 @@ fn sanitize_coordinate_proof_accepts_orientation_but_rejects_rewiring_and_new_id
         "sanitize-coordinate-proof",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::NONE,
             DerivedState::COORDINATES,
@@ -933,7 +905,6 @@ fn preservation_without_contracts_records_effects_without_inspecting_blocks() {
         "unchecked_preservation",
         MoleculeOpOutput::Single,
         access,
-        access.write(),
         effects(
             DerivedState::NONE,
             DerivedState::COORDINATES,
@@ -987,7 +958,6 @@ fn mmff_preservation_keeps_cow_and_coordinate_bits_in_both_modes() {
         "mmff_cow",
         MoleculeOpOutput::Single,
         access,
-        access.write(),
         effects(
             DerivedState::NONE,
             DerivedState::COORDINATES,
@@ -1064,7 +1034,6 @@ fn completion_reports_each_missing_category_then_accepts_all() {
         "complete",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::VALENCE,
             DerivedState::RING_FAMILIES,
@@ -1149,7 +1118,6 @@ fn cip_preserve_accepts_equal_state_and_rejects_changed_observable_state() {
         "cip-preserve",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::NONE,
             DerivedState::NONE,
@@ -1183,7 +1151,6 @@ fn cip_clear_removes_computed_members_only_and_is_atomic() {
         "cip-clear",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::NONE,
             DerivedState::NONE,
@@ -1215,7 +1182,6 @@ fn cip_clear_removes_computed_members_only_and_is_atomic() {
         "cip-clear-denied",
         MoleculeOpOutput::Single,
         BlockAccess::new(BlockSet::NONE, BlockSet::TOPOLOGY),
-        BlockSet::TOPOLOGY,
         effects(
             DerivedState::NONE,
             DerivedState::NONE,
@@ -1238,7 +1204,6 @@ fn cip_assignment_proof_preserves_unowned_typed_property_state_and_order() {
         "with_cip_labels_with_options",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::NONE,
             DerivedState::RINGS,
@@ -1344,7 +1309,6 @@ fn cip_assign_requires_exact_operation_authority_and_assignment_evidence() {
             method,
             MoleculeOpOutput::Single,
             access,
-            access.write(),
             effects(
                 DerivedState::NONE,
                 DerivedState::NONE,
@@ -1363,7 +1327,6 @@ fn cip_assign_requires_exact_operation_authority_and_assignment_evidence() {
         "with_cip_labels_with_options",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::NONE,
             DerivedState::NONE,
@@ -1407,7 +1370,6 @@ fn cip_assignment_selection_and_completion_check_actual_candidate_state() {
         "with_cip_labels_with_options",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::NONE,
             DerivedState::NONE,
@@ -1497,7 +1459,6 @@ fn tautomer_transition_guard_is_exact_and_single_output_cannot_apply_it() {
         "enumerate_tautomers_with_params",
         MoleculeOpOutput::Multiple,
         all_effect_access(),
-        all_effect_access().write(),
         effects(
             DerivedState::NONE,
             DerivedState::NONE,
@@ -1527,7 +1488,6 @@ fn tautomer_transition_guard_is_exact_and_single_output_cannot_apply_it() {
             method,
             output,
             access,
-            access.write(),
             effects(
                 DerivedState::NONE,
                 DerivedState::NONE,
@@ -1563,7 +1523,7 @@ fn reaction_source_transition_rejects_other_runtime_shapes() {
             .unwrap();
         assert_eq!(good.cip_state, CipStatePolicy::ReactionSourceTransition);
         assert!(OpParts::<EffectsAccess>::validate_effect_contract(good).is_ok());
-        for case in 0..15 {
+        for case in 0..11 {
             let mut bad = *good;
             match case {
                 0 => bad.method = "other_operation",
@@ -1589,16 +1549,13 @@ fn reaction_source_transition_rejects_other_runtime_shapes() {
                     bad.access =
                         BlockAccess::new(BlockSet::NONE, blocks.difference(BlockSet::DERIVED_CACHE))
                 }
-                11 => bad.may_mutate = blocks.difference(BlockSet::TOPOLOGY),
-                12 => bad.may_mutate = blocks.difference(BlockSet::COORDINATES),
-                13 => bad.may_mutate = blocks.difference(BlockSet::PROPERTIES),
-                14 => bad.may_mutate = blocks.difference(BlockSet::DERIVED_CACHE),
+
                 _ => unreachable!(),
             }
             let error =
                 OpParts::<EffectsAccess>::validate_effect_contract(Box::leak(Box::new(bad)))
                     .expect_err("illegal reaction policy must be rejected");
-            if matches!(case, 10 | 14) {
+            if case == 10 {
                 // Declared cache effects require write authority and are
                 // checked before the independent CIP policy allow-list.
                 assert!(
@@ -1777,7 +1734,6 @@ fn stereoisomer_source_transition_rejects_other_runtime_shapes() {
         "enumerate_stereoisomers_with_options",
         MoleculeOpOutput::LazyMultiple,
         BlockAccess::new(BlockSet::NONE, blocks),
-        blocks,
         effects(
             DerivedState::NONE,
             DerivedState::NONE,
@@ -1792,7 +1748,7 @@ fn stereoisomer_source_transition_rejects_other_runtime_shapes() {
     assert!(
         OpParts::<EffectsAccess>::validate_effect_contract(Box::leak(Box::new(callback))).is_ok()
     );
-    for case in 0..13 {
+    for case in 0..10 {
         let mut bad = *good;
         match case {
             0 => bad.method = "other_operation",
@@ -1813,9 +1769,7 @@ fn stereoisomer_source_transition_rejects_other_runtime_shapes() {
                 bad.access =
                     BlockAccess::new(BlockSet::NONE, blocks.difference(BlockSet::PROPERTIES))
             }
-            10 => bad.may_mutate = blocks.difference(BlockSet::TOPOLOGY),
-            11 => bad.may_mutate = blocks.difference(BlockSet::PROPERTIES),
-            12 => bad.may_mutate = blocks.difference(BlockSet::COORDINATES),
+
             _ => unreachable!(),
         }
         assert!(
@@ -1835,7 +1789,6 @@ fn stereo_cleanup_proof_allows_only_exact_ring_partner_deletion() {
         "stereo_cleanup_proof",
         MoleculeOpOutput::Single,
         all_effect_access(),
-        BlockSet::TOPOLOGY,
         effects(
             DerivedState::NONE,
             DerivedState::RINGS,

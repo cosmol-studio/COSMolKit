@@ -119,7 +119,6 @@ pub(crate) struct MoleculeFields {
     pub(crate) domain: MoleculeDomain,
     pub(crate) kind: OperationKind,
     pub(crate) access: AccessFields,
-    pub(crate) may_mutate: Vec<MoleculeBlock>,
     pub(crate) auto_remap: Vec<MoleculeBlock>,
     pub(crate) derived_effects: DerivedEffectFields,
     pub(crate) cip_state: CipStatePolicy,
@@ -183,7 +182,6 @@ struct RawMoleculeFields {
     domain: Option<Ident>,
     kind: Option<Ident>,
     access: Option<RawAccessFields>,
-    may_mutate: Option<Vec<Ident>>,
     auto_remap: Option<Vec<Ident>>,
     derived_effects: Option<RawDerivedEffectFields>,
     cip_state: Option<Ident>,
@@ -255,7 +253,6 @@ impl Parse for MoleculeOperation {
                 "domain" => raw.domain = Some(content.parse()?),
                 "kind" => raw.kind = Some(content.parse()?),
                 "access" => raw.access = Some(parse_access_fields(&content)?),
-                "may_mutate" => raw.may_mutate = Some(parse_ident_list(&content, "may_mutate")?),
                 "auto_remap" => raw.auto_remap = Some(parse_ident_list(&content, "auto_remap")?),
                 "derived_effects" => {
                     raw.derived_effects = Some(parse_derived_effect_fields(&content)?)
@@ -342,7 +339,6 @@ fn finish_molecule_fields(
     let domain = parse_molecule_domain(raw.domain.as_ref())?;
     let kind = parse_operation_kind(required(raw.kind, operation, "kind")?)?;
     let access = finish_access(required(raw.access, operation, "access")?)?;
-    let may_mutate = parse_molecule_blocks(raw.may_mutate.clone().unwrap_or_default())?;
     let auto_remap = parse_molecule_blocks(raw.auto_remap.clone().unwrap_or_default())?;
     let derived_effects =
         finish_derived_effects(required(raw.derived_effects, operation, "derived_effects")?)?;
@@ -388,7 +384,6 @@ fn finish_molecule_fields(
         raw.assemble_fn.as_ref(),
         kind,
         &access,
-        &may_mutate,
         &auto_remap,
         &derived_effects,
         cip_state,
@@ -438,7 +433,7 @@ fn finish_molecule_fields(
         domain,
         kind,
         access,
-        may_mutate,
+
         auto_remap,
         derived_effects,
         cip_state,
@@ -472,7 +467,6 @@ fn validate_molecule_relationships(
     assemble_fn: Option<&Path>,
     kind: OperationKind,
     access: &AccessFields,
-    may_mutate: &[MoleculeBlock],
     auto_remap: &[MoleculeBlock],
     derived_effects: &DerivedEffectFields,
     cip_state: CipStatePolicy,
@@ -486,19 +480,11 @@ fn validate_molecule_relationships(
     inplace_docs: Option<&LitStr>,
     default_inplace_method: Option<&Ident>,
 ) -> syn::Result<()> {
-    for block in may_mutate {
+    for block in auto_remap {
         if !access.write.contains(block) {
             return Err(syn::Error::new(
                 operation.span(),
-                "every may_mutate block must also appear in access.write",
-            ));
-        }
-    }
-    for block in auto_remap {
-        if !access.write.contains(block) || !may_mutate.contains(block) {
-            return Err(syn::Error::new(
-                operation.span(),
-                "every auto_remap block must appear in access.write and may_mutate",
+                "every auto_remap block must appear in access.write",
             ));
         }
     }
@@ -532,7 +518,6 @@ fn validate_molecule_relationships(
         cip_state,
         kind,
         requires_mapping,
-        may_mutate,
         auto_remap,
     )?;
 
@@ -811,7 +796,6 @@ fn validate_cip_transition(
     cip_state: CipStatePolicy,
     kind: OperationKind,
     mapping: MappingRequirement,
-    may_mutate: &[MoleculeBlock],
     auto_remap: &[MoleculeBlock],
 ) -> syn::Result<()> {
     if matches!(
@@ -852,10 +836,7 @@ fn validate_cip_transition(
             && mapping == MappingRequirement::Required
             && (indexed
                 || (access.write.len() == blocks.len()
-                    && may_mutate.len() == blocks.len()
-                    && blocks
-                        .iter()
-                        .all(|b| access.write.contains(b) && may_mutate.contains(b))));
+                    && blocks.iter().all(|b| access.write.contains(b))));
         let valid = allowed
             && operation == method
             && (indexed || access.read.is_empty())
@@ -886,10 +867,7 @@ fn validate_cip_transition(
             && mapping == MappingRequirement::Required
             && access.read.is_empty()
             && access.write.len() == blocks.len()
-            && may_mutate.len() == blocks.len()
-            && blocks
-                .iter()
-                .all(|b| access.write.contains(b) && may_mutate.contains(b))
+            && blocks.iter().all(|b| access.write.contains(b))
             && auto_remap.len() == 2
             && auto_remap.contains(&MoleculeBlock::Coordinates)
             && auto_remap.contains(&MoleculeBlock::Properties);
@@ -931,10 +909,7 @@ fn validate_cip_transition(
             && kind == OperationKind::Strong
             && access.read.is_empty()
             && access.write.len() == blocks.len()
-            && may_mutate.len() == blocks.len()
-            && blocks
-                .iter()
-                .all(|block| access.write.contains(block) && may_mutate.contains(block));
+            && blocks.iter().all(|block| access.write.contains(block));
         return if valid {
             Ok(())
         } else {
@@ -957,15 +932,6 @@ fn validate_cip_transition(
         ) && output == MoleculeOutput::LazyMultiple
             && kind == OperationKind::Weak
             && mapping == MappingRequirement::None
-            && may_mutate.len() == 4
-            && [
-                MoleculeBlock::Topology,
-                MoleculeBlock::Coordinates,
-                MoleculeBlock::Properties,
-                MoleculeBlock::DerivedCache,
-            ]
-            .iter()
-            .all(|block| may_mutate.contains(block))
             && access.read.is_empty()
             && access.write
                 == [
@@ -1902,7 +1868,6 @@ mod scaffold_contract_tests {
                     CipStatePolicy::IndexedGraphSourceTransition,
                     kind,
                     mapping,
-                    &write,
                     &[],
                 )
                 .unwrap();
@@ -1929,7 +1894,6 @@ mod scaffold_contract_tests {
                      kind,
                      mapping,
                      access: &AccessFields,
-                     mutated: &[MoleculeBlock],
                      remap: &[MoleculeBlock]| {
             validate_cip_transition(
                 &format_ident!("{name}"),
@@ -1939,7 +1903,6 @@ mod scaffold_contract_tests {
                 CipStatePolicy::ScaffoldSourceTransition,
                 kind,
                 mapping,
-                mutated,
                 remap,
             )
         };
@@ -1952,7 +1915,6 @@ mod scaffold_contract_tests {
                     OperationKind::Strong,
                     MappingRequirement::Required,
                     &access,
-                    &blocks,
                     &remap
                 )
                 .is_ok()
@@ -2002,22 +1964,16 @@ mod scaffold_contract_tests {
                 MappingRequirement::None,
             ),
         ] {
-            assert!(
-                check(
-                    name, method, output, kind, mapping, &access, &blocks, &remap
-                )
-                .is_err()
-            );
+            assert!(check(name, method, output, kind, mapping, &access, &remap).is_err());
         }
         let mut borrowed = access.clone();
         borrowed.read.push(MoleculeBlock::Topology);
         let mut missing = access.clone();
         missing.write.pop();
-        for (access, mutated, remap) in [
-            (&borrowed, blocks.as_slice(), remap.as_slice()),
-            (&missing, blocks.as_slice(), remap.as_slice()),
-            (&access, &blocks[..3], remap.as_slice()),
-            (&access, blocks.as_slice(), &remap[..1]),
+        for (access, remap) in [
+            (&borrowed, remap.as_slice()),
+            (&missing, remap.as_slice()),
+            (&access, &remap[..1]),
         ] {
             assert!(
                 check(
@@ -2027,7 +1983,6 @@ mod scaffold_contract_tests {
                     OperationKind::Strong,
                     MappingRequirement::Required,
                     access,
-                    mutated,
                     remap
                 )
                 .is_err()
@@ -2060,7 +2015,6 @@ mod scaffold_contract_tests {
                 CipStatePolicy::FragmentSourceTransition,
                 OperationKind::Strong,
                 mapping,
-                &blocks,
                 &[],
             )
         };

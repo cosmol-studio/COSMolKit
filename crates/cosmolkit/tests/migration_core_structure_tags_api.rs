@@ -257,7 +257,7 @@ fn generated_registry_and_all_four_matrices_describe_one_weak_operation() {
             .union(BlockSet::PROPERTIES)
             .union(BlockSet::DERIVED_CACHE)
     );
-    assert_eq!(spec.may_mutate, spec.access.write());
+
     assert_eq!(spec.auto_remap, BlockSet::NONE);
     assert_eq!(spec.semantic_preconditions.bits(), 0);
     assert_eq!(format!("{:?}", spec.requires_mapping), "None");

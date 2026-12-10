@@ -231,7 +231,7 @@ fn spec(
         domain: OperationDomain::Topology,
         kind: MoleculeOpKind::Weak,
         access,
-        may_mutate: access.write(),
+
         auto_remap: BlockSet::NONE,
         derived_effects: DerivedEffects::new(
             DerivedState::NONE,

@@ -272,7 +272,6 @@ fn bio_value_wrapper_uses_one_typed_transaction_without_status_permissions() {
             domain: selection,
             kind: weak,
             edit_kind: local,
-            may_mutate: [],
             auto_remap: [],
             must_handle: [],
             needs_update: [],

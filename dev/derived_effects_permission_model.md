@@ -32,11 +32,11 @@ derived_effects: {
 }
 ```
 
-Preserve-only effects require neither derived-cache write access nor
-`derived_cache` in `may_mutate`. An operation may prove preservation without reading
+Preserve-only effects do not require derived-cache write access.
+An operation may prove preservation without reading
 the cache itself; any body-level read still requires explicit block access.
 `recompute`, `invalidate` and `operation_defined` require derived-cache write
-access and `derived_cache` in `may_mutate`, including when mixed with preservation.
+access, including when mixed with preservation.
 Their effect labels constrain the permitted handling actions; they do not
 generate block access.
 

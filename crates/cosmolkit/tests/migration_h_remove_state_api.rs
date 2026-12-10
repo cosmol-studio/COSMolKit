@@ -277,7 +277,7 @@ fn generated_registry_and_four_matrices_share_the_strong_compacting_operation() 
             .union(BlockSet::PROPERTIES)
             .union(BlockSet::DERIVED_CACHE)
     );
-    assert_eq!(spec.may_mutate, spec.access.write());
+
     assert_eq!(
         spec.auto_remap,
         BlockSet::COORDINATES.union(BlockSet::PROPERTIES)

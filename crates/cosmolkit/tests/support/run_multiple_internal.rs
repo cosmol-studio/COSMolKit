@@ -60,7 +60,7 @@ fn spec(method: &'static str, fields: SpecFields) -> &'static MoleculeOpSpec {
         domain: OperationDomain::Topology,
         kind: fields.kind,
         access: fields.access,
-        may_mutate: fields.access.write(),
+
         auto_remap: BlockSet::NONE,
         derived_effects: fields.effects,
         cip_state: fields.cip,

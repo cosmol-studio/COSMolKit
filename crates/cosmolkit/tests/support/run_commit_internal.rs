@@ -18,7 +18,7 @@ struct CommitAccess;
 struct SpecFields {
     output: MoleculeOpOutput,
     access: BlockAccess,
-    may_mutate: BlockSet,
+
     auto_remap: BlockSet,
     effects: DerivedEffects,
     cip: CipStatePolicy,
@@ -40,7 +40,7 @@ fn base_fields() -> SpecFields {
     SpecFields {
         output: MoleculeOpOutput::Single,
         access: BlockAccess::new(BlockSet::NONE, BlockSet::NONE),
-        may_mutate: BlockSet::NONE,
+
         auto_remap: BlockSet::NONE,
         effects: no_effects(),
         cip: CipStatePolicy::Preserve,
@@ -59,7 +59,7 @@ fn spec(method: &'static str, fields: SpecFields) -> &'static MoleculeOpSpec {
         domain: OperationDomain::Topology,
         kind: fields.kind,
         access: fields.access,
-        may_mutate: fields.may_mutate,
+
         auto_remap: fields.auto_remap,
         derived_effects: fields.effects,
         cip_state: fields.cip,
@@ -201,44 +201,24 @@ fn finish_rejects_each_general_declaration_error_with_exact_masks() {
         (
             "overlap",
             BlockAccess::new(BlockSet::TOPOLOGY, BlockSet::TOPOLOGY),
-            BlockSet::TOPOLOGY,
             BlockSet::NONE,
             "access",
             0,
             BlockSet::TOPOLOGY.bits(),
         ),
         (
-            "may-mutate-missing",
-            BlockAccess::new(BlockSet::NONE, BlockSet::TOPOLOGY),
-            BlockSet::NONE,
-            BlockSet::NONE,
-            "may_mutate",
-            BlockSet::TOPOLOGY.bits(),
-            0,
-        ),
-        (
-            "may-mutate-extra",
-            BlockAccess::new(BlockSet::NONE, BlockSet::NONE),
-            BlockSet::TOPOLOGY,
-            BlockSet::NONE,
-            "may_mutate",
-            0,
-            BlockSet::TOPOLOGY.bits(),
-        ),
-        (
             "unauthorized-remap",
             BlockAccess::new(BlockSet::NONE, BlockSet::TOPOLOGY),
-            BlockSet::TOPOLOGY,
             BlockSet::COORDINATES,
             "auto_remap",
             BlockSet::TOPOLOGY.bits(),
             BlockSet::COORDINATES.bits(),
         ),
     ];
-    for (method, access, may_mutate, auto_remap, field, expected, actual) in rows {
+    for (method, access, auto_remap, field, expected, actual) in rows {
         let mut fields = base_fields();
         fields.access = access;
-        fields.may_mutate = may_mutate;
+
         fields.auto_remap = auto_remap;
         assert_eq!(
             OpParts::<CommitAccess>::new(&source, spec(method, fields))
@@ -249,8 +229,6 @@ fn finish_rejects_each_general_declaration_error_with_exact_masks() {
                 field,
                 issue: if field == "access" {
                     "read and write sets overlap"
-                } else if field == "may_mutate" {
-                    "must equal access.write"
                 } else {
                     "contains a block without write authority"
                 },
@@ -262,7 +240,7 @@ fn finish_rejects_each_general_declaration_error_with_exact_masks() {
 
     let mut valid = base_fields();
     valid.access = BlockAccess::new(BlockSet::TOPOLOGY, BlockSet::COORDINATES);
-    valid.may_mutate = BlockSet::COORDINATES;
+
     assert!(
         OpParts::<CommitAccess>::new(&source, spec("valid", valid))
             .unwrap()
@@ -283,7 +261,7 @@ fn finish_closes_none_identity_and_required_mapping_profiles() {
 
     let mut identity_fields = base_fields();
     identity_fields.access = BlockAccess::new(BlockSet::NONE, BlockSet::TOPOLOGY);
-    identity_fields.may_mutate = BlockSet::TOPOLOGY;
+
     identity_fields.kind = MoleculeOpKind::Weak;
     identity_fields.mapping = MappingRequirement::Identity;
     let identity_spec = spec("identity", identity_fields);
@@ -354,7 +332,7 @@ fn finish_requires_exact_remap_completion_and_accepts_one_validated_application(
             .union(BlockSet::COORDINATES)
             .union(BlockSet::PROPERTIES),
     );
-    fields.may_mutate = fields.access.write();
+
     fields.auto_remap = BlockSet::COORDINATES.union(BlockSet::PROPERTIES);
     fields.kind = MoleculeOpKind::Weak;
     fields.mapping = MappingRequirement::Identity;
@@ -449,7 +427,7 @@ fn finish_rejects_each_missing_effect_category_and_cip_then_accepts_full_trace()
             BlockSet::NONE,
             BlockSet::PROPERTIES.union(BlockSet::DERIVED_CACHE),
         );
-        fields.may_mutate = fields.access.write();
+
         fields.effects = effects;
         let mut parts = OpParts::<CommitAccess>::new(&source, spec(method, fields)).unwrap();
         parts.properties = WorkingBlock::Installed(source.properties().clone());
@@ -466,7 +444,7 @@ fn finish_rejects_each_missing_effect_category_and_cip_then_accepts_full_trace()
 
     let mut cip_fields = base_fields();
     cip_fields.access = BlockAccess::new(BlockSet::NONE, BlockSet::PROPERTIES);
-    cip_fields.may_mutate = BlockSet::PROPERTIES;
+
     let mut missing_cip =
         OpParts::<CommitAccess>::new(&source, spec("missing-cip", cip_fields)).unwrap();
     missing_cip.properties = WorkingBlock::Installed(source.properties().clone());
@@ -480,7 +458,7 @@ fn finish_rejects_each_missing_effect_category_and_cip_then_accepts_full_trace()
 
     let mut full_fields = base_fields();
     full_fields.access = BlockAccess::new(BlockSet::NONE, all_blocks());
-    full_fields.may_mutate = all_blocks();
+
     full_fields.effects = DerivedEffects::new(
         DerivedState::VALENCE,
         DerivedState::RINGS,
@@ -514,7 +492,7 @@ fn every_checked_out_block_is_rejected_before_materialization() {
     let source = molecule();
     let mut fields = base_fields();
     fields.access = BlockAccess::new(BlockSet::NONE, all_blocks());
-    fields.may_mutate = all_blocks();
+
     let operation = spec("checked-out", fields);
     for block in ["topology", "coordinates", "properties", "derived_cache"] {
         let mut parts = OpParts::<CommitAccess>::new(&source, operation).unwrap();
@@ -539,7 +517,7 @@ fn invariant_parts(source: &Molecule, method: &'static str) -> OpParts<'static, 
     let leaked = Box::leak(Box::new(source.clone()));
     let mut fields = base_fields();
     fields.access = BlockAccess::new(BlockSet::NONE, BlockSet::TOPOLOGY);
-    fields.may_mutate = BlockSet::TOPOLOGY;
+
     fields.kind = MoleculeOpKind::Strong;
     fields.mapping = MappingRequirement::Required;
     let mut parts = OpParts::<CommitAccess>::new(leaked, spec(method, fields)).unwrap();
@@ -671,7 +649,7 @@ fn untouched_and_staged_value_success_construct_once_and_preserve_source() {
 
     let mut fields = base_fields();
     fields.access = BlockAccess::new(BlockSet::NONE, BlockSet::PROPERTIES);
-    fields.may_mutate = BlockSet::PROPERTIES;
+
     let mut staged = OpParts::<CommitAccess>::new(&source, spec("staged", fields)).unwrap();
     let properties = staged
         .checkout_properties_runtime()
@@ -696,7 +674,7 @@ fn untouched_and_staged_value_success_construct_once_and_preserve_source() {
 fn in_place_install_is_atomic_for_failure_and_success() {
     let mut fields = base_fields();
     fields.access = BlockAccess::new(BlockSet::NONE, BlockSet::PROPERTIES);
-    fields.may_mutate = BlockSet::PROPERTIES;
+
     let operation = spec("in-place", fields);
 
     let mut failed = molecule();

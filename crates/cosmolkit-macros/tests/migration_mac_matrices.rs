@@ -66,7 +66,6 @@ fn bio_operation(name: &str, domain: &str, extra: &str) -> String {
             domain: {domain},
             kind: weak,
             edit_kind: local,
-            may_mutate: [],
             auto_remap: [],
             must_handle: [],
             needs_update: [],
@@ -118,7 +117,6 @@ fn molecule_rows_preserve_every_block_effect_precondition_and_profile() {
                 read: [topology, properties],
                 write: [coordinates, derived_cache],
             },
-            may_mutate: [coordinates, derived_cache],
             auto_remap: [coordinates],
             derived_effects: {
                 recompute: [rings, ring_families],
@@ -226,7 +224,6 @@ fn molecule_output_result_and_mapping_branches_are_exact() {
                 method: {name}, impl_fn: crate::{name}_impl,
                 kind: strong,
                 access: {{ read: [], write: [topology] }},
-                may_mutate: [topology],
                 derived_effects: {{
                     recompute: [], preserve: [], invalidate: [], operation_defined: [],
                 }},
@@ -255,7 +252,6 @@ fn molecule_tautomer_transition_and_operation_defined_valence_are_not_rewritten(
             output: multiple,
             kind: weak,
             access: { read: [], write: [topology, properties, derived_cache] },
-            may_mutate: [topology, properties, derived_cache],
             derived_effects: {
                 recompute: [], preserve: [], invalidate: [], operation_defined: [],
             },
@@ -276,7 +272,6 @@ fn molecule_tautomer_transition_and_operation_defined_valence_are_not_rewritten(
             impl_fn: crate::without_hydrogens_impl,
             kind: weak,
             access: { read: [], write: [derived_cache] },
-            may_mutate: [derived_cache],
             derived_effects: {
                 recompute: [], preserve: [], invalidate: [], operation_defined: [valence],
             },
@@ -299,7 +294,6 @@ fn molecule_reaction_transition_is_generated_without_rewriting_its_policy() {
             impl_fn: crate::apply_reaction_impl,
             output: single, kind: strong,
             access: { read: [], write: [topology, coordinates, properties, derived_cache] },
-            may_mutate: [topology, coordinates, properties, derived_cache],
             auto_remap: [coordinates, properties],
             derived_effects: { recompute: [], preserve: [], invalidate: [], operation_defined: [] },
             cip_state: reaction_source_transition, requires_mapping: required,

@@ -45,7 +45,7 @@ fn spec_with_cip(
         domain: OperationDomain::Topology,
         kind,
         access,
-        may_mutate: access.write(),
+
         auto_remap,
         derived_effects: DerivedEffects::new(
             DerivedState::NONE,

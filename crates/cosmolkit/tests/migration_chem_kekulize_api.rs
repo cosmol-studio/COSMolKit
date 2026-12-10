@@ -152,7 +152,7 @@ fn generated_registry_and_all_four_matrices_share_one_exact_operation() {
             .union(BlockSet::PROPERTIES)
             .union(BlockSet::DERIVED_CACHE)
     );
-    assert_eq!(spec.may_mutate, spec.access.write());
+
     assert_eq!(spec.auto_remap, BlockSet::NONE);
     assert_eq!(format!("{:?}", spec.requires_mapping), "None");
     // L5: ordinary rings moved preserve -> recompute (ring_update

@@ -125,7 +125,6 @@ result_type
 domain
 kind
 access
-may_mutate
 auto_remap
 derived_effects
 semantic_preconditions
@@ -139,7 +138,7 @@ The `molecule_ops!` entry must explicitly provide `method`, `impl_fn`, `kind`,
 `access`, `derived_effects`, `feature`, `parity`, and `invariant_profile`.
 Every parity policy other than `not_applicable` also requires
 `parity_profile`. The macro supplies defined defaults for optional inputs such
-as `domain`, `may_mutate`, `auto_remap`,
+as `domain`, `auto_remap`,
 `semantic_preconditions`, `requires_mapping`, and `io_roundtrip`; entries
 should still spell out behaviorally meaningful values when omission would make
 review ambiguous.
@@ -214,9 +213,9 @@ read
 write
 ```
 
-`may_mutate` must equal `access.write`. It exists for generated matrices,
-strict checks, and compatibility with current operation metadata; it does not
-grant additional authority beyond `access`.
+`access.write` is the sole declaration of block mutation authority, used by
+generated capabilities, matrices and strict checks. Permission to write does
+not require the operation to change that block on every execution.
 
 A block must not be exposed through both an independent read capability and a
 write capability. If an operation needs to inspect a write-owned block before
@@ -233,7 +232,6 @@ current ownership is:
 | `output` | macro-selected single or multiple capability lifecycle; compile-time rejection of multiple-output in-place wrappers |
 | `result_type` / `assemble_fn` | registered single-output pending-field finalization, or multiple-output assembly after runtime candidate validation |
 | `access` | marker-specific generated capabilities and module privacy; additional strict runtime access checks |
-| `may_mutate` | strict runtime consistency and mutation-trace checks |
 | `derived_effects` | strict cache APIs, preservation proofs, and `finish()` trace validation |
 | `requires_mapping` | strict `finish()` validation of the mapping artifact |
 | `semantic_preconditions` | `OpParts::new` / `new_in_place` entry validation in strict and default release builds |
@@ -437,8 +435,8 @@ the required artifacts. No separate edit-category label is declared or recorded.
 
 ## 12. Mutation Surface
 
-`access` defines the legal block capability surface. `may_mutate` is the write
-subset of that surface.
+`access` defines the legal block capability surface. Its `write` set defines
+the blocks the operation may mutate.
 
 In strict builds, mutating outside this surface is a developer error.
 
@@ -465,9 +463,9 @@ narrow `operation_defined` allow-list. Keep that contract in one place.
 
 Every operation declares its affected state through `derived_effects`.
 Block read/write authority comes from `access`, not from an effect label.
-Preserve-only obligations require proofs, not cache write access or
-`derived_cache` in `may_mutate`. Recompute, invalidate and operation-defined handling
-require explicit cache write access and mutation authority. The runtime borrows
+Preserve-only obligations require proofs, not cache write access.
+Recompute, invalidate and operation-defined handling require explicit cache
+write access. The runtime borrows
 cache candidates for proof inspection without detaching an unchanged shared
 block; bodies receive only their generated access and handling capabilities.
 The runtime records and validates the operation's actual handling; metadata
@@ -585,7 +583,7 @@ An operation change is review-complete only when reviewers confirm:
 
 - registry spec matches behavior
 - strong/weak classification is correct
-- `may_mutate` is minimal and sufficient
+- `access.write` is minimal and sufficient
 - `derived_effects` matches invalidated, recomputed, preserved, and explicitly
   allow-listed operation-defined state
 - derived-cache reads are covered by block-level `access`

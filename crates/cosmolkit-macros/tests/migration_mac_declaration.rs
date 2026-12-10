@@ -23,7 +23,6 @@ fn molecule_source() -> String {
                 read: [topology, properties],
                 write: [coordinates, derived_cache],
             },
-            may_mutate: [coordinates, derived_cache],
             auto_remap: [coordinates],
             derived_effects: {
                 recompute: [rings, ring_families],
@@ -284,7 +283,6 @@ fn molecule_strong_mapping_branch_parses() {
                     impl_fn: crate::reshape_impl,
                     kind: strong,
                     access: {{ read: [], write: [topology] }},
-                    may_mutate: [topology],
                     derived_effects: {{
                         recompute: [], preserve: [], invalidate: [], operation_defined: [],
                     }},
@@ -313,7 +311,6 @@ fn molecule_multiple_typed_result_and_tautomer_transition_parse() {
             assemble_fn: crate::assemble_tautomers,
             kind: weak,
             access: { read: [coordinates], write: [topology, properties] },
-            may_mutate: [topology, properties],
             derived_effects: {
                 recompute: [], preserve: [], invalidate: [], operation_defined: [],
             },
@@ -339,7 +336,6 @@ fn molecule_hydrogen_operation_defined_allowlist_is_exact() {
             impl_fn: crate::without_hydrogens_impl,
             kind: weak,
             access: { read: [], write: [derived_cache] },
-            may_mutate: [derived_cache],
             derived_effects: {
                 recompute: [], preserve: [], invalidate: [], operation_defined: [valence],
             },
@@ -426,7 +422,7 @@ fn reaction_source_transition_requires_exact_identity_mapping_and_authority() {
             method:{method},impl_fn:crate::reaction_impl,
             output:{output},kind:strong,
             access:{{read:[],write:[topology,coordinates,properties,derived_cache]}},
-            may_mutate:[topology,coordinates,properties,derived_cache],auto_remap:{remap},
+            auto_remap:{remap},
             derived_effects:{{recompute:[],preserve:[],invalidate:[],operation_defined:[]}},
             cip_state:reaction_source_transition,requires_mapping:{mapping},
             feature:crate::REACTION_FEATURE,parity:not_applicable,invariant_profile:"reaction"
@@ -462,10 +458,6 @@ fn reaction_source_transition_requires_exact_identity_mapping_and_authority() {
             (
                 "write:[topology,coordinates,properties,derived_cache]".to_owned(),
                 "write:[topology,properties,derived_cache]".to_owned(),
-            ),
-            (
-                "may_mutate:[topology,coordinates,properties,derived_cache]".to_owned(),
-                "may_mutate:[topology,coordinates,derived_cache]".to_owned(),
             ),
         ] {
             assert!(
@@ -597,13 +589,6 @@ fn molecule_rejects_unknown_typed_vocabulary() {
 
 #[test]
 fn molecule_permission_relationships_are_enforced() {
-    let mutation = replace(
-        &molecule_source(),
-        "may_mutate: [coordinates, derived_cache]",
-        "may_mutate: [topology]",
-    );
-    assert!(molecule_error(&mutation).contains("may_mutate block"));
-
     let remap = replace(
         &molecule_source(),
         "auto_remap: [coordinates]",
@@ -615,11 +600,6 @@ fn molecule_permission_relationships_are_enforced() {
         &molecule_source(),
         "write: [coordinates, derived_cache]",
         "write: [coordinates]",
-    );
-    let cache = replace(
-        &cache,
-        "may_mutate: [coordinates, derived_cache]",
-        "may_mutate: [coordinates]",
     );
     assert!(molecule_error(&cache).contains("derived effects require derived_cache write access"));
 }
@@ -643,7 +623,7 @@ fn preserve_only_access_and_effect_category_product() {
                     impl_fn: crate::probe_impl,
                     kind: weak,
                     access: {{ read: {read}, write: {write} }},
-                    may_mutate: {write},
+
                     derived_effects: {{
                         recompute: {}, preserve: {}, invalidate: {}, operation_defined: {},
                     }},
@@ -814,7 +794,6 @@ fn molecule_tautomer_transition_guardrail_rejects_each_wrong_shape() {
             output: multiple,
             kind: weak,
             access: { read: [], write: [topology, properties] },
-            may_mutate: [topology, properties],
             derived_effects: { recompute: [], preserve: [], invalidate: [], operation_defined: [] },
             cip_state: tautomer_source_transition,
             feature: crate::TAUTOMER_FEATURE,
@@ -824,11 +803,6 @@ fn molecule_tautomer_transition_guardrail_rejects_each_wrong_shape() {
     "#;
     parse_molecule(good);
     let topology_only = replace(good, "write: [topology, properties]", "write: [topology]");
-    let topology_only = replace(
-        &topology_only,
-        "may_mutate: [topology, properties]",
-        "may_mutate: [topology]",
-    );
     for bad in [
         replace(good, "enumerate_tautomers_with_params {", "tautomers {"),
         replace(
@@ -1180,7 +1154,6 @@ fn current_cosmolkit_operations_have_disjoint_access_for_every_cfg_gate() {
             MoleculeBlock::DerivedCache,
         ]
     );
-    assert_eq!(potential.fields.may_mutate, potential.fields.access.write);
 }
 
 #[test]
@@ -1189,7 +1162,6 @@ fn source_add_hs_operation_defined_guard_requires_exact_canonical_contract() {
         method: with_hydrogens_with_params, impl_fn: crate::add_hydrogens_impl,
         kind: strong,
         access: { read: [], write: [topology, coordinates, properties, derived_cache] },
-        may_mutate: [topology, coordinates, properties, derived_cache],
         auto_remap: [coordinates, properties],
         derived_effects: { recompute: [], preserve: [rings, ring_families], invalidate: [aromaticity, stereo, drawing, fingerprint], operation_defined: [valence] },
         cip_state: clear, requires_mapping: required, feature: crate::HYDROGEN_FEATURE,
@@ -1252,7 +1224,7 @@ fn weak_source_valence_guard_requires_both_exact_approved_shapes() {
             r#"op {operation}(params: crate::Params) {{
             method: {method}, impl_fn: crate::source_impl, kind: weak,
             access: {{ read: [], write: [topology, properties, derived_cache] }},
-            may_mutate: [topology, properties, derived_cache], auto_remap: [],
+            auto_remap: [],
             derived_effects: {{ recompute: [rings], preserve: [{preserve}], invalidate: [{invalidate}], operation_defined: [valence] }},
             cip_state: {cip}, requires_mapping: none, feature: crate::FEATURE,
             parity: required_now, parity_profile: "source_valence", invariant_profile: "weak_source",
@@ -1318,7 +1290,6 @@ fn stereoisomer_lazy_source_transition_requires_exact_identity_and_authority() {
         method:enumerate_stereoisomers_with_options,impl_fn:crate::enumerate_impl,
         output:lazy_multiple,kind:weak,
         access:{read:[],write:[topology,coordinates,properties,derived_cache]},
-        may_mutate:[topology,coordinates,properties,derived_cache],
         derived_effects:{recompute:[rings,valence],preserve:[],invalidate:[],operation_defined:[]},
         cip_state:stereoisomer_source_transition,requires_mapping:none,
         feature:crate::STEREO_FEATURE,parity:not_applicable,invariant_profile:"source-lazy"
@@ -1353,14 +1324,6 @@ fn stereoisomer_lazy_source_transition_requires_exact_identity_and_authority() {
         (
             "write:[topology,coordinates,properties,derived_cache]",
             "write:[topology,properties,derived_cache]",
-        ),
-        (
-            "may_mutate:[topology,coordinates,properties,derived_cache]",
-            "may_mutate:[coordinates,properties,derived_cache]",
-        ),
-        (
-            "may_mutate:[topology,coordinates,properties,derived_cache]",
-            "may_mutate:[topology,coordinates,derived_cache]",
         ),
         ("invariant_profile:", "inplace:true,invariant_profile:"),
         (

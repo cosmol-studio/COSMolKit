@@ -27,19 +27,12 @@ fn new_exact_cip_method_rejects_each_missing_authority_and_unrelated_methods() {
     let valid = operation();
     OpParts::<Probe>::validate_effect_contract(Box::leak(Box::new(valid))).unwrap();
     for missing in [BlockSet::TOPOLOGY, BlockSet::PROPERTIES] {
-        for write_permission in [true, false] {
-            let mut invalid = valid;
-            if write_permission {
-                invalid.access =
-                    BlockAccess::new(BlockSet::NONE, valid.access.write().difference(missing));
-            } else {
-                invalid.may_mutate = valid.may_mutate.difference(missing);
-            }
-            assert!(matches!(
-                OpParts::<Probe>::validate_effect_contract(Box::leak(Box::new(invalid))),
-                Err(OperationError::CipStateContract { .. })
-            ));
-        }
+        let mut invalid = valid;
+        invalid.access = BlockAccess::new(BlockSet::NONE, valid.access.write().difference(missing));
+        assert!(matches!(
+            OpParts::<Probe>::validate_effect_contract(Box::leak(Box::new(invalid))),
+            Err(OperationError::CipStateContract { .. })
+        ));
     }
     for method in [
         "wrong",
