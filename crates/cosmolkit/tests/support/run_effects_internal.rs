@@ -15,6 +15,38 @@ use crate::strict::OPERATION_CONTRACTS_ENABLED;
 
 struct EffectsAccess;
 
+#[test]
+#[cfg(feature = "op-contracts")]
+fn indexed_transition_accepts_independent_block_authority() {
+    let write = BlockSet::TOPOLOGY
+        .union(BlockSet::PROPERTIES)
+        .union(BlockSet::DERIVED_CACHE);
+    for read in [BlockSet::NONE, BlockSet::COORDINATES] {
+        for (kind, mapping) in [
+            (MoleculeOpKind::Strong, MappingRequirement::Required),
+            (MoleculeOpKind::Weak, MappingRequirement::None),
+        ] {
+            let mut declaration = *spec(
+                "with_bond_replaced",
+                MoleculeOpOutput::Single,
+                BlockAccess::new(read, write),
+                write,
+                effects(
+                    DerivedState::NONE,
+                    DerivedState::NONE,
+                    DerivedState::NONE,
+                    DerivedState::NONE,
+                ),
+                CipStatePolicy::IndexedGraphSourceTransition,
+            );
+            declaration.kind = kind;
+            declaration.requires_mapping = mapping;
+            OpParts::<EffectsAccess>::validate_effect_contract(Box::leak(Box::new(declaration)))
+                .unwrap();
+        }
+    }
+}
+
 fn all_effect_access() -> BlockAccess {
     BlockAccess::new(
         BlockSet::NONE,

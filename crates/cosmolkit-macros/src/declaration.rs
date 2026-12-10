@@ -845,25 +845,20 @@ fn validate_cip_transition(
                 ) | ("largest_fragment", MoleculeOutput::Single)
             )
         };
-        let local_blocks = [MoleculeBlock::Topology, MoleculeBlock::DerivedCache];
-        let local = cip_state == CipStatePolicy::IndexedGraphSourceTransition
-            && kind == OperationKind::Weak
-            && mapping == MappingRequirement::None
-            && access.write.len() == local_blocks.len()
-            && may_mutate.len() == local_blocks.len()
-            && local_blocks
-                .iter()
-                .all(|b| access.write.contains(b) && may_mutate.contains(b));
+        // Indexed edits declare block authority independently of their CIP policy.
+        let indexed = cip_state == CipStatePolicy::IndexedGraphSourceTransition;
+        let local = indexed && kind == OperationKind::Weak && mapping == MappingRequirement::None;
         let mapped = kind == OperationKind::Strong
             && mapping == MappingRequirement::Required
-            && access.write.len() == blocks.len()
-            && may_mutate.len() == blocks.len()
-            && blocks
-                .iter()
-                .all(|b| access.write.contains(b) && may_mutate.contains(b));
+            && (indexed
+                || (access.write.len() == blocks.len()
+                    && may_mutate.len() == blocks.len()
+                    && blocks
+                        .iter()
+                        .all(|b| access.write.contains(b) && may_mutate.contains(b))));
         let valid = allowed
             && operation == method
-            && access.read.is_empty()
+            && (indexed || access.read.is_empty())
             && auto_remap.is_empty()
             && (local || mapped);
         return if valid {
@@ -871,7 +866,7 @@ fn validate_cip_transition(
         } else {
             Err(syn::Error::new(
                 operation.span(),
-                "source transition requires either stable-row topology/cache authority or a mapped strong graph edit",
+                "source transition requires an approved operation with matching kind, mapping and policy-specific block authority",
             ))
         };
     }
@@ -1882,6 +1877,38 @@ fn parse_bio_parity(value: &Ident) -> syn::Result<BioParity> {
 #[cfg(test)]
 mod scaffold_contract_tests {
     use super::*;
+
+    #[test]
+    fn indexed_transition_accepts_independent_block_authority() {
+        let write = vec![
+            MoleculeBlock::Topology,
+            MoleculeBlock::Properties,
+            MoleculeBlock::DerivedCache,
+        ];
+        for read in [vec![], vec![MoleculeBlock::Coordinates]] {
+            let access = AccessFields {
+                read,
+                write: write.clone(),
+            };
+            for (kind, mapping) in [
+                (OperationKind::Strong, MappingRequirement::Required),
+                (OperationKind::Weak, MappingRequirement::None),
+            ] {
+                validate_cip_transition(
+                    &format_ident!("with_bond_replaced"),
+                    &format_ident!("with_bond_replaced"),
+                    MoleculeOutput::Single,
+                    &access,
+                    CipStatePolicy::IndexedGraphSourceTransition,
+                    kind,
+                    mapping,
+                    &write,
+                    &[],
+                )
+                .unwrap();
+            }
+        }
+    }
 
     #[test]
     fn scaffold_transition_requires_exact_name_and_mapping_authority() {

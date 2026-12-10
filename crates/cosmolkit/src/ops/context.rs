@@ -1670,25 +1670,23 @@ impl<'a, Access> OpParts<'a, Access> {
                         ) | ("largest_fragment", MoleculeOpOutput::Single)
                     )
                 };
-                let local_blocks = BlockSet::TOPOLOGY.union(BlockSet::DERIVED_CACHE);
-                let local = spec.cip_state == CipStatePolicy::IndexedGraphSourceTransition
+                // Indexed edits declare block authority independently of their CIP policy.
+                let indexed = spec.cip_state == CipStatePolicy::IndexedGraphSourceTransition;
+                let local = indexed
                     && spec.kind == crate::MoleculeOpKind::Weak
-                    && spec.requires_mapping == MappingRequirement::None
-                    && spec.access.write() == local_blocks
-                    && spec.may_mutate == local_blocks;
+                    && spec.requires_mapping == MappingRequirement::None;
                 let mapped = spec.kind == crate::MoleculeOpKind::Strong
                     && spec.requires_mapping == MappingRequirement::Required
-                    && spec.access.write() == blocks
-                    && spec.may_mutate == blocks;
+                    && (indexed || (spec.access.write() == blocks && spec.may_mutate == blocks));
                 if !allowed
-                    || !spec.access.read().is_empty()
+                    || (!indexed && !spec.access.read().is_empty())
                     || !spec.auto_remap.is_empty()
                     || !(local || mapped)
                 {
                     return Err(OperationError::CipStateContract {
                         operation: spec.method,
                         policy: spec.cip_state,
-                        issue: "source transition requires stable-row topology/cache authority or mapped strong graph authority",
+                        issue: "source transition requires an approved operation with matching kind, mapping and policy-specific block authority",
                     });
                 }
             }
