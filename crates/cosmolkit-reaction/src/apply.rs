@@ -1218,16 +1218,17 @@ fn apply_reaction_source(
     // CK's SDF row tables are independent of the native dictionaries cleared
     // above. Deletion compacts rows; appended bonds need a new missing-value row.
     // Stable-index atom/bond updates leave both table kinds untouched.
-    let property_rows_changed = input
-        .properties
-        .sdf_property_lists()
+    // Final row identity includes bonds deleted with an atom, even when new
+    // bonds restore the original count. Inspect each needed mapping only once.
+    let lists = input.properties.sdf_property_lists();
+    let property_rows_changed = (lists
         .iter()
-        .any(|list| match list.target() {
-            SdfPropertyListTarget::Atom => atoms_removed,
-            SdfPropertyListTarget::Bond => {
-                bonds_removed || change.0.bonds.len() != input.topology.bonds.len()
-            }
-        });
+        .any(|list| list.target() == SdfPropertyListTarget::Atom)
+        && !change.1.atoms().is_identity())
+        || (lists
+            .iter()
+            .any(|list| list.target() == SdfPropertyListTarget::Bond)
+            && !change.1.bonds().is_identity());
     if property_rows_changed {
         if !atoms_removed && !bonds_removed {
             properties = input.properties.clone();
@@ -3063,19 +3064,72 @@ mod complete_apply_reaction_source_tests {
     }
     #[test]
     fn new_bond_then_atom_removal_preserves_appended_bond_mapping_and_endpoint_renumbering() {
+        let r = reaction("([C:1][O:3].[C:2])>>[C:1][C:2]");
+        let t = topology(
+            &[Element::C, Element::O, Element::C],
+            &[(0, 1, BondOrder::Single)],
+        );
+        let c = CoordinateBlock::default();
+        for with_atom_list in [false, true] {
+            let mut p = MoleculeProperties::default().with_sdf_property_list(SdfPropertyList::new(
+                SdfPropertyListTarget::Bond,
+                "bond-rows",
+                vec![Some(PropertyValue::Int(777))],
+            ));
+            if with_atom_list {
+                p = p.with_sdf_property_list(SdfPropertyList::new(
+                    SdfPropertyListTarget::Atom,
+                    "atom-rows",
+                    vec![
+                        Some(PropertyValue::Int(10)),
+                        Some(PropertyValue::Int(20)),
+                        Some(PropertyValue::Int(30)),
+                    ],
+                ));
+            }
+            let out = apply_reaction_source(&r, input(&t, &c, &p), &Default::default()).unwrap();
+            assert!(out.changed && out.clears_computed_properties);
+            let (product, m) = out.change.unwrap();
+            assert_eq!(product.atoms.len(), 2);
+            assert_eq!(product.bonds.len(), t.bonds.len());
+            assert_eq!(
+                (product.bonds[0].begin(), product.bonds[0].end()),
+                (AtomId::new(0), AtomId::new(1))
+            );
+            assert_eq!(m.bonds.new_to_old, [None]);
+            assert_eq!(m.bonds.old_to_new, [None]);
+            let properties = out.properties.unwrap();
+            assert_eq!(
+                properties.sdf_property_lists()[0].values(),
+                &[None],
+                "new bond must not inherit deleted bond data; atom list: {with_atom_list}"
+            );
+            if with_atom_list {
+                assert_eq!(
+                    properties.sdf_property_lists()[1].values(),
+                    &[Some(PropertyValue::Int(10)), Some(PropertyValue::Int(30))]
+                );
+            }
+            assert_eq!(
+                p.sdf_property_lists()[0].values(),
+                &[Some(PropertyValue::Int(777))]
+            );
+        }
+        // Retain the original append-without-source-bonds case.
         let r = reaction("([C:1].[O:3].[C:2])>>[C:1][C:2]");
         let t = topology(&[Element::C, Element::O, Element::C], &[]);
         let out = run(&r, &t, false).unwrap();
         assert!(out.changed && out.clears_computed_properties);
-        let (t, m) = out.change.unwrap();
-        assert_eq!(t.atoms.len(), 2);
+        let (product, m) = out.change.unwrap();
+        assert_eq!(product.atoms.len(), 2);
         assert_eq!(
-            (t.bonds[0].begin(), t.bonds[0].end()),
+            (product.bonds[0].begin(), product.bonds[0].end()),
             (AtomId::new(0), AtomId::new(1))
         );
         assert_eq!(m.bonds.new_to_old, [None]);
         assert!(m.bonds.old_to_new.is_empty());
     }
+
     #[test]
     fn bond_type_update_keeps_cache_and_computed_state_without_a_removal_effect() {
         let r = reaction("[C:1][C:2]>>[C:1]=[C:2]");

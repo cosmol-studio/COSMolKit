@@ -56,6 +56,25 @@ fn assert_valid(mapping: &TopologyMapping, counts: (usize, usize, usize, usize))
 }
 
 #[test]
+fn row_identity_requires_complete_identity_in_both_directions() {
+    for (old, new, expected) in [
+        (vec![], vec![], true),
+        (vec![Some(0), Some(1)], vec![Some(0), Some(1)], true),
+        (vec![Some(1), Some(0)], vec![Some(1), Some(0)], false),
+        (vec![Some(0), None], vec![Some(0)], false),
+        (vec![Some(0)], vec![Some(0), None], false),
+        (vec![None], vec![None], false),
+        (vec![Some(0)], vec![], false),
+        (vec![Some(0)], vec![None], false),
+        (vec![None], vec![Some(0)], false),
+    ] {
+        let value = mapping(old.clone(), new.clone(), old, new);
+        assert_eq!(value.atoms().is_identity(), expected, "atoms: {value:?}");
+        assert_eq!(value.bonds().is_identity(), expected, "bonds: {value:?}");
+    }
+}
+
+#[test]
 fn identity_and_append_constructors_cover_independent_zero_and_nonzero_counts() {
     for (atoms, bonds) in [(0, 0), (3, 0), (0, 2), (3, 2)] {
         let identity = TopologyMapping::identity(atoms, bonds);

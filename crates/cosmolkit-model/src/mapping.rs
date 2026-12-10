@@ -41,6 +41,23 @@ pub struct AtomMapping {
 }
 
 impl AtomMapping {
+    /// Whether both directions preserve every row without additions or deletions.
+    /// Empty mappings are identity; unequal lengths or missing origins are not.
+    #[must_use]
+    pub fn is_identity(&self) -> bool {
+        self.old_to_new.len() == self.new_to_old.len()
+            && self
+                .old_to_new
+                .iter()
+                .enumerate()
+                .all(|(row, id)| *id == Some(AtomId::new(row)))
+            && self
+                .new_to_old
+                .iter()
+                .enumerate()
+                .all(|(row, id)| *id == Some(AtomId::new(row)))
+    }
+
     #[must_use]
     pub fn old_to_new(&self) -> &[Option<AtomId>] {
         &self.old_to_new
@@ -59,6 +76,23 @@ pub struct BondMapping {
 }
 
 impl BondMapping {
+    /// Whether both directions preserve every row without additions or deletions.
+    /// Empty mappings are identity; unequal lengths or missing origins are not.
+    #[must_use]
+    pub fn is_identity(&self) -> bool {
+        self.old_to_new.len() == self.new_to_old.len()
+            && self
+                .old_to_new
+                .iter()
+                .enumerate()
+                .all(|(row, id)| *id == Some(BondId::new(row)))
+            && self
+                .new_to_old
+                .iter()
+                .enumerate()
+                .all(|(row, id)| *id == Some(BondId::new(row)))
+    }
+
     #[must_use]
     pub fn old_to_new(&self) -> &[Option<BondId>] {
         &self.old_to_new
