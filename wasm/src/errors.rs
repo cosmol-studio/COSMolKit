@@ -113,6 +113,8 @@ macro_rules! error_projection {
                         }
                     )
                 }
+                // Nested causes may use from_owner directly.
+                #[allow(dead_code)]
                 pub(crate) fn from_rust(inner: $native) -> JsValue {
                     Self::from_owner(crate::storage::ReadonlyValue::owned(inner))
                 }

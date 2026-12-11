@@ -4,6 +4,17 @@ const BASE_BITS: usize = 16;
 const UNLINKED: isize = -1;
 const NO_COLOR: i32 = 0;
 
+// Avalon calls the target C runtime's srand/rand, not RDKit's Boost engine.
+// wasm32-unknown-unknown has no native libc: retain the pinned Linux oracle.
+#[cfg(target_vendor = "apple")]
+type AvalonRandom = AppleRandom;
+#[cfg(target_os = "windows")]
+type AvalonRandom = MsvcRandom;
+#[cfg(target_env = "musl")]
+type AvalonRandom = MuslRandom;
+#[cfg(not(any(target_vendor = "apple", target_os = "windows", target_env = "musl")))]
+type AvalonRandom = GlibcRandom;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct BondSet {
     max_member: usize,
@@ -551,7 +562,7 @@ pub(super) fn combine_rings(rings: &mut Vec<BondSetNode>) {
     }
     // Avalon❗✔️:
     // Avalon❗✔️:    srand(1);         /* make sure that algorithm works reproducibly */
-    let mut random = GlibcRandom::seeded(1);
+    let mut random = AvalonRandom::seeded(1);
     // Avalon❗✔️:    ntoggle = 0;      /* safeguard against infinite looping */
     let mut ntoggle = 0;
     // Avalon❗✔️:    set = NewSet(MaxMember(list->bond_set));  /* assumes allocated size is */
@@ -827,12 +838,20 @@ pub(super) fn prepend_fused_ring_pairs(rings: &mut Vec<BondSetNode>) {
 /// Avalon reseeds the process-global generator for every ring combination.
 /// Keeping the identical state per invocation preserves that sequence while
 /// making concurrent fingerprint calls independent.
+#[cfg(any(
+    test,
+    not(any(target_vendor = "apple", target_os = "windows", target_env = "musl"))
+))]
 struct GlibcRandom {
     state: [i32; 31],
     front: usize,
     rear: usize,
 }
 
+#[cfg(any(
+    test,
+    not(any(target_vendor = "apple", target_os = "windows", target_env = "musl"))
+))]
 impl GlibcRandom {
     fn seeded(seed: u32) -> Self {
         // glibc❗✔️:   state = buf->state;
@@ -938,6 +957,117 @@ impl GlibcRandom {
     }
 }
 
+#[cfg(any(test, target_vendor = "apple"))]
+struct AppleRandom {
+    state: u64,
+}
+
+#[cfg(any(test, target_vendor = "apple"))]
+impl AppleRandom {
+    fn seeded(seed: u32) -> Self {
+        // Apple Libc-1698.140.3, stdlib/FreeBSD/rand.c::srand:
+        // AppleLibc✔️✔️: void
+        // AppleLibc✔️✔️: srand(u_int seed)
+        // AppleLibc✔️✔️: {
+        // AppleLibc✔️✔️: 	next = seed;
+        // AppleLibc✔️✔️: }
+        // Behavior: preserve the unsigned seed, including zero, until do_rand.
+        // Complexity: O(1) scalar state, no allocation or global libc mutation.
+        Self {
+            state: u64::from(seed),
+        }
+    }
+
+    fn next(&mut self) -> u32 {
+        // Apple Libc-1698.140.3, stdlib/FreeBSD/rand.c::do_rand,
+        // !USE_WEAK_SEEDING (the shipped default); RAND_MAX = 0x7fffffff.
+        // AppleLibc✔️✔️: 	long hi, lo, x;
+        // AppleLibc✔️✔️: 	/* Can't be initialized with 0, so use another value. */
+        // AppleLibc✔️✔️: 	if (*ctx == 0)
+        // AppleLibc✔️✔️: 		*ctx = 123459876;
+        // AppleLibc✔️✔️: 	hi = *ctx / 127773;
+        // AppleLibc✔️✔️: 	lo = *ctx % 127773;
+        // AppleLibc✔️✔️: 	x = 16807 * lo - 2836 * hi;
+        // AppleLibc✔️✔️: 	if (x < 0)
+        // AppleLibc✔️✔️: 		x += 0x7fffffff;
+        // AppleLibc✔️✔️: 	return ((*ctx = x) % ((u_long)RAND_MAX + 1));
+        // Behavior: widened arithmetic covers every unsigned 32-bit seed and
+        // preserves the source zero-seed substitution and post-update mask.
+        // Complexity: fixed scalar divisions/multiplications, O(1) per draw.
+        if self.state == 0 {
+            self.state = 123_459_876;
+        }
+        let high = (self.state / 127_773) as i64;
+        let low = (self.state % 127_773) as i64;
+        let mut value = 16_807 * low - 2_836 * high;
+        if value < 0 {
+            value += 0x7fff_ffff;
+        }
+        self.state = value as u64;
+        (self.state % 0x8000_0000) as u32
+    }
+}
+
+#[cfg(any(test, target_os = "windows"))]
+struct MsvcRandom {
+    state: u32,
+}
+
+#[cfg(any(test, target_os = "windows"))]
+impl MsvcRandom {
+    fn seeded(seed: u32) -> Self {
+        // Microsoft UCRT d6e817a4, stdlib/rand.cpp::srand:
+        // UCRT✔️✔️:     __acrt_getptd()->_rand_state = seed;
+        // Behavior: the per-invocation state has the same unsigned seed.
+        // Complexity: O(1); avoids a process/thread-global side effect.
+        Self { state: seed }
+    }
+
+    fn next(&mut self) -> u32 {
+        // Microsoft UCRT d6e817a4, stdlib/rand.cpp::rand (RAND_MAX = 0x7fff):
+        // UCRT✔️✔️:     ptd->_rand_state = ptd->_rand_state * 214013 + 2531011;
+        // UCRT✔️✔️:     return (ptd->_rand_state >> 16) & RAND_MAX;
+        // Behavior: unsigned 32-bit overflow precedes the shift and mask.
+        // Complexity: O(1), two wrapping scalar operations per draw.
+        self.state = self.state.wrapping_mul(214_013).wrapping_add(2_531_011);
+        (self.state >> 16) & 0x7fff
+    }
+}
+
+#[cfg(any(test, target_env = "musl"))]
+struct MuslRandom {
+    state: u64,
+}
+
+#[cfg(any(test, target_env = "musl"))]
+impl MuslRandom {
+    fn seeded(seed: u32) -> Self {
+        // musl v1.2.5, src/prng/rand.c::srand:
+        // musl✔️✔️: void srand(unsigned s)
+        // musl✔️✔️: {
+        // musl✔️✔️: 	seed = s-1;
+        // musl✔️✔️: }
+        // Behavior: subtraction wraps at unsigned-int width BEFORE widening.
+        // Complexity: O(1), one subtraction and one widening conversion.
+        Self {
+            state: u64::from(seed.wrapping_sub(1)),
+        }
+    }
+
+    fn next(&mut self) -> u32 {
+        // musl v1.2.5, src/prng/rand.c::rand:
+        // musl✔️✔️: 	seed = 6364136223846793005ULL*seed + 1;
+        // musl✔️✔️: 	return seed>>33;
+        // Behavior: unsigned 64-bit overflow, returning the high 31 bits.
+        // Complexity: O(1), fixed-width wrapping arithmetic, no allocation.
+        self.state = self
+            .state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (self.state >> 33) as u32
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -960,6 +1090,103 @@ mod tests {
                 1_957_747_793
             ]
         );
+    }
+
+    #[test]
+    fn local_rng_matches_apple_rand_after_srand_one() {
+        let mut random = AppleRandom::seeded(1);
+        assert_eq!(
+            std::array::from_fn::<_, 5, _>(|_| random.next()),
+            [
+                16_807,
+                282_475_249,
+                1_622_650_073,
+                984_943_658,
+                1_144_108_930
+            ]
+        );
+    }
+
+    #[test]
+    fn local_rng_matches_msvc_rand_after_srand_one() {
+        let mut random = MsvcRandom::seeded(1);
+        assert_eq!(
+            std::array::from_fn::<_, 5, _>(|_| random.next()),
+            [41, 18_467, 6_334, 26_500, 19_169]
+        );
+    }
+
+    #[test]
+    fn local_rng_matches_musl_rand_after_srand_one() {
+        let mut random = MuslRandom::seeded(1);
+        assert_eq!(
+            std::array::from_fn::<_, 5, _>(|_| random.next()),
+            [0, 740_882_966, 1_616_430_695, 1_708_849_955, 1_669_437_588]
+        );
+    }
+
+    #[test]
+    fn platform_rng_zero_and_unsigned_seed_boundaries_match_source() {
+        // Fixed expectations from the pinned C implementations cited above,
+        // compiled separately with unsigned 32-bit seeds and 64-bit musl state.
+        // In particular, musl's seed=0 subtraction wraps BEFORE widening.
+        for (seed, apple, msvc, musl) in [
+            (
+                0,
+                [
+                    520_932_930,
+                    28_925_691,
+                    822_784_415,
+                    890_459_872,
+                    145_532_761,
+                ],
+                [38, 7_719, 21_238, 2_437, 8_855],
+                [
+                    2_049_033_599,
+                    2_025_915_578,
+                    1_407_788_582,
+                    829_275_321,
+                    1_509_453_734,
+                ],
+            ),
+            (
+                2_147_483_647,
+                [0, 520_932_930, 28_925_691, 822_784_415, 890_459_872],
+                [35, 29_739, 3_374, 11_141, 31_308],
+                [
+                    2_060_675_997,
+                    1_143_819_502,
+                    299_738_925,
+                    1_328_181_187,
+                    262_874_297,
+                ],
+            ),
+            (
+                u32::MAX,
+                [
+                    16_807,
+                    282_475_249,
+                    1_622_650_073,
+                    984_943_658,
+                    1_144_108_930,
+                ],
+                [35, 29_739, 3_374, 11_141, 31_308],
+                [
+                    1_308_150_633,
+                    1_150_367_849,
+                    1_315_369_323,
+                    868_687_688,
+                    625_072_825,
+                ],
+            ),
+        ] {
+            let mut random = AppleRandom::seeded(seed);
+            assert_eq!(std::array::from_fn::<_, 5, _>(|_| random.next()), apple);
+            let mut random = MsvcRandom::seeded(seed);
+            assert_eq!(std::array::from_fn::<_, 5, _>(|_| random.next()), msvc);
+            let mut random = MuslRandom::seeded(seed);
+            assert_eq!(std::array::from_fn::<_, 5, _>(|_| random.next()), musl);
+        }
     }
 
     #[test]
