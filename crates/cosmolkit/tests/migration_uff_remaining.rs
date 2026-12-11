@@ -32,7 +32,7 @@ fn uff_remaining_parse_rejections_() {
             "line:135",
             "C=CC(C)=Cc1cc2[nH]c3c(ccc1C)c(C)c(CCC(=O)O)c-3=c-c1c(C)c3[nH]/c(c(C)c3-c=1CCC(=O)O)=c/c1[nH]/c(=c/2C)-c=1C",
             "hydrogen",
-            "SMILES hydrogen removal failed: hydrogen-removal sanitize failed: sanitization failed at Kekulize: could not kekulize molecule; remaining atoms: [AtomId(5), AtomId(6), AtomId(7), AtomId(9), AtomId(10), AtomId(11), AtomId(12), AtomId(13), AtomId(15), AtomId(17), AtomId(26), AtomId(28), AtomId(31), AtomId(33), AtomId(40)]",
+            "SMILES hydrogen removal failed: hydrogen-removal sanitize failed: sanitization failed at Kekulize: Can't kekulize mol.  Unkekulized atoms: 5 6 7 9 10 11 12 13 15 17 26 28 31 33 40",
         ),
         (
             "line:136",
@@ -62,7 +62,7 @@ fn uff_remaining_parse_rejections_() {
             "line:141",
             "C1CCn2ccc(NCCOCCNc3ccn(CC1)c1ccccc31)c1ccccc21",
             "hydrogen",
-            "SMILES hydrogen removal failed: hydrogen-removal sanitize failed: sanitization failed at Kekulize: could not kekulize molecule; remaining atoms: [AtomId(4), AtomId(5), AtomId(6), AtomId(14), AtomId(15), AtomId(16), AtomId(20), AtomId(21), AtomId(22), AtomId(23), AtomId(24), AtomId(25), AtomId(26), AtomId(27), AtomId(28), AtomId(29), AtomId(30), AtomId(31)]",
+            "SMILES hydrogen removal failed: hydrogen-removal sanitize failed: sanitization failed at Kekulize: Can't kekulize mol.  Unkekulized atoms: 4 5 6 14 15 16 20 21 22 23 24 25 26 27 28 29 30 31",
         ),
         (
             "line:144",

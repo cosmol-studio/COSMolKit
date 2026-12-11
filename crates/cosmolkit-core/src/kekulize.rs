@@ -122,11 +122,13 @@ pub enum KekulizeError {
         "cannot enumerate {questions} dummy-atom questions with the source {bit_width}-bit subset counter"
     )]
     QuestionSubsetOverflow { questions: usize, bit_width: u32 },
-    #[error("aromatic atom {atom} is not in a ring")]
+    // RDKit Kekulize.cpp::KekulizeFragment, AtomKekulizeException message.
+    #[error("non-ring atom {atom} marked aromatic")]
     AromaticAtomOutsideRing { atom: AtomId },
-    #[error("could not kekulize molecule; remaining atoms: {problem_atoms:?}")]
+    #[error("{}", UnkekulizedAtoms(.problem_atoms))]
     NotKekulizable { problem_atoms: Vec<AtomId> },
-    #[error("kekulization changed total valence for atom {atom} from {before} to {after}")]
+    // RDKit prints the new valence first and retains std::endl in the message.
+    #[error("Kekulization somehow screwed up valence on {atom}: {after}!={before}\n")]
     PostconditionValenceMismatch {
         atom: AtomId,
         before: i32,
@@ -144,6 +146,31 @@ pub enum KekulizeError {
     Valence(#[from] ValenceError),
     #[error(transparent)]
     CanonicalRank(#[from] CanonicalRankError),
+}
+
+/// Source exception text projection; the typed atom list remains unchanged.
+struct UnkekulizedAtoms<'a>(&'a [AtomId]);
+
+impl std::fmt::Display for UnkekulizedAtoms<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // RDKit Kekulize.cpp::kekulizeFused:
+        // RDKit✔️✔️:     errout << "Can't kekulize mol.";
+        // RDKit✔️✔️:     errout << "  Unkekulized atoms:";
+        // RDKit✔️✔️:     for (unsigned int i = 0; i < nats; ++i) {
+        // RDKit✔️✔️:       if (dBndCands[i]) {
+        // RDKit✔️✔️:         errout << " " << i;
+        // RDKit✔️✔️:         problemAtoms.push_back(i);
+        // RDKit✔️✔️:       }
+        // RDKit✔️✔️:     }
+        // Behavior: the owner already collects candidates in source order;
+        // format indices with leading spaces, without Rust's AtomId/debug list.
+        // Complexity: O(k) direct formatting, no intermediate per-atom strings.
+        formatter.write_str("Can't kekulize mol.  Unkekulized atoms:")?;
+        for atom in self.0 {
+            write!(formatter, " {atom}")?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, cosmolkit_macros::Configuration)]
@@ -8442,13 +8469,44 @@ mod tests {
             vec![],
         );
         let before = graph.clone();
+        let error = kekulize_selected_fragment(&graph, &[true], &[], &Default::default())
+            .expect_err("RDKit rejects a non-ring aromatic atom");
         assert_eq!(
-            kekulize_selected_fragment(&graph, &[true], &[], &Default::default()),
-            Err(KekulizeError::AromaticAtomOutsideRing {
+            error,
+            KekulizeError::AromaticAtomOutsideRing {
                 atom: AtomId::new(0)
-            })
+            }
         );
         assert_eq!(graph, before);
+        assert_eq!(error.to_string(), "non-ring atom 0 marked aromatic");
+    }
+
+    #[test]
+    fn kekulize_source_error_messages_preserve_spacing_indices_and_valence_order() {
+        for (indices, expected) in [
+            (vec![], "Can't kekulize mol.  Unkekulized atoms:"),
+            (vec![0], "Can't kekulize mol.  Unkekulized atoms: 0"),
+            (
+                vec![0, 2, 10],
+                "Can't kekulize mol.  Unkekulized atoms: 0 2 10",
+            ),
+        ] {
+            let error = KekulizeError::NotKekulizable {
+                problem_atoms: indices.into_iter().map(AtomId::new).collect(),
+            };
+            assert_eq!(error.to_string(), expected);
+        }
+        // RDKit✔️✔️:       errout << "Kekulization somehow screwed up valence on " << atom->getIdx()
+        // RDKit✔️✔️:              << ": " << val << "!=" << valences[atom->getIdx()] << std::endl;
+        let error = KekulizeError::PostconditionValenceMismatch {
+            atom: AtomId::new(12),
+            before: 4,
+            after: 3,
+        };
+        assert_eq!(
+            error.to_string(),
+            "Kekulization somehow screwed up valence on 12: 3!=4\n"
+        );
     }
 
     #[test]

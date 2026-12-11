@@ -70,9 +70,11 @@ pub enum ValenceError {
         atomic_number: u8,
         field: &'static str,
     },
-    #[error("explicit valence is not available for atom {atom}")]
+    /// RDKit Atom::getValence(EXPLICIT) precondition; atom stays in the payload.
+    #[error("getValence(ValenceType::EXPLICIT) called without call to calcExplicitValence()")]
     ExplicitValenceCacheNotInitialized { atom: AtomId },
-    #[error("implicit valence is not available for atom {atom}")]
+    /// RDKit Atom::getNumImplicitHs precondition before getValence(IMPLICIT).
+    #[error("getNumImplicitHs() called without preceding call to calcImplicitValence()")]
     ImplicitValenceCacheNotInitialized { atom: AtomId },
     #[error(
         "hydrogen count overflow at atom {atom}: explicit={explicit}, implicit={implicit}, neighbor_hydrogens={neighbor_hydrogens}"

@@ -9,18 +9,10 @@ fn generation_error(error: InchiError) -> Value {
             if detail.starts_with("Explicit valence for atom # ") {
                 return json!({"stage":"inchi_error", "kind":"valence", "detail":detail});
             }
-            if let Some(atoms) = detail
-                .strip_prefix("could not kekulize molecule; remaining atoms: [")
-                .and_then(|s| s.strip_suffix(']'))
-            {
+            if let Some(atoms) = detail.strip_prefix("Can't kekulize mol.  Unkekulized atoms:") {
                 let parsed: Option<Vec<usize>> = atoms
-                    .split(", ")
-                    .map(|atom| {
-                        atom.strip_prefix("AtomId(")?
-                            .strip_suffix(')')?
-                            .parse()
-                            .ok()
-                    })
+                    .split_whitespace()
+                    .map(|atom| atom.parse().ok())
                     .collect();
                 if let Some(atoms) = parsed {
                     return json!({"stage":"inchi_error", "kind":"kekulize", "atoms":atoms});
@@ -29,6 +21,22 @@ fn generation_error(error: InchiError) -> Value {
         }
     }
     json!({"stage":"unexpected_error", "detail":error.to_string()})
+}
+
+#[test]
+fn generation_error_recognizes_source_kekulize_message() {
+    let error = InchiError {
+        operation: "generate",
+        kind: InchiErrorKind::Toolkit,
+        detail: "ToolkitError: Can't kekulize mol.  Unkekulized atoms: 0 2 10".into(),
+    };
+    assert_eq!(
+        generation_error(error.clone()),
+        json!({"stage":"inchi_error", "kind":"kekulize", "atoms":[0,2,10]})
+    );
+    let mut malformed = error;
+    malformed.detail.push_str(" invalid");
+    assert_eq!(generation_error(malformed)["stage"], "unexpected_error");
 }
 
 fn compare(permutations: bool) {

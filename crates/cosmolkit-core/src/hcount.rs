@@ -224,6 +224,29 @@ mod adjustment_mask_tests {
     use cosmolkit_types::Element;
 
     #[test]
+    fn cached_getter_error_messages_match_source_preconditions() {
+        let atom = cosmolkit_model::Atom::from_spec(AtomId::new(7), AtomSpec::new(Element::C));
+        let explicit = crate::valence::cached_explicit_valence(&atom, None).unwrap_err();
+        assert_eq!(
+            explicit,
+            ValenceError::ExplicitValenceCacheNotInitialized { atom: atom.id() }
+        );
+        assert_eq!(
+            explicit.to_string(),
+            "getValence(ValenceType::EXPLICIT) called without call to calcExplicitValence()"
+        );
+        let implicit = implicit_hydrogen_count_from_cache(&atom, None).unwrap_err();
+        assert_eq!(
+            implicit,
+            ValenceError::ImplicitValenceCacheNotInitialized { atom: atom.id() }
+        );
+        assert_eq!(
+            implicit.to_string(),
+            "getNumImplicitHs() called without preceding call to calcImplicitValence()"
+        );
+    }
+
+    #[test]
     fn adjustment_mask_skips_atom_and_cache_access_before_recalculation() {
         let topology = TopologyBlock::try_from_parts(
             (0..2)
