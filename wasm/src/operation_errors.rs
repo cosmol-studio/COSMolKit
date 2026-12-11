@@ -1,8 +1,28 @@
 //! Operation failures retain the canonical outer type and its actual source.
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
+use crate::ring_errors::RingFindingError;
 use crate::{
     errors::{enum_error, exception},
     model_errors::*,
-    ring_errors::RingFindingError,
     topology_errors::TopologyEditError,
 };
 use cosmolkit as ck;
@@ -377,6 +397,8 @@ fn cause(inner: &ck::OperationError) -> Option<OperationCause> {
         #[cfg(any(
             feature = "cap-inchi",
             feature = "cap-forcefields",
+            feature = "cap-transforms",
+            feature = "cap-tautomer",
             feature = "cap-rings",
             feature = "cap-stereo",
             feature = "cap-aromaticity",
@@ -399,10 +421,8 @@ fn cause(inner: &ck::OperationError) -> Option<OperationCause> {
         | ck::OperationError::IncompleteCommit { .. }
         | ck::OperationError::MappingContract { .. }
         | ck::OperationError::InvalidTopologyMapping { .. }
-
         | ck::OperationError::OperationContract { .. }
         | ck::OperationError::SemanticPreconditionContract { .. }
-
         | ck::OperationError::DerivedEffectContract { .. }
         | ck::OperationError::DerivedPreservationMismatch { .. }
         | ck::OperationError::CipStateContract { .. }
@@ -471,6 +491,8 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
     InvalidProperty => ck::OperationError::InvalidProperty(_), AtomProperty => ck::OperationError::AtomProperty(_), BondProperty => ck::OperationError::BondProperty(_), #[cfg(any(
         feature = "cap-inchi",
         feature = "cap-forcefields",
+            feature = "cap-transforms",
+            feature = "cap-tautomer",
         feature = "cap-rings",
         feature = "cap-stereo",
         feature = "cap-aromaticity",
@@ -562,6 +584,8 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
     #[cfg(any(
         feature = "cap-inchi",
         feature = "cap-forcefields",
+            feature = "cap-transforms",
+            feature = "cap-tautomer",
         feature = "cap-rings",
         feature = "cap-stereo",
         feature = "cap-aromaticity",
@@ -634,7 +658,25 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
 
 cosmolkit_tsify_macros::type_union! {
     OperationCause;
-    "TopologyValidationError | TopologyEditError | CoordinateValidationError | MoleculePropertyError | AtomPropertyError | BondValueError | RingFindingError | KekulizeError | AromaticityError | ValenceError | PotentialStereoError | StereoError | CipLabelerError | SanitizeError | HydrogenError | TransformError | CoordinateInputError | MoleculeFragmentsError | RadicalError";
+    "TopologyValidationError | TopologyEditError | CoordinateValidationError | MoleculePropertyError | AtomPropertyError | BondValueError";
+    #[cfg(any(feature="cap-valence",feature="cap-stereo"))]
+    "ValenceError";
+    #[cfg(feature="cap-radicals")]
+    "RadicalError";
+    #[cfg(any(feature="cap-inchi",feature="cap-forcefields",feature="cap-transforms",feature="cap-tautomer",feature="cap-rings",feature="cap-stereo",feature="cap-aromaticity",feature="cap-fingerprints",feature="cap-serialization",feature="cap-io"))]
+    "RingFindingError";
+    #[cfg(feature="cap-kekulize")]
+    "KekulizeError";
+    #[cfg(feature="cap-aromaticity")]
+    "AromaticityError";
+    #[cfg(feature="cap-stereo")]
+    "PotentialStereoError | StereoError | CipLabelerError";
+    #[cfg(feature="cap-sanitize")]
+    "SanitizeError";
+    #[cfg(feature="cap-hydrogens")]
+    "HydrogenError";
+    #[cfg(feature="cap-transforms")]
+    "TransformError | CoordinateInputError | MoleculeFragmentsError";
     #[cfg(feature = "cap-transforms")]
     "BondCutError | IndexedGraphError";
     #[cfg(feature = "cap-standardization")]

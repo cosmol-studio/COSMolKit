@@ -24,8 +24,7 @@ mod feature_gate_docs;
 pub mod binding_contract;
 #[cfg(feature = "cap-forcefields")]
 mod forcefields;
-#[cfg(feature = "cap-forcefields")]
-pub use cosmolkit_core::FragmentCoordinateViewError;
+
 #[cfg(any(feature = "cap-fingerprints", feature = "cap-descriptors"))]
 pub use cosmolkit_fingerprints::{
     AtomCodeError, AtomPairError, FingerprintError, FingerprintJsonError, FingerprintWorkerError,
@@ -40,32 +39,15 @@ pub use cosmolkit_fingerprints::{
 };
 #[cfg(all(feature = "cap-forcefields", not(target_family = "wasm")))]
 pub use cosmolkit_forcefields::DispatchedUffOptimizationError;
+
 #[cfg(feature = "cap-forcefields")]
-pub use cosmolkit_forcefields::{
-    AutomaticForceFieldConstructionError, ForceFieldConstructionError, MmffBuilderError,
-    MmffOptimizationError as MmffOptimizationSourceError, MmffOptimizationFailure,
-    NonbondedAssemblyError, NonbondedFragmentMappingError, OptimizationStageError,
-    SerialConformerOptimizationError, SerialCoordinateCountError, SerialResultCapacityError,
-    SerialUffOptimizationError, SingleConformerOptimizationError, UffConformerError,
-    UffEvaluationError, UffEvaluationFailure, UffPreparedOptimizationError, UffSingleError,
-    UffThreadCountError,
-};
-#[cfg(feature = "cap-forcefields")]
-pub use cosmolkit_forcefields::{
-    ForceFieldAngleIndexArgument, ForceFieldAngleRangeBound, ForceFieldBondIndexArgument,
-    ForceFieldIndexArgument, ForceFieldKernelError, ForceFieldTorsionIndexArgument,
-    MmffAngleLookupError, MmffOopLookupError, MmffParamError, MmffParamParseCause,
-    MmffParamParseError, MmffParamTable, MmffTorLookupError, MmffVdwParseError, UffBondMathError,
-    UffBuilderError, UffDefaultTorsionQueryError, UffInversionContributionError,
-    UffInversionIndexArgument, UffParamError, UffPreparedValenceField, UffTorsionBondQueryError,
-    UffTypingError, UffTypingInput,
-};
+pub use cosmolkit_forcefields::MmffParamTable;
 #[cfg(feature = "cap-forcefields")]
 pub use cosmolkit_forcefields::{OptimizationOutcome, OptimizationStatus};
 #[cfg(feature = "cap-forcefields")]
 pub use forcefields::{
     MmffAtomProperties, MmffMolPropertiesError, MmffProperties, MmffPropertiesParams, MmffVariant,
-    UffParameterError, UffParameterErrorKind, UffParameterQueryError,
+    UffParameterQueryError,
 };
 #[cfg(feature = "cap-forcefields")]
 pub(crate) use ops::WithUffOptimizedAccess;
@@ -88,13 +70,9 @@ pub use query_depiction::QueryGraphDepiction;
 mod estate;
 #[cfg(feature = "cap-descriptors")]
 mod fragment_descriptors;
-#[cfg(feature = "cap-io")]
-pub use cosmolkit_core::{AttachmentExpansionError, BondDirectionStereoError};
+
 #[cfg(feature = "cap-depict")]
-pub use cosmolkit_core::{
-    DoubleLexicalReadError, DoubleLexicalReadErrorKind, SourceNumericStreamState,
-    UnsignedStreamArrayError,
-};
+pub use cosmolkit_core::{DoubleLexicalReadErrorKind, SourceNumericStreamState};
 #[cfg(feature = "cap-descriptors")]
 pub use cosmolkit_core::{
     GasteigerCharge, GasteigerChargeError, GasteigerChargeParamError, GasteigerChargeParams,
@@ -140,6 +118,44 @@ mod atom_ranking;
 mod inchi;
 #[cfg(feature = "cap-matrices")]
 mod matrices;
+// Concrete error vocabulary shared by source algorithms. These type exports
+// do not enable their sibling public operations or parameter constructors.
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
+pub use cosmolkit_core::{
+    AdjustHsError, AromaticityError, AtomPathSubsetCopyError, AtropisomerError,
+    AttachmentExpansionError, BondCutError, BondDirectionStereoError, CanonicalRankError,
+    ChemistryProblemError, CipRankError, CleanupError, ConjugationError, Coordinate3DReadError,
+    CoordinateInputError, DoubleBondStereoError, DoubleLexicalReadError,
+    FragmentCoordinateViewError, FullCopyComponentError, HybridizationError, HydrogenError,
+    KekulizeError, LegacyStereoError, MatrixError, MoleculeFragmentsError,
+    MoleculeFragmentsFailure, OrderedFragmentBuildError, PathError, PeriodicTableError,
+    PotentialStereoError, PropertyCacheError, PropertyIntReadError, PropertyStringError,
+    PropertyUIntReadError, PropertyULongReadError, RadicalError, RequiredPropertyStringError,
+    RingDecomposerError, RingFindingError, SanitizeError, SelectedBondCopyError,
+    SelectedSubstanceGroupCopyError, StereoError, StereoOrderError, ThreadCountError,
+    TransformError, UIntLexicalReadError, UnsignedStreamArrayError, WedgeError,
+    indexed_edits::IndexedGraphError, parser_helpers::ParserCarrierError,
+    parser_stereo_order::CxStereoGroupMergeError, parser_stereo_order::ParserStereoOrderError,
+};
 mod molecule;
 #[cfg(feature = "cap-kekulize")]
 #[doc(hidden)]
@@ -148,16 +164,10 @@ pub use atom_ranking::__configuration_AtomRankParams;
 pub use atom_ranking::AtomRankParams;
 #[cfg(feature = "cap-transforms")]
 mod graph_queries;
-#[cfg(any(
-    feature = "cap-kekulize",
-    feature = "cap-smiles",
-    feature = "cap-standardization"
-))]
-pub use cosmolkit_core::CanonicalRankError;
+
 #[cfg(feature = "cap-transforms")]
 pub use cosmolkit_core::GraphPath;
-#[cfg(any(feature = "cap-smiles", feature = "cap-transforms"))]
-pub use cosmolkit_core::PathError;
+
 #[doc(hidden)]
 pub use cosmolkit_macros::{Configuration, project_configuration};
 #[cfg(feature = "cap-transforms")]
@@ -264,23 +274,10 @@ pub use search::{
 #[cfg(feature = "cap-smiles")]
 mod smiles;
 mod strict;
+
 #[cfg(any(
-    feature = "cap-search",
-    feature = "cap-io",
-    feature = "cap-descriptors",
-    feature = "cap-stereo"
-))]
-pub use cosmolkit_core::WedgeError;
-#[cfg(any(
-    feature = "cap-search",
-    feature = "cap-fingerprints",
-    feature = "cap-forcefields",
-    feature = "cap-descriptors",
-    feature = "cap-depict",
-    feature = "cap-standardization"
-))]
-pub use cosmolkit_core::parser_stereo_order::CxStereoGroupMergeError;
-#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-stereoisomers",
     feature = "cap-search",
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
@@ -302,6 +299,8 @@ pub use cosmolkit_search::{
     McsProgressError, McsResult, SmartsParseParams, SmartsWriteParams, SubstructMatchParams,
 };
 #[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-stereoisomers",
     feature = "cap-search",
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
@@ -314,6 +313,8 @@ pub use cosmolkit_search::{CxQueryLoweringError, QueryCompileError, SmartsParseE
 #[doc(hidden)]
 pub use cosmolkit_search::{ExtraAtomCheck, ExtraBondCheck, ExtraFinalCheck, SearchTarget};
 #[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-stereoisomers",
     feature = "cap-fragmentation",
     feature = "cap-search",
     feature = "cap-fingerprints",
@@ -377,60 +378,55 @@ pub use cosmolkit_bio::{
 pub use cosmolkit_core::RingSearchParams;
 #[cfg(feature = "cap-rings")]
 mod rings;
-#[cfg(feature = "cap-hydrogens")]
-pub use cosmolkit_core::{AddHsParams, HydrogenError, RemoveHsParams};
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
+pub use cosmolkit_core::AromaticityModel;
 #[cfg(feature = "cap-aromaticity")]
-pub use cosmolkit_core::{AromaticityError, AromaticityModel, AromaticityParams};
+pub use cosmolkit_core::AromaticityParams;
+#[cfg(feature = "cap-hydrogens")]
+pub use cosmolkit_core::{AddHsParams, RemoveHsParams};
 #[cfg(feature = "cap-valence")]
 pub use cosmolkit_core::{ValenceModel, ValenceParams};
 #[cfg(feature = "cap-rings")]
 pub use rings::RingSearchResult;
 // Detached metadata and its error are always-present model vocabulary.
-#[cfg(feature = "cap-smiles")]
-pub use cosmolkit_core::{
-    AdjustHsError, AtropisomerError, CleanupError, ConjugationError, DoubleBondStereoError,
-    HybridizationError, LegacyStereoError, PeriodicTableError, PropertyCacheError,
-    PropertyIntReadError, PropertyUIntReadError, PropertyULongReadError, RadicalError,
-    RequiredPropertyStringError, StereoOrderError, UIntLexicalReadError,
-};
+
+#[cfg(any(feature = "cap-matrices", feature = "cap-descriptors"))]
+pub use cosmolkit_core::DenseMatrix;
+#[cfg(feature = "cap-matrices")]
+pub use cosmolkit_core::DistanceMatrix3dParams;
+#[cfg(feature = "cap-kekulize")]
+pub use cosmolkit_core::KekulizeParams;
 #[cfg(feature = "cap-transforms")]
-pub use cosmolkit_core::{
-    AtomPathSubsetCopyError, AtomPositionParams, BondCut, BondCutError, FullCopyComponentError,
-    MoleculeFragmentsError, MoleculeFragmentsFailure, OrderedFragmentBuildError,
-    SelectedBondCopyError, SelectedSubstanceGroupCopyError, SubstanceGroupAtomList, TransformError,
-};
+pub use cosmolkit_core::{AtomPositionParams, BondCut};
 #[cfg(feature = "cap-sanitize")]
 pub use cosmolkit_core::{
-    ChemistryProblem, ChemistryProblemError, ChemistryProblemReport, SanitizeError,
-    SanitizeOperations, SanitizeParams, SanitizeStage,
+    ChemistryProblem, ChemistryProblemReport, SanitizeOperations, SanitizeParams,
 };
-#[cfg(feature = "cap-matrices")]
-pub use cosmolkit_core::{DenseMatrix, DistanceMatrix3dParams, MatrixError};
-#[cfg(feature = "cap-kekulize")]
-pub use cosmolkit_core::{KekulizeError, KekulizeParams};
 #[cfg(feature = "cap-stereo")]
 pub use cosmolkit_core::{
-    PotentialStereoCenter, PotentialStereoDescriptor, PotentialStereoError, PotentialStereoInfo,
-    PotentialStereoParams, PotentialStereoSpecified, PotentialStereoType, RingStereoRelation,
-    StereoError, StructureTagParams,
+    PotentialStereoCenter, PotentialStereoDescriptor, PotentialStereoInfo, PotentialStereoParams,
+    PotentialStereoSpecified, PotentialStereoType, RingStereoRelation, StructureTagParams,
 };
-#[cfg(any(
-    feature = "cap-smiles",
-    feature = "cap-inchi",
-    feature = "cap-forcefields",
-    feature = "cap-transforms",
-    feature = "cap-rings",
-    feature = "cap-stereo",
-    feature = "cap-aromaticity",
-    feature = "cap-fingerprints",
-    feature = "cap-serialization",
-    feature = "cap-io"
-))]
-pub use cosmolkit_core::{RingDecomposerError, RingFindingError};
-#[cfg(feature = "cap-smiles")]
-pub use cosmolkit_core::{
-    parser_helpers::ParserCarrierError, parser_stereo_order::ParserStereoOrderError,
-};
+
 #[cfg(feature = "cap-bio")]
 pub use cosmolkit_io::cif::{CifReadError, CifReadErrorKind};
 #[cfg(feature = "cap-bio")]
@@ -444,13 +440,29 @@ pub use cosmolkit_io::{BioSelectionParseError, SelectionSeqidRangeError, Selecti
 pub use cosmolkit_model as model;
 pub use cosmolkit_model::*;
 pub use cosmolkit_model::{AtomMetadata, ValenceError};
+#[cfg(any(
+    feature = "cap-fragmentation",
+    feature = "cap-smiles",
+    feature = "cap-standardization",
+    feature = "cap-stereoisomers",
+    feature = "cap-descriptors",
+    feature = "cap-fingerprints",
+    feature = "cap-conformer"
+))]
+pub use cosmolkit_smiles::{CxCoordinateSelection, SmilesParseError, SmilesStereoError};
 #[cfg(feature = "cap-smiles")]
 pub use cosmolkit_smiles::{
-    CxCoordinateSelection, CxSmilesFields, CxSmilesWriteParams, RandomSmilesWriteParams,
-    SmilesParseError, SmilesParseParams, SmilesStereoError, SmilesWriteParams,
+    CxSmilesFields, CxSmilesWriteParams, RandomSmilesWriteParams, SmilesParseParams,
+    SmilesWriteParams,
 };
+#[cfg(any(
+    feature = "cap-stereo",
+    feature = "cap-descriptors",
+    feature = "cap-fingerprints"
+))]
+pub use cosmolkit_stereo::CipLabelerError;
 #[cfg(feature = "cap-stereo")]
-pub use cosmolkit_stereo::{CipLabelOptions, CipLabelerError, StereoReadError};
+pub use cosmolkit_stereo::{CipLabelOptions, StereoReadError};
 #[cfg(feature = "cap-matrices")]
 pub use matrices::DistanceMatrixParams;
 pub use molecule::{Molecule, MoleculeAtom};
@@ -477,9 +489,7 @@ pub use cosmolkit_core::{
     __ck_configuration_SubgraphExtractionParams, __configuration_SubgraphExtractionParams,
 };
 #[cfg(feature = "cap-transforms")]
-pub use cosmolkit_core::{
-    SubgraphExtractionParams, SubgraphSelection, indexed_edits::IndexedGraphError,
-};
+pub use cosmolkit_core::{SubgraphExtractionParams, SubgraphSelection};
 #[cfg(feature = "cap-standardization")]
 #[doc(hidden)]
 pub use cosmolkit_standardize::{
@@ -705,12 +715,7 @@ pub use ops::{UffEnergyGradient, UffEvaluationParams};
 
 #[cfg(feature = "cap-hashing")]
 mod molecular_hash;
-#[cfg(any(
-    feature = "cap-hashing",
-    feature = "cap-smiles",
-    feature = "cap-descriptors"
-))]
-pub use cosmolkit_core::CipRankError;
+
 #[cfg(feature = "cap-hashing")]
 pub use cosmolkit_core::ScaffoldError;
 #[cfg(feature = "cap-hashing")]
@@ -718,8 +723,7 @@ pub use cosmolkit_fingerprints::MoleculeHashError;
 
 #[cfg(feature = "cap-transforms")]
 pub use cosmolkit_core::{
-    Coordinate2DInputParams, Coordinate3DInputParams, Coordinate3DReadError, CoordinateInputError,
-    CoordinateZPolicy, Replace3DCoordinatesParams,
+    Coordinate2DInputParams, Coordinate3DInputParams, CoordinateZPolicy, Replace3DCoordinatesParams,
 };
 
 #[cfg(feature = "cap-transforms")]
@@ -742,16 +746,11 @@ pub use cosmolkit_fingerprints::{
 mod topological_torsion_path;
 #[cfg(feature = "cap-alignment")]
 pub use cosmolkit_alignment::{
-    AlignmentAtomMap, AlignmentError, AlignmentParameters, AlignmentResult, AlignmentTransform,
+    AlignmentAtomMap, AlignmentParameters, AlignmentResult, AlignmentTransform,
     AllConformerRmsdParameters, BestAlignmentParameters, ConformerAlignmentParameters,
-    ConformerAlignmentReport, ConformerRmsd, CoordinateRmsdParameters, ThreadSelectionError,
+    ConformerAlignmentReport, ConformerRmsd, CoordinateRmsdParameters,
 };
-#[cfg(any(
-    feature = "cap-alignment",
-    feature = "cap-fingerprints",
-    feature = "cap-descriptors"
-))]
-pub use cosmolkit_core::ThreadCountError;
+
 #[cfg(feature = "cap-fingerprints")]
 pub use cosmolkit_fingerprints::{
     LAYERED_FINGERPRINT_MAX_LAYERS, LAYERED_FINGERPRINT_SUBSTRUCTURE_LAYERS,
@@ -782,18 +781,11 @@ mod conformer_projection;
 #[cfg(feature = "cap-conformer")]
 mod conformer;
 #[cfg(feature = "cap-conformer")]
-pub use conformer::{
-    ConformerError, ConformerRunError, EmbedFailureCause, EmbedFailureCountError, EmbedParams,
-};
-#[cfg(feature = "cap-conformer")]
+pub use conformer::{ConformerRunError, EmbedFailureCause, EmbedFailureCountError, EmbedParams};
+#[cfg(any(feature = "cap-conformer", feature = "cap-stereoisomers"))]
 pub use cosmolkit_conformer::{
-    BoundKind, BoundsMatrixError, BoundsQueryError, EmbedSeedError, GenerationError,
-    GenerationFailure, GraphBoundsError, MatrixAxis, PruningError,
-};
-#[cfg(feature = "cap-forcefields")]
-pub use cosmolkit_forcefields::{
-    ConformerOptimizerCause, ConformerOptimizerError, CrystalffTorsionPreferencesError,
-    DistGeomForceFieldError, MissingExplicitHydrogensError, UffBoundsCause, UffBoundsError,
+    BoundKind, BoundsMatrixError, BoundsQueryError, ConformerError, EmbedSeedError,
+    GenerationError, GenerationFailure, GraphBoundsError, MatrixAxis, PruningError,
 };
 
 #[cfg(feature = "cap-conformer")]
@@ -848,7 +840,7 @@ pub use molecular_io::{
 #[cfg(feature = "cap-stereoisomers")]
 pub use ops::StereoisomerIterator;
 #[cfg(feature = "cap-io")]
-pub use property_text::{PropertyStringError, property_value_to_text};
+pub use property_text::property_value_to_text;
 #[cfg(feature = "cap-io")]
 pub use sdf_supplier::{
     SdfDataset, SdfDatasetIterator, SdfReader, SdfRecordMetadata, SdfRecordStream,
@@ -1162,3 +1154,47 @@ pub use cosmolkit_core::{
 #[cfg(feature = "cap-descriptors")]
 #[doc(hidden)]
 pub use cosmolkit_descriptors::{__ck_configuration_QedWeights, __configuration_QedWeights};
+
+#[cfg(any(feature = "cap-forcefields", feature = "cap-stereoisomers"))]
+pub use cosmolkit_forcefields::{
+    AutomaticForceFieldConstructionError, ConformerOptimizerCause, ConformerOptimizerError,
+    CrystalffTorsionPreferencesError, DistGeomForceFieldError, ForceFieldAngleIndexArgument,
+    ForceFieldAngleRangeBound, ForceFieldBondIndexArgument, ForceFieldConstructionError,
+    ForceFieldIndexArgument, ForceFieldKernelError, ForceFieldTorsionIndexArgument,
+    MissingExplicitHydrogensError, MmffAngleLookupError, MmffBuilderError, MmffOopLookupError,
+    MmffOptimizationError as MmffOptimizationSourceError, MmffOptimizationFailure, MmffParamError,
+    MmffParamParseCause, MmffParamParseError, MmffTorLookupError, MmffVdwParseError,
+    NonbondedAssemblyError, NonbondedFragmentMappingError, OptimizationStageError,
+    SerialConformerOptimizationError, SerialCoordinateCountError, SerialResultCapacityError,
+    SerialUffOptimizationError, SingleConformerOptimizationError, UffBondMathError, UffBoundsCause,
+    UffBoundsError, UffBuilderError, UffConformerError, UffDefaultTorsionQueryError,
+    UffEvaluationError, UffEvaluationFailure, UffInversionContributionError,
+    UffInversionIndexArgument, UffParamError, UffParameterError, UffParameterErrorKind,
+    UffPreparedOptimizationError, UffPreparedValenceField, UffSingleError, UffThreadCountError,
+    UffTorsionBondQueryError, UffTypingError, UffTypingInput,
+};
+
+#[cfg(any(feature = "cap-alignment", feature = "cap-stereoisomers"))]
+pub use cosmolkit_alignment::{AlignmentError, ThreadSelectionError};
+
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
+pub use cosmolkit_core::{SanitizeStage, SubstanceGroupAtomList};

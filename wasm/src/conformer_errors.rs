@@ -208,6 +208,7 @@ macro_rules! payload {
         }
     };
 }
+#[cfg(feature = "cap-conformer")]
 error_projection!(
     ConformerRunError,
     ck::ConformerRunError,

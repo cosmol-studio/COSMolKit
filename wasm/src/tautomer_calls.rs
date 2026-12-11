@@ -91,9 +91,7 @@ macro_rules! project_tautomer {
 ck::__ck_configuration_TautomerParams!(project_tautomer, ck::TautomerParams, {}, {});
 
 #[wasm_bindgen(js_name = canonicalTautomerFromMolecules)]
-pub fn canonical_tautomer_from_molecules(
-    molecules: crate::fragments::Molecules,
-) -> Result<Molecule, JsValue> {
+pub fn canonical_tautomer_from_molecules(molecules: crate::Molecules) -> Result<Molecule, JsValue> {
     let molecules = Vec::<ck::Molecule>::input(molecules)?;
     callback::run(|| {
         ck::canonical_tautomer_from_molecules(&molecules)
@@ -104,7 +102,7 @@ pub fn canonical_tautomer_from_molecules(
 
 #[wasm_bindgen(js_name = canonicalTautomerFromMoleculesWithParams)]
 pub fn canonical_tautomer_from_molecules_with_params(
-    molecules: crate::fragments::Molecules,
+    molecules: crate::Molecules,
     params: TautomerParamsInput,
 ) -> Result<Molecule, JsValue> {
     let molecules = Vec::<ck::Molecule>::input(molecules)?;

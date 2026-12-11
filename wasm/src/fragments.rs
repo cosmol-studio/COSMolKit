@@ -1,4 +1,5 @@
 //! Registered molecule fragment operations retain native ordering and ownership.
+use crate::Molecules;
 use crate::{
     Molecule, fields::Field, fragment_errors::BondCutError, input,
     operation_errors::OperationError, storage::NativeField,
@@ -6,7 +7,6 @@ use crate::{
 use cosmolkit as ck;
 use tsify::Ts;
 use wasm_bindgen::prelude::*;
-crate::fields::value_array!(ck::Molecule, Molecules, "ReadonlyArray<Molecule>");
 
 ck::__ck_configuration_FragmentExtractionParams!(
     crate::project_parameters,

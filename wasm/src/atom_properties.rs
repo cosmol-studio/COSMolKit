@@ -33,8 +33,8 @@ enum_error!(AtomPropertyReadError,AtomPropertyReadErrorKind,ck::AtomPropertyRead
 },source=AtomPropertyReadCause,cause=cause);
 macro_rules! scalar_properties {($(($ty:ty,$read:ident,$read_js:ident,$with:ident,$with_js:ident,$set:ident,$set_js:ident)),+)=>{#[wasm_bindgen]impl Molecule{$(
  #[wasm_bindgen(js_name=$read_js)]pub fn $read(&self,atom:Ts<input::IndexInput>,key:Ts<input::TextInput>)->Result<Option<$ty>,JsValue>{self.0.$read(ck::AtomId::new(input::read(atom)?),&input::read::<String>(key)?).map_err(AtomPropertyReadError::from_rust)}
- #[wasm_bindgen(js_name=$with_js)]pub fn $with(&self,atom:Ts<input::IndexInput>,key:Ts<input::TextInput>,value:<$ty as Field>::Input)->Result<Self,JsValue>{self.0.$with(ck::AtomId::new(input::read(atom)?),&input::read::<String>(key)?,<$ty>::input(value)?).map(Self).map_err(OperationError::from_rust)}
- #[wasm_bindgen(js_name=$set_js)]pub fn $set(&mut self,atom:Ts<input::IndexInput>,key:Ts<input::TextInput>,value:<$ty as Field>::Input)->Result<(),JsValue>{self.0.$set(ck::AtomId::new(input::read(atom)?),&input::read::<String>(key)?,<$ty>::input(value)?).map_err(OperationError::from_rust)}
+ #[cfg(feature="cap-transforms")] #[wasm_bindgen(js_name=$with_js)]pub fn $with(&self,atom:Ts<input::IndexInput>,key:Ts<input::TextInput>,value:<$ty as Field>::Input)->Result<Self,JsValue>{self.0.$with(ck::AtomId::new(input::read(atom)?),&input::read::<String>(key)?,<$ty>::input(value)?).map(Self).map_err(OperationError::from_rust)}
+ #[cfg(feature="cap-transforms")] #[wasm_bindgen(js_name=$set_js)]pub fn $set(&mut self,atom:Ts<input::IndexInput>,key:Ts<input::TextInput>,value:<$ty as Field>::Input)->Result<(),JsValue>{self.0.$set(ck::AtomId::new(input::read(atom)?),&input::read::<String>(key)?,<$ty>::input(value)?).map_err(OperationError::from_rust)}
  )+}};}
 scalar_properties!(
     (
@@ -76,8 +76,8 @@ scalar_properties!(
 );
 macro_rules! borrowed_properties {($(($ty:ty,$read:ident,$read_js:ident,$with:ident,$with_js:ident,$set:ident,$set_js:ident)),+)=>{#[wasm_bindgen]impl Molecule{$(
  #[wasm_bindgen(js_name=$read_js)]pub fn $read(&self,atom:Ts<input::IndexInput>,key:Ts<input::TextInput>)->Result<<Option<$ty> as Field>::Output,JsValue>{let v=self.0.$read(ck::AtomId::new(input::read(atom)?),&input::read::<String>(key)?).map_err(AtomPropertyReadError::from_rust)?;<Option<$ty>>::get(NativeField::owned(v))}
- #[wasm_bindgen(js_name=$with_js)]pub fn $with(&self,atom:Ts<input::IndexInput>,key:Ts<input::TextInput>,value:<$ty as Field>::Input)->Result<Self,JsValue>{self.0.$with(ck::AtomId::new(input::read(atom)?),&input::read::<String>(key)?,&<$ty>::input(value)?).map(Self).map_err(OperationError::from_rust)}
- #[wasm_bindgen(js_name=$set_js)]pub fn $set(&mut self,atom:Ts<input::IndexInput>,key:Ts<input::TextInput>,value:<$ty as Field>::Input)->Result<(),JsValue>{self.0.$set(ck::AtomId::new(input::read(atom)?),&input::read::<String>(key)?,&<$ty>::input(value)?).map_err(OperationError::from_rust)}
+ #[cfg(feature="cap-transforms")] #[wasm_bindgen(js_name=$with_js)]pub fn $with(&self,atom:Ts<input::IndexInput>,key:Ts<input::TextInput>,value:<$ty as Field>::Input)->Result<Self,JsValue>{self.0.$with(ck::AtomId::new(input::read(atom)?),&input::read::<String>(key)?,&<$ty>::input(value)?).map(Self).map_err(OperationError::from_rust)}
+ #[cfg(feature="cap-transforms")] #[wasm_bindgen(js_name=$set_js)]pub fn $set(&mut self,atom:Ts<input::IndexInput>,key:Ts<input::TextInput>,value:<$ty as Field>::Input)->Result<(),JsValue>{self.0.$set(ck::AtomId::new(input::read(atom)?),&input::read::<String>(key)?,&<$ty>::input(value)?).map_err(OperationError::from_rust)}
  )+}};}
 borrowed_properties!(
     (

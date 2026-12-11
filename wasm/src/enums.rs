@@ -120,6 +120,26 @@ enum_value!(RotatableBondsOptions, "RotatableBondsOptions" { Default = "default"
 #[cfg(feature = "cap-transforms")]
 enum_value!(CoordinateZPolicy, "CoordinateZPolicy" { Ignore = "ignore", RequireZero = "require_zero", Error = "error" });
 
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 enum_value!(SubstanceGroupAtomList, "SubstanceGroupAtomList" { Atoms = "atoms", ParentAtoms = "parent_atoms" });
 #[cfg(feature = "cap-valence")]
 enum_value!(ValenceModel, "ValenceModel" { RdkitLike = "rdkit_like" });
@@ -128,7 +148,26 @@ enum_value!(InchiDiagnosticLevel, "InchiDiagnosticLevel" { Warning = "warning", 
 #[cfg(feature = "cap-inchi")]
 enum_value!(InchiErrorKind, "InchiErrorKind" { AllocationFailed = "allocation_failed", UnsupportedState = "unsupported_state", InvalidInput = "invalid_input", InvalidSourceOutput = "invalid_source_output", SanitizeFailed = "sanitize_failed", Toolkit = "toolkit", SourcePort = "source_port" });
 enum_value!(StereoGroupKind, "StereoGroupKind" { Absolute = "absolute", Or = "or", And = "and" });
-#[cfg(feature = "cap-sanitize")]
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 enum_value!(SanitizeStage, "SanitizeStage" {
     None => 0 = "none", Cleanup => 1 = "cleanup", Properties => 2 = "properties",
     SymmRings => 4 = "symm_rings", Kekulize => 8 = "kekulize", FindRadicals => 16 = "find_radicals",
@@ -137,7 +176,26 @@ enum_value!(SanitizeStage, "SanitizeStage" {
     AdjustHs => 512 = "adjust_hs", CleanupOrganometallics => 1024 = "cleanup_organometallics",
     CleanupAtropisomers => 2048 = "cleanup_atropisomers"
 });
-#[cfg(feature = "cap-aromaticity")]
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 enum_value!(AromaticityModel, "AromaticityModel" { Rdkit = "rdkit", Simple = "simple", Mdl = "mdl", Mmff94 = "mmff94", Custom = "custom" });
 #[cfg(feature = "cap-stereo")]
 enum_value!(PotentialStereoType, "PotentialStereoType" { AtomTetrahedral = "atom_tetrahedral", AtomSquarePlanar = "atom_square_planar", AtomTrigonalBipyramidal = "atom_trigonal_bipyramidal", AtomOctahedral = "atom_octahedral", BondDouble = "bond_double", BondCumuleneEven = "bond_cumulene_even", BondAtropisomer = "bond_atropisomer" });

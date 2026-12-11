@@ -1,19 +1,23 @@
 //! Ordered native batch ownership and transformations.
+#[cfg(feature = "cap-sanitize")]
+use crate::sanitize::*;
 use crate::{
-    Molecule, SmilesParseParams, SmilesParseParamsInput,
+    Molecule,
     chemistry::*,
     coordinates::*,
     errors::{error_projection, exception},
     fields::{BoolArray, Field, IndexArray, TextArray},
     input,
-    sanitize::*,
     storage::ReadonlyValue,
 };
+#[cfg(feature = "cap-smiles")]
+use crate::{SmilesParseParams, SmilesParseParamsInput};
 use cosmolkit as ck;
 use std::error::Error;
 use tsify::Ts;
 use wasm_bindgen::{JsCast, prelude::*};
 crate::enums::enum_value!(BatchErrorMode,"BatchErrorMode"{Strict="strict",KeepErrors="keep_errors"});
+#[cfg(feature = "cap-batch")]
 ck::__ck_configuration_BatchParams!(crate::project_parameters, ck::BatchParams, {}, {
     BatchParams
 });
@@ -46,6 +50,7 @@ error_projection!(
     source = BatchCause,
     cause = |owner: &ReadonlyValue<ck::BatchError>| owner.source().map(|_| {
         let node = owner.child(|e| e.source().expect("immutable native batch source"));
+        #[cfg(feature = "cap-smiles")]
         if node.is::<ck::SmilesError>() {
             return crate::smiles_errors::SmilesError::from_owner(
                 node.child(|e| e.downcast_ref().expect("SMILES source")),
@@ -80,6 +85,7 @@ error_projection!(
                 }
             };
         }
+        #[cfg(feature = "cap-smiles")]
         project!(ck::SmilesWriteError, crate::smiles_errors::SmilesWriteError);
         #[cfg(feature = "cap-fingerprints")]
         project!(ck::MorganReadError, crate::morgan_errors::MorganReadError);
@@ -138,6 +144,7 @@ error_projection!(BatchValidationError, ck::BatchValidationError, {
 #[wasm_bindgen]
 pub struct MoleculeBatch(pub(crate) ck::MoleculeBatch);
 #[wasm_bindgen(js_name = molsFromSmilesList)]
+#[cfg(feature = "cap-smiles")]
 pub fn mols_from_smiles_list(
     smiles: Ts<TextArray>,
     parse: Option<SmilesParseParamsInput>,
@@ -164,7 +171,9 @@ pub fn mols_from_sdf_records(
 }
 #[wasm_bindgen]
 impl MoleculeBatch {
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name=fromSdfRecords)]
+    #[cfg(feature = "cap-batch")]
     pub fn from_sdf_records(
         text: Ts<input::TextInput>,
         read: Option<crate::molecular_io::SdfReadParamsInput>,
@@ -194,7 +203,9 @@ impl MoleculeBatch {
             .map_err(BatchValidationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name=fromSdfRecordsWithParams)]
+    #[cfg(feature = "cap-batch")]
     pub fn from_sdf_records_with_params(
         text: Ts<input::TextInput>,
         read: crate::molecular_io::SdfReadParamsInput,
@@ -204,7 +215,9 @@ impl MoleculeBatch {
     ) -> Result<Self, JsValue> {
         Self::from_sdf_records(text, Some(read), errors, n_jobs, progress_bar)
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=fromSmilesListWithParams)]
+    #[cfg(feature = "cap-smiles")]
     pub fn from_smiles_list_with_params(
         smiles: Ts<TextArray>,
         parse: SmilesParseParamsInput,
@@ -212,6 +225,7 @@ impl MoleculeBatch {
     ) -> Result<Self, JsValue> {
         Self::from_smiles_list(smiles, Some(parse), Some(params))
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=fromRecords)]
     pub fn from_records(
         records: BatchRecords,
@@ -235,11 +249,14 @@ impl MoleculeBatch {
             .map(Self)
             .map_err(BatchValidationError::from_rust)
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=toList)]
     pub fn to_list(&self) -> crate::MoleculeArray {
         crate::MoleculeArray::from_native(self.0.to_list())
     }
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(getter)]
+    #[cfg(feature = "cap-batch")]
     pub fn records(&self) -> BatchRecords {
         let rows = self
             .0
@@ -252,7 +269,9 @@ impl MoleculeBatch {
             .collect::<js_sys::Array>();
         js_sys::Object::freeze(&rows).unchecked_into()
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=fromSmilesList)]
+    #[cfg(feature = "cap-smiles")]
     pub fn from_smiles_list(
         smiles: Ts<TextArray>,
         parse: Option<SmilesParseParamsInput>,
@@ -271,19 +290,24 @@ impl MoleculeBatch {
     pub fn copy(&self) -> Self {
         Self(self.0.clone())
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(getter)]
     pub fn len(&self) -> usize {
         self.0.len()
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(getter,js_name=isEmpty)]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(getter,js_name=errorMode)]
     pub fn error_mode(&self) -> BatchErrorMode {
         self.0.error_mode().into()
     }
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen]
+    #[cfg(feature = "cap-batch")]
     pub fn get(&self, index: Ts<input::IndexInput>) -> Result<BatchRecord, JsValue> {
         let index = input::read::<usize>(index)?;
         match self.0.get(index) {
@@ -296,6 +320,7 @@ impl MoleculeBatch {
             None => Err(js_sys::RangeError::new("batch index is out of range").into()),
         }
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen]
     pub fn select(&self, indices: Ts<IndexArray>) -> Result<Self, JsValue> {
         self.0
@@ -303,30 +328,37 @@ impl MoleculeBatch {
             .map(Self)
             .ok_or_else(|| js_sys::RangeError::new("batch index is out of range").into())
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=validMask)]
     pub fn valid_mask(&self) -> Result<Ts<BoolArray>, JsValue> {
         Vec::<bool>::get(crate::storage::NativeField::owned(self.0.valid_mask()))
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=invalidMask)]
     pub fn invalid_mask(&self) -> Result<Ts<BoolArray>, JsValue> {
         Vec::<bool>::get(crate::storage::NativeField::owned(self.0.invalid_mask()))
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(getter,js_name=validCount)]
     pub fn valid_count(&self) -> usize {
         self.0.valid_count()
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(getter,js_name=invalidCount)]
     pub fn invalid_count(&self) -> usize {
         self.0.invalid_count()
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen]
     pub fn errors(&self) -> BatchErrors {
         errors(&self.0.errors())
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=withValidRecords)]
     pub fn with_valid_records(&self) -> Self {
         Self(self.0.with_valid_records())
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=withParallelJobs)]
     pub fn with_parallel_jobs(&self, jobs: Option<Ts<input::IndexInput>>) -> Result<Self, JsValue> {
         let jobs = jobs.map(input::read::<usize>).transpose()?;
@@ -336,10 +368,12 @@ impl MoleculeBatch {
             .map(Self)
             .map_err(BatchValidationError::from_rust)
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(getter,js_name=parallelJobs)]
     pub fn parallel_jobs(&self) -> Option<usize> {
         self.0.parallel_jobs()
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=withProgressBar)]
     pub fn with_progress_bar(
         &self,
@@ -349,11 +383,14 @@ impl MoleculeBatch {
             enabled.map(input::read::<bool>).transpose()?,
         )))
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(getter,js_name=progressBar)]
     pub fn progress_bar(&self) -> Option<bool> {
         self.0.progress_bar()
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=sanitize)]
+    #[cfg(feature = "cap-sanitize")]
     pub fn sanitize(
         &self,
         options: Option<SanitizeParamsInput>,
@@ -368,7 +405,9 @@ impl MoleculeBatch {
             })
         })
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=withHydrogens)]
+    #[cfg(feature = "cap-hydrogens")]
     pub fn with_hydrogens(
         &self,
         options: Option<AddHsParamsInput>,
@@ -383,7 +422,9 @@ impl MoleculeBatch {
             })
         })
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=withoutHydrogens)]
+    #[cfg(feature = "cap-hydrogens")]
     pub fn without_hydrogens(
         &self,
         options: Option<RemoveHsParamsInput>,
@@ -398,7 +439,9 @@ impl MoleculeBatch {
             })
         })
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=withKekulizedBonds)]
+    #[cfg(feature = "cap-kekulize")]
     pub fn with_kekulized_bonds(
         &self,
         options: Option<KekulizeParamsInput>,
@@ -415,6 +458,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-depict")]
     #[wasm_bindgen(js_name=with2dCoordinates)]
+    #[cfg(feature = "cap-depict")]
     pub fn with_2d_coordinates(
         &self,
         options: Option<Coordinate2DParamsInput>,
@@ -433,7 +477,9 @@ impl MoleculeBatch {
 
 cosmolkit_tsify_macros::type_union! {
     BatchCause;
-    "SmilesError | OperationError | SdfReadError | MolPostError | SmilesWriteError | IoError | ExternalError";
+    "OperationError | SdfReadError | MolPostError | IoError | ExternalError";
+    #[cfg(feature="cap-smiles")]
+    "SmilesError | SmilesWriteError";
     #[cfg(feature = "cap-fingerprints")]
     "MorganReadError | AtomPairReadError | AtomPairError | TopologicalTorsionReadError | LayeredFingerprintError | PatternFingerprintError";
     #[cfg(feature = "cap-depict")]
@@ -443,7 +489,9 @@ cosmolkit_tsify_macros::type_union! {
 }
 #[wasm_bindgen]
 impl MoleculeBatch {
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=sanitizeWithParams)]
+    #[cfg(feature = "cap-sanitize")]
     pub fn sanitize_with_params(
         &self,
         options: SanitizeParamsInput,
@@ -451,7 +499,9 @@ impl MoleculeBatch {
     ) -> Result<Self, JsValue> {
         self.sanitize(Some(options), Some(params))
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=withHydrogensWithParams)]
+    #[cfg(feature = "cap-hydrogens")]
     pub fn with_hydrogens_with_params(
         &self,
         options: AddHsParamsInput,
@@ -459,7 +509,9 @@ impl MoleculeBatch {
     ) -> Result<Self, JsValue> {
         self.with_hydrogens(Some(options), Some(params))
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=withoutHydrogensWithParams)]
+    #[cfg(feature = "cap-hydrogens")]
     pub fn without_hydrogens_with_params(
         &self,
         options: RemoveHsParamsInput,
@@ -467,7 +519,9 @@ impl MoleculeBatch {
     ) -> Result<Self, JsValue> {
         self.without_hydrogens(Some(options), Some(params))
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=withKekulizedBondsWithParams)]
+    #[cfg(feature = "cap-kekulize")]
     pub fn with_kekulized_bonds_with_params(
         &self,
         options: KekulizeParamsInput,
@@ -477,6 +531,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-depict")]
     #[wasm_bindgen(js_name=with2dCoordinatesWithParams)]
+    #[cfg(feature = "cap-depict")]
     pub fn with_2d_coordinates_with_params(
         &self,
         options: Coordinate2DParamsInput,

@@ -14,16 +14,56 @@ pub fn version() -> String {
 
 #[cfg(feature = "cap-alignment")]
 mod alignment_calls;
-#[cfg(feature = "cap-alignment")]
+#[cfg(any(feature = "cap-alignment", feature = "cap-stereoisomers"))]
 mod alignment_errors;
 #[cfg(feature = "cap-alignment")]
 mod alignment_values;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod aromaticity_errors;
 mod assignment;
 #[cfg(feature = "cap-fingerprints")]
 mod atom_code;
 mod atom_properties;
 mod atoms;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod atropisomer_errors;
 mod attachment_values;
 #[cfg(feature = "cap-fingerprints")]
@@ -36,7 +76,7 @@ mod batch_output;
 mod batch_queries;
 #[cfg(feature = "cap-bio")]
 mod bio_assemblies;
-#[cfg(feature = "cap-bio")]
+#[cfg(all(feature = "cap-bio", feature = "cap-io"))]
 mod bio_conversion_errors;
 #[cfg(feature = "cap-bio")]
 mod bio_entities;
@@ -48,7 +88,7 @@ mod bio_hierarchy;
 mod bio_lookup;
 #[cfg(feature = "cap-bio")]
 mod bio_metadata;
-#[cfg(feature = "cap-bio")]
+#[cfg(all(feature = "cap-bio", feature = "cap-io"))]
 mod bio_molecule;
 #[cfg(feature = "cap-bio")]
 mod bio_operations;
@@ -72,18 +112,65 @@ mod bio_text;
 mod bio_writers;
 mod builder;
 mod callback;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod canonical_errors;
 mod chemistry;
+#[cfg(feature = "cap-sanitize")]
 mod chemistry_problems;
+#[cfg(any(
+    feature = "cap-stereo",
+    feature = "cap-fingerprints",
+    feature = "cap-descriptors"
+))]
 mod cip_labeler_errors;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod cip_rank_errors;
 #[cfg(feature = "cap-conformer")]
 mod conformer_calls;
-#[cfg(feature = "cap-conformer")]
+#[cfg(any(feature = "cap-conformer", feature = "cap-stereoisomers"))]
 mod conformer_errors;
 mod construction_values;
 #[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
 mod coordgen;
+#[cfg(feature = "cap-transforms")]
 mod coordinate_input;
 mod coordinates;
 #[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
@@ -93,6 +180,26 @@ mod descriptor_calls;
 #[cfg(feature = "cap-descriptors")]
 mod descriptor_errors;
 mod detached_coordinates;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod double_stereo_errors;
 #[cfg(feature = "cap-depict")]
 mod drawing;
@@ -112,34 +219,141 @@ mod fingerprint_values;
 mod forcefield_calls;
 #[cfg(feature = "cap-forcefields")]
 mod forcefield_execution_errors;
-#[cfg(feature = "cap-forcefields")]
+#[cfg(any(feature = "cap-forcefields", feature = "cap-stereoisomers"))]
 mod forcefield_kernel_errors;
 #[cfg(feature = "cap-forcefields")]
 mod forcefield_params;
 #[cfg(feature = "cap-descriptors")]
 mod fragment_descriptors;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod fragment_errors;
+#[cfg(feature = "cap-transforms")]
 mod fragments;
 #[cfg(feature = "cap-descriptors")]
 mod graph_complexity;
+#[cfg(feature = "cap-transforms")]
 mod graph_queries;
 mod group_values;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod hydrogen_errors;
 #[cfg(feature = "cap-inchi")]
 mod inchi;
+#[cfg(feature = "cap-transforms")]
 mod indexed_edits;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod indexed_graph_errors;
 mod input;
+#[cfg(feature = "cap-io")]
 mod io_configuration;
+#[cfg(feature = "cap-io")]
 mod io_write_errors;
 #[cfg(feature = "cap-descriptors")]
 mod ipc;
 mod iterator;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod kekulize_errors;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod legacy_stereo_errors;
 #[cfg(feature = "cap-fingerprints")]
 mod maccs;
 #[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-stereoisomers",
     feature = "cap-search",
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
@@ -148,6 +362,8 @@ mod maccs;
 ))]
 mod match_error;
 #[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-stereoisomers",
     feature = "cap-search",
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
@@ -157,7 +373,28 @@ mod match_error;
     feature = "cap-standardization"
 ))]
 mod match_errors;
+#[cfg(any(feature = "cap-matrices", feature = "cap-descriptors"))]
 mod matrix_calls;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod matrix_errors;
 #[cfg(feature = "cap-search")]
 mod mcs;
@@ -168,13 +405,19 @@ mod metadata_values;
 #[cfg(feature = "cap-forcefields")]
 mod mmff_errors;
 mod model_errors;
+#[cfg(feature = "cap-io")]
 mod mol2_errors;
+#[cfg(feature = "cap-io")]
 mod mol_post_errors;
+#[cfg(feature = "cap-io")]
 mod mol_post_support_errors;
+#[cfg(feature = "cap-io")]
 mod mol_write_errors;
 #[cfg(feature = "cap-hashing")]
 mod molecular_hash;
+#[cfg(feature = "cap-io")]
 mod molecular_io;
+#[cfg(feature = "cap-io")]
 mod molecular_io_errors;
 #[cfg(feature = "cap-descriptors")]
 mod molecular_scores;
@@ -188,6 +431,7 @@ mod morgan_configuration;
 mod morgan_errors;
 #[cfg(feature = "cap-fingerprints")]
 mod morgan_reusable;
+#[cfg(feature = "cap-smiles")]
 mod notation;
 mod operation_errors;
 mod operation_metadata;
@@ -196,8 +440,47 @@ mod pains;
 #[cfg(feature = "cap-fingerprints")]
 mod pair_torsion;
 mod parameters;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod parser_errors;
-#[cfg(any(feature = "cap-smiles", feature = "cap-standardization"))]
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod path_errors;
 #[cfg(feature = "cap-fingerprints")]
 mod path_fingerprints;
@@ -207,9 +490,49 @@ mod pattern;
 mod pdb_flags;
 #[cfg(feature = "cap-bio")]
 mod pdb_read_errors;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod periodic_errors;
 #[cfg(feature = "cap-forcefields")]
 mod persistent_forcefields;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod potential_stereo_errors;
 mod property_errors;
 mod property_values;
@@ -222,6 +545,8 @@ mod qed;
 #[cfg(feature = "cap-search")]
 mod query_calls;
 #[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-stereoisomers",
     feature = "cap-search",
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
@@ -251,14 +576,97 @@ mod reaction_validation_values;
 mod reaction_values;
 #[cfg(feature = "cap-bio")]
 mod residue_values;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod ring_errors;
+#[cfg(feature = "cap-sanitize")]
 mod sanitize;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod sanitize_errors;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod sanitize_leaf_errors;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod sanitize_support_errors;
 #[cfg(feature = "cap-hashing")]
 mod scaffold_errors;
+#[cfg(feature = "cap-io")]
 mod sdf_errors;
+#[cfg(feature = "cap-io")]
 mod sdf_records;
 #[cfg(feature = "cap-search")]
 mod search_callbacks;
@@ -269,6 +677,8 @@ mod search_callbacks;
 ))]
 mod smarts_errors;
 #[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-stereoisomers",
     feature = "cap-search",
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
@@ -277,8 +687,27 @@ mod smarts_errors;
     feature = "cap-standardization"
 ))]
 mod smarts_parse_errors;
+#[cfg(any(feature = "cap-smiles", feature = "cap-standardization"))]
 mod smiles_errors;
+#[cfg(any(
+    feature = "cap-fragmentation",
+    feature = "cap-smiles",
+    feature = "cap-standardization",
+    feature = "cap-stereoisomers",
+    feature = "cap-descriptors",
+    feature = "cap-fingerprints",
+    feature = "cap-conformer"
+))]
 mod smiles_parse_errors;
+#[cfg(any(
+    feature = "cap-fragmentation",
+    feature = "cap-smiles",
+    feature = "cap-standardization",
+    feature = "cap-stereoisomers",
+    feature = "cap-descriptors",
+    feature = "cap-fingerprints",
+    feature = "cap-conformer"
+))]
 mod smiles_stereo_errors;
 #[cfg(feature = "cap-fingerprints")]
 mod sparse_fingerprints;
@@ -286,8 +715,48 @@ mod sparse_fingerprints;
 mod standardization;
 #[cfg(feature = "cap-standardization")]
 mod standardization_errors;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod stereo_errors;
 mod stereo_groups;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod stereo_order_errors;
 mod stereo_reads;
 #[cfg(feature = "cap-stereoisomers")]
@@ -309,41 +778,82 @@ mod topology_values;
 mod torsion_path;
 #[cfg(feature = "cap-fingerprints")]
 mod torsion_reusable;
+#[cfg(any(
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
+    feature = "cap-descriptors",
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
+))]
 mod transform_errors;
-#[cfg(feature = "cap-forcefields")]
+#[cfg(any(feature = "cap-forcefields", feature = "cap-stereoisomers"))]
 mod uff_errors;
 mod valence_errors;
 #[cfg(any(
-    feature = "cap-search",
-    feature = "cap-io",
+    feature = "cap-alignment",
+    feature = "cap-hydrogens",
+    feature = "cap-depict",
     feature = "cap-descriptors",
-    feature = "cap-stereo"
+    feature = "cap-forcefields",
+    feature = "cap-hashing",
+    feature = "cap-inchi",
+    feature = "cap-io",
+    feature = "cap-matrices",
+    feature = "cap-transforms",
+    feature = "cap-smiles",
+    feature = "cap-valence",
+    feature = "cap-radicals",
+    feature = "cap-rings",
+    feature = "cap-stereo",
+    feature = "cap-kekulize",
+    feature = "cap-aromaticity",
+    feature = "cap-sanitize",
 ))]
 mod wedge_errors;
 #[cfg(any(
     feature = "cap-alignment",
+    feature = "cap-stereoisomers",
     feature = "cap-fingerprints",
     feature = "cap-descriptors"
 ))]
 mod worker_errors;
+#[cfg(feature = "cap-io")]
 mod xyz_errors;
 
 // The field list and field types come from the native declaration, not a JS list.
+#[cfg(feature = "cap-rings")]
 ck::__ck_configuration_RingSearchParams!(crate::project_parameters, ck::RingSearchParams, {}, {
     RingSearchParams
 });
+#[cfg(feature = "cap-smiles")]
 ck::__ck_configuration_SmilesParseParams!(crate::project_parameters, ck::SmilesParseParams, {}, {
     SmilesParseParams
 });
+#[cfg(feature = "cap-smiles")]
 ck::__ck_configuration_SmilesWriteParams!(crate::project_parameters, ck::SmilesWriteParams, {}, {
     SmilesWriteParams
 });
+#[cfg(feature = "cap-smiles")]
 ck::__ck_configuration_RandomSmilesWriteParams!(
     crate::project_parameters,
     ck::RandomSmilesWriteParams,
     {},
     { RandomSmilesWriteParams }
 );
+#[cfg(feature = "cap-smiles")]
 ck::__ck_configuration_FragmentSmilesWriteParams!(
     crate::project_parameters,
     ck::FragmentSmilesWriteParams,
@@ -354,6 +864,7 @@ ck::__ck_configuration_FragmentSmilesWriteParams!(
 #[wasm_bindgen]
 pub struct Molecule(ck::Molecule);
 crate::fields::value_field!(ck::Molecule, Molecule, MoleculeInput, "Molecule");
+crate::fields::value_array!(ck::Molecule, Molecules, "ReadonlyArray<Molecule>");
 crate::fields::optional_value_array!(
     ck::Molecule,
     Molecule,
@@ -361,6 +872,7 @@ crate::fields::optional_value_array!(
     "ReadonlyArray<Molecule | null | undefined>"
 );
 
+#[cfg(feature = "cap-smiles")]
 #[wasm_bindgen(js_name = molFromSmiles)]
 pub fn mol_from_smiles(
     smiles: Ts<input::TextInput>,
@@ -371,6 +883,13 @@ pub fn mol_from_smiles(
 
 #[wasm_bindgen]
 impl Molecule {
+    #[cfg(not(feature = "cap-smiles"))]
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Molecule {
+        Self(ck::Molecule::new())
+    }
+
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(constructor)]
     pub fn new(smiles: Ts<input::TextInput>) -> Result<Molecule, JsValue> {
         let smiles = input::read::<String>(smiles)?;
@@ -383,6 +902,7 @@ impl Molecule {
         Self(self.0.copy())
     }
 
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name = fromSmiles)]
     pub fn from_smiles(
         smiles: Ts<input::TextInput>,
@@ -396,6 +916,7 @@ impl Molecule {
         })
     }
 
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name = toSmiles)]
     pub fn to_smiles(&self, params: Option<SmilesWriteParamsInput>) -> Result<String, JsValue> {
         SmilesWriteParams::with_input(params.as_ref(), |params| {
@@ -406,6 +927,7 @@ impl Molecule {
         })
     }
 
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name = toFragmentSmiles)]
     pub fn to_fragment_smiles(
         &self,
@@ -467,6 +989,7 @@ impl Molecule {
         self.0.bonds().iter().cloned().map(atoms::Bond).collect()
     }
 
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name = toRandomSmiles)]
     pub fn to_random_smiles(
         &self,
@@ -486,6 +1009,7 @@ impl Molecule {
         })
     }
 
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name = toCxSmiles)]
     pub fn to_cx_smiles(
         &self,
@@ -499,6 +1023,7 @@ impl Molecule {
         })
     }
 
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name = toFragmentCxSmiles)]
     pub fn to_fragment_cx_smiles(
         &self,
@@ -545,10 +1070,12 @@ pub use protocol_samples::{
 };
 #[wasm_bindgen]
 impl Molecule {
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name = toSmilesWithParams)]
     pub fn to_smiles_with_params(&self, params: SmilesWriteParamsInput) -> Result<String, JsValue> {
         self.to_smiles(Some(params))
     }
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name=toCxSmilesWithParams)]
     pub fn to_cx_smiles_with_params(
         &self,
@@ -556,6 +1083,7 @@ impl Molecule {
     ) -> Result<String, JsValue> {
         self.to_cx_smiles(Some(params))
     }
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name=toFragmentSmilesWithParams)]
     pub fn to_fragment_smiles_with_params(
         &self,
@@ -563,6 +1091,7 @@ impl Molecule {
     ) -> Result<String, JsValue> {
         self.to_fragment_smiles(params)
     }
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name=toFragmentCxSmilesWithParams)]
     pub fn to_fragment_cx_smiles_with_params(
         &self,
@@ -570,6 +1099,7 @@ impl Molecule {
     ) -> Result<String, JsValue> {
         self.to_fragment_cx_smiles(params)
     }
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name = toRandomSmilesWithParams)]
     pub fn to_random_smiles_with_params(
         &self,
@@ -579,6 +1109,7 @@ impl Molecule {
     ) -> Result<Vec<String>, JsValue> {
         self.to_random_smiles(count, seed, Some(params))
     }
+    #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name = fromSmilesWithParams)]
     pub fn from_smiles_with_params(
         smiles: Ts<input::TextInput>,

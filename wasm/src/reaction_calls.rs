@@ -1,5 +1,5 @@
 //! Reaction execution retains the actual native mutable reaction state.
-use crate::fragments::Molecules;
+use crate::Molecules;
 use crate::{
     Molecule,
     fields::Field,

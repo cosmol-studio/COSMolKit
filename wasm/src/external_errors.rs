@@ -80,6 +80,8 @@ error_projection!(
 // Error::source is open-ended for external libraries. Known standard values are
 // projected exactly; an unknown external type keeps its original Display and
 // source chain. This is never used in place of a known CK error projection.
+error_projection!(ParseFloatError, std::num::ParseFloatError, {});
+
 pub(crate) fn standard_source(owner: ReadonlyValue<dyn Error>) -> JsValue {
     if owner.is::<std::io::Error>() {
         return IoError::from_owner(owner.child(|e| e.downcast_ref().expect("checked IO type")));
@@ -95,7 +97,7 @@ pub(crate) fn standard_source(owner: ReadonlyValue<dyn Error>) -> JsValue {
         );
     }
     if owner.is::<std::num::ParseFloatError>() {
-        return crate::xyz_errors::ParseFloatError::from_owner(
+        return ParseFloatError::from_owner(
             owner.child(|e| e.downcast_ref().expect("checked float-parser type")),
         );
     }

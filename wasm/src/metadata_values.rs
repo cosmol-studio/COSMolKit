@@ -6,11 +6,13 @@ use crate::{
     model_errors::PropertyValueError,
     property_errors::text,
     property_values::{PropertyValue, PropertyValueArray},
-    sdf_records::SdfDataFields,
 };
 use cosmolkit as ck;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::{JsCast, prelude::*};
+#[derive(serde::Serialize, Tsify)]
+#[serde(transparent)]
+pub struct SdfDataFields(pub(crate) Vec<(String, String)>);
 #[wasm_bindgen]
 pub struct SdfPropertyList(pub(crate) ck::SdfPropertyList);
 crate::fields::value_field!(

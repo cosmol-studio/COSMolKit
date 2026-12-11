@@ -2,55 +2,58 @@
 use crate::errors::{enum_error, exception};
 use cosmolkit as ck;
 use wasm_bindgen::{JsCast, prelude::*};
-#[wasm_bindgen]
-pub struct CxCoordinateSelection(pub(crate) ck::CxCoordinateSelection);
-#[wasm_bindgen]
-pub enum CxCoordinateSelectionKind {
-    Auto,
-    TwoD,
-    ThreeD,
-}
-#[wasm_bindgen]
-impl CxCoordinateSelection {
-    pub fn auto() -> Self {
-        Self(ck::CxCoordinateSelection::Auto)
+mod coordinates {
+    use super::*;
+    #[wasm_bindgen]
+    pub struct CxCoordinateSelection(pub(crate) ck::CxCoordinateSelection);
+    #[wasm_bindgen]
+    pub enum CxCoordinateSelectionKind {
+        Auto,
+        TwoD,
+        ThreeD,
     }
-    #[wasm_bindgen(js_name = twoD)]
-    pub fn two_d(id: tsify::Ts<crate::input::IndexInput>) -> Result<Self, JsValue> {
-        Ok(Self(ck::CxCoordinateSelection::TwoD {
-            id: crate::input::read::<usize>(id)?,
-        }))
-    }
-    #[wasm_bindgen(js_name = threeD)]
-    pub fn three_d(id: tsify::Ts<crate::input::IndexInput>) -> Result<Self, JsValue> {
-        Ok(Self(ck::CxCoordinateSelection::ThreeD {
-            id: crate::input::read::<usize>(id)?,
-        }))
-    }
-    #[wasm_bindgen(getter)]
-    pub fn variant(&self) -> CxCoordinateSelectionKind {
-        match self.0 {
-            ck::CxCoordinateSelection::Auto => CxCoordinateSelectionKind::Auto,
-            ck::CxCoordinateSelection::TwoD { .. } => CxCoordinateSelectionKind::TwoD,
-            ck::CxCoordinateSelection::ThreeD { .. } => CxCoordinateSelectionKind::ThreeD,
+    #[wasm_bindgen]
+    impl CxCoordinateSelection {
+        pub fn auto() -> Self {
+            Self(ck::CxCoordinateSelection::Auto)
         }
-    }
-    #[wasm_bindgen(getter)]
-    pub fn id(&self) -> Option<usize> {
-        match self.0 {
-            ck::CxCoordinateSelection::Auto => None,
-            ck::CxCoordinateSelection::TwoD { id } | ck::CxCoordinateSelection::ThreeD { id } => {
-                Some(id)
+        #[wasm_bindgen(js_name = twoD)]
+        pub fn two_d(id: tsify::Ts<crate::input::IndexInput>) -> Result<Self, JsValue> {
+            Ok(Self(ck::CxCoordinateSelection::TwoD {
+                id: crate::input::read::<usize>(id)?,
+            }))
+        }
+        #[wasm_bindgen(js_name = threeD)]
+        pub fn three_d(id: tsify::Ts<crate::input::IndexInput>) -> Result<Self, JsValue> {
+            Ok(Self(ck::CxCoordinateSelection::ThreeD {
+                id: crate::input::read::<usize>(id)?,
+            }))
+        }
+        #[wasm_bindgen(getter)]
+        pub fn variant(&self) -> CxCoordinateSelectionKind {
+            match self.0 {
+                ck::CxCoordinateSelection::Auto => CxCoordinateSelectionKind::Auto,
+                ck::CxCoordinateSelection::TwoD { .. } => CxCoordinateSelectionKind::TwoD,
+                ck::CxCoordinateSelection::ThreeD { .. } => CxCoordinateSelectionKind::ThreeD,
+            }
+        }
+        #[wasm_bindgen(getter)]
+        pub fn id(&self) -> Option<usize> {
+            match self.0 {
+                ck::CxCoordinateSelection::Auto => None,
+                ck::CxCoordinateSelection::TwoD { id }
+                | ck::CxCoordinateSelection::ThreeD { id } => Some(id),
             }
         }
     }
+    crate::fields::value_field!(
+        ck::CxCoordinateSelection,
+        CxCoordinateSelection,
+        CxCoordinateSelectionInput,
+        "CxCoordinateSelection"
+    );
 }
-crate::fields::value_field!(
-    ck::CxCoordinateSelection,
-    CxCoordinateSelection,
-    CxCoordinateSelectionInput,
-    "CxCoordinateSelection"
-);
+pub(crate) use coordinates::*;
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(

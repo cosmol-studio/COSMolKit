@@ -1,21 +1,23 @@
 """Check coverage-stage shell syntax and the shared instrumentation boundary."""
 
 from pathlib import Path
+import os
 import subprocess
 import tomllib
+import tempfile
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def shell_steps():
+def shell_steps(workflow="coverage.yml"):
     # This workflow's literal run blocks have fixed YAML indentation. Do not
     # execute expressions or provision dependencies to inspect shell syntax.
     steps = {}
     name = None
     script = None
-    for line in (ROOT / ".github/workflows/coverage.yml").read_text().splitlines():
+    for line in (ROOT / ".github/workflows" / workflow).read_text().splitlines():
         if script is not None and line and not line.startswith("                  "):
             steps[name] = "\n".join(script) + "\n"
             script = None
@@ -49,14 +51,35 @@ class CoverageWorkflowTests(unittest.TestCase):
         self.assertNotIn("--profile dev-test", workflow)
         self.assertIn('CARGO_PROFILE_DEV_DEBUG: "0"', workflow)
         self.assertIn('CARGO_PROFILE_TEST_DEBUG: "0"', workflow)
-        loop = workflow.split("for feature in \\\n", 1)[1].split("                  do", 1)[0]
-        selected = loop.replace("\\", "").split()
+        manual = workflow.split("            EXTRA_FEATURE_CHECKS: >-\n", 1)[1].split("\n\n", 1)[0].split()
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "environment"
+            result = subprocess.run(
+                ["bash", "-euo", "pipefail"],
+                input=shell_steps("features.yml")["Select feature checks"],
+                cwd=ROOT, text=True, capture_output=True,
+                env={**os.environ, "GITHUB_ENV": str(output), "EXTRA_FEATURE_CHECKS": " ".join(manual)},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            selected = output.read_text().removeprefix("FEATURE_CHECKS=").split()
+        self.assertEqual(workflow.count("for feature in $FEATURE_CHECKS"), 2)
+        wasm = workflow.split("            - name: Check WASM leaf and composed features\n", 1)[1].split("            - name:", 1)[0]
+        self.assertIn("for feature in $FEATURE_CHECKS", wasm)
+        self.assertIn("cargo check --locked --manifest-path wasm/Cargo.toml", wasm)
+        self.assertIn("--target wasm32-unknown-unknown", wasm)
+        self.assertIn("--no-default-features", wasm)
+        self.assertIn('--features "$feature"', wasm)
+        self.assertLess(workflow.index("- name: Check leaf and composed features"), workflow.index("- name: Check WASM leaf and composed features"))
         features = tomllib.loads((ROOT / "crates/cosmolkit/Cargo.toml").read_text())["features"]
         self.assertEqual(len(selected), len(set(selected)))
-        self.assertTrue(set(selected) <= features.keys(), set(selected) - features.keys())
-        self.assertTrue({"core", "bio", "conformer", "cap-forcefields", "search", "inchi", "fingerprints", "depict", "cap-batch"} <= set(selected))
-        self.assertFalse({"forcefields", "serialization", "batch"} & set(selected))
-        self.assertTrue({"cap-io", "cap-serialization", "cap-descriptors", "cap-stereoisomers", "cap-confseq", "cap-hashing"} <= set(selected))
+        controls = {"default", "runtime-invariants", "op-contracts", "op-contracts-strict"}
+        singles = {value for value in selected if "," not in value}
+        self.assertEqual(singles, features.keys() - controls)
+        self.assertTrue({name for name in features if name.startswith("cap-")} <= singles)
+        self.assertTrue(set(features["full"]) <= singles)
+        self.assertTrue(set(manual) <= set(selected))
+        for combination in selected:
+            self.assertTrue(set(combination.split(",")) <= features.keys(), combination)
 
     def test_instrumented_build_and_profile_directories_agree_before_show_env(self):
         text = (ROOT / ".github/workflows/coverage.yml").read_text()
@@ -72,12 +95,13 @@ class CoverageWorkflowTests(unittest.TestCase):
         self.assertEqual(values["RUSTFLAGS"], '"-C link-dead-code"')
 
     def test_every_multiline_shell_step_parses(self):
-        steps = shell_steps()
-        self.assertGreaterEqual(len(steps), 7)
-        for name, script in steps.items():
-            with self.subTest(step=name):
-                result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
+        for workflow in ("coverage.yml", "features.yml"):
+            steps = shell_steps(workflow)
+            self.assertGreaterEqual(len(steps), 7 if workflow == "coverage.yml" else 5)
+            for name, script in steps.items():
+                with self.subTest(workflow=workflow, step=name):
+                    result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_build_regressions_preparation_and_corpus_share_instrumentation(self):
         steps = shell_steps()

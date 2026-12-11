@@ -9,6 +9,7 @@ use crate::{
 use cosmolkit as ck;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::{JsCast, prelude::*};
+#[cfg(feature = "cap-stereo")]
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(
@@ -20,9 +21,13 @@ extern "C" {
         typescript_type = "TopologyValidationError | ValenceError | RingFindingError | PotentialStereoError | CipLabelerError | PropertyStringError | FromUtf8Error"
     )]
     pub type StereoReadPayload;
+}
+#[wasm_bindgen]
+extern "C" {
     #[wasm_bindgen(typescript_type = "readonly [LigandRef, LigandRef, LigandRef, LigandRef]")]
     pub type LigandTuple;
 }
+#[cfg(feature = "cap-stereo")]
 fn cause(e: &ck::StereoReadError) -> Option<StereoReadCause> {
     use ck::StereoReadError as E;
     Some(
@@ -44,6 +49,7 @@ fn cause(e: &ck::StereoReadError) -> Option<StereoReadCause> {
         .unchecked_into(),
     )
 }
+#[cfg(feature = "cap-stereo")]
 enum_error!(StereoReadError,StereoReadErrorKind,ck::StereoReadError,{
 InvalidTopology=>ck::StereoReadError::InvalidTopology(_),Valence=>ck::StereoReadError::Valence(_),Rings=>ck::StereoReadError::Rings(_),PotentialStereo=>ck::StereoReadError::PotentialStereo(_),CipLabeler=>ck::StereoReadError::CipLabeler(_),PropertyString=>ck::StereoReadError::PropertyString(_),CipLabelEncoding=>ck::StereoReadError::CipLabelEncoding{..}
 },{
@@ -132,9 +138,11 @@ impl TetrahedralStereo {
             .transpose()
     }
 }
+#[cfg(feature = "cap-stereo")]
 #[derive(serde::Serialize, Tsify)]
 #[serde(transparent)]
 pub struct ChiralCenters(Vec<(usize, String)>);
+#[cfg(feature = "cap-stereo")]
 #[wasm_bindgen]
 impl Molecule {
     #[wasm_bindgen(js_name=tetrahedralStereo)]

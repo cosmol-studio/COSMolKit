@@ -7,6 +7,7 @@ use crate::{
 };
 use cosmolkit as ck;
 use wasm_bindgen::prelude::*;
+#[cfg(feature = "cap-io")]
 #[wasm_bindgen(js_name=propertyValueToText)]
 pub fn property_value_to_text(value: PropertyValueInput) -> Result<String, JsValue> {
     PropertyValue::with_ref(&value, |value| {

@@ -4,15 +4,19 @@ use cosmolkit as ck;
 use serde::Serialize;
 use tsify::Tsify;
 use wasm_bindgen::prelude::*;
+#[cfg(feature = "cap-hydrogens")]
 ck::__ck_configuration_AddHsParams!(crate::project_parameters, ck::AddHsParams, {}, {
     AddHsParams
 });
+#[cfg(feature = "cap-hydrogens")]
 ck::__ck_configuration_RemoveHsParams!(crate::project_parameters, ck::RemoveHsParams, {}, {
     RemoveHsParams
 });
+#[cfg(feature = "cap-kekulize")]
 ck::__ck_configuration_KekulizeParams!(crate::project_parameters, ck::KekulizeParams, {}, {
     KekulizeParams
 });
+#[cfg(feature = "cap-stereo")]
 ck::__ck_configuration_StructureTagParams!(
     crate::project_parameters,
     ck::StructureTagParams,
@@ -45,6 +49,7 @@ impl Molecule {
             .map(Molecule)
             .map_err(OperationError::from_rust)
     }
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=withAssignedRings)]
     pub fn with_assigned_rings(&self) -> Result<Molecule, JsValue> {
         self.0
@@ -52,10 +57,12 @@ impl Molecule {
             .map(Molecule)
             .map_err(OperationError::from_rust)
     }
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=assignRings_)]
     pub fn assign_rings_(&mut self) -> Result<(), JsValue> {
         self.0.assign_rings_().map_err(OperationError::from_rust)
     }
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=withAssignedRingFamilies)]
     pub fn with_assigned_ring_families(
         &self,
@@ -68,6 +75,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=assignRingFamilies_)]
     pub fn assign_ring_families_(
         &mut self,
@@ -79,6 +87,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-hydrogens")]
     #[wasm_bindgen(js_name=withHydrogens)]
     pub fn with_hydrogens(&self, params: Option<AddHsParamsInput>) -> Result<Molecule, JsValue> {
         AddHsParams::with_input(params.as_ref(), |params| {
@@ -88,6 +97,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-hydrogens")]
     #[wasm_bindgen(js_name=addHydrogens_)]
     pub fn add_hydrogens_(&mut self, params: Option<AddHsParamsInput>) -> Result<(), JsValue> {
         AddHsParams::with_input(params.as_ref(), |params| {
@@ -96,6 +106,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-hydrogens")]
     #[wasm_bindgen(js_name=withoutHydrogens)]
     pub fn without_hydrogens(
         &self,
@@ -108,6 +119,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-hydrogens")]
     #[wasm_bindgen(js_name=removeHydrogens_)]
     pub fn remove_hydrogens_(
         &mut self,
@@ -119,6 +131,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-kekulize")]
     #[wasm_bindgen(js_name=withKekulizedBonds)]
     pub fn with_kekulized_bonds(
         &self,
@@ -131,6 +144,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-kekulize")]
     #[wasm_bindgen(js_name=kekulizeBonds_)]
     pub fn kekulize_bonds_(&mut self, params: Option<KekulizeParamsInput>) -> Result<(), JsValue> {
         KekulizeParams::with_input(params.as_ref(), |params| {
@@ -139,6 +153,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-stereo")]
     #[wasm_bindgen(js_name=withChiralTagsFromStructure)]
     pub fn with_chiral_tags_from_structure(
         &self,
@@ -151,6 +166,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-stereo")]
     #[wasm_bindgen(js_name=assignChiralTagsFromStructure_)]
     pub fn assign_chiral_tags_from_structure_(
         &mut self,
@@ -162,6 +178,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=symmetrizedSssr)]
     pub fn symmetrized_sssr(
         &self,
@@ -178,14 +195,18 @@ impl Molecule {
 #[derive(Serialize, Tsify)]
 #[serde(transparent)]
 pub struct RingRows(#[tsify(type = "ReadonlyArray<ReadonlyArray<number>>")] Vec<Vec<usize>>);
+#[cfg(feature = "cap-rings")]
 #[wasm_bindgen]
 pub struct RingSearchResult(ck::RingSearchResult);
+#[cfg(feature = "cap-rings")]
 #[wasm_bindgen]
 impl RingSearchResult {
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(getter,js_name=numRings)]
     pub fn num_rings(&self) -> usize {
         self.0.num_rings()
     }
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(getter,js_name=atomRings)]
     pub fn atom_rings(&self) -> Result<tsify::Ts<RingRows>, JsValue> {
         ring_rows(
@@ -196,6 +217,7 @@ impl RingSearchResult {
                 .collect(),
         )
     }
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(getter,js_name=bondRings)]
     pub fn bond_rings(&self) -> Result<tsify::Ts<RingRows>, JsValue> {
         ring_rows(
@@ -215,6 +237,7 @@ fn ring_rows(rows: Vec<Vec<usize>>) -> Result<tsify::Ts<RingRows>, JsValue> {
 
 #[wasm_bindgen]
 impl Molecule {
+    #[cfg(feature = "cap-kekulize")]
     #[wasm_bindgen(js_name = withKekulizedBondsWithParams)]
     pub fn with_kekulized_bonds_with_params(
         &self,
@@ -222,6 +245,7 @@ impl Molecule {
     ) -> Result<Molecule, JsValue> {
         self.with_kekulized_bonds(Some(params))
     }
+    #[cfg(feature = "cap-kekulize")]
     #[wasm_bindgen(js_name = kekulizeBondsWithParams_)]
     pub fn kekulize_bonds_with_params_(
         &mut self,
@@ -229,6 +253,7 @@ impl Molecule {
     ) -> Result<(), JsValue> {
         self.kekulize_bonds_(Some(params))
     }
+    #[cfg(feature = "cap-stereo")]
     #[wasm_bindgen(js_name = withChiralTagsFromStructureWithParams)]
     pub fn with_chiral_tags_from_structure_with_params(
         &self,
@@ -236,6 +261,7 @@ impl Molecule {
     ) -> Result<Molecule, JsValue> {
         self.with_chiral_tags_from_structure(Some(params))
     }
+    #[cfg(feature = "cap-stereo")]
     #[wasm_bindgen(js_name = assignChiralTagsFromStructureWithParams_)]
     pub fn assign_chiral_tags_from_structure_with_params_(
         &mut self,
@@ -243,6 +269,7 @@ impl Molecule {
     ) -> Result<(), JsValue> {
         self.assign_chiral_tags_from_structure_(Some(params))
     }
+    #[cfg(feature = "cap-hydrogens")]
     #[wasm_bindgen(js_name = withHydrogensWithParams)]
     pub fn with_hydrogens_with_params(
         &self,
@@ -250,10 +277,12 @@ impl Molecule {
     ) -> Result<Molecule, JsValue> {
         self.with_hydrogens(Some(params))
     }
+    #[cfg(feature = "cap-hydrogens")]
     #[wasm_bindgen(js_name = addHydrogensWithParams_)]
     pub fn add_hydrogens_with_params_(&mut self, params: AddHsParamsInput) -> Result<(), JsValue> {
         self.add_hydrogens_(Some(params))
     }
+    #[cfg(feature = "cap-hydrogens")]
     #[wasm_bindgen(js_name = withoutHydrogensWithParams)]
     pub fn without_hydrogens_with_params(
         &self,
@@ -261,6 +290,7 @@ impl Molecule {
     ) -> Result<Molecule, JsValue> {
         self.without_hydrogens(Some(params))
     }
+    #[cfg(feature = "cap-hydrogens")]
     #[wasm_bindgen(js_name = removeHydrogensWithParams_)]
     pub fn remove_hydrogens_with_params_(
         &mut self,
@@ -272,6 +302,7 @@ impl Molecule {
 
 #[wasm_bindgen]
 impl Molecule {
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=symmetrizedSssrWithParams)]
     pub fn symmetrized_sssr_with_params(
         &self,
@@ -279,6 +310,7 @@ impl Molecule {
     ) -> Result<RingSearchResult, JsValue> {
         self.symmetrized_sssr(Some(params))
     }
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=withAssignedRingFamiliesWithParams)]
     pub fn with_assigned_ring_families_with_params(
         &self,
@@ -286,6 +318,7 @@ impl Molecule {
     ) -> Result<Molecule, JsValue> {
         self.with_assigned_ring_families(Some(params))
     }
+    #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=assignRingFamiliesWithParams_)]
     pub fn assign_ring_families_with_params_(
         &mut self,

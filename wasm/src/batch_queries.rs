@@ -50,6 +50,7 @@ impl Field for Arc<dyn Fn() + Send + Sync> {
         field.read(callback::original)?.map(JsCast::unchecked_into)
     }
 }
+#[cfg(feature = "cap-batch")]
 ck::__ck_configuration_BatchQueryParams!(crate::project_parameters, ck::BatchQueryParams, {}, {
     BatchQueryParams
 });
@@ -198,6 +199,7 @@ fingerprint!(
 impl MoleculeBatch {
     #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(js_name=fingerprintMorganWithGeneratorParams)]
+    #[cfg(feature = "cap-fingerprints")]
     pub fn fingerprint_morgan_with_generator_params(
         &self,
         options: MorganGeneratorParamsInput,
@@ -224,6 +226,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(js_name=fingerprintMorganWithOutputWithGeneratorParams)]
+    #[cfg(feature = "cap-fingerprints")]
     pub fn fingerprint_morgan_with_output_with_generator_params(
         &self,
         options: MorganGeneratorParamsInput,
@@ -256,6 +259,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(js_name=fingerprintMorganWithOutputWithParams)]
+    #[cfg(feature = "cap-fingerprints")]
     pub fn fingerprint_morgan_with_output_with_params(
         &self,
         options: MorganFingerprintParamsInput,
@@ -272,6 +276,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(js_name=fingerprintAtomPairWithOutputWithParams)]
+    #[cfg(feature = "cap-fingerprints")]
     pub fn fingerprint_atom_pair_with_output_with_params(
         &self,
         options: AtomPairFingerprintParamsInput,
@@ -288,6 +293,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(js_name=fingerprintLayeredWithOutputWithParams)]
+    #[cfg(feature = "cap-fingerprints")]
     pub fn fingerprint_layered_with_output_with_params(
         &self,
         options: LayeredFingerprintParamsInput,
@@ -295,7 +301,9 @@ impl MoleculeBatch {
     ) -> Result<crate::path_fingerprints::LayeredFingerprintResults, JsValue> {
         self.fingerprint_layered_with_output(Some(options), Some(runtime), None, None)
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=toSmilesWithParams)]
+    #[cfg(feature = "cap-smiles")]
     pub fn to_smiles_with_params(
         &self,
         options: crate::SmilesWriteParamsInput,
@@ -305,6 +313,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-depict")]
     #[wasm_bindgen(js_name=toSvgWithParams)]
+    #[cfg(feature = "cap-depict")]
     pub fn to_svg_with_params(
         &self,
         width: Ts<input::U32Input>,
@@ -315,6 +324,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-conformer")]
     #[wasm_bindgen(js_name=dgBoundsMatrix)]
+    #[cfg(feature = "cap-conformer")]
     pub fn dg_bounds_matrix(
         &self,
         runtime: Option<BatchQueryParamsInput>,
@@ -336,6 +346,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-conformer")]
     #[wasm_bindgen(js_name=dgBoundsMatrixWithParams)]
+    #[cfg(feature = "cap-conformer")]
     pub fn dg_bounds_matrix_with_params(
         &self,
         runtime: BatchQueryParamsInput,
@@ -344,6 +355,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(js_name=fingerprintMorganWithOutput)]
+    #[cfg(feature = "cap-fingerprints")]
     pub fn fingerprint_morgan_with_output(
         &self,
         options: Option<MorganFingerprintParamsInput>,
@@ -366,6 +378,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(js_name=fingerprintAtomPairWithOutput)]
+    #[cfg(feature = "cap-fingerprints")]
     pub fn fingerprint_atom_pair_with_output(
         &self,
         options: Option<AtomPairFingerprintParamsInput>,
@@ -388,6 +401,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(js_name=fingerprintLayeredWithOutput)]
+    #[cfg(feature = "cap-fingerprints")]
     pub fn fingerprint_layered_with_output(
         &self,
         options: Option<LayeredFingerprintParamsInput>,
@@ -402,7 +416,9 @@ impl MoleculeBatch {
             .map(LayeredFingerprintResults::from_native)
         })
     }
+    #[cfg(feature = "cap-batch")]
     #[wasm_bindgen(js_name=toSmiles)]
+    #[cfg(feature = "cap-smiles")]
     pub fn to_smiles(
         &self,
         options: Option<crate::SmilesWriteParamsInput>,
@@ -426,6 +442,7 @@ impl MoleculeBatch {
     }
     #[cfg(feature = "cap-depict")]
     #[wasm_bindgen(js_name=toSvg)]
+    #[cfg(feature = "cap-depict")]
     pub fn to_svg(
         &self,
         width: Option<Ts<input::U32Input>>,

@@ -1,11 +1,12 @@
 //! Protein projections retain native owners; mutations use native COW.
+#[cfg(feature = "cap-io")]
+use crate::bio_molecule::{BioMoleculeParams, BioMoleculeParamsInput};
 use crate::{
     Molecule,
     bio_hierarchy::{
         BioCoordinateFormat, BioPdbReadParams, BioPdbReadParamsInput, BioStructure, ChainKind,
         ResidueKind,
     },
-    bio_molecule::{BioMoleculeParams, BioMoleculeParamsInput},
     bio_operations::{
         BioOperationError, BioSelection, BioSelectionInput, BioSelectionMatchError,
         ProteinProjectionError,
@@ -54,6 +55,7 @@ impl ProteinSelectionSummary {
 }
 #[wasm_bindgen]
 impl BioStructure {
+    #[cfg(feature = "cap-bio")]
     pub fn protein(&self) -> Result<Protein, JsValue> {
         self.0
             .protein()
@@ -84,6 +86,7 @@ impl Protein {
             .map(|inner| Self(Arc::new(inner)))
             .map_err(crate::protein_transfer::ProteinTransferError::from_rust)
     }
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name=toMoleculeWithParams)]
     pub fn to_molecule_with_params(
         &self,
@@ -91,6 +94,7 @@ impl Protein {
     ) -> Result<Molecule, JsValue> {
         self.to_molecule(Some(params))
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=fromTextWithParams)]
     pub fn from_text_with_params(
         text: Ts<input::TextInput>,
@@ -98,6 +102,7 @@ impl Protein {
     ) -> Result<Self, JsValue> {
         Self::from_text(text, Some(params))
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=fromPdbWithParams)]
     pub fn from_pdb_with_params(
         text: Ts<input::TextInput>,
@@ -105,6 +110,7 @@ impl Protein {
     ) -> Result<Self, JsValue> {
         Self::from_pdb(text, Some(params))
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=fromPdb)]
     pub fn from_pdb(
         text: Ts<input::TextInput>,
@@ -117,6 +123,7 @@ impl Protein {
                 .map_err(ProteinReadError::from_rust)
         })
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=fromText)]
     pub fn from_text(
         text: Ts<input::TextInput>,
@@ -129,6 +136,7 @@ impl Protein {
                 .map_err(ProteinReadError::from_rust)
         })
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=fromMmcif)]
     pub fn from_mmcif(text: Ts<input::TextInput>) -> Result<Self, JsValue> {
         ck::Protein::from_mmcif(&input::read::<String>(text)?)
@@ -138,6 +146,7 @@ impl Protein {
     pub fn copy(&self) -> Self {
         Self(self.0.clone())
     }
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name=toMolecule)]
     pub fn to_molecule(&self, params: Option<BioMoleculeParamsInput>) -> Result<Molecule, JsValue> {
         BioMoleculeParams::with_input(params.as_ref(), |p| {
@@ -147,38 +156,47 @@ impl Protein {
                 .map_err(crate::bio_conversion_errors::BioMoleculeError::from_rust)
         })
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter,js_name=inputFormat)]
     pub fn input_format(&self) -> BioCoordinateFormat {
         self.0.input_format().into()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=asBioStructure)]
     pub fn as_bio_structure(&self) -> BioStructure {
         BioStructure(self.0.as_bio_structure().clone())
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=intoBioStructure)]
     pub fn into_bio_structure(&self) -> BioStructure {
         BioStructure(self.0.as_ref().clone().into_bio_structure())
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter,js_name=numModels)]
     pub fn num_models(&self) -> usize {
         self.0.num_models()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter,js_name=numChains)]
     pub fn num_chains(&self) -> usize {
         self.0.num_chains()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter,js_name=numResidues)]
     pub fn num_residues(&self) -> usize {
         self.0.num_residues()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter,js_name=numAtoms)]
     pub fn num_atoms(&self) -> usize {
         self.0.num_atoms()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=selectionSummary)]
     pub fn selection_summary(&self) -> ProteinSelectionSummary {
         ProteinSelectionSummary(self.0.selection_summary())
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=withTranslatedCoordinates)]
     pub fn with_translated_coordinates(&self, offset: Ts<Point3>) -> Result<Self, JsValue> {
         self.0
@@ -186,12 +204,14 @@ impl Protein {
             .map(|v| Self(Arc::new(v)))
             .map_err(BioOperationError::from_rust)
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=translate_)]
     pub fn translate_(&mut self, offset: Ts<Point3>) -> Result<(), JsValue> {
         Arc::make_mut(&mut self.0)
             .translate_(input::decode(offset)?.0)
             .map_err(BioOperationError::from_rust)
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=withSelection)]
     pub fn with_selection(&self, selection: BioSelectionInput) -> Result<Self, JsValue> {
         BioSelection::with_ref(&selection, |s| {
@@ -201,6 +221,7 @@ impl Protein {
                 .map_err(BioOperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=retainSelection_)]
     pub fn retain_selection_(&mut self, selection: BioSelectionInput) -> Result<(), JsValue> {
         BioSelection::with_ref(&selection, |s| {
@@ -209,6 +230,7 @@ impl Protein {
                 .map_err(BioOperationError::from_rust)
         })
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=selectedAtomIds)]
     pub fn selected_atom_ids(&self, selection: BioSelectionInput) -> Result<Vec<u32>, JsValue> {
         BioSelection::with_ref(&selection, |s| {
@@ -218,6 +240,7 @@ impl Protein {
                 .map_err(BioSelectionMatchError::from_rust)
         })
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn chains(&self) -> Result<ProteinChains, JsValue> {
         <Vec<ChainOwner> as Field>::get(NativeField::owned(
@@ -227,6 +250,7 @@ impl Protein {
                 .collect(),
         ))
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn residues(&self) -> Result<ProteinResidues, JsValue> {
         <Vec<ResidueOwner> as Field>::get(NativeField::owned(
@@ -236,6 +260,7 @@ impl Protein {
                 .collect(),
         ))
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn atoms(&self) -> Result<ProteinAtoms, JsValue> {
         <Vec<AtomOwner> as Field>::get(NativeField::owned(
@@ -245,6 +270,7 @@ impl Protein {
                 .collect(),
         ))
     }
+    #[cfg(feature = "cap-bio")]
     pub fn chain(&self, index: Ts<input::IndexInput>) -> Result<Option<ProteinChainRef>, JsValue> {
         Ok(self
             .0
@@ -303,22 +329,27 @@ retained!(
 );
 #[wasm_bindgen]
 impl ProteinChainRef {
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn row(&self) -> crate::bio_rows::BioChainRow {
         crate::bio_rows::BioChainRow(self.view().row().clone())
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn id(&self) -> u32 {
         self.view().id().value()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn kind(&self) -> ChainKind {
         self.view().kind().into()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn source(&self) -> crate::bio_source_values::ChainSourceIds {
         crate::bio_source_values::ChainSourceIds(self.view().source().clone())
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn residues(&self) -> Result<ProteinResidues, JsValue> {
         <Vec<ResidueOwner> as Field>::get(NativeField::owned(
@@ -328,6 +359,7 @@ impl ProteinChainRef {
                 .collect(),
         ))
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn atoms(&self) -> Result<ProteinAtoms, JsValue> {
         <Vec<AtomOwner> as Field>::get(NativeField::owned(
@@ -340,42 +372,52 @@ impl ProteinChainRef {
 }
 #[wasm_bindgen]
 impl ProteinResidueRef {
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn row(&self) -> crate::bio_rows::BioResidueRow {
         crate::bio_rows::BioResidueRow(self.view().row().clone())
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn info(&self) -> crate::residue_values::ResidueInfo {
         crate::residue_values::ResidueInfo(self.view().info())
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn code(&self) -> crate::residue_values::ResidueCode {
         self.view().code().into()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn id(&self) -> u32 {
         self.view().id().value()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn name(&self) -> String {
         self.view().name().as_str().into()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn kind(&self) -> ResidueKind {
         self.view().kind().into()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter,js_name=oneLetterCode)]
     pub fn one_letter_code(&self) -> char {
         self.view().one_letter_code()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter,js_name=fastaCode)]
     pub fn fasta_code(&self) -> char {
         self.view().fasta_code()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter,js_name=isStandard)]
     pub fn is_standard(&self) -> bool {
         self.view().is_standard()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn chain(&self) -> ProteinChainRef {
         ProteinChainRef(ChainOwner(
@@ -383,6 +425,7 @@ impl ProteinResidueRef {
             self.view().chain().id().value() as usize,
         ))
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn atoms(&self) -> Result<ProteinAtoms, JsValue> {
         <Vec<AtomOwner> as Field>::get(NativeField::owned(
@@ -395,28 +438,34 @@ impl ProteinResidueRef {
 }
 #[wasm_bindgen]
 impl ProteinAtomRef {
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn row(&self) -> crate::bio_rows::BioAtomRow {
         crate::bio_rows::BioAtomRow(self.view().row().clone())
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn id(&self) -> u32 {
         self.view().id().value()
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn name(&self) -> crate::bio_source_values::AtomName {
         crate::bio_source_values::AtomName(self.view().name())
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn element(&self) -> crate::atoms::Element {
         crate::atoms::Element(self.view().element())
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn altloc(&self) -> Option<crate::bio_source_values::AltLocLabel> {
         self.view()
             .altloc()
             .map(crate::bio_source_values::AltLocLabel)
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn residue(&self) -> ProteinResidueRef {
         ProteinResidueRef(ResidueOwner(
@@ -424,6 +473,7 @@ impl ProteinAtomRef {
             self.view().residue().id().value() as usize,
         ))
     }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(getter)]
     pub fn position(&self) -> Result<Ts<Point3>, JsValue> {
         Point3(self.view().position())

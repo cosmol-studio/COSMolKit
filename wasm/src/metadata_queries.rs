@@ -50,6 +50,7 @@ impl ElementInfo {
         self.0.atomic_weight
     }
 }
+#[cfg(feature = "cap-valence")]
 #[wasm_bindgen(js_name=elementInfo)]
 pub fn element_info(element: ElementInput) -> Result<ElementInfo, JsValue> {
     Ok(ElementInfo(ck::element_info(ck::Element::input(element)?)))
@@ -97,12 +98,14 @@ impl AtomMetadata {
 }
 #[wasm_bindgen]
 impl Molecule {
+    #[cfg(feature = "cap-valence")]
     #[wasm_bindgen(js_name=hasValenceViolation)]
     pub fn has_valence_violation(&self, atom: Ts<input::IndexInput>) -> Result<bool, JsValue> {
         self.0
             .has_valence_violation(ck::AtomId::new(input::read::<usize>(atom)?))
             .map_err(crate::valence_errors::ValenceError::from_rust)
     }
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name=bondPropertyString)]
     pub fn bond_property_string(
         &self,
@@ -119,6 +122,7 @@ impl Molecule {
             .map(crate::property_errors::text)
             .transpose()
     }
+    #[cfg(feature = "cap-valence")]
     #[wasm_bindgen(js_name=atomMetadata)]
     pub fn atom_metadata(
         &self,
@@ -143,6 +147,7 @@ pub struct AtomCodeExplanation(ck::AtomCodeExplanation);
 #[cfg(feature = "cap-fingerprints")]
 #[wasm_bindgen]
 impl AtomCodeExplanation {
+    #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(js_name=fromCode)]
     pub fn from_code(
         code: Ts<input::U64Input>,
@@ -163,18 +168,22 @@ impl AtomCodeExplanation {
         .map(Self)
         .map_err(AtomCodeExplanationError::from_rust)
     }
+    #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(getter)]
     pub fn symbol(&self) -> String {
         self.0.symbol().into()
     }
+    #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(getter,js_name=branchCount)]
     pub fn branch_count(&self) -> u32 {
         self.0.branch_count()
     }
+    #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(getter,js_name=piElectrons)]
     pub fn pi_electrons(&self) -> u32 {
         self.0.pi_electrons()
     }
+    #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(getter)]
     pub fn chirality(&self) -> Option<String> {
         self.0.chirality().map(Into::into)

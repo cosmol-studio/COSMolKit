@@ -72,7 +72,7 @@ impl McsResult {
 }
 #[wasm_bindgen(js_name=maximumCommonSubstructure)]
 pub fn maximum_common_substructure(
-    inputs: crate::fragments::Molecules,
+    inputs: crate::Molecules,
     params: Option<McsParametersInput>,
 ) -> Result<McsResult, JsValue> {
     let values = Vec::<ck::Molecule>::input(inputs)?;
@@ -86,7 +86,7 @@ pub fn maximum_common_substructure(
 
 #[wasm_bindgen(js_name=maximumCommonSubstructureWithParams)]
 pub fn maximum_common_substructure_with_params(
-    inputs: crate::fragments::Molecules,
+    inputs: crate::Molecules,
     params: McsParametersInput,
 ) -> Result<McsResult, JsValue> {
     maximum_common_substructure(inputs, Some(params))

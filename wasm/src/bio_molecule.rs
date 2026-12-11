@@ -3,11 +3,13 @@ use crate::{Molecule, bio_hierarchy::BioStructure, fields::Field, input};
 use cosmolkit as ck;
 use tsify::Ts;
 use wasm_bindgen::prelude::*;
+#[cfg(feature = "cap-io")]
 ck::__ck_configuration_BioMoleculeParams!(crate::project_parameters, ck::BioMoleculeParams, {}, {
     BioMoleculeParams
 });
 #[wasm_bindgen]
 impl BioStructure {
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name=toMoleculeWithParams)]
     pub fn to_molecule_with_params(
         &self,
@@ -15,6 +17,7 @@ impl BioStructure {
     ) -> Result<Molecule, JsValue> {
         self.to_molecule(Some(params))
     }
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name=toMolecule)]
     pub fn to_molecule(&self, params: Option<BioMoleculeParamsInput>) -> Result<Molecule, JsValue> {
         BioMoleculeParams::with_input(params.as_ref(), |p| {
@@ -34,6 +37,7 @@ pub fn mol_from_pdb(
 }
 #[wasm_bindgen]
 impl Molecule {
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name=fromPdb)]
     pub fn from_pdb(
         text: Ts<input::TextInput>,
@@ -50,6 +54,7 @@ impl Molecule {
 
 #[wasm_bindgen]
 impl Molecule {
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name = fromPdbWithParams)]
     pub fn from_pdb_with_params(
         text: Ts<input::TextInput>,
@@ -57,6 +62,7 @@ impl Molecule {
     ) -> Result<Self, JsValue> {
         Self::from_pdb(text, Some(params))
     }
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name = fromMmcifWithParams)]
     pub fn from_mmcif_with_params(
         text: Ts<input::TextInput>,
@@ -74,6 +80,7 @@ pub fn mol_from_mmcif(
 }
 #[wasm_bindgen]
 impl Molecule {
+    #[cfg(feature = "cap-io")]
     #[wasm_bindgen(js_name=fromMmcif)]
     pub fn from_mmcif(
         text: Ts<input::TextInput>,

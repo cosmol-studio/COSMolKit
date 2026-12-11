@@ -217,24 +217,28 @@ atom_accessors!(MoleculeAtom);
 
 #[wasm_bindgen]
 impl MoleculeAtom {
+    #[cfg(feature = "cap-valence")]
     #[wasm_bindgen(getter,js_name=explicitValence)]
     pub fn explicit_valence(&self) -> Result<i32, JsValue> {
         self.0
             .explicit_valence()
             .map_err(crate::valence_errors::ValenceError::from_rust)
     }
+    #[cfg(feature = "cap-valence")]
     #[wasm_bindgen(getter,js_name=implicitHydrogens)]
     pub fn implicit_hydrogens(&self) -> Result<i32, JsValue> {
         self.0
             .implicit_hydrogens()
             .map_err(crate::valence_errors::ValenceError::from_rust)
     }
+    #[cfg(feature = "cap-valence")]
     #[wasm_bindgen(getter,js_name=totalHydrogens)]
     pub fn total_hydrogens(&self) -> Result<i32, JsValue> {
         self.0
             .total_hydrogens()
             .map_err(crate::valence_errors::ValenceError::from_rust)
     }
+    #[cfg(feature = "cap-valence")]
     #[wasm_bindgen(getter,js_name=totalValence)]
     pub fn total_valence(&self) -> Result<i32, JsValue> {
         self.0

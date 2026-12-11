@@ -18,6 +18,12 @@ jobs:
         env:
             CARGO_PROFILE_DEV_DEBUG: "0"
             CARGO_PROFILE_TEST_DEBUG: "0"
+            # Space-separated configurations; commas enable features together.
+            EXTRA_FEATURE_CHECKS: >-
+                core,op-contracts-strict
+                cap-transforms,op-contracts-strict
+                reaction,op-contracts-strict
+                cap-standardization,op-contracts-strict
 
         steps:
             - name: Checkout
@@ -37,24 +43,29 @@ jobs:
                   python3 -m unittest discover -s dev/tools -p 'test_ci_coverage.py' -v
                   python3 -m unittest discover -s wasm/tests -p 'test_presets.py' -v
 
-            - name: Check minimal facade
-              run: cargo check -p cosmolkit --no-default-features
-
-            - name: Check WASM preset compilation
+            - name: Select feature checks
               run: |
                   python3 - <<'PY'
-                  import subprocess
-                  import sys
-                  sys.path.insert(0, "wasm")
-                  from presets import PRESETS
-                  for name, features in PRESETS.items():
-                      print(name, flush=True)
-                      subprocess.run([
-                          "cargo", "check", "--locked", "--manifest-path", "wasm/Cargo.toml",
-                          "--target", "wasm32-unknown-unknown", "--no-default-features",
-                          "--features", ",".join(features),
-                      ], check=True)
+                  import os
+                  from pathlib import Path
+                  import tomllib
+
+                  features = tomllib.loads(Path("crates/cosmolkit/Cargo.toml").read_text())["features"]
+                  controls = {"default", "runtime-invariants", "op-contracts", "op-contracts-strict"}
+                  selected = [name for name in features if name not in controls]
+                  for combination in os.environ["EXTRA_FEATURE_CHECKS"].split():
+                      unknown = set(combination.split(",")) - features.keys()
+                      if unknown:
+                          raise ValueError(f"Unknown features in {combination}: {sorted(unknown)}")
+                      selected.append(combination)
+                  selected = list(dict.fromkeys(selected))
+                  with open(os.environ["GITHUB_ENV"], "a") as output:
+                      output.write(f"FEATURE_CHECKS={' '.join(selected)}\n")
+                  print("Feature checks:\n" + "\n".join(selected), flush=True)
                   PY
+
+            - name: Check minimal facade
+              run: cargo check -p cosmolkit --no-default-features
 
             - name: Test minimal facade
               run: cargo test -p cosmolkit --no-default-features --features op-contracts-strict
@@ -63,27 +74,7 @@ jobs:
               shell: bash
               run: |
                   set -euo pipefail
-                  for feature in \
-                      core \
-                      bio \
-                      conformer \
-                      cap-forcefields \
-                      fragmentation \
-                      cap-fragmentation \
-                      search \
-                      reaction \
-                      stereoisomers \
-                      cap-io \
-                      inchi \
-                      cap-serialization \
-                      cap-descriptors \
-                      cap-stereoisomers \
-                      cap-reaction \
-                      cap-confseq \
-                      fingerprints \
-                      depict \
-                      cap-hashing \
-                      cap-batch
+                  for feature in $FEATURE_CHECKS
                   do
                       cargo check -p cosmolkit \
                           --no-default-features \
@@ -108,3 +99,31 @@ jobs:
 
             - name: Test core with unified private IO dependencies
               run: cargo test -p cosmolkit --no-default-features --features core,op-contracts-strict,cosmolkit-io/depict,cosmolkit-io/search --test feature_selection
+
+            - name: Check WASM leaf and composed features
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  for feature in $FEATURE_CHECKS
+                  do
+                      cargo check --locked --manifest-path wasm/Cargo.toml \
+                          --target wasm32-unknown-unknown \
+                          --no-default-features \
+                          --features "$feature"
+                  done
+
+            - name: Check WASM preset compilation
+              run: |
+                  python3 - <<'PY'
+                  import subprocess
+                  import sys
+                  sys.path.insert(0, "wasm")
+                  from presets import PRESETS
+                  for name, features in PRESETS.items():
+                      print(name, flush=True)
+                      subprocess.run([
+                          "cargo", "check", "--locked", "--manifest-path", "wasm/Cargo.toml",
+                          "--target", "wasm32-unknown-unknown", "--no-default-features",
+                          "--features", ",".join(features),
+                      ], check=True)
+                  PY

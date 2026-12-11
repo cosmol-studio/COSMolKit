@@ -3,7 +3,7 @@ use crate::errors::{enum_error, error_projection, exception};
 use cosmolkit as ck;
 use wasm_bindgen::{JsCast, prelude::*};
 
-error_projection!(ParseFloatError, std::num::ParseFloatError, {});
+use crate::external_errors::ParseFloatError;
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(

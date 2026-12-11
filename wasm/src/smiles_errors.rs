@@ -128,44 +128,48 @@ ck::FragmentWriteInputError::ValenceAssignmentLengthMismatch{implicit_len,..}=>S
 _=>None}}
 #[wasm_bindgen(getter,js_name=invalidTopology)] pub fn invalid_topology(&self)->Option<String> {match self.inner.as_ref(){ck::FragmentWriteInputError::InvalidTopology(v)=>Some(v.clone()),_=>None}}
 }, source=FragmentWriteInputErrorCause, cause=fragment_write_input_error_cause);
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(
-        typescript_type = "SmilesParseError | HydrogenError | SanitizeError | SmilesStereoError | OperationError"
-    )]
-    #[derive(Clone)]
-    pub type SmilesErrorCause;
-    #[wasm_bindgen(typescript_type = "SmilesParseError")]
-    pub type SmilesErrorParsePayload;
-    #[wasm_bindgen(typescript_type = "HydrogenError")]
-    pub type SmilesErrorHydrogenPayload;
-    #[wasm_bindgen(typescript_type = "SanitizeError")]
-    pub type SmilesErrorSanitizePayload;
-    #[wasm_bindgen(typescript_type = "SmilesStereoError")]
-    pub type SmilesErrorStereoPayload;
-    #[wasm_bindgen(typescript_type = "OperationError")]
-    pub type SmilesErrorConstructionPayload;
-}
-fn smiles_error_cause(error: &ck::SmilesError) -> Option<SmilesErrorCause> {
-    match error {
-        ck::SmilesError::Parse(v) => Some(
-            crate::smiles_parse_errors::SmilesParseError::from_rust(v.clone()).unchecked_into(),
-        ),
-        ck::SmilesError::Hydrogen(v) => {
-            Some(crate::hydrogen_errors::HydrogenError::from_rust(v.clone()).unchecked_into())
-        }
-        ck::SmilesError::Sanitize(v) => {
-            Some(crate::sanitize_errors::SanitizeError::from_rust(v.clone()).unchecked_into())
-        }
-        ck::SmilesError::Stereo(v) => Some(
-            crate::smiles_stereo_errors::SmilesStereoError::from_rust(v.clone()).unchecked_into(),
-        ),
-        ck::SmilesError::Construction(v) => {
-            Some(crate::operation_errors::OperationError::from_rust(v.clone()).unchecked_into())
+#[cfg(feature = "cap-smiles")]
+mod facade {
+    use super::*;
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(
+            typescript_type = "SmilesParseError | HydrogenError | SanitizeError | SmilesStereoError | OperationError"
+        )]
+        #[derive(Clone)]
+        pub type SmilesErrorCause;
+        #[wasm_bindgen(typescript_type = "SmilesParseError")]
+        pub type SmilesErrorParsePayload;
+        #[wasm_bindgen(typescript_type = "HydrogenError")]
+        pub type SmilesErrorHydrogenPayload;
+        #[wasm_bindgen(typescript_type = "SanitizeError")]
+        pub type SmilesErrorSanitizePayload;
+        #[wasm_bindgen(typescript_type = "SmilesStereoError")]
+        pub type SmilesErrorStereoPayload;
+        #[wasm_bindgen(typescript_type = "OperationError")]
+        pub type SmilesErrorConstructionPayload;
+    }
+    fn smiles_error_cause(error: &ck::SmilesError) -> Option<SmilesErrorCause> {
+        match error {
+            ck::SmilesError::Parse(v) => Some(
+                crate::smiles_parse_errors::SmilesParseError::from_rust(v.clone()).unchecked_into(),
+            ),
+            ck::SmilesError::Hydrogen(v) => {
+                Some(crate::hydrogen_errors::HydrogenError::from_rust(v.clone()).unchecked_into())
+            }
+            ck::SmilesError::Sanitize(v) => {
+                Some(crate::sanitize_errors::SanitizeError::from_rust(v.clone()).unchecked_into())
+            }
+            ck::SmilesError::Stereo(v) => Some(
+                crate::smiles_stereo_errors::SmilesStereoError::from_rust(v.clone())
+                    .unchecked_into(),
+            ),
+            ck::SmilesError::Construction(v) => {
+                Some(crate::operation_errors::OperationError::from_rust(v.clone()).unchecked_into())
+            }
         }
     }
-}
-enum_error!(SmilesError,SmilesErrorKind,ck::SmilesError,{
+    enum_error!(SmilesError,SmilesErrorKind,ck::SmilesError,{
 Parse=>ck::SmilesError::Parse(_),
 Hydrogen=>ck::SmilesError::Hydrogen(_),
 Sanitize=>ck::SmilesError::Sanitize(_),
@@ -178,44 +182,47 @@ Construction=>ck::SmilesError::Construction(_),
 #[wasm_bindgen(getter,js_name=stereo)] pub fn stereo(&self)->Option<SmilesErrorStereoPayload> {match self.inner.as_ref(){ck::SmilesError::Stereo(v)=>Some(crate::smiles_stereo_errors::SmilesStereoError::from_rust(v.clone()).unchecked_into()),_=>None}}
 #[wasm_bindgen(getter,js_name=construction)] pub fn construction(&self)->Option<SmilesErrorConstructionPayload> {match self.inner.as_ref(){ck::SmilesError::Construction(v)=>Some(crate::operation_errors::OperationError::from_rust(v.clone()).unchecked_into()),_=>None}}
 }, source=SmilesErrorCause, cause=smiles_error_cause);
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(typescript_type = "SmilesParseError | FragmentWriteInputError")]
-    #[derive(Clone)]
-    pub type SmilesWriteErrorCause;
-    #[wasm_bindgen(typescript_type = "SmilesParseError")]
-    pub type SmilesWriteErrorWritePayload;
-    #[wasm_bindgen(typescript_type = "FragmentWriteInputError")]
-    pub type SmilesWriteErrorFragmentPayload;
-}
-fn smiles_write_error_cause(
-    error: &crate::storage::ReadonlyValue<ck::SmilesWriteError>,
-) -> Option<SmilesWriteErrorCause> {
-    match error.as_ref() {
-        ck::SmilesWriteError::Write(_) => Some(
-            crate::smiles_parse_errors::SmilesParseError::from_owner(error.child(
-                |root| match root {
-                    ck::SmilesWriteError::Write(value) => value,
-                    _ => unreachable!("immutable Write variant selected"),
-                },
-            ))
-            .unchecked_into(),
-        ),
-        ck::SmilesWriteError::Fragment(_) => Some(
-            crate::smiles_errors::FragmentWriteInputError::from_owner(error.child(
-                |root| match root {
-                    ck::SmilesWriteError::Fragment(value) => value,
-                    _ => unreachable!("immutable Fragment variant selected"),
-                },
-            ))
-            .unchecked_into(),
-        ),
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(typescript_type = "SmilesParseError | FragmentWriteInputError")]
+        #[derive(Clone)]
+        pub type SmilesWriteErrorCause;
+        #[wasm_bindgen(typescript_type = "SmilesParseError")]
+        pub type SmilesWriteErrorWritePayload;
+        #[wasm_bindgen(typescript_type = "FragmentWriteInputError")]
+        pub type SmilesWriteErrorFragmentPayload;
     }
-}
-enum_error!(SmilesWriteError,SmilesWriteErrorKind,ck::SmilesWriteError,{
+    fn smiles_write_error_cause(
+        error: &crate::storage::ReadonlyValue<ck::SmilesWriteError>,
+    ) -> Option<SmilesWriteErrorCause> {
+        match error.as_ref() {
+            ck::SmilesWriteError::Write(_) => Some(
+                crate::smiles_parse_errors::SmilesParseError::from_owner(error.child(|root| {
+                    match root {
+                        ck::SmilesWriteError::Write(value) => value,
+                        _ => unreachable!("immutable Write variant selected"),
+                    }
+                }))
+                .unchecked_into(),
+            ),
+            ck::SmilesWriteError::Fragment(_) => Some(
+                crate::smiles_errors::FragmentWriteInputError::from_owner(error.child(|root| {
+                    match root {
+                        ck::SmilesWriteError::Fragment(value) => value,
+                        _ => unreachable!("immutable Fragment variant selected"),
+                    }
+                }))
+                .unchecked_into(),
+            ),
+        }
+    }
+    enum_error!(SmilesWriteError,SmilesWriteErrorKind,ck::SmilesWriteError,{
 Write=>ck::SmilesWriteError::Write(_),
 Fragment=>ck::SmilesWriteError::Fragment(_),
 },{
 #[wasm_bindgen(getter,js_name=write)] pub fn write(&self)->Option<SmilesWriteErrorWritePayload> {match self.inner.as_ref(){ck::SmilesWriteError::Write(v)=>Some(crate::smiles_parse_errors::SmilesParseError::from_rust(v.clone()).unchecked_into()),_=>None}}
 #[wasm_bindgen(getter,js_name=fragment)] pub fn fragment(&self)->Option<SmilesWriteErrorFragmentPayload> {match self.inner.as_ref(){ck::SmilesWriteError::Fragment(v)=>Some(crate::smiles_errors::FragmentWriteInputError::from_rust(v.clone()).unchecked_into()),_=>None}}
 }, source=SmilesWriteErrorCause, cause=smiles_write_error_cause);
+}
+#[cfg(feature = "cap-smiles")]
+pub(crate) use facade::*;

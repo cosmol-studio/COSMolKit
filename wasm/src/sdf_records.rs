@@ -2,6 +2,7 @@
 use crate::{
     Molecule, input,
     io_configuration::{MolBlockWriteParams, MolBlockWriteParamsInput},
+    metadata_values::SdfDataFields,
     molecular_io::{SdfReadParams, SdfReadParamsInput},
     molecular_io_errors::MolecularIoError,
     property_errors::text,
@@ -28,9 +29,6 @@ pub enum SdfGraph {
         value: JsValue,
     },
 }
-#[derive(Serialize, Tsify)]
-#[serde(transparent)]
-pub struct SdfDataFields(pub(crate) Vec<(String, String)>);
 #[wasm_bindgen]
 pub struct SdfRecord(ReadonlyValue<ck::SdfRecord>);
 #[wasm_bindgen]
