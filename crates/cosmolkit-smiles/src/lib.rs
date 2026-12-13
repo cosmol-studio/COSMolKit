@@ -38,7 +38,7 @@ pub use writer::{AtomColor, DfsBondSymbols, MolStackElem, dfs_build_query_stack}
 pub use writer::{
     RandomSmilesWriteParams, SmilesWriteOutput, SmilesWriteParams, write_fragment_cx_smiles,
     write_fragment_smiles_output, write_random_smiles_vector, write_smiles,
-    write_smiles_with_params, write_smiles_with_random,
+    write_smiles_recording_order, write_smiles_with_params, write_smiles_with_random,
 };
 
 const CXSMILES_BOND_IDX_PROP: &str = "_cxsmilesBondIdx";

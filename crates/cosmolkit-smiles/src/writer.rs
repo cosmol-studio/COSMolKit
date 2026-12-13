@@ -78,6 +78,34 @@ pub struct SmilesWriteOutput {
     pub bond_order: Vec<BondId>,
 }
 
+impl SmilesWriteOutput {
+    /// Record this traversal in source molecule indices and return the emitted SMILES.
+    #[doc(hidden)]
+    pub fn record_order(
+        self,
+        properties: &mut cosmolkit_model::MoleculeProperties,
+    ) -> Result<PropertyText, SmilesParseError> {
+        fn unsigned_order(rows: impl Iterator<Item = usize>) -> Result<Vec<u32>, SmilesParseError> {
+            rows.map(|index| {
+                u32::try_from(index).map_err(|_| {
+                    SmilesParseError::WriterCanonicalInvariant(
+                        "output order index exceeds unsigned int",
+                    )
+                })
+            })
+            .collect()
+        }
+
+        // RDKit✔️✔️:   mol.setProp(common_properties::_smilesAtomOutputOrder, atomOrdering, true);
+        // RDKit✔️✔️:   mol.setProp(common_properties::_smilesBondOutputOrder, bondOrdering, true);
+        let atoms = unsigned_order(self.atom_order.into_iter().map(AtomId::index))?;
+        let bonds = unsigned_order(self.bond_order.into_iter().map(BondId::index))?;
+        properties.set_computed_prop("_smilesAtomOutputOrder", atoms)?;
+        properties.set_computed_prop("_smilesBondOutputOrder", bonds)?;
+        Ok(self.text)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FragmentWriteOutput {
     text: PropertyText,
@@ -173,6 +201,38 @@ pub fn write_smiles_with_params<'record>(
 ) -> Result<PropertyText, SmilesParseError> {
     let record = record.into();
     write_smiles_output(record, params, false).map(|output| output.text)
+}
+
+/// Write the default canonical SMILES and record its traversal on the detached molecule.
+#[doc(hidden)]
+pub fn write_smiles_recording_order(
+    topology: &TopologyBlock,
+    coordinates: &cosmolkit_model::CoordinateBlock,
+    properties: &mut cosmolkit_model::MoleculeProperties,
+    rings: Option<&cosmolkit_core::RingInfo>,
+) -> Result<PropertyText, SmilesParseError> {
+    let output = write_smiles_output(
+        crate::SmilesRecordView {
+            topology,
+            coordinates,
+            properties,
+            rings,
+        },
+        &SmilesWriteParams::default(),
+        false,
+    )?;
+    // RDKit✔️✔️:   if (!mol.getNumAtoms()) {
+    // RDKit✔️✔️:     return "";
+    // RDKit✔️✔️:   }
+    if topology.atoms.is_empty() {
+        return Ok(output.text);
+    }
+    // RDKit✔️✔️:   mol.setProp(common_properties::_smilesAtomOutputOrder, flattenedAtomOrdering,
+    // RDKit✔️✔️:               true);
+    // RDKit✔️✔️:   mol.setProp(common_properties::_smilesBondOutputOrder, flattenedBondOrdering,
+    // RDKit✔️✔️:               true);
+    // RDKit✔️✔️:   return result;
+    output.record_order(properties)
 }
 
 /// Writes SMILES with source random-traversal behavior when `do_random` is
