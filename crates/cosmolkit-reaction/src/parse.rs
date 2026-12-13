@@ -17,8 +17,8 @@ pub struct ReactionParseParams {
     pub replacements: BTreeMap<String, String>,
     /// Recognize and parse reaction CXSMILES extensions.
     pub allow_cxsmiles: bool,
-    /// Declared by RDKit but not consumed by parseReaction. This flag does
-    /// not suppress reaction-global CX exceptions.
+    /// Check enhanced stereo members against the entire reaction. As in RDKit,
+    /// disabling this check does not suppress reaction-global CX syntax errors.
     pub strict_cxsmiles: bool,
 }
 impl Default for ReactionParseParams {
@@ -698,6 +698,17 @@ fn parse_reaction_source(
     let mut start_atom = 0u32;
     let mut start_bond = 0u32;
     if params.allow_cxsmiles && !cx.is_empty() {
+        // CK's strict member check uses the global numbering before offsets
+        // select the atoms belonging to each individual template.
+        let mut stereo_bound = params.strict_cxsmiles.then(|| {
+            reaction
+                .reactants
+                .iter()
+                .chain(&reaction.agents)
+                .chain(&reaction.products)
+                .map(QueryGraph::num_atoms)
+                .sum::<usize>()
+        });
         for (role, templates) in [
             (ReactionRole::Reactant, &mut reaction.reactants),
             (ReactionRole::Agent, &mut reaction.agents),
@@ -716,6 +727,17 @@ fn parse_reaction_source(
                     start_bond: start_bond as usize,
                     source,
                 })?;
+                if let Some(count) = stereo_bound.take()
+                    && let Some(index) = cosmolkit_cx::invalid_stereo_atom(parsed.records(), count)
+                {
+                    return Err(ReactionParseError::CxLowering {
+                        role,
+                        template,
+                        start_atom: start_atom as usize,
+                        start_bond: start_bond as usize,
+                        source: cosmolkit_search::CxQueryLoweringError::AtomIndex { index },
+                    });
+                }
                 cosmolkit_search::apply_cx_to_query_graph_with_offsets(
                     graph,
                     &parsed,
@@ -1264,6 +1286,32 @@ mod complete_parse_reaction_source_tests {
             assert!(graph.prop("_cxsmilesLabelsProcessed").is_none());
             assert!(graph.prop("_cxsmiles_sgroup_tracker").is_none());
         }
+    }
+
+    #[test]
+    fn enhanced_stereo_members_use_the_whole_reaction_range() {
+        let reaction = parse_smirks("C>O.N>C |o1:3|").unwrap();
+        assert!(reaction.reactants[0].stereo_groups().is_empty());
+        assert_eq!(
+            reaction.products[0].stereo_groups()[0].atoms()[0].index(),
+            0
+        );
+        assert!(matches!(
+            parse_smirks("C>O.N>C |o1:4|"),
+            Err(ReactionParseError::CxLowering {
+                source: cosmolkit_search::CxQueryLoweringError::AtomIndex { index: 4 },
+                ..
+            })
+        ));
+        let lax = ReactionParseParams {
+            strict_cxsmiles: false,
+            ..Default::default()
+        };
+        let reaction = parse_smirks_with_params("C>O.N>C |o1:3,4|", &lax).unwrap();
+        assert_eq!(
+            reaction.products[0].stereo_groups()[0].atoms()[0].index(),
+            0
+        );
     }
 
     #[test]

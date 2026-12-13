@@ -244,6 +244,18 @@ pub enum CxRecord {
     Unknown(PropertyText),
 }
 
+/// First out-of-range member of an absolute, OR or AND stereo group.
+/// CK checks explicit members against the complete input graph. A reaction
+/// template's local VALID_ATIDX window only selects which members to apply.
+/// Group identifiers are independent of the atom count.
+#[doc(hidden)]
+pub fn invalid_stereo_atom(records: &[CxRecord], atom_count: usize) -> Option<usize> {
+    records.iter().find_map(|record| match record {
+        CxRecord::EnhancedStereo(group) => group.atoms.iter().copied().find(|&i| i >= atom_count),
+        _ => None,
+    })
+}
+
 /// CX coordinate conformer values. Empty entries represent omitted points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CxCoordinates {
@@ -474,12 +486,11 @@ mod recovery_chem29_cx {
         assert_eq!(&text[..p.consumed()], "|o1:0,&2:1,1");
     }
     #[test]
-    #[cfg(target_pointer_width = "64")]
-    fn greater_than_u32_lexical_baseline_is_not_rewritten_or_wrapped() {
+    fn checked_cx_integer_never_wraps_onto_a_valid_member() {
         let text = "|a:4294967296,4294967296|";
         let p = parse_cx_extensions_progress_with_atom_window(text, 0, 2);
-        // The unchanged read_int owner rejects overflow after consuming its
-        // full digit run, before the new accepted-member duplicate check.
+        // CK rejects overflow after the digit run, before duplicate detection,
+        // independently of the host's pointer width and atoi implementation.
         assert!(!p.is_complete());
         assert_eq!(p.consumed(), 3 + "4294967296".len());
         assert_eq!(p.error().map(|error| error.offset), Some(3));

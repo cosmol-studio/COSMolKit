@@ -244,7 +244,7 @@ pub struct SmilesParseParams {
     pub sanitize: bool,
     /// Recognize the CXSMILES extension following the core SMILES text.
     pub allow_cxsmiles: bool,
-    /// Report invalid CXSMILES extensions as errors instead of accepting a failed extension parse.
+    /// Reject malformed CX extensions and out-of-range enhanced stereo atom indices.
     pub strict_cxsmiles: bool,
     /// Interpret trailing name text as the molecule name.
     pub parse_name: bool,
@@ -1918,6 +1918,17 @@ fn parse_smiles_stages(
             })?;
             let progress =
                 cosmolkit_cx::parse_cx_extensions_progress_with_atom_window(cx, 0, atom_count);
+            if params.strict_cxsmiles
+                && progress.is_complete()
+                && let Some(index) = cosmolkit_cx::invalid_stereo_atom(
+                    progress.records(),
+                    record.topology.atoms.len(),
+                )
+            {
+                return Err(SmilesParseError::Cx(format!(
+                    "enhanced stereo atom index {index} is outside the molecule with {atom_count} atoms"
+                )));
+            }
             if cx_lowering::has_enhanced_membership_collision(
                 &progress,
                 record.topology.atoms.len(),

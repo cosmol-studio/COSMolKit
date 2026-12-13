@@ -69,6 +69,11 @@ Requires ``search``. Pass a plain options object, or use an explicit
      mol.free();
    }
 
+CXSMARTS and CXSMILES reject missing atoms in enhanced stereo groups by
+default. For example, ``CC |o1:2|`` references atom 2 in a two-atom graph.
+Pass ``{ strictCxsmiles: false }`` to ignore out-of-range members as RDKit
+does. An overflowing integer never wraps onto another atom.
+
 Fingerprints and similarity
 ---------------------------
 

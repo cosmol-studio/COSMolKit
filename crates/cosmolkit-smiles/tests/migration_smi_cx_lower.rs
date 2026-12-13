@@ -155,8 +155,20 @@ fn coordinate_hydrogen_and_zero_bonds_validate_ranges_and_orientation() {
 }
 
 #[test]
-fn enhanced_stereo_merges_repeated_groups_and_filters_invalid_atoms() {
-    let record = parse("CCCC |a:0,9,o:1,o:2,9,&7:3,&8:9|");
+fn enhanced_stereo_merges_repeated_groups_and_filters_invalid_atoms_in_lax_mode() {
+    let input = "CCCC |a:0,9,o:1,o:2,9,&7:3,&8:9|";
+    assert!(matches!(
+        parse_smiles(input, &Default::default()),
+        Err(SmilesParseError::Cx(message)) if message.contains("atom index 9")
+    ));
+    let record = parse_smiles(
+        input,
+        &SmilesParseParams {
+            strict_cxsmiles: false,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(record.topology.stereo_groups.len(), 3);
     assert_eq!(
         record.topology.stereo_groups[0].kind(),

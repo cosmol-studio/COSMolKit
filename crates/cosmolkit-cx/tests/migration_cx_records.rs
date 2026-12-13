@@ -185,6 +185,25 @@ fn scanner_applies_entity_conversion_in_property_and_sgroup_text_consumers() {
 }
 
 #[test]
+fn cx_decimal_bounds_are_checked_before_narrowing() {
+    let parsed = parse_cx_extensions("|o4294967295:0000000000000000000001|").unwrap();
+    let CxRecord::EnhancedStereo(group) = &parsed.records()[0] else {
+        panic!("expected stereo group")
+    };
+    assert_eq!(group.group_id, u32::MAX);
+    assert_eq!(group.atoms, [1]);
+    for text in [
+        "|o1:4294967296|",
+        "|o1:4294967297|",
+        "|SgD:0,4294967296:F:x::::|",
+    ] {
+        let error = parse_cx_extensions(text).unwrap_err();
+        assert_eq!(error.offset, text.find("429496729").unwrap());
+        assert_eq!(error.message, "invalid CX integer");
+    }
+}
+
+#[test]
 fn scanner_reports_exact_entity_integer_and_pair_failure_offsets() {
     let unterminated = parse_cx_extensions("|$x&#59$|").unwrap_err();
     assert_eq!(unterminated.offset, 3);

@@ -822,6 +822,13 @@ The query value can be written as SMARTS or CXSMARTS through the same owner:
    print(ck.write_smarts(labeled, ck.SmartsWriteParams()))
    print(ck.write_cx_smarts(labeled, ck.SmartsWriteParams()))
 
+By default, CK rejects an enhanced stereo group (``a:``, ``oN:`` or ``&N:``)
+that references a missing atom in CXSMARTS or CXSMILES. For example,
+``CC |o99:1|`` places atom 1 in OR group 99, while ``CC |o1:2|`` raises an
+error because the only atom indices are 0 and 1. Set ``strict_cxsmiles=False``
+to use RDKit's filtering of out-of-range members. CK never wraps an
+overflowing integer onto another atom.
+
 Matching callbacks
 ~~~~~~~~~~~~~~~~~~
 

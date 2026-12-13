@@ -501,7 +501,7 @@ pub fn compile_query_fixture(smarts: &str) -> Result<QueryGraph, String> {
 pub struct SmartsParseParams {
     /// Recognize CX extensions after the SMARTS graph.
     pub allow_cxsmiles: bool,
-    /// Raise an error when CX extension parsing fails.
+    /// Reject malformed CX extensions and out-of-range enhanced stereo atom indices.
     pub strict_cxsmiles: bool,
     /// Parse trailing name text after the query.
     pub parse_name: bool,
@@ -2134,6 +2134,17 @@ pub fn parse_smarts(
                     0,
                     atom_count,
                 );
+                if params.strict_cxsmiles
+                    && progress.is_complete()
+                    && let Some(index) = cosmolkit_cx::invalid_stereo_atom(
+                        progress.records(),
+                        parsed_graph.num_atoms(),
+                    )
+                {
+                    return Err(
+                        crate::cx_lowering::CxQueryLoweringError::AtomIndex { index }.into(),
+                    );
+                }
                 consumed = progress.consumed();
                 let mut lowering_cursor = consumed;
                 if let Err(error) = apply_cx_progress_to_query_with_cursor(

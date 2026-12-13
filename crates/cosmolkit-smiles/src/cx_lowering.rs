@@ -2806,8 +2806,20 @@ mod recovery_chem29_smiles {
         }
     }
     #[test]
-    fn accepted_index_filter_precedes_new_duplicate_predicate_and_kinds_stay_independent() {
-        let record = crate::parse_smiles("CC |a:99,99,0,o1:0,&1:0|", &Default::default()).unwrap();
+    fn lax_index_filter_precedes_duplicate_check_and_kinds_stay_independent() {
+        let text = "CC |a:99,99,0,o1:0,&1:0|";
+        assert!(matches!(
+            crate::parse_smiles(text, &Default::default()),
+            Err(SmilesParseError::Cx(message)) if message.contains("atom index 99")
+        ));
+        let record = crate::parse_smiles(
+            text,
+            &crate::SmilesParseParams {
+                strict_cxsmiles: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(record.topology.stereo_groups.len(), 3);
         for group in record.topology.stereo_groups {
             assert_eq!(group.atoms(), [AtomId::new(0)]);

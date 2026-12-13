@@ -232,6 +232,49 @@ fn q28_coordinate_dimension_requires_projected_z_above_source_tolerance() {
 }
 
 #[test]
+fn enhanced_stereo_checks_members_against_the_input_graph_in_strict_mode() {
+    use cosmolkit_search::{CxQueryLoweringError, SmartsParseError};
+    let graph = parse_query("CC |o99:0,1|");
+    assert_eq!(graph.stereo_groups()[0].id(), Some(99));
+    assert_eq!(
+        graph.stereo_groups()[0].atoms(),
+        [AtomId::new(0), AtomId::new(1)]
+    );
+    for input in ["CC |o1:2|", "CC |a:0,2|", "CC |o1:0,&3:2|"] {
+        assert!(
+            matches!(
+                parse_smarts(input, &SmartsParseParams::default()),
+                Err(SmartsParseError::CxLowering(
+                    CxQueryLoweringError::AtomIndex { index: 2 }
+                ))
+            ),
+            "{input}"
+        );
+    }
+    for input in ["CC |o1:4294967296|", "CC |o1:4294967297|"] {
+        assert!(
+            matches!(
+                parse_smarts(input, &SmartsParseParams::default()),
+                Err(SmartsParseError::CxSmiles(_))
+            ),
+            "{input}"
+        );
+    }
+    let lax = SmartsParseParams {
+        strict_cxsmiles: false,
+        ..Default::default()
+    };
+    let recovered = parse_smarts("CC |o1:2,1|", &lax).unwrap();
+    assert_eq!(recovered.stereo_groups()[0].atoms(), [AtomId::new(1)]);
+    assert!(
+        parse_smarts("CC |o1:4294967296|", &lax)
+            .unwrap()
+            .stereo_groups()
+            .is_empty()
+    );
+}
+
+#[test]
 fn q29_enhanced_stereo_projects_group_kinds_ids_and_valid_members() {
     let mut graph = parse_query("CCO");
     let parsed = parse_cx_extensions("|a:0,99,a:2,o7:1,2,&3:2,o7:0,&3:1,o8:99|")

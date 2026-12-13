@@ -840,7 +840,7 @@ fn parse_coordinates_progress(
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:       if (next > first + 2) {
     // RDKit✔️✔️:         std::string blk = std::string(first + 2, next);
-    // RDKit✔️✔️:         res += (char)(boost::lexical_cast<int>(blk));
+    // RDKit❗✔️:         res += (char)(std::atoi(blk.c_str()));
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:       first = next + 1;
     // RDKit✔️✔️:       start = first;
@@ -1404,7 +1404,7 @@ fn parse_labels_or_values_progress(
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:       if (next > first + 2) {
     // RDKit✔️✔️:         std::string blk = std::string(first + 2, next);
-    // RDKit✔️✔️:         res += (char)(boost::lexical_cast<int>(blk));
+    // RDKit❗✔️:         res += (char)(std::atoi(blk.c_str()));
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:       first = next + 1;
     // RDKit✔️✔️:       start = first;
@@ -1475,7 +1475,7 @@ fn parse_labels_or_values_progress(
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:       if (next > first + 2) {
     // RDKit✔️✔️:         std::string blk = std::string(first + 2, next);
-    // RDKit✔️✔️:         res += (char)(boost::lexical_cast<int>(blk));
+    // RDKit❗✔️:         res += (char)(std::atoi(blk.c_str()));
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:       first = next + 1;
     // RDKit✔️✔️:       start = first;
@@ -1666,7 +1666,7 @@ fn parse_atom_properties_progress(
     // RDKit✔️✔️:   if (num.empty()) {
     // RDKit✔️✔️:     return false;
     // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   res = boost::lexical_cast<unsigned int>(num);
+    // RDKit❗✔️:   res = std::atoi(num.c_str());
     // RDKit✔️✔️:   return true;
     // RDKit✔️✔️: }
     // Complete reached SF181
@@ -1692,7 +1692,7 @@ fn parse_atom_properties_progress(
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:       if (next > first + 2) {
     // RDKit✔️✔️:         std::string blk = std::string(first + 2, next);
-    // RDKit✔️✔️:         res += (char)(boost::lexical_cast<int>(blk));
+    // RDKit❗✔️:         res += (char)(std::atoi(blk.c_str()));
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:       first = next + 1;
     // RDKit✔️✔️:       start = first;
@@ -1882,7 +1882,7 @@ fn parse_coordinate_bonds_progress(
     // RDKit✔️✔️:       ++first;
     // RDKit✔️✔️:     }
     // RDKit✔️✔️:     if (!num.empty()) {
-    // RDKit✔️✔️:       res.push_back(boost::lexical_cast<unsigned int>(num));
+    // RDKit❗✔️:       res.push_back(std::atoi(num.c_str()));
     // RDKit✔️✔️:     }
     // RDKit✔️✔️:     if (first >= last || *first != sep) {
     // RDKit✔️✔️:       break;
@@ -1995,7 +1995,7 @@ fn parse_zero_bonds_progress(
     // RDKit✔️🔝:   if (num.empty()) {
     // RDKit✔️🔝:     return false;
     // RDKit✔️🔝:   }
-    // RDKit✔️🔝:   res = boost::lexical_cast<unsigned int>(num);
+    // RDKit❗✔️:   res = std::atoi(num.c_str());
     // RDKit✔️🔝:   return true;
     // RDKit✔️🔝: }
     // END COMPLETE PINNED SF178
@@ -2084,7 +2084,7 @@ fn parse_unsaturation_progress(
     // RDKit✔️🔝:   if (num.empty()) {
     // RDKit✔️🔝:     return false;
     // RDKit✔️🔝:   }
-    // RDKit✔️🔝:   res = boost::lexical_cast<unsigned int>(num);
+    // RDKit❗✔️:   res = std::atoi(num.c_str());
     // RDKit✔️🔝:   return true;
     // RDKit✔️🔝: }
     // END COMPLETE PINNED SF178
@@ -2300,7 +2300,7 @@ fn parse_enhanced_stereo_progress(
     source_warning: &mut Option<Vec<u8>>,
     duplicate_atom: &mut Option<u32>,
 ) -> Result<(), CxParseError> {
-    // BEGIN COMPLETE RDKit .6 parser::parse_enhanced_stereo<Iterator>
+    // BEGIN COMPLETE RDKit 2026.09.3 parser::parse_enhanced_stereo<Iterator>
     // RDKit❗❌: template <typename Iterator>
     // RDKit❗❌: bool parse_enhanced_stereo(Iterator &first, Iterator last, RDKit::RWMol &mol,
     // RDKit❗❌:                            unsigned int startAtomIdx) {
@@ -2386,7 +2386,7 @@ fn parse_enhanced_stereo_progress(
     // RDKit❗❌:
     // RDKit❗❌:   return true;
     // RDKit❗❌: }
-    // END COMPLETE RDKit .6 parser::parse_enhanced_stereo<Iterator>
+    // END COMPLETE RDKit 2026.09.3 parser::parse_enhanced_stereo<Iterator>
     // RDKit❗❌: the CX parser preserves each ordered member on failure; one
     // progress checkpoint per parsed index adds linear storage so Search can
     // defer the group effect until the pinned helper's completion point.
@@ -2421,13 +2421,12 @@ fn parse_enhanced_stereo_progress(
         let atom = read_number(text, cursor)?;
         let item_index = match &mut records[record_index] {
             CxRecord::EnhancedStereo(stereo) => {
-                // Source read_int is u32. Existing usize lexical/lowering behavior
-                // outside this legal domain is unchanged, not silently wrapped.
-                let source_atom = u32::try_from(atom).ok();
-                let valid = source_atom
-                    .is_some_and(|index| atom_window.is_none_or(|window| window.contains(&index)));
-                if valid && stereo.atoms.contains(&atom) {
-                    let index = source_atom.expect("valid source atom is representable");
+                // read_number already checked u32. Retain global members for
+                // the strict graph check. Only local members can be duplicates.
+                let index = u32::try_from(atom).expect("read_number checks the u32 range");
+                if atom_window.is_none_or(|window| window.contains(&index))
+                    && stereo.atoms.contains(&atom)
+                {
                     *duplicate_atom = Some(index);
                     *source_warning = Some(
                         format!(
@@ -2832,7 +2831,7 @@ fn parse_link_nodes_progress(
     // RDKit✔️✔️:   if (num.empty()) {
     // RDKit✔️✔️:     return false;
     // RDKit✔️✔️:   }
-    // RDKit✔️✔️:   res = boost::lexical_cast<unsigned int>(num);
+    // RDKit❗✔️:   res = std::atoi(num.c_str());
     // RDKit✔️✔️:   return true;
     // RDKit✔️✔️: }
     // END COMPLETE PINNED SF178
@@ -3139,7 +3138,7 @@ fn read_data_sgroup_attr(
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:       if (next > first + 2) {
     // RDKit✔️✔️:         std::string blk = std::string(first + 2, next);
-    // RDKit✔️✔️:         res += (char)(boost::lexical_cast<int>(blk));
+    // RDKit❗✔️:         res += (char)(std::atoi(blk.c_str()));
     // RDKit✔️✔️:       }
     // RDKit✔️✔️:       first = next + 1;
     // RDKit✔️✔️:       start = first;
@@ -3351,7 +3350,7 @@ fn parse_polymer_index_list_progress(
     // RDKit✔️🔝:   if (num.empty()) {
     // RDKit✔️🔝:     return false;
     // RDKit✔️🔝:   }
-    // RDKit✔️🔝:   res = boost::lexical_cast<unsigned int>(num);
+    // RDKit❗✔️:   res = std::atoi(num.c_str());
     // RDKit✔️🔝:   return true;
     // RDKit✔️🔝: }
     // RDKit✔️🔝: template <typename Iterator>
@@ -3364,7 +3363,7 @@ fn parse_polymer_index_list_progress(
     // RDKit✔️🔝:       ++first;
     // RDKit✔️🔝:     }
     // RDKit✔️🔝:     if (!num.empty()) {
-    // RDKit✔️🔝:       res.push_back(boost::lexical_cast<unsigned int>(num));
+    // RDKit❗✔️:       res.push_back(std::atoi(num.c_str()));
     // RDKit✔️🔝:     }
     // RDKit✔️🔝:     if (first >= last || *first != sep) {
     // RDKit✔️🔝:       break;
