@@ -68,7 +68,7 @@ mod apply_error;
 pub use apply_error::ReactionApplyError;
 mod apply;
 #[doc(hidden)]
-pub use apply::{ReactionApplyChanges, apply_reaction};
+pub use apply::{ReactionApplyChanges, apply_first_transform, apply_reaction};
 
 mod write_params;
 pub use write_params::ReactionWriteParams;

@@ -281,6 +281,8 @@ InfoGainFuncs.h: Copyright (C) 2003 Rational Discovery LLC.
 SAScore.cpp and Data/SA_Score/fpscores.bin: Copyright (C) 2026 RDKit contributors.
 MolStandardize/Fragment.cpp and Metal.cpp: Copyright (C) 2018 Susan H. Leung.
 MolStandardize/FragmentCatalog/fragmentPatterns.in: Copyright (C) 2021 Greg Landrum.
+MolStandardize/TransformCatalog/normalizations.in: Copyright (C) 2021 Greg Landrum.
+MolStandardize/Normalize.cpp and TransformCatalogUtils.cpp: Copyright (C) 2018-2021 Susan H. Leung and other RDKit contributors.
 
 BSD 3-Clause License
 

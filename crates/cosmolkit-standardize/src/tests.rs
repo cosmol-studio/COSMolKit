@@ -98,6 +98,51 @@ fn subset(indices: &[usize]) -> FragmentRetention {
     FragmentRetention::Subset(indices.iter().map(|&i| AtomId::new(i)).collect())
 }
 
+#[test]
+fn initialized_transform_edits_only_the_first_site_in_each_input() {
+    use cosmolkit_reaction::{
+        ReactionInput, apply_first_transform, initialize_reaction, parse_smirks,
+    };
+
+    // RDKit's built-in sulfoxide normalization. The second site and the
+    // disconnected spectator retain their indices and charges.
+    let rule = parse_smirks("[!O:1][S+0;X3:2](=[O:3])[!O:4]>>[*:1][S+1:2]([O-:3])[*:4]").unwrap();
+    let rule = initialize_reaction(&rule, &Default::default()).unwrap();
+    for (smiles, expected) in [
+        ("CS(=O)C.CS(=O)C.N", Some(&[0, 1, -1, 0, 0, 0, 0, 0, 0][..])),
+        ("[Na+].CS(=O)C", Some(&[1, 0, 1, -1, 0][..])),
+        ("N", None),
+    ] {
+        let (m, rings, valence) = input(smiles);
+        let outcome = apply_first_transform(
+            &rule,
+            ReactionInput {
+                topology: &m.topology,
+                coordinates: &m.coordinates,
+                properties: &m.properties,
+                rings: Some(&rings),
+                valence: Some(&valence),
+            },
+        )
+        .unwrap();
+        assert_eq!(outcome.changed, expected.is_some());
+        assert_eq!(
+            outcome
+                .change
+                .as_ref()
+                .map(|(topology, _)| {
+                    topology
+                        .atoms
+                        .iter()
+                        .map(|a| a.formal_charge())
+                        .collect::<Vec<_>>()
+                })
+                .as_deref(),
+            expected
+        );
+    }
+}
+
 fn choose(policy: LargestFragmentChooser, s: &str) -> FragmentRetention {
     let (m, r, v) = input(s);
     policy
