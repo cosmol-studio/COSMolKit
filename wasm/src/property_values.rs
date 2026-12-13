@@ -60,6 +60,12 @@ impl PropertyValue {
             value,
         )?)))
     }
+    #[wasm_bindgen(js_name=UIntVector)]
+    pub fn uint_vector(value: <Vec<u32> as Field>::Input) -> Result<Self, JsValue> {
+        Ok(Self(ck::PropertyValue::UIntVector(Vec::<u32>::input(
+            value,
+        )?)))
+    }
     #[wasm_bindgen(js_name=StringVector)]
     pub fn string_vector(value: <Vec<String> as Field>::Input) -> Result<Self, JsValue> {
         Ok(Self(ck::PropertyValue::StringVector(
@@ -98,6 +104,13 @@ impl PropertyValue {
         self.0
             .as_int_vector()
             .map(<[i32]>::to_vec)
+            .map_err(PropertyValueError::from_rust)
+    }
+    #[wasm_bindgen(js_name=asUintVector)]
+    pub fn as_uint_vector(&self) -> Result<Vec<u32>, JsValue> {
+        self.0
+            .as_uint_vector()
+            .map(<[u32]>::to_vec)
             .map_err(PropertyValueError::from_rust)
     }
 }

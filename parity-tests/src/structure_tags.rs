@@ -37,6 +37,9 @@ fn properties(p: &BTreeMap<PropertyText, PropertyValue>) -> Value {
                         PropertyValue::IntVector(v) => {
                             Value::List(v.iter().map(|v| Value::Int(*v as i64)).collect())
                         }
+                        PropertyValue::UIntVector(v) => {
+                            Value::List(v.iter().map(|&n| Value::Int(i64::from(n))).collect())
+                        }
                         PropertyValue::StringVector(v) => Value::List(
                             v.iter()
                                 .map(|v| Value::Bytes(v.as_bytes().to_vec()))

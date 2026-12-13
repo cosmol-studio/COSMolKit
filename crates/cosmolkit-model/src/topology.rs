@@ -1409,10 +1409,10 @@ impl TopologyBatchEdit {
                     // begins with '(' (including signed zero, Inf and NaN),
                     // so the source skips this branch. Avoid that unobserved
                     // allocation without moving formatting into the model.
-                    // String-vector formatting begins with [, so the source
-                    // parenthesis guard also skips it for every raw payload.
+                    // Every vector spelling starts with '[', regardless of its elements.
                     crate::PropertyValue::StringVector(_)
                     | crate::PropertyValue::IntVector(_)
+                    | crate::PropertyValue::UIntVector(_)
                     | crate::PropertyValue::Int(_)
                     | crate::PropertyValue::UInt(_)
                     | crate::PropertyValue::Double(_)

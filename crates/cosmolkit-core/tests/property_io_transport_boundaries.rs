@@ -9,6 +9,26 @@ use cosmolkit_core::{
 use cosmolkit_model::{PropertyText, PropertyValue};
 
 #[test]
+fn unsigned_vector_keeps_order_and_width_through_typed_and_text_reads() {
+    for (elements, text) in [
+        (vec![], "[]"),
+        (vec![u32::MAX, 0, u32::MAX], "[4294967295,0,4294967295]"),
+    ] {
+        let value = PropertyValue::from(elements.clone());
+        assert_eq!(value.clone().as_uint_vector().unwrap(), elements);
+        assert_eq!(
+            property_value_to_string(&value).unwrap().as_bytes(),
+            text.as_bytes()
+        );
+        assert_eq!(
+            value.as_int_vector().unwrap_err().actual(),
+            cosmolkit_model::PropertyValueKind::UIntVector
+        );
+    }
+    assert!(PropertyValue::IntVector(vec![1]).as_uint_vector().is_err());
+}
+
+#[test]
 fn counted_string_getter_keeps_nul_and_non_utf8_bytes() {
     let bytes = b"name\0\xff<sub>x</sub>";
     let value = PropertyValue::String(PropertyText::from(bytes.as_slice()));

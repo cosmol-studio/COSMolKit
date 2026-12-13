@@ -775,6 +775,7 @@ fn can_be_stereo_bond(
                     })?,
                 PropertyValue::StringVector(_)
                 | PropertyValue::IntVector(_)
+                | PropertyValue::UIntVector(_)
                 | PropertyValue::Double(_)
                 | PropertyValue::Bool(_) => {
                     return Err(WedgeError::InvalidStereoRankType {

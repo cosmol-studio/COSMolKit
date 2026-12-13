@@ -1321,6 +1321,7 @@ fn update_neighbor_layer(
                 _ => 1,
             },
             Some(PropertyValue::IntVector(_))
+            | Some(PropertyValue::UIntVector(_))
             | Some(PropertyValue::StringVector(_))
             | Some(PropertyValue::Int(_))
             | Some(PropertyValue::UInt(_))

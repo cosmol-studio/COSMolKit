@@ -202,7 +202,7 @@ impl PropertyStringError {
 }
 
 // This numeric formatter writes to the same counted byte buffer as raw
-// strings. Its fmt::Write input is generated solely by signed-i32 Display;
+// strings. Its fmt::Write input is generated solely by integer Display;
 // arbitrary source PropertyText never passes through a Unicode formatter.
 struct PropertyVectorBuffer(PropertyText);
 
@@ -221,6 +221,12 @@ impl SourceVectorElement for i32 {
     fn append_to(&self, output: &mut PropertyVectorBuffer) {
         // Same signed-decimal Display primitive as the existing integer-vector
         // path, without a per-element String or any change to float formatting.
+        write!(output, "{self}").expect("writing to an owned byte vector cannot fail");
+    }
+}
+
+impl SourceVectorElement for u32 {
+    fn append_to(&self, output: &mut PropertyVectorBuffer) {
         write!(output, "{self}").expect("writing to an owned byte vector cannot fail");
     }
 }
@@ -249,11 +255,9 @@ fn format_property_vector<T: SourceVectorElement>(values: &[T]) -> PropertyText 
     // RDKit✔️✔️:   return sstr.str();
     // RDKit✔️✔️: }
     // END RDKIT CPP FUNCTION vectToString<T>
-    // Behavior: one canonical bracket/comma frame for the modeled signed-int
-    // and counted-string elements. Integer spelling stays C-locale decimal;
-    // precision17 has no effect on these two source element types. Strings
+    // Behavior: the bracket/comma frame is the same for integers and counted
+    // strings. Signed and unsigned integers use C-locale decimal. Strings
     // retain NUL/non-UTF8/commas/brackets/empty bytes without quoting/escaping.
-    // Independent floating/unsigned-vector element capabilities are unmodeled.
     // Complexity: one linear pass, one growing buffer, O(total output bytes),
     // no payload clone, decoding/validity scan, element temporary or cache.
     let mut output = PropertyVectorBuffer(PropertyText::new());
@@ -321,9 +325,9 @@ pub fn property_value_to_string(
     // RDKit✔️✔️:     case RDTypeTag::VecIntTag:
     // RDKit✔️✔️:       res = vectToString<int>(val);
     // RDKit✔️✔️:       break;
-    // RDKit❌❌:     case RDTypeTag::VecUnsignedIntTag:
-    // RDKit❌❌:       res = vectToString<unsigned int>(val);
-    // RDKit❌❌:       break;
+    // RDKit✔️✔️:     case RDTypeTag::VecUnsignedIntTag:
+    // RDKit✔️✔️:       res = vectToString<unsigned int>(val);
+    // RDKit✔️✔️:       break;
     // RDKit✔️✔️:     case RDTypeTag::VecStringTag:
     // RDKit✔️✔️:       res = vectToString<std::string>(val);
     // RDKit✔️✔️:       break;
@@ -503,10 +507,10 @@ pub fn property_value_to_string(
     // here. String copies counted bytes without UTF8 inspection. Scalar Int,
     // UInt and Bool retain existing C-locale decimal/0-or-1 primitives. Double
     // delegates unchanged to the approved p5 binary64 formatter and locale-
-    // independent output. IntVector and StringVector share independently
+    // independent output. All modeled vectors share independently
     // compared SF384 framing: raw string elements are not escaped or decoded.
     // Unmodeled Float/other vectors/Any/Empty are not manufactured as modeled
-    // values or converted through a fallback. All seven modeled tags succeed.
+    // values or converted through a fallback.
     // Complexity: one owning output allocation for scalar/string payloads;
     // vectors traverse elements once into one growing output buffer. Numeric
     // byte ownership adapters move their generated String buffers. The bounded
@@ -516,6 +520,7 @@ pub fn property_value_to_string(
         PropertyValue::Int(value) => Ok(value.to_string().into()),
         PropertyValue::UInt(value) => Ok(value.to_string().into()),
         PropertyValue::IntVector(value) => Ok(format_property_vector(value)),
+        PropertyValue::UIntVector(value) => Ok(format_property_vector(value)),
         PropertyValue::StringVector(value) => Ok(format_property_vector(value)),
         PropertyValue::Double(value) => Ok(format_boost_double(*value).into()),
         PropertyValue::Bool(value) => Ok(if *value { "1" } else { "0" }.into()),

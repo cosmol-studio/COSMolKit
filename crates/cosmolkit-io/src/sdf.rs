@@ -201,6 +201,7 @@ pub(super) fn model_int_property(value: &PropertyValue) -> Result<i32, ()> {
         PropertyValue::UInt(value) => i32::try_from(*value).map_err(|_| ()),
         PropertyValue::String(value) => parse_rdkit_int(value),
         PropertyValue::IntVector(_)
+        | PropertyValue::UIntVector(_)
         | PropertyValue::StringVector(_)
         | PropertyValue::Double(_)
         | PropertyValue::Bool(_) => Err(()),

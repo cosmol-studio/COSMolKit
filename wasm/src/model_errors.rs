@@ -223,6 +223,7 @@ pub enum PropertyValueKind {
     StringVector,
     Double,
     Bool,
+    UIntVector,
 }
 #[wasm_bindgen]
 extern "C" {
@@ -236,6 +237,7 @@ impl From<ck::PropertyValueKind> for PropertyValueKind {
             ck::PropertyValueKind::Int => Self::Int,
             ck::PropertyValueKind::UInt => Self::UInt,
             ck::PropertyValueKind::IntVector => Self::IntVector,
+            ck::PropertyValueKind::UIntVector => Self::UIntVector,
             ck::PropertyValueKind::StringVector => Self::StringVector,
             ck::PropertyValueKind::Double => Self::Double,
             ck::PropertyValueKind::Bool => Self::Bool,

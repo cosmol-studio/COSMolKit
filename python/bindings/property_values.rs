@@ -3,7 +3,7 @@ use cosmolkit as ck;
 use pyo3::prelude::*;
 use std::error::Error;
 
-enum_value!(PropertyValueKind, { String, Int, UInt, IntVector, StringVector, Double, Bool });
+enum_value!(PropertyValueKind, { String, Int, UInt, IntVector, StringVector, Double, Bool, UIntVector });
 
 crate::error_framework::error_projection! {record
 #[doc = r#"{"role": "error_record"}"#]
@@ -117,6 +117,14 @@ impl PropertyValue {
         }
     }
     #[staticmethod]
+    #[pyo3(name = "UIntVector")]
+    /// Store an ordered sequence of unsigned 32-bit integers.
+    fn uint_vector(value: Vec<u32>) -> Self {
+        Self {
+            inner: ck::PropertyValue::UIntVector(value),
+        }
+    }
+    #[staticmethod]
     #[pyo3(name = "StringVector")]
     /// Create a vector of string property values.
     fn string_vector(value: Vec<String>) -> Self {
@@ -166,6 +174,13 @@ impl PropertyValue {
         self.inner
             .as_int_vector()
             .map(<[i32]>::to_vec)
+            .map_err(PropertyValueError::from_rust)
+    }
+    /// Return a new list of unsigned integers; raise PropertyValueError for any other kind.
+    fn as_uint_vector(&self) -> PyResult<Vec<u32>> {
+        self.inner
+            .as_uint_vector()
+            .map(<[u32]>::to_vec)
             .map_err(PropertyValueError::from_rust)
     }
     /// Read a Double value; raise PropertyValueError for a different stored variant.
