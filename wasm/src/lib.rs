@@ -570,13 +570,25 @@ mod query_values;
 mod reaction;
 #[cfg(feature = "cap-reaction")]
 mod reaction_calls;
-#[cfg(feature = "cap-reaction")]
+#[cfg(any(feature = "cap-reaction", feature = "cap-standardization"))]
 mod reaction_errors;
-#[cfg(any(feature = "cap-reaction", feature = "cap-fragmentation"))]
+#[cfg(any(
+    feature = "cap-reaction",
+    feature = "cap-fragmentation",
+    feature = "cap-standardization"
+))]
 mod reaction_execution_errors;
-#[cfg(any(feature = "cap-reaction", feature = "cap-fragmentation"))]
+#[cfg(any(
+    feature = "cap-reaction",
+    feature = "cap-fragmentation",
+    feature = "cap-standardization"
+))]
 mod reaction_validation_errors;
-#[cfg(any(feature = "cap-reaction", feature = "cap-fragmentation"))]
+#[cfg(any(
+    feature = "cap-reaction",
+    feature = "cap-fragmentation",
+    feature = "cap-standardization"
+))]
 mod reaction_validation_values;
 #[cfg(feature = "cap-reaction")]
 mod reaction_values;

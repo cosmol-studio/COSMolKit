@@ -198,6 +198,7 @@ mod smiles_parse_errors;
 mod smiles_stereo_errors;
 mod smiles_writer;
 mod standardization;
+mod standardization_errors;
 mod stereo_errors;
 mod stereo_groups;
 mod stereo_order_errors;
@@ -258,7 +259,15 @@ pub mod native {
     use super::standardization::{
         ChargePolicyError, ChargePolicyErrorKind, FragmentPolicyError, FragmentPolicyErrorKind,
         FragmentRemover, FragmentStandardizationError, FragmentStandardizationErrorKind,
-        LargestFragmentChooser, UnchargerParams,
+        LargestFragmentChooser, StandardizationParentParams, UnchargerParams,
+    };
+    #[pymodule_export]
+    use super::standardization_errors::{
+        FragmentNormalizationError, FragmentNormalizationErrorKind, FragmentPreparationError,
+        FragmentPreparationErrorKind, FragmentRecombinationError, FragmentRecombinationErrorKind,
+        FunctionalGroupNormalizationError, FunctionalGroupNormalizationErrorKind,
+        MetalDisconnectionError, MetalDisconnectionErrorKind, MoleculeStandardizationError,
+        MoleculeStandardizationErrorKind, NormalizationCatalogError, NormalizationCatalogErrorKind,
     };
 
     #[pymodule_init]

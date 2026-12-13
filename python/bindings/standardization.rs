@@ -10,6 +10,7 @@ use crate::{
     path_errors::PathError,
     smarts_errors::SmartsParseError,
     smiles_writer::FragmentWriteInputError,
+    standardization_errors::MoleculeStandardizationError,
     string_errors::QueryCompileError,
     valence_errors::ValenceError,
 };
@@ -18,7 +19,14 @@ use pyo3::prelude::*;
 use std::error::Error;
 
 ck::project_configuration!(ck::LargestFragmentChooser);
+ck::project_configuration!(ck::StandardizationParentParams);
 ck::project_configuration!(ck::UnchargerParams);
+
+fn parent_keywords(skip_standardize: Option<bool>) -> ck::StandardizationParentParams {
+    skip_standardize
+        .map(ck::StandardizationParentParams::new)
+        .unwrap_or_default()
+}
 
 fn chooser_keywords(
     prefer_organic: Option<bool>,
@@ -636,6 +644,381 @@ impl Molecule {
     fn uncharge_configured(&mut self, py: Python<'_>, params: ck::UnchargerParams) -> PyResult<()> {
         py.detach(|| self.inner.uncharge_with_params_(&params))
             .map_err(OperationError::from_rust)
+    }
+}
+
+#[pymethods]
+impl Molecule {
+    /// Return a molecule with the default metal–ligand bonds disconnected.
+    ///
+    /// Returns
+    /// -------
+    /// Molecule
+    ///     A copy with the selected bonds removed and charges adjusted.
+    ///
+    /// Raises
+    /// ------
+    /// MoleculeStandardizationError
+    ///     If metal disconnection or a runtime stage fails. Inspect `variant` and
+    ///     `__cause__` for the failing stage and typed native cause.
+    fn with_disconnected_metals(&self, py: Python<'_>) -> PyResult<Self> {
+        py.detach(|| self.inner.with_disconnected_metals())
+            .map(|inner| Self { inner })
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Disconnect default metal–ligand bonds on this molecule in place.
+    ///
+    /// Any indexed edits reached before a chemistry error remain on the receiver.
+    ///
+    /// Raises
+    /// ------
+    /// MoleculeStandardizationError
+    ///     If metal disconnection or a runtime stage fails. Inspect `variant` and
+    ///     `__cause__` for the failing stage and typed native cause.
+    fn disconnect_metals_(&mut self, py: Python<'_>) -> PyResult<()> {
+        py.detach(|| self.inner.disconnect_metals_())
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Return a copy after normalizing functional groups without splitting fragments.
+    ///
+    /// Returns
+    /// -------
+    /// Molecule
+    ///     The normalized copy, retaining the input atom order.
+    ///
+    /// Raises
+    /// ------
+    /// MoleculeStandardizationError
+    ///     If normalization fails. Inspect `variant` and `__cause__` for the
+    ///     failing stage and typed native cause.
+    fn with_normalized_functional_groups(&self, py: Python<'_>) -> PyResult<Self> {
+        py.detach(|| self.inner.with_normalized_functional_groups())
+            .map(|inner| Self { inner })
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Normalize functional groups on this molecule without splitting fragments.
+    ///
+    /// Edits reached before a chemistry error remain on the receiver.
+    ///
+    /// Raises
+    /// ------
+    /// MoleculeStandardizationError
+    ///     If normalization fails. Inspect `variant` and `__cause__` for the
+    ///     failing stage and typed native cause.
+    fn normalize_functional_groups_(&mut self, py: Python<'_>) -> PyResult<()> {
+        py.detach(|| self.inner.normalize_functional_groups_())
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Return a new molecule after standalone functional-group normalization by fragment.
+    ///
+    /// Unlike whole-molecule normalization, this operation selects normalized
+    /// reaction products within each fragment and then recombines them.
+    ///
+    /// Returns
+    /// -------
+    /// Molecule
+    ///     The assembled product. Its atom order and atom maps can differ from the input.
+    ///
+    /// Raises
+    /// ------
+    /// MoleculeStandardizationError
+    ///     If fragment preparation, normalization, recombination or a runtime stage fails.
+    fn with_functional_groups_normalized_by_fragment(&self, py: Python<'_>) -> PyResult<Self> {
+        py.detach(|| self.inner.with_functional_groups_normalized_by_fragment())
+            .map(|inner| Self { inner })
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Return a molecule after hydrogen removal, metal disconnection, functional-group
+    /// normalization, reionization and forced legacy stereochemistry assignment.
+    ///
+    /// Returns
+    /// -------
+    /// Molecule
+    ///     A cleaned copy of the input.
+    ///
+    /// Raises
+    /// ------
+    /// MoleculeStandardizationError
+    ///     If a cleanup stage fails. Inspect `variant` and `__cause__` for the
+    ///     failing stage and typed native cause.
+    fn with_cleaned_structure(&self, py: Python<'_>) -> PyResult<Self> {
+        py.detach(|| self.inner.with_cleaned_structure())
+            .map(|inner| Self { inner })
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Clean this molecule in place using the default standardization stages.
+    ///
+    /// Completed edits reached before a chemistry error remain on the receiver.
+    ///
+    /// Raises
+    /// ------
+    /// MoleculeStandardizationError
+    ///     If a cleanup stage fails. Inspect `variant` and `__cause__` for the
+    ///     failing stage and typed native cause.
+    fn clean_structure_(&mut self, py: Python<'_>) -> PyResult<()> {
+        py.detach(|| self.inner.clean_structure_())
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Return the default fragment parent, optionally skipping preliminary cleanup.
+    ///
+    /// Pass either a `StandardizationParentParams` record or keyword configuration.
+    ///
+    /// Parameters
+    /// ----------
+    /// params : StandardizationParentParams, optional
+    ///     Native parent policy. Mutually exclusive with keyword configuration.
+    /// skip_standardize : bool, optional
+    ///     Skip cleanup before fragment selection. Defaults to False.
+    ///
+    /// Returns
+    /// -------
+    /// Molecule
+    ///     The selected fragment, without an additional sanitization step.
+    ///
+    /// Raises
+    /// ------
+    /// TypeError
+    ///     If `params` and `skip_standardize` are both supplied.
+    /// MoleculeStandardizationError
+    ///     If cleanup or fragment selection fails.
+    #[pyo3(signature = (params=Argument::Missing, *, skip_standardize=Argument::Missing))]
+    fn with_fragment_parent(
+        &self,
+        py: Python<'_>,
+        params: Argument<Option<PyRef<'_, StandardizationParentParams>>>,
+        skip_standardize: Argument<Option<bool>>,
+    ) -> PyResult<Self> {
+        let keyword_form = skip_standardize.is_supplied();
+        configuration_arguments!(params; skip_standardize);
+        if keyword_form {
+            self._with_fragment_parent_keywords(py, skip_standardize)
+        } else {
+            self._with_fragment_parent_params(py, params.as_deref())
+        }
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.with_fragment_parent"}"#]
+    #[pyo3(signature = (params=None))]
+    fn _with_fragment_parent_params(
+        &self,
+        py: Python<'_>,
+        params: Option<&StandardizationParentParams>,
+    ) -> PyResult<Self> {
+        let params = params.map(|value| value.to_rust(py)).transpose()?;
+        py.detach(|| match params.as_ref() {
+            Some(params) => self.inner.with_fragment_parent_with_params(params),
+            None => self.inner.with_fragment_parent(),
+        })
+        .map(|inner| Self { inner })
+        .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.with_fragment_parent"}"#]
+    #[pyo3(signature = (*, skip_standardize=None))]
+    fn _with_fragment_parent_keywords(
+        &self,
+        py: Python<'_>,
+        skip_standardize: Option<bool>,
+    ) -> PyResult<Self> {
+        let params = parent_keywords(skip_standardize);
+        py.detach(|| self.inner.with_fragment_parent_with_params(&params))
+            .map(|inner| Self { inner })
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Retain the default fragment parent, optionally skipping preliminary cleanup.
+    ///
+    /// Pass either a `StandardizationParentParams` record or keyword configuration.
+    ///
+    /// Parameters
+    /// ----------
+    /// params : StandardizationParentParams, optional
+    ///     Native parent policy. Mutually exclusive with keyword configuration.
+    /// skip_standardize : bool, optional
+    ///     Skip cleanup before fragment selection. Defaults to False.
+    ///
+    /// Raises
+    /// ------
+    /// TypeError
+    ///     If `params` and `skip_standardize` are both supplied.
+    /// MoleculeStandardizationError
+    ///     If cleanup or fragment selection fails.
+    #[pyo3(signature = (params=Argument::Missing, *, skip_standardize=Argument::Missing))]
+    fn fragment_parent_(
+        &mut self,
+        py: Python<'_>,
+        params: Argument<Option<PyRef<'_, StandardizationParentParams>>>,
+        skip_standardize: Argument<Option<bool>>,
+    ) -> PyResult<()> {
+        let keyword_form = skip_standardize.is_supplied();
+        configuration_arguments!(params; skip_standardize);
+        if keyword_form {
+            self._fragment_parent_keywords(py, skip_standardize)
+        } else {
+            self._fragment_parent_params(py, params.as_deref())
+        }
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.fragment_parent_"}"#]
+    #[pyo3(signature = (params=None))]
+    fn _fragment_parent_params(
+        &mut self,
+        py: Python<'_>,
+        params: Option<&StandardizationParentParams>,
+    ) -> PyResult<()> {
+        let params = params.map(|value| value.to_rust(py)).transpose()?;
+        py.detach(|| match params.as_ref() {
+            Some(params) => self.inner.fragment_parent_with_params_(params),
+            None => self.inner.fragment_parent_(),
+        })
+        .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.fragment_parent_"}"#]
+    #[pyo3(signature = (*, skip_standardize=None))]
+    fn _fragment_parent_keywords(
+        &mut self,
+        py: Python<'_>,
+        skip_standardize: Option<bool>,
+    ) -> PyResult<()> {
+        let params = parent_keywords(skip_standardize);
+        py.detach(|| self.inner.fragment_parent_with_params_(&params))
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Return the default charge parent, optionally skipping preliminary cleanup.
+    ///
+    /// Pass either a `StandardizationParentParams` record or keyword configuration.
+    ///
+    /// Parameters
+    /// ----------
+    /// params : StandardizationParentParams, optional
+    ///     Native parent policy. Mutually exclusive with keyword configuration.
+    /// skip_standardize : bool, optional
+    ///     Skip cleanup before fragment selection. Final cleanup still runs.
+    ///
+    /// Returns
+    /// -------
+    /// Molecule
+    ///     The selected fragment after uncharging and final cleanup.
+    ///
+    /// Raises
+    /// ------
+    /// TypeError
+    ///     If `params` and `skip_standardize` are both supplied.
+    /// MoleculeStandardizationError
+    ///     If parent standardization fails.
+    #[pyo3(signature = (params=Argument::Missing, *, skip_standardize=Argument::Missing))]
+    fn with_charge_parent(
+        &self,
+        py: Python<'_>,
+        params: Argument<Option<PyRef<'_, StandardizationParentParams>>>,
+        skip_standardize: Argument<Option<bool>>,
+    ) -> PyResult<Self> {
+        let keyword_form = skip_standardize.is_supplied();
+        configuration_arguments!(params; skip_standardize);
+        if keyword_form {
+            self._with_charge_parent_keywords(py, skip_standardize)
+        } else {
+            self._with_charge_parent_params(py, params.as_deref())
+        }
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.with_charge_parent"}"#]
+    #[pyo3(signature = (params=None))]
+    fn _with_charge_parent_params(
+        &self,
+        py: Python<'_>,
+        params: Option<&StandardizationParentParams>,
+    ) -> PyResult<Self> {
+        let params = params.map(|value| value.to_rust(py)).transpose()?;
+        py.detach(|| match params.as_ref() {
+            Some(params) => self.inner.with_charge_parent_with_params(params),
+            None => self.inner.with_charge_parent(),
+        })
+        .map(|inner| Self { inner })
+        .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.with_charge_parent"}"#]
+    #[pyo3(signature = (*, skip_standardize=None))]
+    fn _with_charge_parent_keywords(
+        &self,
+        py: Python<'_>,
+        skip_standardize: Option<bool>,
+    ) -> PyResult<Self> {
+        let params = parent_keywords(skip_standardize);
+        py.detach(|| self.inner.with_charge_parent_with_params(&params))
+            .map(|inner| Self { inner })
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Retain the default charge parent, optionally skipping preliminary cleanup.
+    ///
+    /// Pass either a `StandardizationParentParams` record or keyword configuration.
+    /// Final cleanup always runs after uncharging.
+    ///
+    /// Parameters
+    /// ----------
+    /// params : StandardizationParentParams, optional
+    ///     Native parent policy. Mutually exclusive with keyword configuration.
+    /// skip_standardize : bool, optional
+    ///     Skip cleanup before fragment selection.
+    ///
+    /// Raises
+    /// ------
+    /// TypeError
+    ///     If `params` and `skip_standardize` are both supplied.
+    /// MoleculeStandardizationError
+    ///     If parent standardization fails.
+    #[pyo3(signature = (params=Argument::Missing, *, skip_standardize=Argument::Missing))]
+    fn charge_parent_(
+        &mut self,
+        py: Python<'_>,
+        params: Argument<Option<PyRef<'_, StandardizationParentParams>>>,
+        skip_standardize: Argument<Option<bool>>,
+    ) -> PyResult<()> {
+        let keyword_form = skip_standardize.is_supplied();
+        configuration_arguments!(params; skip_standardize);
+        if keyword_form {
+            self._charge_parent_keywords(py, skip_standardize)
+        } else {
+            self._charge_parent_params(py, params.as_deref())
+        }
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.charge_parent_"}"#]
+    #[pyo3(signature = (params=None))]
+    fn _charge_parent_params(
+        &mut self,
+        py: Python<'_>,
+        params: Option<&StandardizationParentParams>,
+    ) -> PyResult<()> {
+        let params = params.map(|value| value.to_rust(py)).transpose()?;
+        py.detach(|| match params.as_ref() {
+            Some(params) => self.inner.charge_parent_with_params_(params),
+            None => self.inner.charge_parent_(),
+        })
+        .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    #[doc = r#"{"role":"overload","target":"Molecule.charge_parent_"}"#]
+    #[pyo3(signature = (*, skip_standardize=None))]
+    fn _charge_parent_keywords(
+        &mut self,
+        py: Python<'_>,
+        skip_standardize: Option<bool>,
+    ) -> PyResult<()> {
+        let params = parent_keywords(skip_standardize);
+        py.detach(|| self.inner.charge_parent_with_params_(&params))
+            .map_err(MoleculeStandardizationError::from_rust)
     }
 }
 

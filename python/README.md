@@ -27,6 +27,26 @@ array = mol.fingerprint_morgan().to_numpy()
 Non-mutating operations return new values. In-place molecule operations end
 in `_`; `mol.copy()` shares storage until a modification requires a copy.
 
+## Functional-group normalization
+
+Use whole-molecule normalization when atom indices matter. Fragment-by-fragment
+normalization selects reaction products for each component and recombines them.
+Both methods normalize this sulfoxide, but the oxygen has a different index and
+loses its atom map in the fragment product:
+
+```python
+import cosmolkit as ck
+
+mapped = ck.mol_from_smiles("C[S:3](C)=[O:4]")
+whole = mapped.with_normalized_functional_groups()
+by_fragment = mapped.with_functional_groups_normalized_by_fragment()
+
+oxygen = whole.atom(3)
+assert (oxygen.atomic_number, oxygen.formal_charge, oxygen.atom_map) == (8, -1, 4)
+oxygen = by_fragment.atom(2)
+assert (oxygen.atomic_number, oxygen.formal_charge, oxygen.atom_map) == (8, -1, None)
+```
+
 ## Typed atom properties
 
 ```python

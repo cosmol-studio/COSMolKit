@@ -221,9 +221,9 @@ enum_error!(ReactionRunError,ReactionRunErrorKind,ck::ReactionRunError,{Product=
 #[wasm_bindgen(getter,js_name=level)]pub fn level(&self)->Option<u32>{match self.inner.as_ref(){ck::ReactionRunError::CombinationLevel{level,..}=>Some(*level),_=>None}}
 #[wasm_bindgen(getter,js_name=initialization)]pub fn initialization(&self)->Option<ReactionExecutionCause>{match self.inner.as_ref(){ck::ReactionRunError::Initialization(_)=>Some(crate::reaction_validation_errors::ReactionInitializationError::from_owner(self.inner.child(|e|match e{ck::ReactionRunError::Initialization(v)=>v,_=>unreachable!("immutable native payload")})).unchecked_into()),_=>None}}
 },source=ReactionExecutionCause,cause=reaction_run_error_cause);
-#[cfg(feature = "cap-reaction")]
+#[cfg(any(feature = "cap-reaction", feature = "cap-standardization"))]
 pub(crate) use apply::ReactionApplyError;
-#[cfg(feature = "cap-reaction")]
+#[cfg(any(feature = "cap-reaction", feature = "cap-standardization"))]
 mod apply {
     use super::*;
     fn reaction_apply_error_cause(

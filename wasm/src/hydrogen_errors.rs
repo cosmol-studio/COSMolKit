@@ -1,7 +1,7 @@
 //! Hydrogen errors retain contextual fields and source-free error payloads.
 use crate::{
     enums::SdfPropertyListTarget,
-    errors::{enum_error, exception},
+    errors::{child, enum_error, exception},
     model_errors::{
         AtomPropertyError, BondValueError, CoordinateValidationError, MappingValidationError,
         MoleculePropertyError, TopologyValidationError,
@@ -10,6 +10,7 @@ use crate::{
     query_errors::QueryStateError,
     sanitize_errors::SanitizeError,
     stereo_order_errors::StereoOrderError,
+    storage::ReadonlyValue,
     topology_errors::TopologyEditError,
     valence_errors::ValenceError,
 };
@@ -18,7 +19,7 @@ use wasm_bindgen::{JsCast, prelude::*};
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(
-        typescript_type = "StereoOrderError | AtomPropertyError | BondValueError | MoleculePropertyError"
+        typescript_type = "StereoOrderError | AtomPropertyError | BondValueError | MoleculePropertyError | ValenceError | SanitizeError"
     )]
     #[derive(Clone)]
     pub type HydrogenCause;
@@ -51,6 +52,12 @@ pub(crate) fn cause(value: &ck::HydrogenError) -> Option<HydrogenCause> {
         ck::HydrogenError::InvalidProperty(value) => {
             Some(MoleculePropertyError::from_rust(value.clone()).unchecked_into())
         }
+        ck::HydrogenError::Valence(value) => {
+            Some(ValenceError::from_rust(value.clone()).unchecked_into())
+        }
+        ck::HydrogenError::Sanitize(value) => {
+            Some(SanitizeError::from_rust(value.clone()).unchecked_into())
+        }
         ck::HydrogenError::InvalidTopology(_)
         | ck::HydrogenError::InvalidCoordinates(_)
         | ck::HydrogenError::TopologyEdit(_)
@@ -65,9 +72,18 @@ pub(crate) fn cause(value: &ck::HydrogenError) -> Option<HydrogenCause> {
         | ck::HydrogenError::ValenceAssignmentLength { .. }
         | ck::HydrogenError::ExplicitHydrogenOverflow { .. }
         | ck::HydrogenError::InvalidStereoTransition { .. }
-        | ck::HydrogenError::CoordinatePlacement { .. }
-        | ck::HydrogenError::Valence(_)
-        | ck::HydrogenError::Sanitize(_) => None,
+        | ck::HydrogenError::CoordinatePlacement { .. } => None,
+    }
+}
+pub(crate) fn cause_owner(owner: &ReadonlyValue<ck::HydrogenError>) -> Option<HydrogenCause> {
+    match owner.as_ref() {
+        ck::HydrogenError::Valence(_) => {
+            Some(child!(owner, ck::HydrogenError::Valence, ValenceError))
+        }
+        ck::HydrogenError::Sanitize(_) => {
+            Some(child!(owner, ck::HydrogenError::Sanitize, SanitizeError))
+        }
+        value => cause(value),
     }
 }
 enum_error!(HydrogenError, HydrogenErrorKind, ck::HydrogenError, {
@@ -109,4 +125,4 @@ enum_error!(HydrogenError, HydrogenErrorKind, ck::HydrogenError, {
     #[wasm_bindgen(getter, js_name = queryState)] pub fn query_state(&self) -> Option<HydrogenQuery> { match self.inner.as_ref() { ck::HydrogenError::InvalidQueryState(value) => Some(QueryStateError::from_rust(value.clone()).unchecked_into()), _ => None } }
     #[wasm_bindgen(getter)] pub fn valence(&self) -> Option<HydrogenValence> { match self.inner.as_ref() { ck::HydrogenError::Valence(value) => Some(ValenceError::from_rust(value.clone()).unchecked_into()), _ => None } }
     #[wasm_bindgen(getter)] pub fn sanitize(&self) -> Option<HydrogenSanitize> { match self.inner.as_ref() { ck::HydrogenError::Sanitize(value) => Some(SanitizeError::from_rust(value.clone()).unchecked_into()), _ => None } }
-}, source = HydrogenCause, cause = cause);
+}, source = HydrogenCause, cause = cause_owner);

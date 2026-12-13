@@ -1,11 +1,19 @@
 //! Bindings for MolStandardize fragment and charge policies.
-use crate::standardization_errors::{FragmentPolicyError, FragmentStandardizationError};
+use crate::standardization_errors::{
+    FragmentPolicyError, FragmentStandardizationError, MoleculeStandardizationError,
+};
 use crate::{Molecule, input, operation_errors::OperationError};
 use cosmolkit as ck;
 use serde::Deserialize;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
 
+ck::__ck_configuration_StandardizationParentParams!(
+    crate::project_parameters,
+    ck::StandardizationParentParams,
+    {},
+    { StandardizationParentParams }
+);
 ck::__ck_configuration_LargestFragmentChooser!(
     crate::project_parameters,
     ck::LargestFragmentChooser,
@@ -157,6 +165,120 @@ impl FragmentRemover {
 
 #[wasm_bindgen]
 impl Molecule {
+    /// Return a copy after default metal disconnection and charge adjustment.
+    #[wasm_bindgen(js_name = withDisconnectedMetals)]
+    pub fn with_disconnected_metals(&self) -> Result<Molecule, JsValue> {
+        self.0
+            .with_disconnected_metals()
+            .map(Molecule)
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Disconnect default metal–ligand bonds in place.
+    #[wasm_bindgen(js_name = disconnectMetals_)]
+    pub fn disconnect_metals_(&mut self) -> Result<(), JsValue> {
+        self.0
+            .disconnect_metals_()
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Return a copy after whole-molecule functional-group normalization.
+    #[wasm_bindgen(js_name = withNormalizedFunctionalGroups)]
+    pub fn with_normalized_functional_groups(&self) -> Result<Molecule, JsValue> {
+        self.0
+            .with_normalized_functional_groups()
+            .map(Molecule)
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Normalize functional groups in place without splitting fragments.
+    #[wasm_bindgen(js_name = normalizeFunctionalGroups_)]
+    pub fn normalize_functional_groups_(&mut self) -> Result<(), JsValue> {
+        self.0
+            .normalize_functional_groups_()
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Return a copy after standalone fragment-by-fragment normalization.
+    #[wasm_bindgen(js_name = withFunctionalGroupsNormalizedByFragment)]
+    pub fn with_functional_groups_normalized_by_fragment(&self) -> Result<Molecule, JsValue> {
+        self.0
+            .with_functional_groups_normalized_by_fragment()
+            .map(Molecule)
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Return a copy after the cleanup pipeline.
+    #[wasm_bindgen(js_name = withCleanedStructure)]
+    pub fn with_cleaned_structure(&self) -> Result<Molecule, JsValue> {
+        self.0
+            .with_cleaned_structure()
+            .map(Molecule)
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Run the cleanup pipeline in place.
+    #[wasm_bindgen(js_name = cleanStructure_)]
+    pub fn clean_structure_(&mut self) -> Result<(), JsValue> {
+        self.0
+            .clean_structure_()
+            .map_err(MoleculeStandardizationError::from_rust)
+    }
+
+    /// Select the representative fragment, optionally skipping preliminary cleanup.
+    #[wasm_bindgen(js_name = withFragmentParent)]
+    pub fn with_fragment_parent(
+        &self,
+        params: Option<StandardizationParentParamsInput>,
+    ) -> Result<Molecule, JsValue> {
+        StandardizationParentParams::with_input(params.as_ref(), |params| {
+            self.0
+                .with_fragment_parent_with_params(params)
+                .map(Molecule)
+                .map_err(MoleculeStandardizationError::from_rust)
+        })
+    }
+
+    /// Select the representative fragment in place.
+    #[wasm_bindgen(js_name = fragmentParent_)]
+    pub fn fragment_parent_(
+        &mut self,
+        params: Option<StandardizationParentParamsInput>,
+    ) -> Result<(), JsValue> {
+        StandardizationParentParams::with_input(params.as_ref(), |params| {
+            self.0
+                .fragment_parent_with_params_(params)
+                .map_err(MoleculeStandardizationError::from_rust)
+        })
+    }
+
+    /// Uncharge the fragment parent and run final cleanup, even when preliminary cleanup is skipped.
+    #[wasm_bindgen(js_name = withChargeParent)]
+    pub fn with_charge_parent(
+        &self,
+        params: Option<StandardizationParentParamsInput>,
+    ) -> Result<Molecule, JsValue> {
+        StandardizationParentParams::with_input(params.as_ref(), |params| {
+            self.0
+                .with_charge_parent_with_params(params)
+                .map(Molecule)
+                .map_err(MoleculeStandardizationError::from_rust)
+        })
+    }
+
+    /// Replace this molecule with its charge parent.
+    #[wasm_bindgen(js_name = chargeParent_)]
+    pub fn charge_parent_(
+        &mut self,
+        params: Option<StandardizationParentParamsInput>,
+    ) -> Result<(), JsValue> {
+        StandardizationParentParams::with_input(params.as_ref(), |params| {
+            self.0
+                .charge_parent_with_params_(params)
+                .map_err(MoleculeStandardizationError::from_rust)
+        })
+    }
+
     /// Select the representative component and sanitize the returned molecule.
     #[wasm_bindgen(js_name = withLargestFragmentChosen)]
     pub fn with_largest_fragment_chosen(
