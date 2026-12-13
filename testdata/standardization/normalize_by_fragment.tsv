@@ -1,0 +1,26 @@
+# RDKit 2026.09.3, reference source 2b54009e0b381fa12447402412dd0701d16f8138, built-in MolStandardize normalization catalog order.
+# MolFromSmiles(sanitize=False), UpdatePropertyCache(False), GetSymmSSSR, then standalone Normalize. Canonical SMILES is from MolToSmiles on the returned molecule.
+# Atoms: atomic number:formal charge:explicit H:aromatic. Bonds: begin:end:type:aromatic. Reaction properties are in product atom order; _ means absent.
+ordinal	input	canonical_smiles	atoms	bonds	react_atom_idx	old_mapno
+1	CN(=O)=O	C[N+](=O)[O-]	7:1:0:0,8:-1:0:0,8:0:0:0,6:0:0:0	0:1:SINGLE:0,0:2:DOUBLE:0,3:0:SINGLE:0	1,3,2,0	1,2,3,_
+2	C[S+2]([O-])([O-])O	CS(=O)(=O)O	16:0:0:0,8:0:0:0,8:0:0:0,6:0:0:0,8:0:0:0	0:1:DOUBLE:0,0:2:DOUBLE:0,3:0:SINGLE:0,0:4:SINGLE:0	1,3,2,0,4	1,2,3,_,_
+3	O=n1ccccc1	[O-][n+]1ccccc1	7:1:0:1,8:-1:0:0,6:0:0:1,6:0:0:1,6:0:0:1,6:0:0:1,6:0:0:1	0:1:SINGLE:0,0:2:AROMATIC:1,3:0:AROMATIC:1,2:4:AROMATIC:1,5:3:AROMATIC:1,4:6:AROMATIC:1,6:5:AROMATIC:1	1,0,2,6,3,5,4	1,2,_,_,_,_,_
+4	CN=N#N	CN=[N+]=[N-]	6:0:0:0,7:0:0:0,7:1:0:0,7:-1:0:0	0:1:SINGLE:0,1:2:DOUBLE:0,2:3:DOUBLE:0	0,1,2,3	1,2,3,4
+5	C=N#N	C=[N+]=[N-]	6:0:0:0,7:1:0:0,7:-1:0:0	0:1:DOUBLE:0,1:2:DOUBLE:0	0,1,2	1,2,3
+6	CS(C)=O	C[S+](C)[O-]	6:0:0:0,16:1:0:0,8:-1:0:0,6:0:0:0	0:1:SINGLE:0,1:2:SINGLE:0,1:3:SINGLE:0	2,1,3,0	1,2,3,4
+7	[O-][P+]([O-])(O)O	O=P([O-])(O)O	8:0:0:0,15:0:0:0,8:-1:0:0,8:0:0:0,8:0:0:0	0:1:DOUBLE:0,1:2:SINGLE:0,1:3:SINGLE:0,1:4:SINGLE:0	2,1,0,3,4	1,2,3,_,_
+8	C[C+](N(C)C)N	CC(=[NH2+])N(C)C	6:0:0:0,7:0:0:0,7:1:0:0,6:0:0:0,6:0:0:0,6:0:0:0	0:1:SINGLE:0,0:2:DOUBLE:0,3:0:SINGLE:0,1:4:SINGLE:0,1:5:SINGLE:0	1,2,5,0,3,4	1,2,3,_,_,_
+9	C[P+](C)(N(C)C)N	CN(C)P(C)(C)=[NH2+]	15:0:0:0,7:0:0:0,7:1:0:0,6:0:0:0,6:0:0:0,6:0:0:0,6:0:0:0	0:1:SINGLE:0,0:2:DOUBLE:0,3:0:SINGLE:0,0:4:SINGLE:0,1:5:SINGLE:0,1:6:SINGLE:0	1,3,6,0,2,4,5	1,2,3,_,_,_,_
+10	C[NH][NH]C[N+]#N	CN=[NH+]CN=N	6:0:0:0,7:0:0:0,7:1:1:0,6:0:0:0,7:0:0:0,7:0:1:0	0:1:SINGLE:0,1:2:DOUBLE:0,2:3:SINGLE:0,3:4:SINGLE:0,4:5:DOUBLE:0	0,1,2,3,4,5	1,2,3,4,5,6
+11	CC([O-])=[N+](C)C	CC(=O)N(C)C	8:0:0:0,6:0:0:0,7:0:0:0,6:0:0:0,6:0:0:0,6:0:0:0	0:1:DOUBLE:0,1:2:SINGLE:0,3:1:SINGLE:0,2:4:SINGLE:0,2:5:SINGLE:0	2,1,3,0,4,5	1,2,3,_,_,_
+12	[n-]1c(=[N+](C)C)cccc1	CN(C)c1ccccn1	7:0:0:1,6:0:0:1,7:0:0:0,6:0:0:1,6:0:0:1,6:0:0:1,6:0:0:1,6:0:0:0,6:0:0:0	0:1:AROMATIC:1,1:2:SINGLE:0,3:0:AROMATIC:1,4:3:AROMATIC:1,5:4:AROMATIC:1,6:5:AROMATIC:1,1:6:AROMATIC:1,2:7:SINGLE:0,2:8:SINGLE:0	0,1,2,8,7,6,5,3,4	1,2,3,_,_,_,_,_,_
+13	C[n+]1ccccc1[O-]	Cn1ccccc1=O	8:0:0:0,6:0:0:1,7:0:0:1,6:0:0:1,6:0:0:1,6:0:0:1,6:0:0:1,6:0:0:0	0:1:DOUBLE:0,1:2:AROMATIC:1,3:1:AROMATIC:1,4:3:AROMATIC:1,5:4:AROMATIC:1,6:5:AROMATIC:1,2:6:AROMATIC:1,7:2:SINGLE:0	7,6,1,5,4,3,2,0	1,2,3,_,_,_,_,_
+14	C[N+](C)=CC=C[O-]	CN(C)C=CC=O	8:0:0:0,6:0:0:0,6:0:0:0,6:0:0:0,7:0:0:0,6:0:0:0,6:0:0:0	0:1:DOUBLE:0,1:2:SINGLE:0,2:3:DOUBLE:0,3:4:SINGLE:0,5:4:SINGLE:0,4:6:SINGLE:0	6,5,4,3,1,0,2	1,2,3,4,5,_,_
+15	[n-]1ccc(=[N+](C)C)cc1	CN(C)c1ccncc1	7:0:0:1,6:0:0:1,6:0:0:1,6:0:0:1,7:0:0:0,6:0:0:1,6:0:0:1,6:0:0:0,6:0:0:0	0:1:AROMATIC:1,1:2:AROMATIC:1,2:3:AROMATIC:1,3:4:SINGLE:0,0:5:AROMATIC:1,5:6:AROMATIC:1,6:3:AROMATIC:1,4:7:SINGLE:0,4:8:SINGLE:0	0,8,7,3,4,1,2,5,6	1,2,3,4,5,_,_,_,_
+16	C[n+]1ccc([O-])cc1	Cn1ccc(=O)cc1	8:0:0:0,6:0:0:1,6:0:0:1,6:0:0:1,7:0:0:1,6:0:0:1,6:0:0:1,6:0:0:0	0:1:DOUBLE:0,1:2:AROMATIC:1,2:3:AROMATIC:1,3:4:AROMATIC:1,5:1:AROMATIC:1,6:5:AROMATIC:1,4:6:AROMATIC:1,7:4:SINGLE:0	5,4,6,7,1,3,2,0	1,2,3,4,5,_,_,_
+17	C[N+](C)=CN	CN(C)C=[NH2+]	7:1:0:0,6:0:0:0,7:0:0:0,6:0:0:0,6:0:0:0	0:1:DOUBLE:0,1:2:SINGLE:0,3:2:SINGLE:0,2:4:SINGLE:0	4,3,1,0,2	1,2,3,_,_
+18	C[N+](C)=c1cccc[nH]1	CN(C)c1cccc[nH+]1	7:1:1:1,6:0:0:1,7:0:0:0,6:0:0:1,6:0:0:1,6:0:0:1,6:0:0:1,6:0:0:0,6:0:0:0	0:1:AROMATIC:1,1:2:SINGLE:0,3:0:AROMATIC:1,4:3:AROMATIC:1,5:4:AROMATIC:1,6:5:AROMATIC:1,1:6:AROMATIC:1,7:2:SINGLE:0,2:8:SINGLE:0	8,3,1,7,6,5,4,0,2	1,2,3,_,_,_,_,_,_
+19	C[N+](C)=CC=CN	CN(C)C=CC=[NH2+]	7:1:0:0,6:0:0:0,6:0:0:0,6:0:0:0,7:0:0:0,6:0:0:0,6:0:0:0	0:1:DOUBLE:0,1:2:SINGLE:0,2:3:DOUBLE:0,3:4:SINGLE:0,5:4:SINGLE:0,4:6:SINGLE:0	6,5,4,3,1,0,2	1,2,3,4,5,_,_
+20	C[N+](C)=c1cc[nH]cc1	CN(C)c1cc[nH+]cc1	7:1:1:1,6:0:0:1,6:0:0:1,6:0:0:1,7:0:0:0,6:0:0:1,6:0:0:1,6:0:0:0,6:0:0:0	0:1:AROMATIC:1,1:2:AROMATIC:1,2:3:AROMATIC:1,3:4:SINGLE:0,5:0:AROMATIC:1,6:5:AROMATIC:1,3:6:AROMATIC:1,7:4:SINGLE:0,4:8:SINGLE:0	6,7,8,3,1,5,4,0,2	1,2,3,4,5,_,_,_,_
+21	O=[Cl-](=O)(=O)=O	O=Cl(=O)(=O)[O-]	17:0:0:0,8:-1:0:0,8:0:0:0,8:0:0:0,8:0:0:0	0:1:SINGLE:0,2:0:DOUBLE:0,0:3:DOUBLE:0,0:4:DOUBLE:0	1,4,0,2,3	1,2,_,_,_
+22	C[C+]=[N-]	CC#N	7:0:0:0,6:0:0:0,6:0:0:0	0:1:TRIPLE:0,2:1:SINGLE:0	2,1,0	1,2,_

@@ -15,8 +15,10 @@ pub use chooser::__configuration_LargestFragmentChooser;
 pub use chooser::LargestFragmentChooser;
 pub use metal::{MetalDisconnectionError, MetalDisconnectionOutcome, disconnect_metals};
 pub use normalizer::{
+    FragmentNormalizationError, FragmentPreparationError, FragmentRecombinationError,
     FunctionalGroupEdit, FunctionalGroupNormalizationError, NormalizationCatalogError,
-    normalize_functional_groups, prepare_normalization_rings,
+    NormalizationFragment, normalize_by_fragment, normalize_fragments, normalize_functional_groups,
+    prepare_normalization_rings,
 };
 pub use reionizer::reionize;
 pub use remover::FragmentRemover;

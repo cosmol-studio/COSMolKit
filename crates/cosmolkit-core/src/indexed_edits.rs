@@ -7,8 +7,10 @@ use std::{
 use crate::{property_value_to_string, property_value_to_uint};
 use cosmolkit_model::{
     Atom, AtomId, AtomMapping, AtomSpec, Bond, BondId, BondMapping, BondSpec, Conformer2D,
-    Conformer3D, CoordinateBlock, MoleculeProperties, PropertyValue, SubstanceGroupId,
-    TopologyBlock, TopologyEditError, TopologyMapping, TopologyValidationError,
+    Conformer3D, CoordinateBlock, CoordinateDimension,
+    CoordinateSourceConformer as SourceConformer, CoordinateValidationError, MoleculeProperties,
+    PropertyValue, SubstanceGroupId, TopologyBlock, TopologyEditError, TopologyMapping,
+    TopologyValidationError,
 };
 
 pub type IndexedEdit = (
@@ -481,6 +483,323 @@ enum AppendedCoordinates<'a> {
         two_d: Vec<&'a Conformer2D>,
         three_d: Vec<&'a Conformer3D>,
     },
+    Prepared(CoordinateBlock),
+}
+
+fn conformer_id(conformer: SourceConformer<'_>) -> usize {
+    match conformer {
+        SourceConformer::TwoD(c) => c.id(),
+        SourceConformer::ThreeD(c) => c.id(),
+    }
+}
+
+fn source_conformers(
+    coordinates: &CoordinateBlock,
+    atom_count: usize,
+) -> Result<Vec<SourceConformer<'_>>, TopologyEditError> {
+    let mut xy = coordinates.conformers_2d.iter();
+    let mut xyz = coordinates.conformers_3d.iter();
+    let ordered: Vec<_> = if let Some(order) = &coordinates.source_conformer_order {
+        let invalid_order = || {
+            let two_d = order
+                .iter()
+                .filter(|&&d| d == CoordinateDimension::TwoD)
+                .count();
+            CoordinateValidationError::SourceConformerOrder {
+                two_d,
+                three_d: order.len() - two_d,
+                expected_two_d: coordinates.conformers_2d.len(),
+                expected_three_d: coordinates.conformers_3d.len(),
+            }
+        };
+        if order.len() != xy.len() + xyz.len() {
+            return Err(invalid_order().into());
+        }
+        order
+            .iter()
+            .map(|dimension| {
+                match dimension {
+                    CoordinateDimension::TwoD => xy.next().map(SourceConformer::TwoD),
+                    CoordinateDimension::ThreeD => xyz.next().map(SourceConformer::ThreeD),
+                }
+                .ok_or_else(invalid_order)
+            })
+            .collect::<Result<_, _>>()?
+    } else if xy.len() == 0 {
+        xyz.map(SourceConformer::ThreeD).collect()
+    } else if xyz.len() == 0 {
+        xy.map(SourceConformer::TwoD).collect()
+    } else {
+        return Err(CoordinateValidationError::MissingSourceConformerOrder.into());
+    };
+
+    for conformer in &ordered {
+        let (dimension, id, rows) = match conformer {
+            SourceConformer::TwoD(c) => ("2D", c.id(), c.coordinates().len()),
+            SourceConformer::ThreeD(c) => ("3D", c.id(), c.coordinates().len()),
+        };
+        if rows != atom_count {
+            return Err(CoordinateValidationError::RowCount {
+                dimension,
+                conformer: id,
+                rows,
+                atom_count,
+            }
+            .into());
+        }
+    }
+    Ok(ordered)
+}
+
+#[derive(Clone, Copy)]
+enum AppendedPositions<'a> {
+    Zero,
+    ByInsertionOrder(SourceConformer<'a>),
+    ById(SourceConformer<'a>),
+}
+
+impl AppendedPositions<'_> {
+    fn point(self, row: usize) -> [f64; 3] {
+        let point = match self {
+            Self::Zero => return [0.0; 3],
+            Self::ByInsertionOrder(source) | Self::ById(source) => match source {
+                SourceConformer::TwoD(c) => {
+                    let [x, y] = c.coordinates()[row];
+                    [x, y, 0.0]
+                }
+                SourceConformer::ThreeD(c) => c.coordinates()[row],
+            },
+        };
+        // combineMols adds its zero offset only on a successful ID lookup.
+        // This changes -0.0 to +0.0; paired insertMol rows keep the original bits.
+        if matches!(self, Self::ById(_)) {
+            point.map(|component| component + 0.0)
+        } else {
+            point
+        }
+    }
+
+    fn needs_z(self) -> bool {
+        match self {
+            Self::ByInsertionOrder(SourceConformer::ThreeD(c)) => {
+                c.coordinates().iter().any(|p| p[2].to_bits() != 0)
+            }
+            Self::ById(SourceConformer::ThreeD(c)) => c.coordinates().iter().any(|p| p[2] != 0.0),
+            _ => false,
+        }
+    }
+}
+
+fn prefixed_2d(conformer: &Conformer2D, atom_count: usize) -> Conformer2D {
+    let mut coordinates = vec![[0.0; 2]; atom_count];
+    coordinates.extend_from_slice(conformer.coordinates());
+    Conformer2D::new(conformer.id(), coordinates)
+}
+
+fn prefixed_3d(conformer: &Conformer3D, atom_count: usize) -> Conformer3D {
+    let mut coordinates = vec![[0.0; 3]; atom_count];
+    coordinates.extend_from_slice(conformer.coordinates());
+    Conformer3D::new(conformer.id(), coordinates, conformer.is_3d())
+}
+
+fn append_to_2d(
+    conformer: &Conformer2D,
+    source: AppendedPositions<'_>,
+    right_atom_count: usize,
+) -> Conformer2D {
+    let mut coordinates = Vec::with_capacity(conformer.coordinates().len() + right_atom_count);
+    coordinates.extend_from_slice(conformer.coordinates());
+    coordinates.extend((0..right_atom_count).map(|atom| {
+        let [x, y, _] = source.point(atom);
+        [x, y]
+    }));
+    let mut result = Conformer2D::new(conformer.id(), coordinates);
+    for (key, value) in conformer.props() {
+        result = result.with_prop(key.clone(), value.clone());
+    }
+    result
+}
+
+fn append_to_3d(
+    conformer: &Conformer3D,
+    source: AppendedPositions<'_>,
+    right_atom_count: usize,
+) -> Conformer3D {
+    let mut coordinates = Vec::with_capacity(conformer.coordinates().len() + right_atom_count);
+    coordinates.extend_from_slice(conformer.coordinates());
+    coordinates.extend((0..right_atom_count).map(|atom| source.point(atom)));
+    let mut result = Conformer3D::new(conformer.id(), coordinates, conformer.is_3d());
+    for (key, value) in conformer.props() {
+        result = result.with_prop(key.clone(), value.clone());
+    }
+    result
+}
+
+fn promote_2d_with_source_z(
+    conformer: &Conformer2D,
+    source: AppendedPositions<'_>,
+    right_atom_count: usize,
+) -> Conformer3D {
+    let mut coordinates = Vec::with_capacity(conformer.coordinates().len() + right_atom_count);
+    coordinates.extend(
+        conformer
+            .coordinates()
+            .iter()
+            .map(|point| [point[0], point[1], 0.0]),
+    );
+    coordinates.extend((0..right_atom_count).map(|atom| source.point(atom)));
+    let mut result = Conformer3D::new(conformer.id(), coordinates, false);
+    for (key, value) in conformer.props() {
+        result = result.with_prop(key.clone(), value.clone());
+    }
+    result
+}
+
+fn source_combine_coordinates(
+    left: &CoordinateBlock,
+    right: &CoordinateBlock,
+    left_atom_count: usize,
+    right_atom_count: usize,
+) -> Result<CoordinateBlock, IndexedGraphError> {
+    // BEGIN RDKIT CPP FUNCTION RWMol::insertMol conformer insertion
+    // RDKit✔️❌:   // add atom to any conformers as well, if we have any
+    // RDKit✔️❌:   if (other.getNumConformers() && !getNumConformers()) {
+    // RDKit✔️❌:     for (const auto &oconf : other.d_confs) {
+    // RDKit✔️❌:       auto *nconf = new Conformer(getNumAtoms());
+    // RDKit✔️❌:       nconf->set3D(oconf->is3D());
+    // RDKit✔️❌:       nconf->setId(oconf->getId());
+    // RDKit✔️❌:       for (unsigned int i = 0; i < oconf->getNumAtoms(); ++i) {
+    // RDKit✔️❌:         nconf->setAtomPos(i + origNumAtoms, oconf->getAtomPos(i));
+    // RDKit✔️❌:       }
+    // RDKit✔️❌:       const bool assignId = false;
+    // RDKit✔️❌:       addConformer(nconf, assignId);
+    // RDKit✔️❌:     }
+    // RDKit✔️❌:   } else if (getNumConformers()) {
+    // RDKit✔️❌:     if (other.getNumConformers() == getNumConformers()) {
+    // RDKit✔️❌:       ConformerIterator cfi;
+    // RDKit✔️❌:       ConstConformerIterator ocfi;
+    // RDKit✔️❌:       for (cfi = beginConformers(), ocfi = other.beginConformers();
+    // RDKit✔️❌:            cfi != endConformers(); ++cfi, ++ocfi) {
+    // RDKit✔️❌:         for (unsigned int i = 0; i < (*ocfi)->getNumAtoms(); ++i) {
+    // RDKit✔️❌:           (*cfi)->setAtomPos(i + origNumAtoms, (*ocfi)->getAtomPos(i));
+    // RDKit✔️❌:         }
+    // RDKit✔️❌:       }
+    // RDKit✔️❌:     }
+    // RDKit✔️❌:   }
+    // END RDKIT CPP FUNCTION RWMol::insertMol conformer insertion
+    // BEGIN RDKIT CPP FUNCTION ChemTransforms::combineMols conformer overwrite
+    // RDKit✔️❌:   // copy over coordinates
+    // RDKit✔️❌:   if (mol1.getNumConformers() && mol2.getNumConformers()) {
+    // RDKit❌❌:     if (mol1.getNumConformers() != mol2.getNumConformers()) {
+    // RDKit❌❌:       BOOST_LOG(rdWarningLog)
+    // RDKit❌❌:           << "combineMols: molecules have unequal numbers of conformers"
+    // RDKit❌❌:           << std::endl;
+    // RDKit❌❌:     }
+    // RDKit✔️❌:     for (auto conf1It = res->beginConformers(); conf1It != res->endConformers();
+    // RDKit✔️❌:          ++conf1It) {
+    // RDKit✔️❌:       Conformer *conf1 = (*conf1It).get();
+    // RDKit✔️❌:       try {
+    // RDKit✔️❌:         const Conformer *conf2 = &mol2.getConformer(conf1->getId());
+    // RDKit✔️❌:         for (unsigned int i = 0; i < mol2.getNumAtoms(); ++i) {
+    // RDKit✔️❌:           conf1->setAtomPos(i + nAtoms1, conf2->getAtomPos(i) + offset);
+    // RDKit✔️❌:         }
+    // RDKit✔️❌:       } catch (ConformerException &) {
+    // RDKit❌❌:         BOOST_LOG(rdWarningLog) << "combineMols: conformer id "
+    // RDKit❌❌:                                 << conf1->getId() << " not found in mol2";
+    // RDKit✔️❌:       }
+    // RDKit✔️❌:     }
+    // RDKit✔️❌:   }
+    // END RDKIT CPP FUNCTION ChemTransforms::combineMols conformer overwrite
+
+    // Each detached block becomes a source-ordered reference vector. The extra
+    // O(C) allocation preserves mixed 2D/3D order across the model's split stores.
+    let left_order = source_conformers(left, left_atom_count)?;
+    let right_order = source_conformers(right, right_atom_count)?;
+
+    let result = if left_order.is_empty() {
+        let mut coordinates = CoordinateBlock::default();
+        for conformer in &right_order {
+            match conformer {
+                SourceConformer::TwoD(conformer) => {
+                    coordinates
+                        .conformers_2d
+                        .push(prefixed_2d(conformer, left_atom_count));
+                }
+                SourceConformer::ThreeD(conformer) => {
+                    coordinates
+                        .conformers_3d
+                        .push(prefixed_3d(conformer, left_atom_count));
+                }
+            }
+        }
+        coordinates.source_conformer_order = if right_order.is_empty() {
+            left.source_conformer_order.clone()
+        } else {
+            right.source_conformer_order.clone()
+        };
+        coordinates.source_coordinate_dim = if right_order.is_empty() {
+            left.source_coordinate_dim
+        } else {
+            right.source_coordinate_dim.or(left.source_coordinate_dim)
+        };
+        coordinates
+    } else {
+        let mut coordinates = CoordinateBlock {
+            source_coordinate_dim: left.source_coordinate_dim,
+            ..CoordinateBlock::default()
+        };
+        let paired = (right_order.len() == left_order.len()).then_some(right_order.as_slice());
+        let mut output_order = Vec::with_capacity(left_order.len());
+        for (index, conformer) in left_order.iter().copied().enumerate() {
+            // combineMols overwrites paired insertMol rows by ID. getConformer
+            // searches source order, so duplicate IDs resolve to the first row.
+            let matched = right_order
+                .iter()
+                .copied()
+                .find(|&row| conformer_id(row) == conformer_id(conformer));
+            let source = match (matched, paired) {
+                (Some(row), _) => AppendedPositions::ById(row),
+                (None, Some(rows)) => AppendedPositions::ByInsertionOrder(rows[index]),
+                (None, None) => AppendedPositions::Zero,
+            };
+            match conformer {
+                SourceConformer::TwoD(conformer) => {
+                    if source.needs_z() {
+                        // Keep the native Point3D row and seed is3D flag; select
+                        // the storage dimension from the representable output.
+                        coordinates.conformers_3d.push(promote_2d_with_source_z(
+                            conformer,
+                            source,
+                            right_atom_count,
+                        ));
+                        output_order.push(CoordinateDimension::ThreeD);
+                    } else {
+                        coordinates.conformers_2d.push(append_to_2d(
+                            conformer,
+                            source,
+                            right_atom_count,
+                        ));
+                        output_order.push(CoordinateDimension::TwoD);
+                    }
+                }
+                SourceConformer::ThreeD(conformer) => {
+                    coordinates.conformers_3d.push(append_to_3d(
+                        conformer,
+                        source,
+                        right_atom_count,
+                    ));
+                    output_order.push(CoordinateDimension::ThreeD);
+                }
+            }
+        }
+        let mixed_dimensions =
+            !coordinates.conformers_2d.is_empty() && !coordinates.conformers_3d.is_empty();
+        if left.source_conformer_order.is_some() || mixed_dimensions {
+            coordinates.source_conformer_order = Some(output_order);
+        }
+        coordinates
+    };
+    Ok(result)
 }
 
 pub struct PreparedAppend<'a> {
@@ -497,6 +816,28 @@ pub fn prepare_molecule_append<'a>(
     lc: &CoordinateBlock,
     right: &TopologyBlock,
     rc: &'a CoordinateBlock,
+) -> Result<PreparedAppend<'a>, IndexedGraphError> {
+    prepare_molecule_append_with_coordinates(left, lc, right, rc, false)
+}
+
+/// Prepare a detached graph append using `combineMols`/`insertMol` coordinate semantics.
+/// Unlike the public indexed append contract, source combine copies conformers by order
+/// during insertion and then overwrites appended rows by matching conformer ID.
+pub fn prepare_molecule_append_for_source_combine<'a>(
+    left: &TopologyBlock,
+    lc: &CoordinateBlock,
+    right: &TopologyBlock,
+    rc: &'a CoordinateBlock,
+) -> Result<PreparedAppend<'a>, IndexedGraphError> {
+    prepare_molecule_append_with_coordinates(left, lc, right, rc, true)
+}
+
+fn prepare_molecule_append_with_coordinates<'a>(
+    left: &TopologyBlock,
+    lc: &CoordinateBlock,
+    right: &TopologyBlock,
+    rc: &'a CoordinateBlock,
+    source_combine: bool,
 ) -> Result<PreparedAppend<'a>, IndexedGraphError> {
     // BEGIN RDKIT CPP FUNCTION RWMol::insertMol (Release_2026_09_1)
     // RDKit❗❌: void RWMol::insertMol(const ROMol &other) {
@@ -528,7 +869,9 @@ pub fn prepare_molecule_append<'a>(
     // Prepare only incoming rows and fallible remapping. Runtime supplies the
     // owned-or-borrowed left blocks; applying this plan appends in place.
     let (na, nb) = (left.atoms.len(), left.bonds.len());
-    let coordinates = if na == 0 && lc.conformers_2d.is_empty() && lc.conformers_3d.is_empty() {
+    let coordinates = if source_combine {
+        AppendedCoordinates::Prepared(source_combine_coordinates(lc, rc, na, right.atoms.len())?)
+    } else if na == 0 && lc.conformers_2d.is_empty() && lc.conformers_3d.is_empty() {
         if rc.conformers_2d.is_empty() && rc.conformers_3d.is_empty() && lc == rc {
             AppendedCoordinates::Unchanged
         } else {
@@ -675,6 +1018,7 @@ pub fn append_molecule(
                 a.append_atom_positions(b.coordinates());
             }
         }
+        AppendedCoordinates::Prepared(prepared) => *coordinates = Cow::Owned(prepared),
     }
     if !properties.sdf_property_lists().is_empty() {
         properties.to_mut().remap_topology(

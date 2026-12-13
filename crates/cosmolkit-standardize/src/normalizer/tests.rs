@@ -174,3 +174,16 @@ fn empty_normalization_leaves_properties_and_unprepared_caches_alone() {
     assert!(properties.prop("sentinel").is_some());
     assert!(valence.is_none() && rings.is_none());
 }
+
+pub(super) fn fragment_for_selection(smiles: &str) -> NormalizationFragment {
+    let record = raw(smiles);
+    let mut fragments = fragment_input::extract_fragments(
+        &record.topology,
+        &record.coordinates,
+        &record.properties,
+        None,
+    )
+    .unwrap();
+    assert_eq!(fragments.len(), 1, "{smiles}");
+    NormalizationFragment::prepare(0, fragments.pop().unwrap()).unwrap()
+}

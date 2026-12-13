@@ -2,6 +2,9 @@
 //! Source: MolStandardize/Normalize.cpp and TransformCatalog (BSD-3-Clause).
 
 mod catalog;
+mod fragment_input;
+mod fragment_recombine;
+mod fragment_selection;
 #[cfg(test)]
 mod tests;
 
@@ -19,6 +22,48 @@ use cosmolkit_reaction::{
 };
 
 use catalog::NORMALIZATIONS;
+pub use fragment_input::{FragmentPreparationError, NormalizationFragment};
+pub use fragment_recombine::FragmentRecombinationError;
+pub use fragment_selection::FragmentNormalizationError;
+
+/// Select standalone normalization products in source fragment order. Empty input has no components.
+pub fn normalize_fragments(
+    topology: &TopologyBlock,
+    coordinates: &CoordinateBlock,
+    properties: &MoleculeProperties,
+    rings: Option<&RingInfo>,
+) -> Result<Vec<NormalizationFragment>, FragmentNormalizationError> {
+    let fragments = fragment_input::extract_fragments(topology, coordinates, properties, rings)?;
+    if fragments.is_empty() {
+        return Ok(Vec::new());
+    }
+    let catalog = normalization_transforms()?;
+    // RDKit❗✔️:   for (const auto &frag : frags) {
+    // RDKit✔️✔️:     frag->updatePropertyCache(false);
+    // RDKit✔️✔️:     ROMOL_SPTR nfrag(this->normalizeFragment(*frag, transforms));
+    // RDKit✔️✔️:     nfrags.push_back(nfrag);
+    // RDKit✔️✔️:   }
+    fragments
+        .into_iter()
+        .enumerate()
+        .map(|(index, fragment)| {
+            NormalizationFragment::prepare(index, fragment)?.normalize(catalog)
+        })
+        .collect()
+}
+
+/// Return the assembled standalone product, or no product for a zero-atom input.
+pub fn normalize_by_fragment(
+    topology: &TopologyBlock,
+    coordinates: &CoordinateBlock,
+    properties: &MoleculeProperties,
+    rings: Option<&RingInfo>,
+) -> Result<Option<NormalizationFragment>, FragmentNormalizationError> {
+    let fragments = normalize_fragments(topology, coordinates, properties, rings)?;
+    Ok(fragment_recombine::recombine_normalized_fragments(
+        fragments,
+    )?)
+}
 
 // RDKit✔️✔️:   this->MAX_RESTARTS = 200;
 const MAX_RESTARTS: usize = 200;

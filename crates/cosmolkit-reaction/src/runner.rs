@@ -528,6 +528,15 @@ pub fn run_reactants(
     run_reactants_source(reaction, inputs, params)
 }
 
+/// Enumerate products of a prepared, single-reactant transform using the source defaults.
+#[doc(hidden)]
+pub fn run_transform_products(
+    reaction: &Reaction,
+    input: ReactionInput<'_>,
+) -> Result<Vec<Vec<ReactionProduct>>, ReactionRunError> {
+    run_reactants_source(reaction, &[input], &ReactionRunParams::default())
+}
+
 pub(crate) fn run_reactants_source(
     reaction: &Reaction,
     inputs: &[ReactionInput<'_>],
@@ -2022,21 +2031,20 @@ mod complete_run_reactant_source_tests {
         r.match_params.max_matches = 1;
         r.match_params.uniquify = true;
         let t = topology(1001, &[]);
-        let result = run_reactant_source(
-            &r,
-            input(
-                &t,
-                &CoordinateBlock::default(),
-                &MoleculeProperties::default(),
-            ),
-            0,
-            &ReactionSingleRunParams::default(),
-        )
-        .unwrap();
-        assert_eq!(result.len(), 1000);
-        for (row, set) in result.iter().enumerate() {
-            assert_eq!(set.len(), 1);
-            assert_eq!(set[0].atom_origins[0].unwrap().row.index(), row);
+        let coordinates = CoordinateBlock::default();
+        let properties = MoleculeProperties::default();
+        let input = input(&t, &coordinates, &properties);
+
+        for result in [
+            run_reactant_source(&r, input, 0, &ReactionSingleRunParams::default()),
+            run_transform_products(&r, input),
+        ] {
+            let result = result.unwrap();
+            assert_eq!(result.len(), 1000);
+            for (row, set) in result.iter().enumerate() {
+                assert_eq!(set.len(), 1);
+                assert_eq!(set[0].atom_origins[0].unwrap().row.index(), row);
+            }
         }
         assert_eq!(r.match_params.max_matches, 1);
         assert!(r.match_params.uniquify);
