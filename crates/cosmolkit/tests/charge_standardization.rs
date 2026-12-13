@@ -5,8 +5,8 @@
 ))]
 
 use cosmolkit::{
-    AtomId, ChargePolicyError, CipDescriptor, Conformer2D, CoordinateBlock, Molecule,
-    OperationError, SmilesParseParams, ValenceError,
+    AtomId, ChargePolicyError, CipDescriptor, Conformer2D, Conformer3D, CoordinateBlock, Molecule,
+    MoleculeProperties, OperationError, SmilesParseParams, ValenceError,
 };
 
 fn raw(smiles: &str) -> Molecule {
@@ -27,6 +27,427 @@ fn valence(mol: &Molecule, i: usize) -> (i32, i32) {
         atom.explicit_valence().unwrap(),
         atom.implicit_hydrogens().unwrap(),
     )
+}
+
+#[test]
+fn cleanup_reassigns_legacy_stereo_and_sets_a_computed_completion_flag() {
+    use cosmolkit::PropertyValue;
+
+    for smiles in ["", "CC.O.N", "C[S@](=O)CC"] {
+        let parsed = Molecule::from_smiles(smiles).unwrap();
+        let mut topology = parsed.topology().clone();
+        if smiles.contains("S@") {
+            for atom in &mut topology.atoms {
+                atom.set_prop("_CIPCode", "S").unwrap();
+                atom.set_prop("_ChiralityPossible", 1_i32).unwrap();
+            }
+        }
+        let properties = parsed
+            .properties()
+            .clone()
+            .with_prop("ordinary", "user")
+            .unwrap()
+            .with_computed_prop("scratch", 7_i32)
+            .unwrap()
+            .with_computed_prop("_StereochemDone", 9_i32)
+            .unwrap();
+        let source =
+            Molecule::from_parts(topology, CoordinateBlock::default(), properties).unwrap();
+        let value = source.with_cleaned_structure().unwrap();
+        let mut receiver = source.clone();
+        receiver.clean_structure_().unwrap();
+        assert_eq!(value, receiver);
+        for cleaned in [&value, &receiver] {
+            assert_eq!(cleaned.property("ordinary"), source.property("ordinary"));
+            assert!(cleaned.property("scratch").is_none());
+            assert_eq!(
+                cleaned.property("_StereochemDone"),
+                Some(&PropertyValue::Int(1))
+            );
+            assert!(
+                cleaned
+                    .properties()
+                    .is_prop_computed("_StereochemDone")
+                    .unwrap()
+            );
+            assert_eq!(
+                cleaned
+                    .atoms()
+                    .iter()
+                    .map(|a| a.atomic_number())
+                    .collect::<Vec<_>>(),
+                source
+                    .atoms()
+                    .iter()
+                    .map(|a| a.atomic_number())
+                    .collect::<Vec<_>>()
+            );
+            if smiles.contains("S@") {
+                assert_eq!(
+                    (
+                        cleaned.atoms()[1].formal_charge(),
+                        cleaned.atoms()[2].formal_charge()
+                    ),
+                    (1, -1)
+                );
+                for (index, atom) in cleaned.atoms().iter().enumerate() {
+                    assert_eq!(
+                        atom.cip_descriptor().unwrap(),
+                        (index == 1).then_some(CipDescriptor::R)
+                    );
+                    assert!(atom.prop("_ChiralityPossible").is_none());
+                }
+                assert_eq!(
+                    source.atoms()[1].cip_descriptor().unwrap(),
+                    Some(CipDescriptor::S)
+                );
+            }
+        }
+        assert_eq!(source.property("scratch"), Some(&PropertyValue::Int(7)));
+        assert_eq!(
+            source.property("_StereochemDone"),
+            Some(&PropertyValue::Int(9))
+        );
+    }
+}
+
+#[test]
+fn cleanup_failures_retain_the_reached_stage_and_its_typed_cause() {
+    use cosmolkit::{
+        BondOrder, CleanupError, HydrogenError, KekulizeError, MetalDisconnectionError,
+        MoleculeStandardizationError, PropertyCacheError, SanitizeError,
+    };
+    use std::error::Error;
+
+    let raw_h = raw("[H]C(C)(C)(C)(C)C");
+    let raw_ring = raw("c1cccc1CS(=O)C");
+    let metal = Molecule::from_smiles("[C-]#[O+]->[Fe]").unwrap();
+    for (mut receiver, stage) in [
+        (raw_h, "strict H removal"),
+        (raw("[H]C.[C-120]"), "effective atomic number"),
+        (raw_ring, "kekulization"),
+        (metal, "metal disconnection"),
+    ] {
+        let source = receiver.clone();
+        let old_bonds = source.num_bonds();
+        let value_error = source.with_cleaned_structure().unwrap_err();
+        assert_eq!(receiver.clean_structure_().unwrap_err(), value_error);
+        assert_eq!(source.num_bonds(), old_bonds);
+        assert!(receiver.property("_StereochemDone").is_none());
+        match (stage, &value_error) {
+            (
+                "strict H removal",
+                MoleculeStandardizationError::HydrogenRemoval(HydrogenError::Sanitize(
+                    SanitizeError::Properties {
+                        source:
+                            PropertyCacheError::Valence(ValenceError::InvalidValence { atom, .. }),
+                        ..
+                    },
+                )),
+            ) => {
+                assert_eq!(atom.index(), 0);
+                assert_eq!((source.num_atoms(), receiver.num_atoms()), (7, 6));
+                assert!(receiver.atoms().iter().all(|a| a.atomic_number() == 6));
+                assert_eq!(valence(&receiver, 0), (5, 0));
+                assert!(
+                    value_error
+                        .source()
+                        .unwrap()
+                        .downcast_ref::<HydrogenError>()
+                        .is_some()
+                );
+                assert!(
+                    value_error
+                        .source()
+                        .unwrap()
+                        .source()
+                        .unwrap()
+                        .downcast_ref::<SanitizeError>()
+                        .is_some()
+                );
+            }
+            (
+                "effective atomic number",
+                MoleculeStandardizationError::HydrogenRemoval(HydrogenError::Sanitize(
+                    SanitizeError::Cleanup {
+                        source:
+                            CleanupError::Valence(ValenceError::PeriodicTableLookup {
+                                atomic_number: 126,
+                                ..
+                            }),
+                        ..
+                    },
+                )),
+            ) => {
+                assert_eq!((source.num_atoms(), receiver.num_atoms()), (3, 2));
+                assert_eq!(receiver.num_bonds(), 0);
+                assert_eq!(receiver.atoms()[1].formal_charge(), -120);
+            }
+            (
+                "kekulization",
+                MoleculeStandardizationError::HydrogenRemoval(HydrogenError::Sanitize(
+                    SanitizeError::Kekulize {
+                        source: KekulizeError::NotKekulizable { problem_atoms },
+                        ..
+                    },
+                )),
+            ) => {
+                assert_eq!(problem_atoms.as_slice(), [0, 1, 2, 3, 4].map(AtomId::new));
+                assert_eq!(receiver.atoms()[6].formal_charge(), 0);
+                assert_eq!(receiver.atoms()[7].formal_charge(), 0);
+                assert_eq!(
+                    receiver.bonds().iter().filter(|b| b.is_aromatic()).count(),
+                    5
+                );
+                assert!(
+                    receiver
+                        .bonds()
+                        .iter()
+                        .filter(|b| b.is_aromatic())
+                        .all(|b| b.order() == BondOrder::Single)
+                );
+            }
+            (
+                "metal disconnection",
+                MoleculeStandardizationError::MetalDisconnection(MetalDisconnectionError::Valence(
+                    ValenceError::InvalidValence { atom, .. },
+                )),
+            ) => {
+                assert_eq!(atom.index(), 1);
+                assert_eq!(source.atoms()[1].formal_charge(), 1);
+                assert_eq!(receiver.atoms()[1].formal_charge(), 0);
+                assert_eq!((old_bonds, receiver.num_bonds()), (2, 1));
+            }
+            other => panic!("unexpected cleanup failure: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn cleanup_rank_errors_refer_to_the_receiver_after_hydrogen_removal() {
+    use cosmolkit::{
+        CanonicalRankError, CleanupError, HydrogenError, KekulizeError,
+        MoleculeStandardizationError, PropertyValue, SanitizeError,
+    };
+
+    for smiles in ["[H]c1cccc1", "[H]CN(C)(C)[Fe]"] {
+        let mut receiver = raw(&format!(
+            "{smiles} |atomProp:1.molAtomMapNumber.not-a-number|"
+        ));
+        let source = receiver.clone();
+        let error = source.with_cleaned_structure().unwrap_err();
+        assert_eq!(receiver.clean_structure_().unwrap_err(), error);
+
+        let MoleculeStandardizationError::HydrogenRemoval(HydrogenError::Sanitize(
+            SanitizeError::Kekulize {
+                source: KekulizeError::CanonicalRank(rank),
+                ..
+            }
+            | SanitizeError::Cleanup {
+                source: CleanupError::CanonicalRank(rank),
+                ..
+            },
+        )) = error
+        else {
+            panic!("unexpected {smiles} cleanup failure: {error:?}");
+        };
+        let CanonicalRankError::InvalidPropertyKind {
+            atom_index,
+            property,
+            ..
+        } = rank
+        else {
+            panic!("unexpected rank failure: {rank:?}");
+        };
+        assert_eq!((atom_index, property), (0, "molAtomMapNumber"));
+        assert_eq!(source.atoms()[0].atomic_number(), 1);
+        assert_eq!(receiver.num_atoms(), source.num_atoms() - 1);
+        assert_eq!(receiver.num_bonds(), source.num_bonds() - 1);
+        assert_eq!(receiver.atoms()[atom_index].atomic_number(), 6);
+        assert_eq!(
+            receiver.atoms()[atom_index].prop(property),
+            Some(&PropertyValue::String("not-a-number".into()))
+        );
+    }
+}
+
+#[test]
+fn cleanup_keeps_hydrogen_removal_when_ranking_cannot_read_implicit_hydrogens() {
+    use cosmolkit::{
+        CanonicalRankError, CleanupError, HydrogenError, MoleculeStandardizationError,
+        SanitizeError,
+    };
+
+    let mut topology = raw("[H]CN(C)(C)[Fe].C").topology().clone();
+    // The trailing carbon permits implicit Hs, but its signed cache field overflows.
+    topology.atoms[6].set_explicit_hydrogens(128);
+    let source = Molecule::from_parts(
+        topology,
+        CoordinateBlock::default(),
+        MoleculeProperties::default(),
+    )
+    .unwrap();
+    let mut receiver = source.clone();
+    let error = source.with_cleaned_structure().unwrap_err();
+    assert_eq!(receiver.clean_structure_().unwrap_err(), error);
+    assert!(matches!(
+        error,
+        MoleculeStandardizationError::HydrogenRemoval(HydrogenError::Sanitize(
+            SanitizeError::Cleanup {
+                source: CleanupError::CanonicalRank(CanonicalRankError::PreparedValenceInvalid {
+                    atom_index: 5,
+                }),
+                ..
+            }
+        ))
+    ));
+    assert_eq!((source.num_atoms(), receiver.num_atoms()), (7, 6));
+    assert_eq!(receiver.atoms()[5].explicit_hydrogens(), 128);
+    #[cfg(feature = "cap-descriptors")]
+    assert_eq!(receiver.num_rings().unwrap(), 0);
+}
+
+#[test]
+fn whole_molecule_normalization_preserves_mapped_sulfoxide_conformers() {
+    let parsed = Molecule::from_smiles("C[S:3](C)=[O:4]").unwrap();
+    let coordinates = CoordinateBlock {
+        conformers_3d: vec![
+            Conformer3D::new(
+                7,
+                vec![
+                    [0.0, 1.0, 2.0],
+                    [3.0, 4.0, 5.0],
+                    [6.0, 7.0, 8.0],
+                    [9.0, 10.0, 11.0],
+                ],
+                true,
+            ),
+            Conformer3D::new(
+                29,
+                vec![
+                    [-1.0, -2.0, -3.0],
+                    [-4.0, -5.0, -6.0],
+                    [-7.0, -8.0, -9.0],
+                    [-10.0, -11.0, -12.0],
+                ],
+                true,
+            ),
+        ],
+        ..Default::default()
+    };
+    let source = Molecule::from_parts(
+        parsed.topology().clone(),
+        coordinates,
+        parsed.properties().clone(),
+    )
+    .unwrap();
+    let original = source.clone();
+    let original_conformers = source.conformers_3d().to_vec();
+
+    let value = source.with_normalized_functional_groups().unwrap();
+    assert_eq!(source, original);
+
+    let mut in_place = source.clone();
+    in_place.normalize_functional_groups_().unwrap();
+    assert_eq!(source, original);
+    assert_eq!(in_place, value);
+
+    for normalized in [&value, &in_place] {
+        assert_eq!(normalized.atoms()[1].formal_charge(), 1);
+        assert_eq!(normalized.atoms()[1].atom_map(), Some(3));
+        assert_eq!(normalized.atoms()[3].formal_charge(), -1);
+        assert_eq!(normalized.atoms()[3].atom_map(), Some(4));
+        assert_eq!(normalized.conformers_3d(), original_conformers.as_slice());
+    }
+    assert_eq!(source.atoms()[1].formal_charge(), 0);
+    assert_eq!(source.atoms()[3].formal_charge(), 0);
+}
+
+#[test]
+fn whole_molecule_normalization_noop_preserves_disconnected_order_and_property() {
+    let parsed = Molecule::from_smiles("CC.O.N").unwrap();
+    let properties = MoleculeProperties::default()
+        .with_prop("ordinary", "retained")
+        .unwrap();
+    let source = Molecule::from_parts(
+        parsed.topology().clone(),
+        CoordinateBlock::default(),
+        properties,
+    )
+    .unwrap();
+    let atom_order = |molecule: &Molecule| {
+        molecule
+            .atoms()
+            .iter()
+            .map(|atom| atom.atomic_number())
+            .collect::<Vec<_>>()
+    };
+    let expected_order = [6, 6, 8, 7];
+
+    // RDKit 2026.09.3 NormalizeInPlace keeps [C,C,O,N] and this property;
+    // standalone Normalize returns [N,C,C,O] and drops the molecule property.
+    let value = source.with_normalized_functional_groups().unwrap();
+    assert_eq!(atom_order(&value), expected_order);
+    assert_eq!(value.property("ordinary"), source.property("ordinary"));
+
+    let mut in_place = source.clone();
+    in_place.normalize_functional_groups_().unwrap();
+    assert_eq!(atom_order(&in_place), expected_order);
+    assert_eq!(in_place.property("ordinary"), source.property("ordinary"));
+    assert_eq!(atom_order(&source), expected_order);
+    assert_eq!(source.property("ordinary"), value.property("ordinary"));
+}
+
+#[test]
+fn metal_disconnection_publishes_the_reached_graph_only_on_its_receiver() {
+    use cosmolkit::{MetalDisconnectionError, MoleculeStandardizationError};
+
+    for (mut receiver, strict) in [
+        (raw("CO[Na]"), false),
+        (Molecule::from_smiles("[C-]#[O+]->[Fe]").unwrap(), true),
+    ] {
+        let source = receiver.clone();
+        let value_error = source.with_disconnected_metals().unwrap_err();
+        assert_eq!(receiver.disconnect_metals_().unwrap_err(), value_error);
+        let MoleculeStandardizationError::MetalDisconnection(MetalDisconnectionError::Valence(
+            error,
+        )) = value_error
+        else {
+            panic!("unexpected error: {value_error:?}");
+        };
+        if strict {
+            assert!(
+                matches!(error, ValenceError::InvalidValence { atom, calculated: Some(3), .. } if atom == AtomId::new(1))
+            );
+        } else {
+            assert_eq!(
+                error,
+                ValenceError::ExplicitValenceCacheNotInitialized {
+                    atom: AtomId::new(1)
+                }
+            );
+        }
+        assert_eq!(source.num_bonds(), 2);
+        assert_eq!(receiver.num_bonds(), 1);
+        let retained = &receiver.bonds()[0];
+        assert_eq!(
+            (retained.begin(), retained.end(), retained.order()),
+            (AtomId::new(0), AtomId::new(1), source.bonds()[0].order())
+        );
+        assert_eq!(source.atoms()[1].formal_charge(), i8::from(strict));
+        assert_eq!(receiver.atoms()[1].formal_charge(), 0);
+        for molecule in [&source, &receiver] {
+            for i in 0..3 {
+                let atom = molecule.atom(AtomId::new(i)).unwrap();
+                if strict {
+                    assert_eq!(valence(molecule, i), (if i == 2 { 1 } else { 3 }, 0));
+                } else {
+                    assert!(atom.explicit_valence().is_err());
+                    assert_eq!(atom.implicit_hydrogens().ok(), (i == 2).then_some(0));
+                }
+            }
+        }
+    }
 }
 
 #[test]

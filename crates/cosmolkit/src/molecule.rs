@@ -475,6 +475,15 @@ impl DerivedCacheBlock {
         rows.filter(|_| initialized)
     }
 
+    /// Move the valid ordinary ring rows into a standardization stage for mutation.
+    #[cfg(feature = "cap-standardization")]
+    pub(crate) fn take_standardization_rings(&mut self) -> Option<cosmolkit_core::RingInfo> {
+        let initialized = self.valid.contains(DerivedState::RINGS);
+        let rings = self.rings.take();
+        self.clear(DerivedState::RINGS);
+        rings.filter(|_| initialized)
+    }
+
     #[cfg(any(
         feature = "cap-inchi",
         feature = "cap-transforms",

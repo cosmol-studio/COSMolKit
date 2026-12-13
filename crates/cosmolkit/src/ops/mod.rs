@@ -37,6 +37,14 @@ pub use fragments::{
 };
 #[cfg(feature = "cap-transforms")]
 pub use indexed_edits::{MappedSubgraph, SubgraphMapping};
+#[cfg(feature = "cap-standardization")]
+pub(crate) use runtime::registry::{
+    AssignCleanupStereochemistryReportAccess, DisconnectMetalsReportAccess,
+    NormalizeFunctionalGroupsReportAccess, PrepareNormalizationRingsReportAccess,
+    WithChooserPropertiesAccess, WithCleanupHydrogenResultAccess,
+    WithFragmentNormalizationProductAccess, WithReionizedSitesAccess,
+    WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
+};
 #[cfg(feature = "cap-transforms")]
 pub(crate) use runtime::registry::{
     ExtractSubgraphWithParamsAccess, WithAtomReplacedAccess, WithAtomsRenumberedAccess,
@@ -48,11 +56,12 @@ pub(crate) use runtime::registry::{
     WithBondsCutAccess,
 };
 #[cfg(feature = "cap-standardization")]
-pub(crate) use runtime::registry::{
-    WithReionizedSitesAccess, WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
-};
+#[doc(hidden)]
+pub use standardization::__configuration_StandardizationParentParams;
 #[cfg(feature = "cap-standardization")]
-pub use standardization::FragmentStandardizationError;
+pub use standardization::{
+    FragmentStandardizationError, MoleculeStandardizationError, StandardizationParentParams,
+};
 #[cfg(feature = "cap-hashing")]
 mod scaffolds;
 #[cfg(feature = "cap-hashing")]

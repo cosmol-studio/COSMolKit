@@ -1463,6 +1463,11 @@ impl<'a, Access> OpParts<'a, Access> {
                             spec.method,
                             "with_atoms_renumbered"
                                 | "with_retained_fragment_atoms"
+                                | "disconnect_metals_report"
+                                | "normalize_functional_groups_report"
+                                | "with_cleanup_hydrogen_result"
+                                | "assign_cleanup_stereochemistry_report"
+                                | "with_fragment_normalization_product"
                                 | "without_atom"
                                 | "with_atom_replaced"
                                 | "with_bond_replaced"

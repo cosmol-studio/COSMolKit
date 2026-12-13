@@ -1,18 +1,82 @@
-//! Fragment policy facade and its registered mapped deletion operation.
+//! Standardization operations and their registered graph edits.
 //!
-//! Selection is read-only. Public methods compose existing registered deletion
-//! and sanitization calls; they never obtain mutation or commit authority.
-//! Binding entries use `operation: none`, as other typed facade compositions do,
-//! rather than describing a multi-step call as one primitive transaction.
-use std::fmt;
+//! Cleanup composes registered operations on one receiver. Each stage publishes
+//! its reached state before the next begins.
+use std::{borrow::Cow, fmt};
+
+pub(crate) mod cleanup;
+pub(crate) mod cleanup_stereo;
+pub(crate) mod fragment_product;
+mod parents;
+
+#[doc(hidden)]
+pub use parents::__configuration_StandardizationParentParams;
+pub use parents::StandardizationParentParams;
 
 use cosmolkit_macros::mol_op_body;
-use cosmolkit_standardize::FragmentRetention;
+use cosmolkit_standardize::{
+    FragmentNormalizationError, FragmentRetention, FunctionalGroupEdit,
+    FunctionalGroupNormalizationError, MetalDisconnectionError,
+};
 
 use crate::{
     AtomId, DerivedState, FragmentPolicyError, FragmentRemover, LargestFragmentChooser, Molecule,
-    OperationError,
+    OperationError, PreservationProof,
 };
+
+/// A standardization stage failed, or the runtime rejected the stage's working state.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MoleculeStandardizationError {
+    HydrogenRemoval(cosmolkit_core::HydrogenError),
+    MetalDisconnection(MetalDisconnectionError),
+    FunctionalGroupNormalization(FunctionalGroupNormalizationError),
+    FragmentNormalization(FragmentNormalizationError),
+    Reionization(crate::ChargePolicyError),
+    Stereochemistry(cosmolkit_core::LegacyStereoError),
+    FragmentSelection(FragmentStandardizationError),
+    Uncharging(crate::ChargePolicyError),
+    Runtime(OperationError),
+}
+
+impl fmt::Display for MoleculeStandardizationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::HydrogenRemoval(error) => write!(f, "hydrogen removal: {error}"),
+            Self::MetalDisconnection(error) => write!(f, "metal disconnection: {error}"),
+            Self::FunctionalGroupNormalization(error) => {
+                write!(f, "functional group normalization: {error}")
+            }
+            Self::FragmentNormalization(error) => write!(f, "normalization by fragment: {error}"),
+            Self::Reionization(error) => write!(f, "reionization: {error}"),
+            Self::Stereochemistry(error) => write!(f, "stereochemistry assignment: {error}"),
+            Self::FragmentSelection(error) => write!(f, "fragment selection: {error}"),
+            Self::Uncharging(error) => write!(f, "uncharging: {error}"),
+            Self::Runtime(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for MoleculeStandardizationError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(match self {
+            Self::HydrogenRemoval(error) => error,
+            Self::MetalDisconnection(error) => error,
+            Self::FunctionalGroupNormalization(error) => error,
+            Self::FragmentNormalization(error) => error,
+            Self::Reionization(error) => error,
+            Self::Stereochemistry(error) => error,
+            Self::FragmentSelection(error) => error,
+            Self::Uncharging(error) => error,
+            Self::Runtime(error) => error,
+        })
+    }
+}
+
+impl From<OperationError> for MoleculeStandardizationError {
+    fn from(error: OperationError) -> Self {
+        Self::Runtime(error)
+    }
+}
 
 /// Selection failures and failures applying the resulting graph edit or sanitization.
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +116,81 @@ impl From<OperationError> for FragmentStandardizationError {
 }
 
 impl Molecule {
+    /// Return a copy after cutting the default metal–ligand bonds and adjusting charges.
+    pub fn with_disconnected_metals(&self) -> Result<Molecule, MoleculeStandardizationError> {
+        let (molecule, outcome) = self.disconnect_metals_report()?;
+        outcome.map_err(MoleculeStandardizationError::MetalDisconnection)?;
+        Ok(molecule)
+    }
+
+    /// Disconnect metals in place. A chemistry error retains the cuts and charge edits already made.
+    pub fn disconnect_metals_(&mut self) -> Result<(), MoleculeStandardizationError> {
+        self.disconnect_metals_report_()?
+            .map_err(MoleculeStandardizationError::MetalDisconnection)
+    }
+
+    /// Normalize functional groups on a copy, retaining atom order and conformer coordinates.
+    /// Uses the same whole-molecule procedure as RDKit's `NormalizeInPlace`.
+    pub fn with_normalized_functional_groups(
+        &self,
+    ) -> Result<Molecule, MoleculeStandardizationError> {
+        let mut molecule = self.clone();
+        molecule.normalize_functional_groups_()?;
+        Ok(molecule)
+    }
+
+    /// Normalize functional groups without splitting fragments. Edits reached before
+    /// a propagated chemistry error remain on the receiver.
+    pub fn normalize_functional_groups_(&mut self) -> Result<(), MoleculeStandardizationError> {
+        if self.num_atoms() == 0 {
+            return Ok(());
+        }
+        if !self
+            .derived_cache_runtime()
+            .valid_ring_info()
+            .is_some_and(cosmolkit_core::RingInfo::is_symm_sssr)
+        {
+            self.prepare_normalization_rings_report_()?
+                .map_err(MoleculeStandardizationError::FunctionalGroupNormalization)?;
+        }
+
+        let cache = self.derived_cache_runtime();
+        let first = FunctionalGroupEdit::first(
+            self.topology(),
+            self.coordinate_block_runtime(),
+            self.properties(),
+            cache.valid_ring_info(),
+            cache.valence_assignment(),
+        )
+        .map_err(MoleculeStandardizationError::FunctionalGroupNormalization)?;
+        if let Some(edit) = first {
+            self.normalize_functional_groups_report_(edit)?
+                .map_err(MoleculeStandardizationError::FunctionalGroupNormalization)?;
+        }
+        Ok(())
+    }
+
+    /// Normalize each fragment with RDKit's standalone `Normalize` procedure.
+    /// Reaction products can change atom order, properties and conformer rows.
+    pub fn with_functional_groups_normalized_by_fragment(
+        &self,
+    ) -> Result<Molecule, MoleculeStandardizationError> {
+        let product = cosmolkit_standardize::normalize_by_fragment(
+            self.topology(),
+            self.coordinate_block_runtime(),
+            self.properties(),
+            self.derived_cache_runtime().valid_ring_info(),
+        )
+        .map_err(MoleculeStandardizationError::FragmentNormalization)?;
+        match product {
+            Some(product) => Ok(self.with_fragment_normalization_product(product)?),
+            // RDKit✔️✔️:   if (!mol.getNumAtoms()) {
+            // RDKit✔️🔝:     return new ROMol(mol);
+            // RDKit✔️✔️:   }
+            None => Ok(self.clone()),
+        }
+    }
+
     /// Return the representative fragment, sanitizing the result even for a connected input.
     pub fn with_largest_fragment_chosen(
         &self,
@@ -60,10 +199,8 @@ impl Molecule {
         // RDKit✔️✔️:   auto res = new RWMol(mol);
         // RDKit✔️✔️:   chooseInPlace(*res);
         // RDKit✔️✔️:   MolOps::sanitizeMol(*res);
-        let mut result = match select_largest_fragment(self, chooser)? {
-            FragmentRetention::All => self.clone(),
-            FragmentRetention::Subset(atoms) => self.with_retained_fragment_atoms(&atoms)?,
-        };
+        let mut result = self.clone();
+        result.choose_largest_fragment_(chooser)?;
         result.sanitize_()?;
         Ok(result)
     }
@@ -73,7 +210,19 @@ impl Molecule {
         &mut self,
         chooser: &LargestFragmentChooser,
     ) -> Result<(), FragmentStandardizationError> {
-        if let FragmentRetention::Subset(atoms) = select_largest_fragment(self, chooser)? {
+        let cache = self.derived_cache_runtime();
+        let mut properties = Cow::Borrowed(self.properties());
+        let retention = chooser.select_recording_order(
+            self.topology(),
+            self.coordinate_block_runtime(),
+            &mut properties,
+            cache.valid_ring_info(),
+            cache.valence_assignment(),
+        );
+        if let Cow::Owned(reached) = properties {
+            self.install_chooser_properties_(reached)?;
+        }
+        if let FragmentRetention::Subset(atoms) = retention? {
             self.retain_fragment_atoms_(&atoms)?;
         }
         Ok(())
@@ -104,18 +253,13 @@ impl Molecule {
     }
 }
 
-fn select_largest_fragment(
-    molecule: &Molecule,
-    chooser: &LargestFragmentChooser,
-) -> Result<FragmentRetention, FragmentPolicyError> {
-    let cache = molecule.derived_cache_runtime();
-    chooser.select(
-        molecule.topology(),
-        molecule.coordinate_block_runtime(),
-        molecule.properties(),
-        cache.valid_ring_info(),
-        cache.valence_assignment(),
-    )
+#[mol_op_body(with_chooser_properties, parts)]
+pub(crate) fn install_chooser_properties(
+    reached: cosmolkit_model::MoleculeProperties,
+) -> Result<(), OperationError> {
+    parts.checkout_properties()?;
+    parts.install_properties(reached)?;
+    parts.apply_cip_policy()
 }
 
 fn select_unmatched_fragments(
@@ -130,6 +274,144 @@ fn select_unmatched_fragments(
         cache.valid_ring_info(),
         cache.valence_assignment(),
     )
+}
+
+#[mol_op_body(disconnect_metals_report, parts)]
+pub(crate) fn disconnect_metals_impl() -> Result<Result<(), MetalDisconnectionError>, OperationError>
+{
+    let (outcome, available_rings, has_valence) =
+        parts.with_candidate_blocks(|topology, coordinates, properties, cache| {
+            let mut valence = cache.take_charge_input_valence();
+            let outcome = cosmolkit_standardize::disconnect_metals(
+                topology,
+                coordinates,
+                cache.valid_ring_info(),
+                &mut valence,
+            );
+            if outcome.mapping.bonds.old_to_new.len() != outcome.mapping.bonds.new_to_old.len() {
+                properties.remap_topology(
+                    &outcome.mapping.atoms.new_to_old,
+                    &outcome.mapping.bonds.new_to_old,
+                );
+            }
+            if valence.is_none()
+                && outcome.rings_invalidated
+                && topology.atoms.iter().any(|atom| {
+                    let facts = atom.source_valence_facts();
+                    facts.explicit_valence >= 0 || facts.implicit_valence >= 0
+                })
+            {
+                // A prior graph edit can leave source valence only on individual atoms.
+                valence = Some(cosmolkit_core::ValenceAssignment::from_stored_fields(
+                    &topology.atoms,
+                ));
+            }
+            let has_valence = valence.is_some();
+            if let Some(rows) = valence {
+                cache.install_valence_assignment(rows);
+            }
+            Ok((outcome, cache.valid_states(), has_valence))
+        })?;
+    parts.record_topology_mapping(outcome.mapping)?;
+    if has_valence {
+        parts.mark_cache_updated(DerivedState::VALENCE)?;
+    } else {
+        parts.clear_cache(DerivedState::VALENCE)?;
+    }
+    for state in [DerivedState::RINGS, DerivedState::RING_FAMILIES] {
+        if available_rings.contains(state) && !outcome.rings_invalidated {
+            parts.mark_cache_updated(state)?;
+        } else {
+            parts.clear_cache(state)?;
+        }
+    }
+    parts.clear_cache(
+        DerivedState::AROMATICITY
+            .union(DerivedState::STEREO)
+            .union(DerivedState::DRAWING)
+            .union(DerivedState::FINGERPRINT),
+    )?;
+    parts.prove_preserved(
+        DerivedState::COORDINATES,
+        PreservationProof::StableAtomCoordinates,
+    )?;
+    parts.apply_cip_policy()?;
+    Ok(outcome.result)
+}
+
+#[mol_op_body(prepare_normalization_rings_report, parts)]
+pub(crate) fn prepare_normalization_rings_impl()
+-> Result<Result<(), FunctionalGroupNormalizationError>, OperationError> {
+    let mut cache = parts.checkout_derived_cache()?;
+    let mut rings = cache.take_standardization_rings();
+    let result = cosmolkit_standardize::prepare_normalization_rings(parts.topology()?, &mut rings);
+    let valid_rings = rings.filter(|rings| rings.is_initialized());
+    let initialized = valid_rings.is_some();
+    if let Some(rings) = valid_rings {
+        cache.install_ring_info(rings);
+    }
+    parts.install_derived_cache(cache)?;
+    if initialized {
+        parts.mark_cache_updated(DerivedState::RINGS)?;
+    } else {
+        parts.clear_cache(DerivedState::RINGS)?;
+    }
+    parts.clear_cache(DerivedState::RING_FAMILIES)?;
+    parts.prove_preserved(
+        DerivedState::VALENCE
+            .union(DerivedState::AROMATICITY)
+            .union(DerivedState::STEREO)
+            .union(DerivedState::COORDINATES)
+            .union(DerivedState::DRAWING)
+            .union(DerivedState::FINGERPRINT),
+        PreservationProof::UnchangedInput,
+    )?;
+    parts.apply_cip_policy()?;
+    Ok(result)
+}
+
+#[mol_op_body(normalize_functional_groups_report, parts)]
+pub(crate) fn normalize_functional_groups_impl(
+    edit: FunctionalGroupEdit,
+) -> Result<Result<(), FunctionalGroupNormalizationError>, OperationError> {
+    let (result, initialized) =
+        parts.with_candidate_blocks(|topology, coordinates, properties, cache| {
+            // The first successful edit immediately enters sanitize, which resets ring info
+            // and updates valence. Keep the rows it actually reaches, also on error.
+            let (mut rings, mut valence) = (None, None);
+            let result = edit.finish(topology, coordinates, properties, &mut rings, &mut valence);
+            let mut initialized = DerivedState::NONE;
+            if let Some(rings) = rings.filter(|rings| rings.is_initialized()) {
+                cache.install_ring_info(rings);
+                initialized = initialized.union(DerivedState::RINGS);
+            }
+            if let Some(valence) = valence {
+                cache.install_valence_assignment(valence);
+                initialized = initialized.union(DerivedState::VALENCE);
+            }
+            Ok((result, initialized))
+        })?;
+
+    let missing = DerivedState::VALENCE
+        .union(DerivedState::RINGS)
+        .difference(initialized);
+    if !initialized.is_empty() {
+        parts.mark_cache_updated(initialized)?;
+    }
+    parts.clear_cache(
+        missing
+            .union(DerivedState::RING_FAMILIES)
+            .union(DerivedState::AROMATICITY)
+            .union(DerivedState::STEREO)
+            .union(DerivedState::DRAWING)
+            .union(DerivedState::FINGERPRINT),
+    )?;
+    parts.prove_preserved(
+        DerivedState::COORDINATES,
+        PreservationProof::StableAtomCoordinates,
+    )?;
+    parts.apply_cip_policy()?;
+    Ok(result)
 }
 
 #[mol_op_body(with_retained_fragment_atoms, parts)]
@@ -168,4 +450,103 @@ pub(crate) fn with_retained_fragment_atoms_impl(atoms: &[AtomId]) -> Result<(), 
         parts.clear_cache(DerivedState::VALENCE)?;
     }
     parts.apply_cip_policy()
+}
+
+#[cfg(all(test, feature = "cap-smiles"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standalone_publishes_the_selected_fragments_ring_state() {
+        for (smiles, families) in [
+            ("CC", Some(false)),
+            ("CS(=O)C", Some(true)),
+            ("CS(=O)C.CC", None),
+        ] {
+            let source = Molecule::from_smiles_with_params(
+                smiles,
+                &crate::SmilesParseParams {
+                    sanitize: false,
+                    remove_hs: false,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let product = source
+                .with_functional_groups_normalized_by_fragment()
+                .unwrap();
+            assert_eq!(
+                product
+                    .derived_cache_runtime()
+                    .valid_ring_info()
+                    .map(|info| (info.num_rings(), info.are_ring_families_initialized())),
+                families.map(|initialized| (0, initialized)),
+                "{smiles}",
+            );
+            assert!(source.derived_cache_runtime().valid_ring_info().is_none());
+        }
+    }
+
+    #[test]
+    fn normalization_match_failure_publishes_ring_preparation_only_in_place() {
+        let mut molecule = Molecule::from_smiles_with_params(
+            "c1ccccc1CS(=O)C",
+            &crate::SmilesParseParams {
+                sanitize: false,
+                remove_hs: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let source = molecule.clone();
+        let error = source.with_normalized_functional_groups().unwrap_err();
+        assert!(matches!(
+            error,
+            MoleculeStandardizationError::FunctionalGroupNormalization(
+                FunctionalGroupNormalizationError::Apply { .. }
+            )
+        ));
+        assert_eq!(molecule.normalize_functional_groups_().unwrap_err(), error);
+        assert!(source.derived_cache_runtime().valid_ring_info().is_none());
+        assert_eq!(
+            molecule
+                .derived_cache_runtime()
+                .valid_ring_info()
+                .unwrap()
+                .num_rings(),
+            1
+        );
+        assert_eq!(molecule.topology(), source.topology());
+        assert_eq!(molecule.properties(), source.properties());
+    }
+
+    #[test]
+    fn cut_invalidates_rings_without_erasing_a_retained_stereocenter() {
+        let source = Molecule::from_smiles("C[C@H](F)CO[Na]").unwrap();
+        let result = source.with_disconnected_metals().unwrap();
+        assert_eq!(result.num_bonds(), 4);
+        assert_eq!(source.num_bonds(), 5);
+        assert!(source.derived_cache_runtime().valid_ring_info().is_some());
+        assert!(result.derived_cache_runtime().valid_ring_info().is_none());
+        assert_eq!(
+            result.atoms()[1].cip_descriptor().unwrap(),
+            Some(crate::CipDescriptor::S)
+        );
+        assert_eq!(
+            result.properties().prop("_StereochemDone"),
+            source.properties().prop("_StereochemDone")
+        );
+
+        let grignard = Molecule::from_smiles("C1CC1[Mg]Br").unwrap();
+        assert_eq!(
+            grignard
+                .with_disconnected_metals()
+                .unwrap()
+                .derived_cache_runtime()
+                .valid_ring_info()
+                .unwrap()
+                .num_rings(),
+            1
+        );
+    }
 }

@@ -74,6 +74,18 @@ fn chooser_ranks_source_hydrogens_without_a_runtime_assignment() {
 fn uninitialized_source_hydrogens_remain_a_selection_error() {
     let mut source = raw("C.C");
     let before = source.clone();
+    let reached_props = before
+        .properties()
+        .clone()
+        .with_computed_prop("_smilesAtomOutputOrder", vec![0_u32])
+        .unwrap()
+        .with_computed_prop("_smilesBondOutputOrder", Vec::<u32>::new())
+        .unwrap();
+    let reached = before
+        .to_builder()
+        .with_properties(reached_props)
+        .build()
+        .unwrap();
     for use_atom_count in [true, false] {
         let chooser = LargestFragmentChooser {
             use_atom_count,
@@ -85,11 +97,11 @@ fn uninitialized_source_hydrogens_remain_a_selection_error() {
             },
         ));
         assert_eq!(
-            source.with_largest_fragment_chosen(&chooser),
+            before.with_largest_fragment_chosen(&chooser),
             Err(expected.clone())
         );
         assert_eq!(source.choose_largest_fragment_(&chooser), Err(expected));
-        assert_eq!(source, before);
+        assert_eq!(source, reached);
     }
 
     // The fragment writer may prepare its own copy even when the source has
@@ -99,6 +111,37 @@ fn uninitialized_source_hydrogens_remain_a_selection_error() {
         ..Default::default()
     };
     assert_choice_sources(source, &heavy_only, &[1]);
+}
+
+#[test]
+fn failed_first_order_write_leaves_the_chooser_receiver_untouched() {
+    use cosmolkit::{FragmentWriteInputError, SmilesParseError};
+
+    let source = raw("C.O");
+    let properties = source
+        .properties()
+        .clone()
+        .with_prop("__computedProps", "invalid")
+        .unwrap();
+    let source = source
+        .to_builder()
+        .with_properties(properties)
+        .build()
+        .unwrap();
+    let mut receiver = source.clone();
+    let error = receiver
+        .choose_largest_fragment_(&LargestFragmentChooser::default())
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            FragmentStandardizationError::Policy(FragmentPolicyError::FragmentSmiles(
+                FragmentWriteInputError::Writer(SmilesParseError::MoleculeProperty(_))
+            ))
+        ),
+        "{error:?}"
+    );
+    assert_eq!(receiver, source);
 }
 
 fn edited_carbons(smiles: &str, begin: usize, end: usize) -> Molecule {

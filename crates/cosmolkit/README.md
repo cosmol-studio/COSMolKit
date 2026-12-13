@@ -247,6 +247,52 @@ Under RDKit's default matching behavior a ring predicate can fail on an
 unsanitized component. Enable `prepare_ring_info` when constructing a remover
 from custom rules to supply ring information for matching without sanitization.
 
+`with_disconnected_metals()` and `disconnect_metals_()` cut the default
+metal–ligand bonds and adjust charges. For whole-molecule normalization,
+`with_normalized_functional_groups()` and `normalize_functional_groups_()`
+follow RDKit's `NormalizeInPlace` and retain atom order. Use
+`with_functional_groups_normalized_by_fragment()` for RDKit's standalone
+`Normalize`: it selects a reaction product per fragment and recombines them.
+The result can have different atom indices, properties and conformers.
+
+```rust
+use cosmolkit::{Molecule, StandardizationParentParams};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let molecule = Molecule::from_smiles("C[S:3](C)=[O:4]")?;
+    let normalized = molecule.with_normalized_functional_groups()?;
+    assert_eq!(normalized.atoms()[1].formal_charge(), 1);
+    assert_eq!(molecule.atoms()[1].formal_charge(), 0);
+
+    let mut in_place = molecule.clone();
+    in_place.normalize_functional_groups_()?;
+    assert_eq!(in_place, normalized);
+
+    let by_fragment = molecule.with_functional_groups_normalized_by_fragment()?;
+    assert_eq!(normalized.atoms()[3].atom_map(), Some(4)); // source oxygen
+    assert_eq!(by_fragment.atoms()[2].atomic_number(), 8); // product oxygen
+    assert_eq!(by_fragment.atoms()[2].atom_map(), None);
+
+    let salt = Molecule::from_smiles("CO[Na]")?;
+    let cleaned = salt.with_cleaned_structure()?;
+    assert_eq!(cleaned.num_atoms(), 3); // methoxide and sodium
+    assert_eq!(cleaned.num_bonds(), 1);
+    let fragment = salt.with_fragment_parent()?;
+    assert_eq!(fragment.atoms()[1].formal_charge(), -1); // methoxide
+    let charge_parent = salt.with_charge_parent()?;
+    assert_eq!(charge_parent.atoms()[1].formal_charge(), 0); // methanol
+
+    // Without preliminary cleanup, fragment selection sees the carbon–oxygen–sodium chain.
+    // Final cleanup still disconnects sodium, after the uncharging step.
+    let skip = StandardizationParentParams::new(true);
+    let late_cut = salt.with_charge_parent_with_params(&skip)?;
+    assert_eq!(late_cut.num_atoms(), 3);
+    assert_eq!(late_cut.num_bonds(), 1);
+    assert_eq!(late_cut.atoms()[1].formal_charge(), -1);
+    Ok(())
+}
+```
+
 With the `fragmentation` bundle, `mol.find_brics_bonds()?` reports the source
 bond and `(atom, environment)` labels in RDKit `FindBRICSBonds` order. The first
 matching rule wins, unlike the reversed rule order of `FragmentOnBRICSBonds`.
