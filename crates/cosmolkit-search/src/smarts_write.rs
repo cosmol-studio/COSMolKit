@@ -2201,9 +2201,8 @@ fn query_cx_sgroup_crossings<'a>(
     // RDKit❗✔️:   }
     // RDKit❗✔️:   throw std::bad_any_cast();
     // RDKit❗✔️: }
-    // Source requires vector<unsigned int>, represented by the actual typed
-    // BondId field. Every modeled generic RDValue tag is a different type,
-    // including IntVector: a present raw tag must fail, never be reinterpreted.
+    // SubstanceGroup lowers unsigned crossing vectors to BondIds on assignment.
+    // A value still in the property store failed the source type requirement.
     if let Some(value) = group.props().get(property.as_bytes()) {
         return Err(SmartsWriteError::CxSgroupVectorCast {
             group: group.id(),
@@ -9941,13 +9940,10 @@ mod polymer_sgroups_source_tests {
     #[test]
     fn crossing_bonds_use_forward_order_and_odd_tail_positions() {
         let g = group(0, SubstanceGroupKind::StructuralRepeatUnit)
-            .with_head_crossing_bonds(vec![BondId::new(0), BondId::new(1)])
-            .with_crossing_bond_correspondence(vec![
-                BondId::new(2),
-                BondId::new(0),
-                BondId::new(1),
-                BondId::new(2),
-            ]);
+            .with_prop("XBHEAD", PropertyValue::UIntVector(vec![0, 1]))
+            .unwrap()
+            .with_prop("XBCORR", PropertyValue::UIntVector(vec![2, 0, 1, 2]))
+            .unwrap();
         let q = graph(vec![g]);
         let mut s = QueryCxSgroupState::from_query(&q);
         assert_eq!(

@@ -558,6 +558,7 @@ impl SubstanceGroup {
         self
     }
 
+    /// Like [`Self::set_prop`], unsigned `XBHEAD` and `XBCORR` values set the typed bond references.
     pub fn with_prop(
         mut self,
         key: impl Into<PropertyText>,
@@ -702,6 +703,16 @@ impl SubstanceGroup {
         self.cstates.push(cstate);
     }
 
+    fn crossing_bonds_mut(&mut self, key: &[u8]) -> Option<&mut Vec<BondId>> {
+        match key {
+            b"XBHEAD" => Some(&mut self.head_crossing_bonds),
+            b"XBCORR" => Some(&mut self.crossing_bond_correspondence),
+            _ => None,
+        }
+    }
+
+    /// Unsigned `XBHEAD` and `XBCORR` vectors replace the typed crossing-bond
+    /// references so graph edits remap them. They are not duplicated in [`Self::props`].
     pub fn set_prop(
         &mut self,
         key: impl Into<PropertyText>,
@@ -723,15 +734,27 @@ impl SubstanceGroup {
         // RDKit✔️❌:     d_props.setVal(key, val);
         // RDKit✔️❌:   }
         // END COMPLETE RDProps::setProp
-        // Source default computed=false; delegate the sole typed store, retain
-        // tag/bytes/order on replacement and propagate its empty-key failure.
-        // Computed assignment is a separate source capability, not inferred
-        // from an underscore key or the value kind. Store cost is tree-backed.
+        let key = key.into();
+        let value = value.into();
+        if let PropertyValue::UIntVector(indices) = &value
+            && let Some(bonds) = self.crossing_bonds_mut(key.as_bytes())
+        {
+            *bonds = indices
+                .iter()
+                .map(|&row| BondId::new(row as usize))
+                .collect();
+            // setProp(computed=false) replaces a previous mistyped value without
+            // reading or changing the computed-property list.
+            self.props.clear_value(key.as_bytes());
+            return Ok(());
+        }
+
         self.props
-            .set(key.into(), value.into())
+            .set(key, value)
             .map_err(MoleculePropertyError::from)
     }
 
+    /// Clearing `XBHEAD` or `XBCORR` also clears the corresponding typed references.
     pub fn clear_prop(&mut self, key: impl AsRef<[u8]>) -> Result<(), MoleculePropertyError> {
         // BEGIN COMPLETE RDProps::clearProp
         // RDKit✔️❌: void clearProp(const std::string_view key) const {
@@ -747,7 +770,12 @@ impl SubstanceGroup {
         // RDKit✔️❌:   }
         // END COMPLETE RDProps::clearProp
         // Delegate actual computed-list read/removal order and typed failure.
-        self.props.clear(key).map_err(MoleculePropertyError::from)
+        let key = key.as_ref();
+        self.props.clear(key)?;
+        if let Some(bonds) = self.crossing_bonds_mut(key) {
+            bonds.clear();
+        }
+        Ok(())
     }
 
     /// Borrow detached typed properties in source insertion order.
@@ -1955,6 +1983,35 @@ mod source_insert_stereo_groups_complete_tests {
 #[cfg(test)]
 mod source_insert_substance_groups_complete_tests {
     use super::*;
+
+    #[test]
+    fn unsigned_crossing_properties_are_remapped_and_cleared_as_bond_references() {
+        let mut group = SubstanceGroup::new(
+            SubstanceGroupId::new(0),
+            SubstanceGroupKind::StructuralRepeatUnit,
+        )
+        .with_prop("XBHEAD", PropertyValue::IntVector(vec![9]))
+        .unwrap()
+        .with_prop("XBHEAD", PropertyValue::UIntVector(vec![0, 1]))
+        .unwrap()
+        .with_prop("XBCORR", PropertyValue::UIntVector(vec![0, 2, 1, 3]))
+        .unwrap()
+        .with_inserted_offsets(SubstanceGroupId::new(1), 0, 5);
+
+        assert_eq!(group.head_crossing_bonds(), [5, 6].map(BondId::new));
+        assert_eq!(
+            group.crossing_bond_correspondence(),
+            [5, 7, 6, 8].map(BondId::new)
+        );
+        assert!(group.props().is_empty());
+
+        group
+            .set_prop("XBHEAD", PropertyValue::UIntVector(vec![8, 8]))
+            .unwrap();
+        group.clear_prop("XBCORR").unwrap();
+        assert_eq!(group.head_crossing_bonds(), [8, 8].map(BondId::new));
+        assert!(group.crossing_bond_correspondence().is_empty());
+    }
 
     #[test]
     fn insertion_shifts_explicit_refs_and_preserves_raw_properties_and_sparse_payloads() {
