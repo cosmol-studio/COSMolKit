@@ -866,3 +866,219 @@ fn stereo_overflow_and_sanitize_errors_propagate_without_partial_output() {
     ));
     assert_eq!(sanitize_source, sanitize_snapshot);
 }
+
+#[test]
+fn strict_failure_preserves_h_deletion_and_the_sanitizer_state() {
+    use cosmolkit_core::{PropertyCacheError, SanitizeError, ValenceAssignment, ValenceError};
+
+    // Raw [H]C(C)(C)(C)(C)C and its zero-H counterpart. Atom and
+    // bond indices below are the source rows, including the leading H.
+    for has_leading_h in [true, false] {
+        let center = usize::from(has_leading_h);
+        let mut atoms = vec![AtomSpec::new(Element::H); center];
+        atoms.extend(vec![AtomSpec::new(Element::C); 6]);
+        let mut bonds: Vec<_> = (0..center).map(|h| single(h, center)).collect();
+        bonds.extend((1..=5).map(|i| single(center, center + i)));
+        let coords: Vec<_> = (0..atoms.len()).map(|i| [i as f64, 0.0, 0.0]).collect();
+        let coordinates = CoordinateBlock {
+            conformers_3d: vec![Conformer3D::new(7, coords.clone(), true)],
+            ..Default::default()
+        };
+        let properties = MoleculeProperties::default()
+            .with_prop("user", "keep")
+            .unwrap()
+            .with_computed_prop("cache", "drop")
+            .unwrap();
+
+        let cosmolkit_core::RemoveHydrogensOutcome::DomainFailure {
+            reached,
+            source: error,
+            preserves_input_rings: false,
+        } = cosmolkit_core::remove_hydrogens_for_cleanup(
+            topology(atoms, bonds),
+            coordinates,
+            properties,
+            None,
+            None,
+        )
+        .unwrap()
+        else {
+            panic!("strict sanitization must fail")
+        };
+        assert!(
+            matches!(error, HydrogenError::Sanitize(SanitizeError::Properties {
+            source: PropertyCacheError::Valence(ValenceError::InvalidValence { atom: invalid, .. }), ..
+        }) if invalid == atom(0))
+        );
+
+        assert!(
+            reached
+                .topology
+                .atoms
+                .iter()
+                .all(|a| a.atomic_number() == 6)
+        );
+        let expected_atoms: Vec<_> = (center..center + 6).map(|i| Some(atom(i))).collect();
+        let expected_bonds: Vec<_> = (center..center + 5).map(|i| Some(bond_id(i))).collect();
+        assert_eq!(reached.mapping.atoms().new_to_old(), expected_atoms);
+        assert_eq!(reached.mapping.bonds().new_to_old(), expected_bonds);
+        let conformer = &reached.coordinates.conformers_3d[0];
+        assert_eq!(conformer.id(), 7);
+        assert_eq!(conformer.coordinates(), &coords[center..]);
+
+        let stored = ValenceAssignment::from_stored_fields(&reached.topology.atoms);
+        assert_eq!(stored.explicit_valence, [5, 1, 1, 1, 1, 1]);
+        assert_eq!(stored.implicit_hydrogens, [0, 3, 3, 3, 3, 3]);
+        assert_eq!(reached.final_valence.as_ref(), Some(&stored));
+        assert!(reached.final_rings.is_none());
+        assert!(reached.properties.prop("cache").is_none());
+        assert_eq!(
+            reached.properties.prop("user"),
+            Some(&PropertyValue::String("keep".into()))
+        );
+    }
+}
+
+#[test]
+fn failed_h_removal_publishes_only_already_deleted_bonds() {
+    use cosmolkit_core::{ValenceError, symmetrized_sssr};
+
+    // Source order is C[H].C1CC1, optionally followed by an explicit H
+    // on the final ring atom. Hydrogen deletion runs in reverse index order.
+    for remove_before_failure in [false, true] {
+        let mut atoms = vec![
+            AtomSpec::new(Element::C)
+                .with_explicit_hydrogens(127)
+                .with_computed_prop("atom-cache", "keep")
+                .unwrap(),
+            AtomSpec::new(Element::H),
+            AtomSpec::new(Element::C),
+            AtomSpec::new(Element::C),
+            AtomSpec::new(Element::C),
+        ];
+        let mut bonds = vec![
+            single(0, 1)
+                .with_computed_prop("bond-cache", "keep")
+                .unwrap(),
+            single(2, 3),
+            single(3, 4),
+            single(4, 2),
+        ];
+        if remove_before_failure {
+            atoms.push(AtomSpec::new(Element::H));
+            bonds.push(single(4, 5));
+        }
+        let input = topology(atoms, bonds);
+        let rings = symmetrized_sssr(&input, &Default::default()).unwrap();
+        let properties = MoleculeProperties::default()
+            .with_computed_prop("cache", "keep")
+            .unwrap();
+
+        let cosmolkit_core::RemoveHydrogensOutcome::DomainFailure {
+            reached,
+            source: error,
+            preserves_input_rings,
+        } = cosmolkit_core::remove_hydrogens_for_cleanup(
+            input,
+            CoordinateBlock::default(),
+            properties,
+            Some(rings),
+            None,
+        )
+        .unwrap()
+        else {
+            panic!("removal must fail on the unreadable heavy-atom valence")
+        };
+        assert_eq!(preserves_input_rings, !remove_before_failure);
+        assert!(
+            matches!(error, HydrogenError::Valence(ValenceError::ExplicitValenceCacheNotInitialized { atom: bad }) if bad == atom(0))
+        );
+        assert_eq!(reached.mapping.retained_atom_indices(), [0, 1, 2, 3, 4]);
+        assert_eq!(reached.topology.bonds.len(), 4);
+        assert_eq!(reached.topology.atoms[1].atomic_number(), 1);
+        assert!(reached.topology.atoms[0].prop("atom-cache").is_some());
+        assert!(reached.topology.bonds[0].prop("bond-cache").is_some());
+        assert_eq!(
+            reached.properties.prop("cache"),
+            Some(&PropertyValue::String("keep".into()))
+        );
+        assert_eq!(
+            reached.final_rings.as_ref().map(|r| r.num_rings()),
+            (!remove_before_failure).then_some(1)
+        );
+    }
+}
+
+#[test]
+fn sanitize_cache_precondition_retains_removed_hydrogen_and_cleared_properties() {
+    use cosmolkit_core::{CleanupError, RemoveHydrogensOutcome, SanitizeError, ValenceError};
+
+    let input = topology(
+        vec![
+            AtomSpec::new(Element::C)
+                .with_explicit_hydrogens(128)
+                .with_no_implicit(true),
+            AtomSpec::new(Element::C),
+            AtomSpec::new(Element::H),
+        ],
+        vec![single(1, 2)],
+    );
+    let properties = MoleculeProperties::default()
+        .with_computed_prop("cache", "drop")
+        .unwrap();
+    let RemoveHydrogensOutcome::DomainFailure {
+        reached,
+        source,
+        preserves_input_rings: false,
+    } = cosmolkit_core::remove_hydrogens_for_cleanup(
+        input,
+        CoordinateBlock::default(),
+        properties,
+        None,
+        None,
+    )
+    .unwrap()
+    else {
+        panic!("expected the organometallic cleanup cache precondition")
+    };
+
+    assert!(
+        matches!(source, HydrogenError::Sanitize(SanitizeError::Cleanup {
+        source: CleanupError::Valence(ValenceError::ExplicitValenceCacheNotInitialized { atom: bad }), ..
+    }) if bad == atom(0))
+    );
+    assert_eq!(reached.mapping.retained_atom_indices(), [0, 1]);
+    assert!(reached.topology.bonds.is_empty());
+    assert!(reached.properties.prop("cache").is_none());
+}
+
+#[test]
+fn empty_h_removal_clears_computed_properties_without_sanitizing() {
+    let properties = MoleculeProperties::default()
+        .with_computed_prop("cache", "drop")
+        .unwrap()
+        .with_prop("user", "keep")
+        .unwrap();
+
+    let cosmolkit_core::RemoveHydrogensOutcome::Complete(reached) =
+        cosmolkit_core::remove_hydrogens_for_cleanup(
+            topology(vec![], vec![]),
+            CoordinateBlock::default(),
+            properties,
+            None,
+            None,
+        )
+        .unwrap()
+    else {
+        panic!("empty removal must succeed")
+    };
+
+    assert!(reached.topology.atoms.is_empty());
+    assert!(reached.final_rings.is_none());
+    assert!(reached.properties.prop("cache").is_none());
+    assert!(reached.properties.prop("numArom").is_none());
+    assert_eq!(
+        reached.properties.prop("user"),
+        Some(&PropertyValue::String("keep".into()))
+    );
+}

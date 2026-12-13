@@ -71,7 +71,6 @@ pub fn adjust_hs(
     original_valence: &ValenceAssignment,
 ) -> Result<AdjustHsAssignment, AdjustHsError> {
     // RDKit✔️✔️: void adjustHs(RWMol &mol) { adjustHs(mol, nullptr); }
-    // The public entry retains the unmasked source behavior, without copying.
     adjust_hs_with_mask(topology, original_valence, None)
 }
 
@@ -80,20 +79,18 @@ pub(crate) fn adjust_hs_with_mask(
     original_valence: &ValenceAssignment,
     atoms_to_adjust: Option<&[u64]>,
 ) -> Result<AdjustHsAssignment, AdjustHsError> {
-    let mut working = topology.clone();
-    let valence = adjust_hs_in_place(&mut working, original_valence, atoms_to_adjust)?;
-    Ok(AdjustHsAssignment {
-        topology: working,
-        valence,
-    })
+    let mut topology = topology.clone();
+    let mut valence = original_valence.clone();
+    adjust_hs_in_place_with_mask(&mut topology, &mut valence, atoms_to_adjust)?;
+    Ok(AdjustHsAssignment { topology, valence })
 }
 
-pub(crate) fn adjust_hs_in_place(
-    working: &mut TopologyBlock,
-    original_valence: &ValenceAssignment,
+pub(crate) fn adjust_hs_in_place_with_mask(
+    topology: &mut TopologyBlock,
+    valence: &mut ValenceAssignment,
     atoms_to_adjust: Option<&[u64]>,
-) -> Result<ValenceAssignment, AdjustHsError> {
-    validate_adjust_hs_valence(working, original_valence)?;
+) -> Result<(), AdjustHsError> {
+    validate_adjust_hs_valence(topology, valence)?;
 
     // BEGIN RDKIT CPP FUNCTION MolOps::adjustHs
     // RDKit✔️❌: void adjustHs(RWMol &mol,
@@ -140,19 +137,13 @@ pub(crate) fn adjust_hs_in_place(
     // RDKit✔️❌:   }
     // RDKit✔️❌: }
     // END RDKIT CPP FUNCTION MolOps::adjustHs
-    // Consume the detached working graph. The borrowed entry copies only once
-    // to isolate its caller; sanitizer retains the existing graph allocation.
-
-    let mut explicit_valence = Vec::with_capacity(working.atoms.len());
-    let mut implicit_hydrogens = Vec::with_capacity(working.atoms.len());
-
-    for atom_row in 0..working.atoms.len() {
+    // Mutate the detached topology and cache row by row so failure preserves
+    // exactly the state reached before the failing source calculation.
+    for atom_row in 0..topology.atoms.len() {
         // Skip before any source cache access or valence calculation. Retain
         // both detached cache rows verbatim, including an unused sentinel.
         // The packed mask is built by the sanitizer; testing one bit is O(1).
         if atoms_to_adjust.is_some_and(|mask| mask[atom_row / 64] & (1 << (atom_row % 64)) == 0) {
-            explicit_valence.push(original_valence.explicit_valence[atom_row]);
-            implicit_hydrogens.push(original_valence.implicit_hydrogens[atom_row]);
             continue;
         }
         let atom = AtomId::new(atom_row);
@@ -160,26 +151,28 @@ pub(crate) fn adjust_hs_in_place(
         // existing signed-width getter and its noImplicit branch, in atom
         // order; an old explicit sentinel is overwritten without being read.
         let original_implicit_valence =
-            implicit_hydrogen_count(&working.atoms[atom_row], original_valence)? as i32;
+            implicit_hydrogen_count(&topology.atoms[atom_row], valence)? as i32;
         let current_explicit_valence = assign_explicit_valence_for_atom_from_parts(
-            &working.atoms,
-            &working.bonds,
-            &working.adjacency,
+            &topology.atoms,
+            &topology.bonds,
+            &topology.adjacency,
             atom,
             false,
         )?;
-        let original_explicit_hydrogens = working.atoms[atom_row].explicit_hydrogens();
+        valence.explicit_valence[atom_row] = current_explicit_valence;
+        let original_explicit_hydrogens = topology.atoms[atom_row].explicit_hydrogens();
         let recalculated_implicit_valence =
             assign_implicit_valence_for_atom_from_parts_with_explicit_valence(
-                &working.atoms,
-                &working.bonds,
-                &working.adjacency,
+                &topology.atoms,
+                &topology.bonds,
+                &topology.adjacency,
                 atom,
                 current_explicit_valence,
                 false,
             )?;
+        valence.implicit_hydrogens[atom_row] = recalculated_implicit_valence;
 
-        let final_explicit_valence = if recalculated_implicit_valence < original_implicit_valence {
+        if recalculated_implicit_valence < original_implicit_valence {
             // RDKit✔️✔️: void setNumExplicitHs(unsigned int what) { d_numExplicitHs = what; }
             // RDKit✔️✔️: std::uint8_t d_numExplicitHs;
             // Both implicit fields have signed int8 source width, so this
@@ -189,26 +182,19 @@ pub(crate) fn adjust_hs_in_place(
             let adjusted = (i32::from(original_explicit_hydrogens)
                 + (original_implicit_valence - recalculated_implicit_valence))
                 as u8;
-            working.atoms[atom_row].set_explicit_hydrogens(adjusted);
-            assign_explicit_valence_for_atom_from_parts(
-                &working.atoms,
-                &working.bonds,
-                &working.adjacency,
+            topology.atoms[atom_row].set_explicit_hydrogens(adjusted);
+            let final_explicit_valence = assign_explicit_valence_for_atom_from_parts(
+                &topology.atoms,
+                &topology.bonds,
+                &topology.adjacency,
                 atom,
                 false,
-            )?
-        } else {
-            current_explicit_valence
-        };
-
-        explicit_valence.push(final_explicit_valence);
-        implicit_hydrogens.push(recalculated_implicit_valence);
+            )?;
+            valence.explicit_valence[atom_row] = final_explicit_valence;
+        }
     }
 
-    Ok(ValenceAssignment {
-        explicit_valence,
-        implicit_hydrogens,
-    })
+    Ok(())
 }
 
 fn explicit_hydrogen_count<A: StereoAtomAccess>(atom: &A) -> u32 {
@@ -270,6 +256,32 @@ mod adjustment_mask_tests {
         assert_eq!(adjusted.valence.explicit_valence[1], 1);
         assert_eq!(adjusted.valence.implicit_hydrogens[1], 4);
         assert!(adjust_hs(&topology, &valence).is_err());
+    }
+
+    #[test]
+    fn in_place_adjustment_preserves_completed_cache_rows_on_failure() {
+        let mut topology = TopologyBlock::try_from_parts(
+            (0..2)
+                .map(|index| Atom::from_spec(AtomId::new(index), AtomSpec::new(Element::C)))
+                .collect(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap();
+        let mut valence = ValenceAssignment {
+            explicit_valence: vec![99, 99],
+            implicit_hydrogens: vec![0, -1],
+        };
+
+        assert!(matches!(
+            adjust_hs_in_place_with_mask(&mut topology, &mut valence, None),
+            Err(AdjustHsError::Valence(
+                ValenceError::ImplicitValenceCacheNotInitialized { atom }
+            )) if atom == AtomId::new(1)
+        ));
+        assert_eq!(valence.explicit_valence, [0, 99]);
+        assert_eq!(valence.implicit_hydrogens, [4, -1]);
     }
 }
 

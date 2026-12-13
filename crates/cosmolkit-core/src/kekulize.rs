@@ -148,6 +148,14 @@ pub enum KekulizeError {
     CanonicalRank(#[from] CanonicalRankError),
 }
 
+impl KekulizeError {
+    /// Whether the source throws a `MolSanitizeException` for this kekulization failure.
+    #[doc(hidden)]
+    pub fn is_mol_sanitize_exception(&self) -> bool {
+        source_sanitize_kekulize_error(self)
+    }
+}
+
 /// Source exception text projection; the typed atom list remains unchanged.
 struct UnkekulizedAtoms<'a>(&'a [AtomId]);
 
@@ -3030,32 +3038,28 @@ struct CanonRankReadView<'a> {
 
 impl<'a> CanonRankReadView<'a> {
     fn from_topology(topology: &'a TopologyBlock) -> Result<Self, CanonicalRankError> {
-        Self::from_parts(&topology.atoms, &topology.bonds, &topology.adjacency)
-    }
-
-    fn from_parts(
-        atoms: &'a [Atom],
-        bonds: &'a [Bond],
-        adjacency: &'a AdjacencyList,
-    ) -> Result<Self, CanonicalRankError> {
         // RDKit✔️✔️:   bool clearRings = false;
         // RDKit✔️✔️:   if (!mol.getRingInfo()->isFindFastOrBetter()) {
         // RDKit✔️✔️:     MolOps::fastFindRings(mol);
         // RDKit✔️✔️:     clearRings = true;
         // RDKit✔️✔️:   }
-        let rings = fast_find_rings_from_parts(atoms.len(), bonds, adjacency)?;
-        let valence = crate::assign_valence_with_options_from_parts(
-            atoms,
-            bonds,
-            adjacency,
+        Self::with_rings(topology, Cow::Owned(crate::fast_find_rings(topology)?))
+    }
+
+    fn with_rings(
+        topology: &'a TopologyBlock,
+        rings: Cow<'a, RingInfo>,
+    ) -> Result<Self, CanonicalRankError> {
+        let valence = crate::assign_valence_with_options_for_topology(
+            topology,
             ValenceModel::RdkitLike,
             false,
         )?;
         Ok(Self {
-            atoms,
-            bonds,
-            adjacency,
-            rings: Cow::Owned(rings),
+            atoms: &topology.atoms,
+            bonds: &topology.bonds,
+            adjacency: &topology.adjacency,
+            rings,
             valence: Cow::Owned(valence),
         })
     }
@@ -3211,14 +3215,18 @@ impl CanonicalRankParams {
     }
 }
 
-pub(crate) fn rank_mol_atoms(topology: &TopologyBlock) -> Result<Vec<usize>, CanonicalRankError> {
-    rank_mol_atoms_with_params(topology, &CanonicalRankParams::default())
-}
-
 /// Returns RDKit-compatible canonical ranks for all atoms with explicit source options.
 pub fn rank_mol_atoms_with_params(
     topology: &TopologyBlock,
     params: &CanonicalRankParams,
+) -> Result<Vec<usize>, CanonicalRankError> {
+    rank_mol_atoms(topology, params, &mut None)
+}
+
+pub(crate) fn rank_mol_atoms(
+    topology: &TopologyBlock,
+    params: &CanonicalRankParams,
+    rings: &mut Option<RingInfo>,
 ) -> Result<Vec<usize>, CanonicalRankError> {
     // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/new_canon.cpp :: rankMolAtoms
     // RDKit✔️✔️: void rankMolAtoms(const ROMol &mol, std::vector<unsigned int> &res,
@@ -3237,13 +3245,25 @@ pub fn rank_mol_atoms_with_params(
     // RDKit✔️✔️:     MolOps::fastFindRings(mol);
     // RDKit✔️✔️:     clearRings = true;
     // RDKit✔️✔️:   }
+    let (rows, clear_rings) = match rings {
+        Some(rows) if rows.is_find_fast_or_better() => (rows, false),
+        _ => (rings.insert(crate::fast_find_rings(topology)?), true),
+    };
     // RDKit✔️✔️:   res.resize(mol.getNumAtoms());
     // RDKit✔️✔️:
     // RDKit✔️✔️:   std::vector<Canon::canon_atom> atoms(mol.getNumAtoms());
-    // RDKit✔️✔️:   initCanonAtoms(mol, atoms, includeChirality, includeStereoGroups);
-    let view = CanonRankReadView::from_topology(topology)?;
+    let view = CanonRankReadView::with_rings(topology, Cow::Borrowed(rows))?;
+    let ranks = rank_mol_atoms_from_view(topology, params, &view)?;
+
+    // A ranking exception leaves fastFindRings' rows on the working molecule.
+    // RDKit✔️✔️:   if (clearRings) {
+    // RDKit✔️✔️:     mol.getRingInfo()->reset();
+    // RDKit✔️✔️:   }
+    if clear_rings {
+        *rings = None;
+    }
     // END RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/new_canon.cpp :: rankMolAtoms
-    rank_mol_atoms_from_view(topology, params, &view)
+    Ok(ranks)
 }
 
 /// Rank an already prepared detached working graph without rebuilding its caches.
@@ -3309,9 +3329,6 @@ fn rank_mol_atoms_from_view(
     // RDKit✔️✔️:   }
     let result = rank_initialized_atoms(view, &mut atoms, *params)?;
     // RDKit✔️✔️:
-    // RDKit✔️✔️:   if (clearRings) {
-    // RDKit✔️✔️:     mol.getRingInfo()->reset();
-    // RDKit✔️✔️:   }
     // RDKit✔️✔️: }  // end of rankMolAtoms()
     // END RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/new_canon.cpp :: rankMolAtoms
     Ok(result)
@@ -17337,7 +17354,7 @@ mod recovery_chem31 {
         }
         let trace = capture();
         assert!(
-            rank_mol_atoms(&TopologyBlock::default())
+            rank_mol_atoms_with_params(&TopologyBlock::default(), &CanonicalRankParams::default())
                 .unwrap()
                 .is_empty()
         );
@@ -17570,7 +17587,7 @@ mod recovery_chem31 {
                 let bonds = vec![false; m.bonds.len()];
                 rank_fragment_atoms(&m, &atoms, &bonds).unwrap()
             } else {
-                rank_mol_atoms(&m).unwrap()
+                rank_mol_atoms_with_params(&m, &CanonicalRankParams::default()).unwrap()
             };
             assert_eq!(ranks.len(), m.atoms.len());
             let events = trace.events();

@@ -124,9 +124,11 @@ pub use bond_dirs::{
 
 pub use hydrogens::{
     AddHsParams, AddHydrogensResult, HydrogenError, HydrogenWarning, RemoveHsParams,
-    RemoveHydrogensResult, add_hydrogens_impl, add_hydrogens_topology_with_query_state,
-    add_hydrogens_with_params, add_hydrogens_with_query_state, add_hydrogens_with_source_valence,
-    remove_hydrogens_impl, remove_hydrogens_with_params, remove_hydrogens_with_query_state,
+    RemoveHydrogensOutcome, RemoveHydrogensResult, add_hydrogens_impl,
+    add_hydrogens_topology_with_query_state, add_hydrogens_with_params,
+    add_hydrogens_with_query_state, add_hydrogens_with_source_valence,
+    remove_hydrogens_for_cleanup, remove_hydrogens_impl, remove_hydrogens_with_params,
+    remove_hydrogens_with_query_state,
 };
 
 pub use cip_ranks::{
@@ -240,8 +242,8 @@ pub use sanitize::PropertyCacheError;
 pub use sanitize::{
     ChemistryProblem, ChemistryProblemError, ChemistryProblemReport, SanitizeAssignment,
     SanitizeError, SanitizeOperations, SanitizeParams, SanitizeStage, detect_chemistry_problems,
-    sanitize_owned_topology, sanitize_topology, sanitize_topology_with_query_state,
-    source_sanitize_tautomer_product,
+    sanitize_in_place_with_source_state, sanitize_owned_topology, sanitize_topology,
+    sanitize_topology_with_query_state, source_sanitize_tautomer_product,
 };
 pub(crate) use sanitize::{PropertyCacheAssignment, PropertyCacheParams, assign_property_cache};
 #[doc(hidden)]
@@ -292,7 +294,9 @@ pub use valence::{
     rdkit_valence_list_from_c_symbol, rdkit_valence_list_from_symbol, required_valence_list,
 };
 #[doc(hidden)]
-pub use valence::{rdkit_is_early_atom, update_source_atom_cache};
+pub use valence::{
+    rdkit_is_early_atom, update_source_atom_cache, update_source_property_cache_if_needed,
+};
 
 pub use wedge::{
     CrossedBondContext, MolFileBondStereoInfo, WedgeAssignments, WedgeError, WedgeInfo,

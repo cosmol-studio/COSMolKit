@@ -5,10 +5,7 @@ use std::cmp::Ordering;
 use cosmolkit_model::{AtomId, TopologyBlock, TopologyValidationError};
 use cosmolkit_types::BondOrder;
 
-use crate::{
-    CanonicalRankError, ValenceError, calculate_explicit_valence_for_topology,
-    calculate_implicit_valence_for_topology, rdkit_valence_list,
-};
+use crate::{CanonicalRankError, CanonicalRankParams, RingInfo, ValenceError, rdkit_valence_list};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CleanupParams {
@@ -45,32 +42,22 @@ pub fn cleanup(
     Ok(result)
 }
 
-/// Ordinary detached calls publish only a successful result.
 pub(crate) fn cleanup_in_place(
     topology: &mut TopologyBlock,
     params: &CleanupParams,
 ) -> Result<(), CleanupError> {
-    cleanup_stages::<false>(topology, params)
-}
-
-/// Source retries observe intermediate atom fields. Ordinary cleanup retains
-/// its input cache, so the additional stores and refreshes compile out there.
-pub(crate) fn cleanup_stages<const RECORD: bool>(
-    topology: &mut TopologyBlock,
-    params: &CleanupParams,
-) -> Result<(), CleanupError> {
     if params.charge_normalization {
-        cleanup_charges::<RECORD>(topology)?;
+        cleanup_charges(topology)?;
     }
     if params.organometallics {
-        cleanup_organometallics::<RECORD>(topology)?;
+        cleanup_organometallics(topology, &mut None)?;
     }
     Ok(())
 }
 
-fn cleanup_explicit_valence<const RECORD: bool>(
+fn update_explicit_valence_cache(
     topology: &mut TopologyBlock,
-    atom_id: AtomId,
+    atom_index: usize,
 ) -> Result<i32, CleanupError> {
     // Atom.cpp 636–640. Store only the signed explicit field, leaving
     // the implicit cache untouched until the source updates it separately.
@@ -79,18 +66,22 @@ fn cleanup_explicit_valence<const RECORD: bool>(
     // RDKit✔️✔️:   d_explicitValence = calculateExplicitValence(*this, strict, checkIt);
     // RDKit✔️✔️:   return d_explicitValence;
     // RDKit✔️✔️: }
-    let value = calculate_explicit_valence_for_topology(topology, atom_id, false, false)?;
-    if RECORD {
-        let atom = &mut topology.atoms[atom_id.index()];
-        let mut facts = atom.source_valence_facts();
-        facts.explicit_valence = value as i8;
-        atom.set_source_valence_facts(facts);
-        return Ok(i32::from(facts.explicit_valence));
-    }
-    Ok(value)
+    let atom_id = AtomId::new(atom_index);
+    let explicit_valence = crate::assign_explicit_valence_for_atom_from_parts(
+        &topology.atoms,
+        &topology.bonds,
+        &topology.adjacency,
+        atom_id,
+        false,
+    )?;
+    let atom = &mut topology.atoms[atom_index];
+    let mut facts = atom.source_valence_facts();
+    facts.explicit_valence = explicit_valence as i8;
+    atom.set_source_valence_facts(facts);
+    Ok(i32::from(facts.explicit_valence))
 }
 
-fn cleanup_nitrogens<const RECORD: bool>(topology: &mut TopologyBlock) -> Result<(), CleanupError> {
+fn cleanup_nitrogens(topology: &mut TopologyBlock) -> Result<(), CleanupError> {
     // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/MolOps.cpp :: nitrogensCleanup
     // RDKit✔️✔️: void nitrogensCleanup(RWMol &mol) {
     // RDKit✔️✔️:   // conversions here:
@@ -107,7 +98,6 @@ fn cleanup_nitrogens<const RECORD: bool>(topology: &mut TopologyBlock) -> Result
     let mut nitrogens_to_consider = vec![false; topology.atoms.len()];
     // RDKit✔️✔️:   for (auto atom : mol.atoms()) {
     for atom_index in 0..topology.atoms.len() {
-        let atom_id = AtomId::new(atom_index);
         // RDKit✔️✔️:     if (atom->getAtomicNum() != 7) {
         // RDKit✔️✔️:       continue;
         // RDKit✔️✔️:     }
@@ -132,7 +122,7 @@ fn cleanup_nitrogens<const RECORD: bool>(topology: &mut TopologyBlock) -> Result
         // RDKit✔️✔️:     if (atom->calcExplicitValence(false) != 5) {
         // RDKit✔️✔️:       continue;
         // RDKit✔️✔️:     }
-        if cleanup_explicit_valence::<RECORD>(topology, atom_id)? != 5 {
+        if update_explicit_valence_cache(topology, atom_index)? != 5 {
             continue;
         }
         // RDKit✔️✔️:     nitrogensToConsider.set(atom->getIdx());
@@ -180,8 +170,9 @@ fn cleanup_nitrogens<const RECORD: bool>(topology: &mut TopologyBlock) -> Result
         // RDKit✔️✔️:     if (updateNeeded) {
         // RDKit✔️✔️:       atom->calcExplicitValence(false);
         // RDKit✔️✔️:     }
-        if RECORD && update.is_some() {
-            cleanup_explicit_valence::<RECORD>(topology, AtomId::new(atom_index))?;
+        // The source's explicit-value store follows the restored aromatic flag.
+        if update.is_some() {
+            update_explicit_valence_cache(topology, atom_index)?;
         }
         // RDKit✔️✔️:   }
     }
@@ -234,8 +225,9 @@ fn cleanup_nitrogens<const RECORD: bool>(topology: &mut TopologyBlock) -> Result
         // RDKit✔️✔️:     if (updateNeeded) {
         // RDKit✔️✔️:       atom->calcExplicitValence(false);
         // RDKit✔️✔️:     }
-        if RECORD && update.is_some() {
-            cleanup_explicit_valence::<RECORD>(topology, AtomId::new(atom_index))?;
+        // The source recalculates only when this second pass changed a bond.
+        if update.is_some() {
+            update_explicit_valence_cache(topology, atom_index)?;
         }
         // RDKit✔️✔️:   }
     }
@@ -244,10 +236,7 @@ fn cleanup_nitrogens<const RECORD: bool>(topology: &mut TopologyBlock) -> Result
     Ok(())
 }
 
-fn cleanup_phosphorus<const RECORD: bool>(
-    topology: &mut TopologyBlock,
-    atom_index: usize,
-) -> Result<(), CleanupError> {
+fn cleanup_phosphorus(topology: &mut TopologyBlock, atom_index: usize) -> Result<(), CleanupError> {
     // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/MolOps.cpp :: phosphorusCleanup
     // RDKit✔️✔️: void phosphorusCleanup(RWMol &mol, Atom *atom) {
     // RDKit✔️✔️:   // conversions here:
@@ -263,14 +252,13 @@ fn cleanup_phosphorus<const RECORD: bool>(
     if topology.atoms[atom_index].formal_charge() != 0 {
         return Ok(());
     }
-    let atom_id = AtomId::new(atom_index);
     // RDKit✔️✔️:
     // RDKit✔️✔️:   // NOTE that we are calling calcExplicitValence() here, we do
     // RDKit✔️✔️:   // this because we cannot be sure that it has already been
     // RDKit✔️✔️:   // called on the atom (cleanUp() gets called pretty early in
     // RDKit✔️✔️:   // the sanitization process):
     // RDKit✔️✔️:   if (atom->calcExplicitValence(false) == 5 && atom->getDegree() == 3) {
-    if cleanup_explicit_valence::<RECORD>(topology, atom_id)? == 5
+    if update_explicit_valence_cache(topology, atom_index)? == 5
         && topology.adjacency.neighbors_of(atom_index).len() == 3
     {
         // RDKit✔️✔️:     unsigned int aid = atom->getIdx();
@@ -324,18 +312,13 @@ fn cleanup_phosphorus<const RECORD: bool>(
     }
     // RDKit✔️✔️:   // force a recalculation of the explicit valence here
     // RDKit✔️✔️:   atom->calcExplicitValence(false);
-    if RECORD {
-        cleanup_explicit_valence::<RECORD>(topology, atom_id)?;
-    }
+    update_explicit_valence_cache(topology, atom_index)?;
     // RDKit✔️✔️: }
     // END RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/MolOps.cpp :: phosphorusCleanup
     Ok(())
 }
 
-fn cleanup_halogen<const RECORD: bool>(
-    topology: &mut TopologyBlock,
-    atom_index: usize,
-) -> Result<(), CleanupError> {
+fn cleanup_halogen(topology: &mut TopologyBlock, atom_index: usize) -> Result<(), CleanupError> {
     // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/MolOps.cpp :: halogenCleanup
     // RDKit✔️✔️: void halogenCleanup(RWMol &mol, Atom *atom) {
     // RDKit✔️✔️:   PRECONDITION(atom, "bad atom");
@@ -344,8 +327,7 @@ fn cleanup_halogen<const RECORD: bool>(
     // RDKit✔️✔️:   //    X(=O)(=O)O -> [X+2]([O-])([O-])O
     // RDKit✔️✔️:   //    X(=O)O -> [X+]([O-])O
     // RDKit✔️✔️:   int ev = atom->calcExplicitValence(false);
-    let atom_id = AtomId::new(atom_index);
-    let explicit_valence = cleanup_explicit_valence::<RECORD>(topology, atom_id)?;
+    let explicit_valence = update_explicit_valence_cache(topology, atom_index)?;
     // RDKit✔️✔️:   if (atom->getFormalCharge() == 0 && (ev == 7 || ev == 5 || ev == 3)) {
     if topology.atoms[atom_index].formal_charge() == 0 && matches!(explicit_valence, 7 | 5 | 3) {
         // RDKit✔️✔️:     bool neighborsAllO = true;
@@ -368,19 +350,14 @@ fn cleanup_halogen<const RECORD: bool>(
                 // RDKit✔️✔️:         if (bond->getBondType() == Bond::DOUBLE) {
                 if topology.bonds[neighbor.bond.index()].order() == BondOrder::Double {
                     // RDKit✔️✔️:           bond->setBondType(Bond::SINGLE);
+                    topology.bonds[neighbor.bond.index()].set_order(BondOrder::Single);
                     // RDKit✔️✔️:           auto otherAtom = bond->getOtherAtom(atom);
                     // RDKit✔️✔️:           formalCharge++;
-                    // RDKit✔️✔️:           otherAtom->setFormalCharge(-1);
-                    // RDKit✔️✔️:           otherAtom->calcExplicitValence(false);
-                    topology.bonds[neighbor.bond.index()].set_order(BondOrder::Single);
                     formal_charge += 1;
+                    // RDKit✔️✔️:           otherAtom->setFormalCharge(-1);
                     topology.atoms[neighbor.atom_index].set_formal_charge(-1);
-                    if RECORD {
-                        cleanup_explicit_valence::<RECORD>(
-                            topology,
-                            AtomId::new(neighbor.atom_index),
-                        )?;
-                    }
+                    // RDKit✔️✔️:           otherAtom->calcExplicitValence(false);
+                    update_explicit_valence_cache(topology, neighbor.atom_index)?;
                     // RDKit✔️✔️:         }
                 }
                 // RDKit✔️✔️:       }
@@ -388,9 +365,7 @@ fn cleanup_halogen<const RECORD: bool>(
             // RDKit✔️✔️:       atom->setFormalCharge(formalCharge);
             // RDKit✔️✔️:       atom->calcExplicitValence(false);
             topology.atoms[atom_index].set_formal_charge(formal_charge);
-            if RECORD {
-                cleanup_explicit_valence::<RECORD>(topology, atom_id)?;
-            }
+            update_explicit_valence_cache(topology, atom_index)?;
             // RDKit✔️✔️:     }
         }
         // RDKit✔️✔️:   }
@@ -400,11 +375,11 @@ fn cleanup_halogen<const RECORD: bool>(
     Ok(())
 }
 
-fn cleanup_charges<const RECORD: bool>(topology: &mut TopologyBlock) -> Result<(), CleanupError> {
+pub(crate) fn cleanup_charges(topology: &mut TopologyBlock) -> Result<(), CleanupError> {
     // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/MolOps.cpp :: cleanUp
     // RDKit✔️✔️: void cleanUp(RWMol &mol) {
     // RDKit✔️✔️:   nitrogensCleanup(mol);
-    cleanup_nitrogens::<RECORD>(topology)?;
+    cleanup_nitrogens(topology)?;
     // RDKit✔️✔️:   for (auto atom : mol.atoms()) {
     for atom_index in 0..topology.atoms.len() {
         // RDKit✔️✔️:     switch (atom->getAtomicNum()) {
@@ -412,13 +387,13 @@ fn cleanup_charges<const RECORD: bool>(topology: &mut TopologyBlock) -> Result<(
             // RDKit✔️✔️:       case 15:
             // RDKit✔️✔️:         phosphorusCleanup(mol, atom);
             // RDKit✔️✔️:         break;
-            15 => cleanup_phosphorus::<RECORD>(topology, atom_index)?,
+            15 => cleanup_phosphorus(topology, atom_index)?,
             // RDKit✔️✔️:       case 17:
             // RDKit✔️✔️:       case 35:
             // RDKit✔️✔️:       case 53:
             // RDKit✔️✔️:         halogenCleanup(mol, atom);
             // RDKit✔️✔️:         break;
-            17 | 35 | 53 => cleanup_halogen::<RECORD>(topology, atom_index)?,
+            17 | 35 | 53 => cleanup_halogen(topology, atom_index)?,
             _ => {} // RDKit✔️✔️:     }
         }
         // RDKit✔️✔️:   }
@@ -531,7 +506,7 @@ fn is_metal(atomic_number: u8) -> bool {
     )
 }
 
-fn is_hypervalent_non_metal<const RECORD: bool>(
+fn is_hypervalent_non_metal(
     topology: &mut TopologyBlock,
     atom_index: usize,
 ) -> Result<bool, CleanupError> {
@@ -540,26 +515,16 @@ fn is_hypervalent_non_metal<const RECORD: bool>(
     // RDKit✔️✔️:   if (QueryOps::isMetal(*atom)) {
     // RDKit✔️✔️:     return false;
     // RDKit✔️✔️:   }
-    let atom = &topology.atoms[atom_index];
-    if is_metal(atom.atomic_number()) {
+    if is_metal(topology.atoms[atom_index].atomic_number()) {
         return Ok(false);
     }
     // RDKit✔️✔️:   atom->updatePropertyCache(false);
+    crate::update_source_atom_cache(topology, AtomId::new(atom_index), false)?;
     // RDKit✔️✔️:   int ev = atom->getValence(Atom::ValenceType::EXPLICIT);
-    let atom_id = AtomId::new(atom_index);
-    // The nonmetal scan precedes the strict property pass. Its completed
-    // entries survive even when that pass fails at an earlier atom.
-    let explicit_valence = if RECORD {
-        crate::valence::update_source_atom_cache(topology, atom_id, false)?;
-        i32::from(
-            topology.atoms[atom_index]
-                .source_valence_facts()
-                .explicit_valence,
-        )
-    } else {
-        calculate_explicit_valence_for_topology(topology, atom_id, false, false)?
-    };
     let atom = &topology.atoms[atom_index];
+    let explicit_valence = u8::try_from(atom.source_valence_facts().explicit_valence)
+        .map(i32::from)
+        .map_err(|_| ValenceError::ExplicitValenceCacheNotInitialized { atom: atom.id() })?;
     // RDKit✔️✔️:   // Check the explicit valence of the non-metal against the allowed
     // RDKit✔️✔️:   // valences of the atom, adjusted by its formal charge.  This means that
     // RDKit✔️✔️:   // N+ is treated the same as C, O+ the same as N.  This allows for,
@@ -599,28 +564,26 @@ fn is_hypervalent_non_metal<const RECORD: bool>(
         atomic_number: effective_atomic_number,
         field: "valences",
     })?;
-    let implicit_valence = if RECORD {
-        i32::from(atom.source_valence_facts().implicit_valence)
-    } else {
-        calculate_implicit_valence_for_topology(topology, atom_id, explicit_valence, false, false)?
-    };
-    let total_degree_is_four = implicit_valence >= 0
-        && topology
-            .adjacency
-            .neighbors_of(atom_index)
-            .len()
-            .checked_add(usize::from(atom.explicit_hydrogens()))
-            .and_then(|degree| degree.checked_add(implicit_valence as usize))
-            == Some(4);
     // RDKit✔️✔️:   if (maxV > 0 && (ev > maxV || (ev == maxV && atom->getIsAromatic() &&
     // RDKit✔️✔️:                                  atom->getTotalDegree() == 4))) {
     // RDKit✔️✔️:     return true;
     // RDKit✔️✔️:   }
-    if maximum_valence > 0
-        && (explicit_valence > maximum_valence
-            || (explicit_valence == maximum_valence && atom.is_aromatic() && total_degree_is_four))
-    {
-        return Ok(true);
+    if maximum_valence > 0 {
+        if explicit_valence > maximum_valence {
+            return Ok(true);
+        }
+        if explicit_valence == maximum_valence && atom.is_aromatic() {
+            let implicit = crate::valence::source_atom_implicit_hydrogens(atom).map_err(|_| {
+                ValenceError::ImplicitValenceCacheNotInitialized { atom: atom.id() }
+            })?;
+            let hydrogens = usize::from(atom.explicit_hydrogens()) + implicit as usize;
+            return Ok(topology
+                .adjacency
+                .neighbors_of(atom_index)
+                .len()
+                .checked_add(hydrogens)
+                == Some(4));
+        }
     }
     // RDKit✔️✔️:
     // RDKit✔️✔️:   return false;
@@ -671,7 +634,7 @@ fn no_dative(atomic_number: u8) -> bool {
     matches!(atomic_number, 1 | 2 | 9 | 10)
 }
 
-fn cleanup_metal_bond<const RECORD: bool>(
+fn cleanup_metal_bond(
     topology: &mut TopologyBlock,
     atom_index: usize,
     ranks: &[usize],
@@ -689,7 +652,7 @@ fn cleanup_metal_bond<const RECORD: bool>(
     // RDKit✔️✔️:   // with the fewer dative bonds incident on it, with the canonical
     // RDKit✔️✔️:   // rank of the atoms as a tie-breaker.
     // RDKit✔️✔️:   if (isHypervalentNonMetal(atom) && !noDative(atom)) {
-    if is_hypervalent_non_metal::<RECORD>(topology, atom_index)?
+    if is_hypervalent_non_metal(topology, atom_index)?
         && !no_dative(topology.atoms[atom_index].atomic_number())
     {
         // RDKit✔️✔️:     std::vector<Atom *> metals;
@@ -756,8 +719,9 @@ fn cleanup_metal_bond<const RECORD: bool>(
     Ok(())
 }
 
-fn cleanup_organometallics<const RECORD: bool>(
+pub(crate) fn cleanup_organometallics(
     topology: &mut TopologyBlock,
+    rings: &mut Option<RingInfo>,
 ) -> Result<(), CleanupError> {
     // BEGIN RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/MolOps.cpp :: cleanUpOrganometallics
     // RDKit✔️✔️: void cleanUpOrganometallics(RWMol &mol) {
@@ -770,7 +734,7 @@ fn cleanup_organometallics<const RECORD: bool>(
     // RDKit✔️✔️:   for (const auto atom : mol.atoms()) {
     for atom_index in 0..topology.atoms.len() {
         // RDKit✔️✔️:     if (isHypervalentNonMetal(atom) && !noDative(atom)) {
-        if is_hypervalent_non_metal::<RECORD>(topology, atom_index)?
+        if is_hypervalent_non_metal(topology, atom_index)?
             && !no_dative(topology.atoms[atom_index].atomic_number())
         {
             // RDKit✔️✔️:       // see if there are any metals bonded to it by a single bond
@@ -807,13 +771,11 @@ fn cleanup_organometallics<const RECORD: bool>(
     // RDKit✔️✔️:
     // RDKit✔️✔️:   mol.updatePropertyCache(false);
     // The source refreshes metals as well before ranking when a donor was found.
-    if RECORD {
-        crate::valence::update_source_property_cache(topology, false)?;
-    }
+    crate::valence::update_source_property_cache(topology, false)?;
     // RDKit✔️✔️:   // First see if anything needs doing
     // RDKit✔️✔️:   std::vector<unsigned int> ranks(mol.getNumAtoms());
     // RDKit✔️✔️:   RDKit::Canon::rankMolAtoms(mol, ranks);
-    let ranks = crate::kekulize::rank_mol_atoms(topology)?;
+    let ranks = crate::kekulize::rank_mol_atoms(topology, &CanonicalRankParams::default(), rings)?;
     // RDKit✔️✔️:   std::vector<std::pair<int, int>> atom_ranks;
     // RDKit✔️✔️:   for (size_t i = 0; i < ranks.size(); ++i) {
     // RDKit✔️✔️:     atom_ranks.push_back(std::make_pair(i, ranks[i]));
@@ -829,7 +791,7 @@ fn cleanup_organometallics<const RECORD: bool>(
     // RDKit✔️✔️:     metalBondCleanup(mol, atom, ranks);
     // RDKit✔️✔️:   }
     for (atom_index, _) in atom_ranks {
-        cleanup_metal_bond::<RECORD>(topology, atom_index, &ranks)?;
+        cleanup_metal_bond(topology, atom_index, &ranks)?;
     }
     // RDKit✔️✔️: }
     // END RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/MolOps.cpp :: cleanUpOrganometallics
@@ -842,6 +804,102 @@ mod tests {
     use cosmolkit_types::Element;
 
     use super::*;
+
+    #[test]
+    fn organometallic_probe_writes_non_strict_rows_before_later_strict_failure() {
+        // Equivalent cold topology for `C.C(C)(C)(C)(C)C.[Na]`.
+        let atoms = [6, 6, 6, 6, 6, 6, 6, 11]
+            .into_iter()
+            .enumerate()
+            .map(|(index, atomic_number)| {
+                Atom::from_spec(
+                    AtomId::new(index),
+                    AtomSpec::new(Element::from_atomic_number(atomic_number).expect("element")),
+                )
+            })
+            .collect::<Vec<_>>();
+        let bonds = (2..=6)
+            .enumerate()
+            .map(|(index, carbon)| {
+                Bond::from_spec(
+                    BondId::new(index),
+                    BondSpec::new(AtomId::new(1), AtomId::new(carbon), BondOrder::Single),
+                )
+            })
+            .collect::<Vec<_>>();
+        let mut topology = TopologyBlock {
+            adjacency: AdjacencyList::from_topology(atoms.len(), &bonds),
+            atoms,
+            bonds,
+            ..TopologyBlock::default()
+        };
+        topology.validate().unwrap();
+        assert!(topology.atoms.iter().all(|atom| {
+            atom.source_valence_facts() == cosmolkit_model::SourceAtomValenceFacts::UNINITIALIZED
+        }));
+
+        let cold_input = topology.clone();
+        cleanup_in_place(
+            &mut topology,
+            &CleanupParams {
+                charge_normalization: false,
+                organometallics: true,
+            },
+        )
+        .unwrap();
+        assert!(matches!(
+            crate::sanitize_topology(&cold_input, &crate::SanitizeParams::default()),
+            Err(crate::SanitizeError::Properties {
+                stage: crate::SanitizeStage::Properties,
+                ..
+            })
+        ));
+
+        let expected_nonmetal_rows = [
+            (0, (0, 4)),
+            (1, (5, 0)),
+            (2, (1, 3)),
+            (3, (1, 3)),
+            (4, (1, 3)),
+            (5, (1, 3)),
+            (6, (1, 3)),
+        ];
+        for &(atom_index, expected) in &expected_nonmetal_rows {
+            let facts = topology.atoms[atom_index].source_valence_facts();
+            assert_eq!(
+                (facts.explicit_valence, facts.implicit_valence),
+                expected,
+                "atom {atom_index}"
+            );
+        }
+        assert_eq!(
+            topology.atoms[7].source_valence_facts(),
+            cosmolkit_model::SourceAtomValenceFacts::UNINITIALIZED
+        );
+
+        let mut strict_failure_at = None;
+        for atom_index in 0..topology.atoms.len() {
+            if crate::update_source_atom_cache(&mut topology, AtomId::new(atom_index), true)
+                .is_err()
+            {
+                strict_failure_at = Some(atom_index);
+                break;
+            }
+        }
+        assert_eq!(strict_failure_at, Some(1));
+        for &(atom_index, expected) in &expected_nonmetal_rows {
+            let facts = topology.atoms[atom_index].source_valence_facts();
+            assert_eq!(
+                (facts.explicit_valence, facts.implicit_valence),
+                expected,
+                "atom {atom_index} after strict failure"
+            );
+        }
+        assert_eq!(
+            topology.atoms[7].source_valence_facts(),
+            cosmolkit_model::SourceAtomValenceFacts::UNINITIALIZED
+        );
+    }
 
     #[test]
     fn dative_variant_count_includes_all_four_source_orders() {

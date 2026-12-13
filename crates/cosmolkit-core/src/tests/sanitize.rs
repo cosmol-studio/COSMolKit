@@ -7,7 +7,7 @@ use crate::{
     detect_chemistry_problems, find_sssr,
     hcount::{AdjustHsError, adjust_hs},
     hybridization::HybridizationAssignment,
-    kekulize, sanitize_topology,
+    kekulize, sanitize_in_place_with_source_state, sanitize_topology,
     structure_tags::cleanup_chirality,
 };
 use cosmolkit_model::{
@@ -77,6 +77,115 @@ fn alternating_cycle(atom_specs: Vec<AtomSpec>) -> TopologyBlock {
             })
             .collect(),
     )
+}
+
+#[test]
+fn reached_sanitizer_preserves_stores_before_a_strict_valence_failure() {
+    use cosmolkit_model::{MoleculeProperties, SourceAtomValenceFacts};
+
+    let mut input = topology_from_specs(
+        vec![
+            atom_spec(6),
+            atom_spec(6)
+                .with_explicit_hydrogens(4)
+                .with_radical_electrons(1),
+            atom_spec(8),
+        ],
+        vec![],
+    );
+    for atom in &mut input.atoms {
+        atom.set_source_valence_facts(SourceAtomValenceFacts::UNINITIALIZED);
+    }
+    let mut properties = MoleculeProperties::default();
+    let mut rings = None;
+    let error = sanitize_in_place_with_source_state(
+        &mut input,
+        &mut properties,
+        &mut rings,
+        &SanitizeParams {
+            operations: SanitizeOperations::PROPERTIES,
+        },
+        None,
+    )
+    .unwrap_err();
+
+    assert!(matches!(
+        error,
+        SanitizeError::Properties {
+            source: crate::PropertyCacheError::Valence(ValenceError::InvalidValence {
+                phase: ValencePhase::Implicit,
+                ..
+            }),
+            ..
+        }
+    ));
+    let cache = crate::ValenceAssignment::from_stored_fields(&input.atoms);
+    assert_eq!(cache.explicit_valence, [0, 4, -1]);
+    assert_eq!(cache.implicit_hydrogens, [4, -1, -1]);
+}
+
+#[test]
+fn reached_sanitizer_retains_kekulization_edits_without_recalculating_valence() {
+    // The charge-separated reaction product of c1cccc1CS(=O)C, before sanitization.
+    let mut atoms = vec![atom_spec(6).with_aromatic(true); 5];
+    atoms.extend([
+        atom_spec(6),
+        atom_spec(16).with_formal_charge(1),
+        atom_spec(8).with_formal_charge(-1),
+        atom_spec(6),
+    ]);
+    let mut bonds: Vec<_> = (0..5)
+        .map(|i| bond_spec(i, (i + 1) % 5, BondOrder::Aromatic).with_aromatic(true))
+        .collect();
+    bonds.extend([(4, 5), (5, 6), (6, 7), (6, 8)].map(|(a, b)| bond_spec(a, b, BondOrder::Single)));
+    let mut input = topology_from_specs(atoms, bonds);
+    let mut properties = cosmolkit_model::MoleculeProperties::default();
+    properties.set_computed_prop("drop", 1_i32).unwrap();
+    properties.set_prop("keep", 2_i32).unwrap();
+    let mut rings = None;
+    let ops = SanitizeOperations::KEKULIZE
+        | SanitizeOperations::SYMM_RINGS
+        | SanitizeOperations::FIND_RADICALS
+        | SanitizeOperations::SET_AROMATICITY
+        | SanitizeOperations::SET_CONJUGATION
+        | SanitizeOperations::SET_HYBRIDIZATION
+        | SanitizeOperations::CLEANUP_ATROPISOMERS
+        | SanitizeOperations::CLEANUP_CHIRALITY
+        | SanitizeOperations::ADJUST_HS
+        | SanitizeOperations::CLEANUP_ORGANOMETALLICS;
+    let error = sanitize_in_place_with_source_state(
+        &mut input,
+        &mut properties,
+        &mut rings,
+        &SanitizeParams { operations: ops },
+        None,
+    )
+    .unwrap_err();
+
+    assert!(matches!(
+        error,
+        SanitizeError::Kekulize {
+            source: KekulizeError::NotKekulizable { .. },
+            ..
+        }
+    ));
+    assert!(properties.prop("drop").is_none() && properties.prop("keep").is_some());
+    assert_eq!(rings.unwrap().num_rings(), 1);
+    assert!(
+        input.bonds[..5]
+            .iter()
+            .all(|b| b.order() == BondOrder::Single && b.is_aromatic())
+    );
+    assert_eq!(
+        (
+            input.atoms[6].formal_charge(),
+            input.atoms[7].formal_charge()
+        ),
+        (1, -1)
+    );
+    let cache = crate::ValenceAssignment::from_stored_fields(&input.atoms);
+    assert_eq!(cache.explicit_valence[..5], [3, 3, 3, 3, 4]);
+    assert_eq!(cache.implicit_hydrogens[..5], [1, 1, 1, 1, 0]);
 }
 
 fn aromatic_cycle(size: usize) -> TopologyBlock {
@@ -990,8 +1099,9 @@ fn sanitize_pipeline_cleanup_stages_are_independent_and_precede_strict_propertie
             operations: SanitizeOperations::CLEANUP_ORGANOMETALLICS,
         },
     )
-    .unwrap()
-    .topology;
+    .unwrap();
+    assert!(organometallic_only.final_rings.is_none());
+    let organometallic_only = organometallic_only.topology;
     assert_eq!(organometallic_only.atoms[1].formal_charge(), 0);
     assert_eq!(organometallic_only.bonds[1].order(), BondOrder::Double);
     assert_eq!(organometallic_only.bonds[6].order(), BondOrder::Dative);
