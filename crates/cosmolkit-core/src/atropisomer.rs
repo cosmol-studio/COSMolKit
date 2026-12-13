@@ -4034,9 +4034,11 @@ pub fn cleanup_invalid_atropisomers(
     // The one private engine below owns the tag-loop/group-cleanup/
     // final-validation body; this wrapper keeps the source wrapper-before-
     // loop prevalidation and supplies the existing detached check primitive.
-    cleanup_invalid_atropisomers_engine(topology.clone(), |graph, index| {
+    let mut result = topology.clone();
+    cleanup_invalid_atropisomers_engine(&mut result, |graph, index| {
         check_invalid_atrop_bond(&mut graph.bonds[index], hybridization, rings)
-    })
+    })?;
+    Ok(result)
 }
 
 /// One private error-generic cleanup engine shared by the public detached
@@ -4047,9 +4049,9 @@ pub fn cleanup_invalid_atropisomers(
 /// tag updates and runs only if a tag was cleared, exactly as the source
 /// does after its bond loop.
 fn cleanup_invalid_atropisomers_engine<E>(
-    topology: TopologyBlock,
+    result: &mut TopologyBlock,
     mut check: impl FnMut(&mut TopologyBlock, usize) -> Result<bool, E>,
-) -> Result<TopologyBlock, E>
+) -> Result<(), E>
 where
     E: From<AtropisomerError>,
 {
@@ -4077,13 +4079,12 @@ where
     // RDKit✔️❌: }
     // Preserve the one detached graph allocation across sanitizer stages.
     // Only the borrowed public entry copies before entering this engine.
-    let mut result = topology;
     let mut need_stereo_group_cleanup = false;
     for index in 0..result.bonds.len() {
         if matches!(
             result.bonds[index].stereo(),
             BondStereo::AtropCw | BondStereo::AtropCcw
-        ) && check(&mut result, index)?
+        ) && check(result, index)?
         {
             need_stereo_group_cleanup = true;
         }
@@ -4092,11 +4093,11 @@ where
         #[cfg(test)]
         cleanup_ring_state_probe::record_group_cleanup();
         result.stereo_groups =
-            cleanup_atropisomer_stereo_groups(&result, &AtropisomerAssignment::default())
+            cleanup_atropisomer_stereo_groups(result, &AtropisomerAssignment::default())
                 .map_err(E::from)?
                 .groups;
     }
-    Ok(result)
+    Ok(())
 }
 
 /// Private two-cause error for the owned-ring-state cleanup wrapper.
@@ -4182,14 +4183,17 @@ pub(crate) fn cleanup_invalid_atropisomers_with_ring_state(
     hybridization: &HybridizationAssignment,
     rings: Option<RingInfo>,
 ) -> Result<(TopologyBlock, Option<RingInfo>), AtropisomerCleanupError> {
-    cleanup_owned_invalid_atropisomers_with_ring_state(topology.clone(), hybridization, rings)
+    let mut result = topology.clone();
+    let mut state = rings;
+    cleanup_invalid_atropisomers_in_place(&mut result, hybridization, &mut state)?;
+    Ok((result, state))
 }
 
-pub(crate) fn cleanup_owned_invalid_atropisomers_with_ring_state(
-    topology: TopologyBlock,
+pub(crate) fn cleanup_invalid_atropisomers_in_place(
+    topology: &mut TopologyBlock,
     hybridization: &HybridizationAssignment,
-    rings: Option<RingInfo>,
-) -> Result<(TopologyBlock, Option<RingInfo>), AtropisomerCleanupError> {
+    state: &mut Option<RingInfo>,
+) -> Result<(), AtropisomerCleanupError> {
     if hybridization.values.len() != topology.atoms.len() {
         return Err(AtropisomerError::HybridizationAssignmentLength {
             actual: hybridization.values.len(),
@@ -4197,37 +4201,32 @@ pub(crate) fn cleanup_owned_invalid_atropisomers_with_ring_state(
         }
         .into());
     }
-    let mut state = rings;
-    let output = cleanup_invalid_atropisomers_engine::<AtropisomerCleanupError>(
-        topology,
-        |graph, index| {
+    cleanup_invalid_atropisomers_engine::<AtropisomerCleanupError>(topology, |graph, index| {
+        #[cfg(test)]
+        cleanup_ring_state_probe::record_consumed();
+        // Complete pinned source: MolOps.cpp anonymous-namespace checkBond
+        // ring-state guard, applied to the owned carrier.
+        // RDKit✔️✔️:   if (!mol.getRingInfo()->isSssrOrBetter()) {
+        // RDKit✔️✔️:     RDKit::MolOps::findSSSR(mol);
+        // RDKit✔️✔️:   }
+        let below_quality = !state
+            .as_ref()
+            .is_some_and(|carrier| carrier.is_sssr_or_better());
+        if below_quality {
+            let fresh = crate::rings::find_sssr(graph, &crate::RingSearchParams::default())?;
             #[cfg(test)]
-            cleanup_ring_state_probe::record_consumed();
-            // Complete pinned source: MolOps.cpp anonymous-namespace checkBond
-            // ring-state guard, applied to the owned carrier.
-            // RDKit✔️✔️:   if (!mol.getRingInfo()->isSssrOrBetter()) {
-            // RDKit✔️✔️:     RDKit::MolOps::findSSSR(mol);
-            // RDKit✔️✔️:   }
-            let below_quality = !state
-                .as_ref()
-                .is_some_and(|carrier| carrier.is_sssr_or_better());
-            if below_quality {
-                let fresh = crate::rings::find_sssr(graph, &crate::RingSearchParams::default())?;
-                #[cfg(test)]
-                cleanup_ring_state_probe::record_find();
-                #[cfg(test)]
-                cleanup_ring_state_probe::record_acquired_atom_rows(fresh.atom_rings().as_ptr());
-                state = Some(fresh);
-            }
-            let carrier = state
-                .as_ref()
-                .expect("ring state present after the guard branch");
-            validate_rings(graph, carrier)?;
-            check_invalid_atrop_bond(&mut graph.bonds[index], hybridization, carrier)
-                .map_err(AtropisomerCleanupError::from)
-        },
-    )?;
-    Ok((output, state))
+            cleanup_ring_state_probe::record_find();
+            #[cfg(test)]
+            cleanup_ring_state_probe::record_acquired_atom_rows(fresh.atom_rings().as_ptr());
+            *state = Some(fresh);
+        }
+        let carrier = state
+            .as_ref()
+            .expect("ring state present after the guard branch");
+        validate_rings(graph, carrier)?;
+        check_invalid_atrop_bond(&mut graph.bonds[index], hybridization, carrier)
+            .map_err(AtropisomerCleanupError::from)
+    })
 }
 
 // Native source cache can be mutable; the existing checked query supplies

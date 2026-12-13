@@ -605,6 +605,32 @@ fn cip_clear_selected_labels(
     // RDKit✔️❌:   object->clearProp(common_properties::_CIPCode);
     // RDKit✔️❌:   object->clearProp(common_properties::_CIPNeighborOrder);
     // RDKit✔️❌: }
+    // CIPLabeler.cpp 319–343.
+    // RDKit✔️✔️: void clearSelectedCIPProperties(ROMol &mol,
+    // RDKit✔️✔️:                                 const boost::dynamic_bitset<> &atoms,
+    // RDKit✔️✔️:                                 const boost::dynamic_bitset<> &bonds,
+    // RDKit✔️✔️:                                 bool fullSelection) {
+    // RDKit✔️✔️:   mol.clearProp(common_properties::_CIPComputed);
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   if (fullSelection) {
+    // RDKit✔️✔️:     for (auto atom : mol.atoms()) {
+    // RDKit✔️✔️:       clearCIPProperties(atom);
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     for (auto bond : mol.bonds()) {
+    // RDKit✔️✔️:       clearCIPProperties(bond);
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     return;
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   for (auto index = atoms.find_first(); index != boost::dynamic_bitset<>::npos;
+    // RDKit✔️✔️:        index = atoms.find_next(index)) {
+    // RDKit✔️✔️:     clearCIPProperties(mol.getAtomWithIdx(index));
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   for (auto index = bonds.find_first(); index != boost::dynamic_bitset<>::npos;
+    // RDKit✔️✔️:        index = bonds.find_next(index)) {
+    // RDKit✔️✔️:     clearCIPProperties(mol.getBondWithIdx(index));
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
     // Selection, not currently recognized configuration, controls clearing.
     // First actual property removal detaches the block; absent properties do
     // not manufacture writes. Scan each selected row once and keep COW.
@@ -738,6 +764,30 @@ fn assign_cip_labels_for_masks<'a>(
     ),
     CipLabelerError,
 > {
+    let completion = apply_cip_labels_for_masks::<false>(
+        &mut topology,
+        &mut properties,
+        atom_mask,
+        bond_mask,
+        max_recursive_iterations,
+        prepared_valence,
+        prepared_rings,
+    )?;
+    Ok((topology, properties, completion))
+}
+
+// RDKit 2026.09.3, CIPLabeler.cpp 347–378. Ordinary callers keep their
+// existing error boundary. A detached reader can also observe assignments
+// made before a labeler exception on its private working graph.
+fn apply_cip_labels_for_masks<const RETAIN_PREFIX: bool>(
+    topology: &mut Cow<'_, TopologyBlock>,
+    properties: &mut Cow<'_, MoleculeProperties>,
+    atom_mask: &[bool],
+    bond_mask: &[bool],
+    max_recursive_iterations: u32,
+    prepared_valence: Option<&cosmolkit_core::ValenceAssignment>,
+    prepared_rings: Option<&cosmolkit_core::RingInfo>,
+) -> Result<cosmolkit_types::CipAssignmentCompletion, CipLabelerError> {
     // RDKit✔️✔️:   PRECONDITION(atoms.size() == mol.getNumAtoms(),
     // RDKit✔️✔️:                "Atoms bitset size does not match number of atoms")
     // RDKit✔️✔️:   PRECONDITION(bonds.size() == mol.getNumBonds(),
@@ -754,7 +804,7 @@ fn assign_cip_labels_for_masks<'a>(
             detail: "Bonds bitset size does not match number of bonds",
         });
     }
-    // BEGIN RDKit 2026.09.1 assignCIPLabels selected overload
+    // BEGIN RDKit 2026.09.3 assignCIPLabels selected overload
     // RDKit✔️❌: void assignCIPLabels(ROMol &mol, const boost::dynamic_bitset<> &atoms,
     // RDKit✔️❌:                      const boost::dynamic_bitset<> &bonds,
     // RDKit✔️❌:                      unsigned int maxRecursiveIterations) {
@@ -787,7 +837,7 @@ fn assign_cip_labels_for_masks<'a>(
     // RDKit✔️❌:     mol.setProp(common_properties::_CIPComputed, true, computed);
     // RDKit✔️❌:   }
     // RDKit✔️❌: }
-    // END RDKit 2026.09.1 assignCIPLabels selected overload
+    // END RDKit 2026.09.3 assignCIPLabels selected overload
     // RDKit✔️✔️:   ControlCHandler hdlr;
     // Scoped lifetime uses the existing CORE source signal owner. Native
     // handler installation failure stays structural; Web installs no handler.
@@ -797,32 +847,37 @@ fn assign_cip_labels_for_masks<'a>(
         },
     )?;
     properties.to_mut().clear_prop("_CIPComputed")?;
-    cip_clear_selected_labels(&mut topology, atom_mask, bond_mask)?;
+    cip_clear_selected_labels(topology, atom_mask, bond_mask)?;
 
-    let cipmol = CipMol::with_prepared_state(&topology, prepared_valence, prepared_rings);
+    let cipmol = CipMol::with_prepared_state(topology, prepared_valence, prepared_rings);
     let mut configs = cip_find_configs(cipmol, atom_mask, bond_mask)?;
     // RDKit✔️✔️:   try {
     // RDKit✔️✔️:     label(configs, maxRecursiveIterations);
     // RDKit✔️✔️:   } catch (const ControlCCaught &) {
     // RDKit✔️✔️:   }
-    match cip_label(&mut configs, max_recursive_iterations) {
-        Ok(()) | Err(CipLabelerError::ControlCCaught) => {}
+    // Each setPrimaryLabel writes one distinct atom or bond. Those values
+    // are held on its configuration while the digraph borrows the topology.
+    // A failed label must still publish *completed* primaries before a reader
+    // can inspect that topology. No repeated digraph pass or graph snapshot.
+    let outcome = match cip_label(&mut configs, max_recursive_iterations) {
+        Ok(()) | Err(CipLabelerError::ControlCCaught) => Ok(()),
+        Err(error) if RETAIN_PREFIX => Err(error),
         Err(error) => return Err(error),
-    }
-    let interrupted = cosmolkit_core::source_control_c::got_signal();
+    };
+    let interrupted = outcome.is_ok() && cosmolkit_core::source_control_c::got_signal();
     if interrupted {
         eprintln!("Interrupted, cancelling CIP label calculation");
     }
     let labels = configs
-        .iter()
-        .filter(|config| config.is_selected())
-        .filter_map(CipConfig::primary_label)
+        .into_iter()
+        .filter(CipConfig::is_selected)
+        .filter_map(CipConfig::into_primary_label)
         .collect::<Vec<_>>();
-    drop(configs);
 
     if !labels.is_empty() {
         cip_apply_primary_labels(topology.to_mut(), labels)?;
     }
+    outcome?;
     // RDKit✔️✔️:   const bool fullSelection = atoms.all() && bonds.all();
     // RDKit✔️✔️:   if (fullSelection) {
     // RDKit✔️✔️:     constexpr bool computed = true;
@@ -837,15 +892,11 @@ fn assign_cip_labels_for_masks<'a>(
             .to_mut()
             .set_computed_prop("_CIPComputed", cosmolkit_model::PropertyValue::Bool(true))?;
     }
-    Ok((
-        topology,
-        properties,
-        if interrupted {
-            cosmolkit_types::CipAssignmentCompletion::Interrupted
-        } else {
-            cosmolkit_types::CipAssignmentCompletion::Completed
-        },
-    ))
+    Ok(if interrupted {
+        cosmolkit_types::CipAssignmentCompletion::Interrupted
+    } else {
+        cosmolkit_types::CipAssignmentCompletion::Completed
+    })
 }
 
 // BEGIN RDKIT CPP FUNCTION assignCIPLabels all-molecule overload (CIPLabeler.cpp)
@@ -868,6 +919,174 @@ pub fn assign_cip_labels(
         topology: topology.into_owned(),
         properties: properties.into_owned(),
     })
+}
+
+/// Run the pinned Python all-centers call after 3D perception. A caught
+/// Python RuntimeError returns its message alongside the partially labeled
+/// molecule. The caller owns the reader-specific diagnostic prefix.
+#[doc(hidden)]
+pub fn source_assign_cip_labels(
+    topology: TopologyBlock,
+    properties: MoleculeProperties,
+    rings: Option<&cosmolkit_core::RingInfo>,
+) -> Result<(CipLabelAssignment, Option<String>), CipLabelerError> {
+    // RDKit 2026.09.3, CIPLabeler/Wrap/rdCIPLabeler.cpp 31–49 and 82–87.
+    // RDKit✔️✔️: void assignCIPLabelsWrapHelper(RDKit::ROMol &mol,
+    // RDKit✔️✔️:                                const python::object &atomsToLabel,
+    // RDKit✔️✔️:                                const python::object &bondsToLabel,
+    // RDKit✔️✔️:                                unsigned int maxRecursiveIterations) {
+    // RDKit✔️✔️:   auto atoms = pythonObjectToDynBitset(atomsToLabel, mol.getNumAtoms());
+    // RDKit✔️✔️:   auto bonds = pythonObjectToDynBitset(bondsToLabel, mol.getNumBonds());
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   // If both atoms and bonds are None, assign all the mol.
+    // RDKit✔️✔️:   if (!atomsToLabel && !bondsToLabel) {
+    // RDKit✔️✔️:     atoms.set();
+    // RDKit✔️✔️:     bonds.set();
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:
+    // RDKit✔️❌:   assignCIPLabels(mol, atoms, bonds, maxRecursiveIterations);
+    // RDKit✔️✔️:   if (RDKit::ControlCHandler::getGotSignal()) {
+    // RDKit✔️✔️:     PyErr_SetString(PyExc_KeyboardInterrupt, "Assign CIP labels cancelled");
+    // RDKit✔️✔️:     boost::python::throw_error_already_set();
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
+    // RDKit✔️✔️:   python::def(
+    // RDKit✔️✔️:       "AssignCIPLabels", assignCIPLabelsWrapHelper,
+    // RDKit✔️✔️:       (python::arg("mol"), python::arg("atomsToLabel") = python::object(),
+    // RDKit✔️✔️:        python::arg("bondsToLabel") = python::object(),
+    // RDKit✔️✔️:        python::arg("maxRecursiveIterations") = 0),
+    // RDKit✔️✔️:       docString.c_str());
+    let options = CipLabelOptions::default();
+    let (atoms, bonds) = cip_selection_masks(&topology, &options)?;
+    // The caller already performed the non-strict cache update when needed.
+    // Project those signed values once, including zero H for NoImplicit.
+    // Two additional O(V) vectors avoid an incorrect strict recalculation
+    // during lazy graph expansion after a recovered sanitization failure.
+    let valence = cosmolkit_core::ValenceAssignment::from_source_atoms(&topology.atoms);
+    let mut topology = Cow::Owned(topology);
+    let mut properties = Cow::Owned(properties);
+    let diagnostic = match apply_cip_labels_for_masks::<true>(
+        &mut topology,
+        &mut properties,
+        &atoms,
+        &bonds,
+        options.max_recursive_iterations,
+        Some(&valence),
+        rings,
+    ) {
+        Ok(cosmolkit_types::CipAssignmentCompletion::Completed) => None,
+        Ok(cosmolkit_types::CipAssignmentCompletion::Interrupted) => {
+            return Err(CipLabelerError::ControlCCaught);
+        }
+        Err(error) => Some(cip_runtime_message(error)?),
+    };
+    Ok((
+        CipLabelAssignment {
+            topology: topology.into_owned(),
+            properties: properties.into_owned(),
+        },
+        diagnostic,
+    ))
+}
+
+// CIPLabeler throws standard runtime errors, translated by Boost.Python.
+// Keep wrapper text distinct from CK's typed diagnostic context. CK-only
+// faults and interrupts must not masquerade as caught labeler exceptions.
+fn cip_runtime_message(error: CipLabelerError) -> Result<String, CipLabelerError> {
+    use CipLabelerError::*;
+    // Wrap/rdCIPLabeler.cpp, TooManyNodesException.h, Digraph.cpp.
+    // RDKit✔️✔️: void rdMaxIterationsExceededTranslator(
+    // RDKit✔️✔️:     RDKit::CIPLabeler::MaxIterationsExceeded const &x) {
+    // RDKit✔️✔️:   std::ostringstream ss;
+    // RDKit✔️✔️:   ss << x.what();
+    // RDKit✔️✔️:   PyErr_SetString(PyExc_RuntimeError, ss.str().c_str());
+    // RDKit✔️✔️: }
+    // RDKit✔️✔️: class RDKIT_CIPLABELER_EXPORT TooManyNodesException
+    // RDKit✔️✔️:     : public std::runtime_error {
+    // RDKit✔️✔️:  public:
+    // RDKit✔️✔️:   TooManyNodesException(const std::string &msg) : std::runtime_error(msg) {}
+    // RDKit✔️✔️: };
+    // RDKit✔️✔️:   if constexpr (MAX_NODE_COUNT > 0) {
+    // RDKit✔️✔️:     if (d_nodes.size() >= MAX_NODE_COUNT) {
+    // RDKit✔️✔️:       std::stringstream errmsg;
+    // RDKit✔️✔️:       errmsg << "Digraph generation failed: more than " << MAX_NODE_COUNT
+    // RDKit✔️✔️:              << " nodes found.";
+    // RDKit✔️✔️:       throw TooManyNodesException(errmsg.str());
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    match error {
+        // CIPMol.cpp 109, Edge.cpp 32, rules/SequenceRule.cpp 147.
+        // RDKit✔️✔️:       throw std::runtime_error("Non integer-order bonds are not allowed.");
+        // RDKit✔️✔️:     throw std::runtime_error("Not an end-point of this edge!");
+        // RDKit✔️✔️:       throw std::runtime_error("Something unexpected!");
+        NonIntegerBondOrder { .. } => Ok("Non integer-order bonds are not allowed.".into()),
+        EdgeEndpointMismatch { .. } => Ok("Not an end-point of this edge!".into()),
+        UnexpectedUpEdgeOrdering => Ok("Something unexpected!".into()),
+        // Tetrahedral.cpp 154 is the only native throw represented by
+        // InvalidInternalState. Other CK internal errors remain fatal.
+        // RDKit✔️✔️:     if (idx < 0 || static_cast<size_t>(idx) >= ordered.size()) {
+        // RDKit✔️✔️:       throw std::runtime_error("Could not calculate parity! invalid atom index");
+        // RDKit✔️✔️:     }
+        InvalidInternalState {
+            detail: INVALID_PARITY_ATOM_INDEX,
+        } => Ok(INVALID_PARITY_ATOM_INDEX.into()),
+        IncorrectNumberOfStereoAtoms => Ok(stereo_atom_invariant_message()),
+        // These typed errors already carry the source what() strings from
+        // the primary setters, Configuration, PairList and sequence rules.
+        TooManyNodes { .. }
+        | MaxIterationsExceeded
+        | EmptyPairListReference
+        | DescriptorListLengthMismatch
+        | InvalidStereoDescriptor
+        | SubstituentsShouldBeTopologicallyEquivalent
+        | SomethingUnexpected
+        | ParityVectorsMustHaveSize4
+        | DescriptorNotSupportedForAtoms
+        | InvalidAtomDescriptor
+        | CarrierMismatch
+        | DescriptorNotSupportedForDoubleBonds
+        | InvalidBondDescriptor
+        | DescriptorNotSupportedForAtropisomerBonds => Ok(error.to_string()),
+        _ => Err(error),
+    }
+}
+
+const INVALID_PARITY_ATOM_INDEX: &str = "Could not calculate parity! invalid atom index";
+
+fn stereo_atom_invariant_message() -> String {
+    // Sp2Bond.cpp 32, Code/RDBoost/Wrap.cpp 70–72 and RDGeneral/Invariant.cpp.
+    // RDKit✔️✔️:   CHECK_INVARIANT(stereo_atoms.size() == 2, "incorrect number of stereo atoms")
+    // RDKit✔️✔️: void translate_invariant_error(Invar::Invariant const &e) {
+    // RDKit✔️✔️:   throw_runtime_error(e.toUserString());
+    // RDKit✔️✔️: }
+    // RDKit✔️✔️: std::string Invariant::toUserString() const {
+    // RDKit✔️✔️:   std::string line = std::to_string(this->getLine());
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   std::string filename = this->getFile();
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   std::size_t pos = filename.find("Code");  // strip out build directory info
+    // RDKit✔️✔️:   if (pos != std::string::npos) {
+    // RDKit✔️✔️:     filename = filename.substr(pos);
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   std::string stringRep = this->prefix_d + "\n\t" + this->what() +
+    // RDKit✔️✔️:                           "\n\tViolation occurred on line " + line +
+    // RDKit✔️✔️:                           " in file " + filename +
+    // RDKit✔️✔️:                           "\n\tFailed Expression: " + this->getExpression() +
+    // RDKit✔️✔️:                           "\n\t" + "RDKIT: " + RDKit::rdkitVersion + "\n\t" +
+    // RDKit✔️✔️:                           "BOOST: " + RDKit::boostVersion + "\n";
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   return stringRep;
+    // RDKit✔️✔️: }
+    // File and line are the macro expansion site. Version strings come
+    // from the pinned Python wheel (rdBase.rdkitVersion and boostVersion).
+    concat!(
+        "Invariant Violation\n\tincorrect number of stereo atoms\n",
+        "\tViolation occurred on line 32 in file Code/GraphMol/CIPLabeler/configs/Sp2Bond.cpp\n",
+        "\tFailed Expression: stereo_atoms.size() == 2\n",
+        "\tRDKIT: 2026.09.3\n\tBOOST: 1_85\n",
+    )
+    .into()
 }
 
 /// Internal detached transport preserving blocks that receive no source writes.
@@ -902,6 +1121,22 @@ pub(crate) fn assign_cip_labels_cow_with_prepared_state<'a>(
     ),
     CipLabelerError,
 > {
+    let (atom_mask, bond_mask) = cip_selection_masks(&topology, options)?;
+    assign_cip_labels_for_masks(
+        topology,
+        properties,
+        &atom_mask,
+        &bond_mask,
+        options.max_recursive_iterations,
+        prepared_valence,
+        prepared_rings,
+    )
+}
+
+fn cip_selection_masks(
+    topology: &TopologyBlock,
+    options: &CipLabelOptions,
+) -> Result<(Vec<bool>, Vec<bool>), CipLabelerError> {
     // RDKit❗❌: void assignCIPLabels(ROMol &mol, unsigned int maxRecursiveIterations) {
     // RDKit❗❌:   boost::dynamic_bitset<> atoms(mol.getNumAtoms());
     // RDKit❗❌:   boost::dynamic_bitset<> bonds(mol.getNumBonds());
@@ -956,15 +1191,7 @@ pub(crate) fn assign_cip_labels_cow_with_prepared_state<'a>(
             bond_mask[bond.index()] = true;
         }
     }
-    assign_cip_labels_for_masks(
-        topology,
-        properties,
-        &atom_mask,
-        &bond_mask,
-        options.max_recursive_iterations,
-        prepared_valence,
-        prepared_rings,
-    )
+    Ok((atom_mask, bond_mask))
 }
 
 pub(crate) struct CipConfiguration<'a> {
@@ -1090,14 +1317,13 @@ impl<'a> CipConfig<'a> {
         }
     }
 
-    fn primary_label(&self) -> Option<CipPrimaryLabel> {
+    fn into_primary_label(self) -> Option<CipPrimaryLabel> {
         match self {
-            Self::Tetrahedral(config) => config.primary_label().cloned().map(CipPrimaryLabel::Atom),
-            Self::Sp2Bond(config) => config.primary_label().cloned().map(CipPrimaryLabel::Bond),
-            Self::AtropisomerBond(config) => config
-                .primary_label()
-                .cloned()
-                .map(CipPrimaryLabel::AtropisomerBond),
+            Self::Tetrahedral(config) => config.primary_label.map(CipPrimaryLabel::Atom),
+            Self::Sp2Bond(config) => config.primary_label.map(CipPrimaryLabel::Bond),
+            Self::AtropisomerBond(config) => {
+                config.primary_label.map(CipPrimaryLabel::AtropisomerBond)
+            }
         }
     }
 }
@@ -1630,10 +1856,6 @@ impl<'a> CipTetrahedral<'a> {
         &self.ranked_anchors
     }
 
-    pub(crate) fn primary_label(&self) -> Option<&CipAtomPrimaryLabel> {
-        self.primary_label.as_ref()
-    }
-
     // BEGIN RDKIT CPP FUNCTION Tetrahedral::setPrimaryLabel (configs/Tetrahedral.cpp)
     // RDKit✔️✔️: void Tetrahedral::setPrimaryLabel(Descriptor desc) {
     // RDKit✔️✔️:   switch (desc) {
@@ -1978,7 +2200,7 @@ impl<'a> CipTetrahedral<'a> {
             // RDKit✔️✔️:     }
             if idx >= ordered.len() {
                 return Err(CipLabelerError::InvalidInternalState {
-                    detail: "Could not calculate parity! invalid atom index",
+                    detail: INVALID_PARITY_ATOM_INDEX,
                 });
             }
             ordered[idx] = atom;
@@ -2221,10 +2443,6 @@ impl<'a> CipSp2Bond<'a> {
 
     pub(crate) fn ranked_anchors(&self) -> &[u32] {
         &self.ranked_anchors
-    }
-
-    pub(crate) fn primary_label(&self) -> Option<&CipBondPrimaryLabel> {
-        self.primary_label.as_ref()
     }
 
     // BEGIN RDKIT CPP FUNCTION Sp2Bond::setPrimaryLabel (configs/Sp2Bond.cpp)
@@ -2778,10 +2996,6 @@ impl<'a> CipAtropisomerBond<'a> {
 
     pub(crate) fn ranked_anchors(&self) -> &[u32] {
         &self.ranked_anchors
-    }
-
-    pub(crate) fn primary_label(&self) -> Option<&CipAtropisomerBondPrimaryLabel> {
-        self.primary_label.as_ref()
     }
 
     // BEGIN RDKIT CPP FUNCTION AtropisomerBond::setPrimaryLabel (configs/AtropisomerBond.cpp)
@@ -4016,5 +4230,145 @@ mod recovery_chem02 {
                 assert_eq!(g.seen_atom(7), constitutional);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod ccd_cip {
+    use super::*;
+    use cosmolkit_model::{Atom, AtomSpec, Bond, BondSpec, PropertyValue};
+    use cosmolkit_types::Element;
+
+    // Pinned RDKit 2026.09.3. Two independently tagged centers let the
+    // first complete before expansion reaches an unsupported bond order.
+    fn centers(last: BondOrder) -> TopologyBlock {
+        let mut atoms = Vec::new();
+        let mut bonds = Vec::new();
+        for offset in [0, 5] {
+            for element in [Element::C, Element::F, Element::CL, Element::BR, Element::I] {
+                let id = AtomId::new(atoms.len());
+                let mut atom = Atom::from_spec(id, AtomSpec::new(element).with_no_implicit(true));
+                atom.set_prop("_CIPCode", "stale").unwrap();
+                atom.set_prop("_CIPNeighborOrder", "old").unwrap();
+                if id.index() == offset {
+                    atom.set_chiral_tag(ChiralTag::TetrahedralCw);
+                } else {
+                    let order = if id.index() == 9 {
+                        last
+                    } else {
+                        BondOrder::Single
+                    };
+                    let mut bond = Bond::from_spec(
+                        BondId::new(bonds.len()),
+                        BondSpec::new(AtomId::new(offset), id, order),
+                    );
+                    bond.set_prop("_CIPCode", "old").unwrap();
+                    bonds.push(bond);
+                }
+                atoms.push(atom);
+            }
+        }
+        let mut graph = TopologyBlock::try_from_parts(atoms, bonds, vec![], vec![]).unwrap();
+        cosmolkit_core::source_update_property_cache(&mut graph, false).unwrap();
+        graph
+    }
+
+    #[test]
+    fn runtime_failure_keeps_completed_primaries_and_clears_remaining_legacy_labels() {
+        let props = MoleculeProperties::default()
+            .with_computed_prop("_CIPComputed", true)
+            .unwrap();
+        let graph = centers(BondOrder::OneAndHalf);
+        let original = graph.atoms.as_ptr();
+        let (assignment, diagnostic) = source_assign_cip_labels(graph, props, None).unwrap();
+        assert_eq!(
+            diagnostic.as_deref(),
+            Some("Non integer-order bonds are not allowed.")
+        );
+        let (graph, props) = assignment.into_parts();
+        assert_eq!(graph.atoms.as_ptr(), original);
+        assert!(props.prop("_CIPComputed").is_none());
+        assert_eq!(
+            graph.atoms[0].prop("_CIPCode"),
+            Some(&PropertyValue::from("R"))
+        );
+        assert_eq!(
+            graph.atoms[0].cip_neighbor_order().unwrap(),
+            Some(vec![4, 3, 2, 1])
+        );
+        assert!(
+            graph.atoms[0]
+                .is_prop_computed("_CIPNeighborOrder")
+                .unwrap()
+        );
+        assert!(
+            graph.atoms[1..]
+                .iter()
+                .all(|a| a.prop("_CIPCode").is_none() && a.prop("_CIPNeighborOrder").is_none())
+        );
+        assert!(graph.bonds.iter().all(|b| b.prop("_CIPCode").is_none()));
+        // The ordinary cold API strictly computes valence during expansion.
+        // RDKit UpdatePropertyCache(strict=True) fails at the second carbon
+        // before the noninteger edge can be visited with that preparation.
+        let error = assign_cip_labels(graph, props, &CipLabelOptions::default()).unwrap_err();
+        assert!(
+            matches!(error, CipLabelerError::Valence(cosmolkit_core::ValenceError::InvalidValence { atom, .. }) if atom == AtomId::new(5)),
+            "{error:?}"
+        );
+        // An unspecified order passes strict valence but fails CIPMol.cpp 109.
+        let error = assign_cip_labels(
+            centers(BondOrder::Unspecified),
+            MoleculeProperties::default(),
+            &CipLabelOptions::default(),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            CipLabelerError::NonIntegerBondOrder {
+                order: BondOrder::Unspecified
+            }
+        );
+    }
+
+    #[test]
+    fn success_records_full_selection_and_both_neighbor_orders() {
+        let graph = centers(BondOrder::Single);
+        let (result, diagnostic) =
+            source_assign_cip_labels(graph, MoleculeProperties::default(), None).unwrap();
+        assert_eq!(diagnostic, None);
+        assert_eq!(
+            result.properties().prop("_CIPComputed"),
+            Some(&PropertyValue::Bool(true))
+        );
+        assert!(
+            result
+                .properties()
+                .is_prop_computed("_CIPComputed")
+                .unwrap()
+        );
+        assert_eq!(
+            result.topology().atoms[5].cip_neighbor_order().unwrap(),
+            Some(vec![9, 8, 7, 6])
+        );
+        assert_eq!(
+            result.topology().atoms[0].cip_neighbor_order().unwrap(),
+            Some(vec![4, 3, 2, 1])
+        );
+    }
+
+    #[test]
+    fn native_node_limit_and_interrupt_have_distinct_boundaries() {
+        assert_eq!(
+            cip_runtime_message(CipLabelerError::TooManyNodes { limit: 100000 }).unwrap(),
+            "Digraph generation failed: more than 100000 nodes found."
+        );
+        assert_eq!(
+            cip_runtime_message(CipLabelerError::ControlCCaught),
+            Err(CipLabelerError::ControlCCaught)
+        );
+        let error = CipLabelerError::InvalidInternalState {
+            detail: "missing graph state",
+        };
+        assert_eq!(cip_runtime_message(error.clone()), Err(error));
     }
 }

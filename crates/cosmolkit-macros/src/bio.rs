@@ -1,4 +1,4 @@
-//! Lightweight BIO transactions: field references, COW and one body per pair.
+//! BIO operations with scoped block access and one implementation per pair.
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use std::collections::BTreeSet;
@@ -200,7 +200,7 @@ pub fn expand(registry: Registry) -> TokenStream {
         definitions.push(quote! {
             pub(super) struct #access<'a> {
                 #(pub(super) #rn: &'a #rt,)*
-                #(pub(super) #wn: &'a mut #wt,)*
+                #(pub(super) #wn: BioWrite<'a, #wt>,)*
                 #(pub(super) #xn: &'a std::sync::Arc<#xt>,)*
             }
         });
@@ -215,40 +215,53 @@ pub fn expand(registry: Registry) -> TokenStream {
         // to old blocks. Installation stays here, within the storage module;
         // no body receives a setter or a complete detached input object.
         let invoke = quote! {
-            let data = working.operation_data_mut();
+            let data = self.operation_data_mut();
             let access = #access {
                 #(#rn: &data.#rn,)*
-                #(#wn: std::sync::Arc::make_mut(&mut data.#wn),)*
+                #(#wn: BioWrite(&mut data.#wn),)*
                 #(#xn: &data.#xn,)*
             };
             #body(access, #(#an),*)?
         };
         let execute = if replace.is_empty() {
-            quote! { { #invoke; } }
+            quote! {
+                { #invoke; }
+                #[cfg(feature = "runtime-invariants")]
+                self.validate_operation()?;
+            }
         } else {
             quote! {
                 let replacement: #replacement = { #invoke };
+                // Check the complete replacement set before publication. This
+                // shallow candidate is created AFTER direct writes, never as
+                // a backup that would force unique blocks to detach.
+                #[cfg(feature = "runtime-invariants")]
+                let mut candidate = self.clone();
+                #[cfg(feature = "runtime-invariants")]
+                let data = candidate.operation_data_mut();
+                #[cfg(not(feature = "runtime-invariants"))]
+                let data = self.operation_data_mut();
+                #(data.#xn = replacement.#xn;)*
+                #[cfg(feature = "runtime-invariants")]
                 {
-                    let data = working.operation_data_mut();
-                    #(data.#xn = replacement.#xn;)*
+                    candidate.validate_operation()?;
+                    *self = candidate;
                 }
             }
         };
         for target in targets {
             definitions.push(quote! {
                 impl #target {
-                    /// Return a new value; unchanged blocks remain shared.
+                    /// Apply the operation to a shared snapshot, leaving the source intact.
                     pub fn #value(&self, #(#an: #at),*) -> Result<Self, crate::BioOperationError> {
                         let mut working = self.clone();
-                        #execute
-                        #[cfg(feature = "runtime-invariants")]
-                        working.validate_operation()?;
+                        working.#inplace(#(#an),*)?;
                         Ok(working)
                     }
-                    /// Replace this value only after the common body and validation succeed.
+                    /// Edit this value in place. Completed writes may remain on failure.
+                    /// Other snapshots retain their original data.
                     pub fn #inplace(&mut self, #(#an: #at),*) -> Result<(), crate::BioOperationError> {
-                        let result = self.#value(#(#an),*)?;
-                        *self = result;
+                        #execute
                         Ok(())
                     }
                 }
@@ -275,7 +288,13 @@ mod tests {
     fn valid_pair_has_one_body_call_per_target() {
         let output = expand(syn::parse_str(VALID).unwrap()).to_string();
         assert_eq!(output.matches("super :: translate").count(), 2);
-        assert_eq!(output.matches("Arc :: make_mut").count(), 2);
+        assert_eq!(
+            output
+                .matches("BioWrite (& mut data . coordinates)")
+                .count(),
+            2
+        );
+        assert!(!output.contains("Arc :: make_mut"));
         assert_eq!(output.matches("validate_operation").count(), 2);
         assert_eq!(
             output

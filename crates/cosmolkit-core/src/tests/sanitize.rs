@@ -1665,3 +1665,164 @@ fn chemistry_problem_detection_honors_flag_independence_and_non_strict_fallback(
     .unwrap();
     assert!(report.problems.is_empty());
 }
+
+// RDKit 2026.09.3, MolOps.cpp 609–719. The retry caller observes a
+// different state from the ordinary detached API on failure.
+#[test]
+fn ccd_sanitize_failed_strict_check_keeps_nonmetal_cache_and_skips_copper() {
+    let mut topology = topology_from_specs(
+        [9, 6, 9, 9, 9, 9, 29]
+            .map(|z| atom_spec(z).with_no_implicit(true))
+            .into(),
+        [0, 2, 3, 4, 5]
+            .map(|i| bond_spec(1, i, BondOrder::Single))
+            .into(),
+    );
+    let mut properties = cosmolkit_model::MoleculeProperties::default()
+        .with_computed_prop("discard", 1_i32)
+        .unwrap()
+        .with_prop("retain", 2_i32)
+        .unwrap();
+    let mut rings = Some(crate::fast_find_rings(&topology).unwrap());
+    let error = crate::source_sanitize_attempt(
+        &mut topology,
+        &mut properties,
+        &mut rings,
+        SanitizeOperations::ALL,
+    )
+    .unwrap_err();
+    assert!(error.is_source_chemistry_failure());
+    assert!(matches!(
+        error,
+        SanitizeError::Properties {
+            stage: SanitizeStage::Properties,
+            ..
+        }
+    ));
+    let cache = ValenceAssignment::from_stored_fields(&topology.atoms);
+    assert_eq!(cache.explicit_valence, [1, 5, 1, 1, 1, 1, -1]);
+    assert_eq!(cache.implicit_hydrogens, [0, 0, 0, 0, 0, 0, -1]);
+    assert_eq!(properties.prop("retain"), Some(&PropertyValue::Int(2)));
+    assert_eq!(properties.prop("discard"), None);
+    assert_eq!(properties.prop("numArom"), None);
+    assert!(rings.is_none());
+    let report = detect_chemistry_problems(&topology, &SanitizeParams::default()).unwrap();
+    assert_eq!(report.problems.len(), 1);
+    assert_eq!(
+        report.problems[0].source_exception_type(),
+        "AtomValenceException"
+    );
+    assert_eq!(
+        ValenceAssignment::from_stored_fields(&topology.atoms),
+        cache
+    );
+}
+
+#[test]
+fn ccd_sanitize_failed_kekulization_retains_orders_and_prior_valence_until_retry() {
+    let mut topology = aromatic_cycle(5);
+    let mut properties = cosmolkit_model::MoleculeProperties::default();
+    let mut rings = None;
+    let error = crate::source_sanitize_attempt(
+        &mut topology,
+        &mut properties,
+        &mut rings,
+        SanitizeOperations::ALL,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        error,
+        SanitizeError::Kekulize {
+            source: KekulizeError::NotKekulizable { .. },
+            ..
+        }
+    ));
+    assert!(
+        topology
+            .bonds
+            .iter()
+            .all(|b| b.order() == BondOrder::Single && b.is_aromatic())
+    );
+    assert_eq!(rings.as_ref().unwrap().num_rings(), 1);
+    let cache = ValenceAssignment::from_stored_fields(&topology.atoms);
+    assert_eq!(cache.explicit_valence, [3; 5]);
+    assert_eq!(cache.implicit_hydrogens, [1; 5]);
+    assert!(
+        detect_chemistry_problems(&topology, &SanitizeParams::default())
+            .unwrap()
+            .problems
+            .is_empty()
+    );
+    crate::source_update_property_cache(&mut topology, false).unwrap();
+    let cache = ValenceAssignment::from_stored_fields(&topology.atoms);
+    assert_eq!(cache.explicit_valence, [2; 5]);
+    assert_eq!(cache.implicit_hydrogens, [2; 5]);
+    crate::source_sanitize_attempt(
+        &mut topology,
+        &mut properties,
+        &mut rings,
+        SanitizeOperations::ALL_EXCEPT_PROPERTIES,
+    )
+    .unwrap();
+    assert!(topology.bonds.iter().all(|b| !b.is_aromatic()));
+    assert_eq!(properties.prop("numArom"), Some(&PropertyValue::Int(0)));
+}
+
+#[test]
+fn ccd_sanitize_success_reuses_graph_buffers_and_matches_the_owned_result() {
+    let mut graph = alternating_cycle(vec![atom_spec(6); 6]);
+    let owned = graph.clone();
+    let buffers = |t: &TopologyBlock| {
+        (
+            t.atoms.as_ptr(),
+            t.bonds.as_ptr(),
+            t.adjacency.neighbors_of(0).as_ptr(),
+        )
+    };
+    let original = buffers(&owned);
+    let result = crate::sanitize_owned_topology(owned, &SanitizeParams::default()).unwrap();
+    assert_eq!(buffers(&result.topology), original);
+    let mut properties = cosmolkit_model::MoleculeProperties::default();
+    let mut rings = None;
+    let original = buffers(&graph);
+    crate::source_sanitize_attempt(
+        &mut graph,
+        &mut properties,
+        &mut rings,
+        SanitizeOperations::ALL,
+    )
+    .unwrap();
+    assert_eq!(buffers(&graph), original);
+    assert_eq!(graph, result.topology);
+    assert_eq!(rings, result.final_rings);
+    assert_eq!(properties.prop("numArom"), Some(&PropertyValue::Int(1)));
+    assert!(properties.is_prop_computed("numArom").unwrap());
+    crate::source_kekulize_preserving_aromatic_flags(&mut graph, &mut rings).unwrap();
+    assert_eq!(buffers(&graph), original);
+    assert!(graph.bonds.iter().all(|b| b.is_aromatic()));
+    assert!(graph.atoms.iter().all(|a| a.is_aromatic()));
+    use BondOrder::{Double, Single};
+    assert_eq!(
+        graph.bonds.iter().map(Bond::order).collect::<Vec<_>>(),
+        [Single, Double, Single, Double, Single, Double]
+    );
+}
+
+#[test]
+fn ccd_sanitize_unsupported_internal_state_is_not_a_source_exception() {
+    let error = SanitizeError::Rings {
+        stage: SanitizeStage::SymmRings,
+        source: crate::RingFindingError::UnsupportedBranch {
+            reason: "unavailable algorithm",
+        },
+    };
+    assert!(!error.is_source_chemistry_failure());
+    let error = SanitizeError::Cleanup {
+        stage: SanitizeStage::CleanupOrganometallics,
+        source: crate::CleanupError::Valence(ValenceError::PeriodicTableLookup {
+            atomic_number: 6,
+            field: "valences",
+        }),
+    };
+    assert!(!error.is_source_chemistry_failure());
+}

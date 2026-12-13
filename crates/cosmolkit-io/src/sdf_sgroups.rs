@@ -6553,6 +6553,7 @@ mod recovery_io03_tests {
                 .starts_with("Unsupported SGroup type ''")
         );
     }
+    #[cfg(feature = "binary")]
     #[test]
     fn recovery_io03_unresolved_parent_existing_native_archive_and_sdf_roundtrip() {
         use crate::molecule_binary::{

@@ -54,6 +54,7 @@ pub fn available() -> Vec<(&'static str, &'static str)> {
 pub fn fixed_input(task: &str) -> Option<&'static str> {
     match task {
         "bio_pdb_output" => Some("testdata/bio/small.jsonl"),
+        _ if crate::bio::is_ccd(task) => Some("testdata/bio/ccd.jsonl"),
         _ => crate::special::input(task),
     }
 }
@@ -102,6 +103,9 @@ pub fn profiles(task: &str) -> Result<Vec<serde_json::Value>> {
     }
     if task == "bio_pdb_output" {
         return Ok(crate::bio::profiles());
+    }
+    if crate::bio::is_ccd(task) {
+        return Ok(vec![crate::bio::ccd_profile(task)]);
     }
     if crate::geometry::TASKS.iter().any(|(name, _)| *name == task) {
         return crate::geometry::profiles(task);
@@ -155,6 +159,9 @@ pub fn normalize_profile(task: &str, profile: serde_json::Value) -> Result<serde
     }
     if task == "bio_pdb_output" {
         return crate::bio::normalize(profile);
+    }
+    if crate::bio::is_ccd(task) {
+        return crate::bio::normalize_ccd(task, profile);
     }
     if crate::geometry::TASKS.iter().any(|(name, _)| *name == task) {
         return crate::geometry::normalize(task, profile);
@@ -770,6 +777,9 @@ pub fn evaluate(
     }
     if task == "bio_pdb_output" {
         return crate::bio::evaluate(profiles, rows, pool);
+    }
+    if crate::bio::is_ccd(task) {
+        return crate::bio::evaluate_ccd(task, profiles, rows, pool);
     }
     if crate::geometry::TASKS.iter().any(|(name, _)| *name == task) {
         return crate::geometry::evaluate(task, profiles, rows, first_index, threads, pool);

@@ -8,7 +8,8 @@
 use std::ops::{BitAnd, BitOr, BitOrAssign};
 
 use cosmolkit_model::{
-    AtomId, QueryStateError, QueryStateRef, TopologyBlock, TopologyValidationError,
+    AtomId, MoleculeProperties, QueryStateError, QueryStateRef, TopologyBlock,
+    TopologyValidationError,
 };
 use cosmolkit_types::Hybridization;
 
@@ -19,7 +20,7 @@ use crate::{
     HybridizationAssignment, HybridizationError, KekulizeError, KekulizeParams, RadicalError,
     RingFindingError, RingInfo, RingSearchParams, StereoError, ValenceAssignment, ValenceError,
     ValenceModel, ValenceParams, assign_conjugation, assign_hybridization, assign_radicals,
-    assign_valence, assign_valence_state_for_atom_from_parts, cleanup, find_sssr, kekulize,
+    assign_valence, assign_valence_state_for_atom_from_parts, find_sssr, kekulize,
     symmetrized_sssr,
 };
 
@@ -52,6 +53,10 @@ impl SanitizeOperations {
     pub const CLEANUP_ORGANOMETALLICS: Self = Self(0x400);
     pub const CLEANUP_ATROPISOMERS: Self = Self(0x800);
     pub const ALL: Self = Self(ALL_SANITIZE_BITS);
+
+    /// Source-only retry mask. Keep the public raw-bit validation unchanged.
+    #[doc(hidden)]
+    pub const ALL_EXCEPT_PROPERTIES: Self = Self(ALL_SANITIZE_BITS ^ Self::PROPERTIES.0);
 
     pub fn from_bits(bits: u32) -> Result<Self, SanitizeError> {
         let unknown_bits = bits & !NAMED_SANITIZE_BITS;
@@ -275,6 +280,132 @@ pub enum ChemistryProblemError {
     Valence(ValenceError),
     #[error(transparent)]
     Kekulize(KekulizeError),
+}
+
+impl SanitizeError {
+    /// Distinguish modeled source exceptions from a failed CK precondition
+    /// or unavailable algorithm. Only the former participate in retries.
+    #[doc(hidden)]
+    pub fn is_source_chemistry_failure(&self) -> bool {
+        // Wrap/MolOps.cpp 406–423 catches native exceptions, including
+        // the effective-Z range check in MolOps.cpp 231–242.
+        // RDKit✔️✔️:   const INT_VECT &getValenceList(UINT atomicNumber) const {
+        // RDKit✔️✔️:     PRECONDITION(atomicNumber < byanum.size(), "Atomic number not found");
+        // RDKit✔️✔️:     return byanum[atomicNumber].ValenceList();
+        // RDKit✔️✔️:   }
+        // Only source exceptions are recoverable. Follow the inner cause
+        // through the stage wrappers. Invalid detached dimensions, unknown
+        // algorithms and CK arithmetic/representation errors have no native
+        // exception counterpart on a valid input and must propagate.
+        use crate::CanonicalRankError;
+        match self {
+            Self::Properties {
+                source: PropertyCacheError::Valence(err),
+                ..
+            }
+            | Self::Cleanup {
+                source: CleanupError::Valence(err),
+                ..
+            }
+            | Self::Cleanup {
+                source: CleanupError::CanonicalRank(CanonicalRankError::Valence(err)),
+                ..
+            }
+            | Self::Kekulize {
+                source: KekulizeError::Valence(err),
+                ..
+            }
+            | Self::Kekulize {
+                source: KekulizeError::CanonicalRank(CanonicalRankError::Valence(err)),
+                ..
+            }
+            | Self::Radicals {
+                source: RadicalError::Valence(err),
+                ..
+            }
+            | Self::Aromaticity {
+                source: AromaticityError::Valence(err),
+                ..
+            }
+            | Self::Conjugation {
+                source: ConjugationError::Valence(err),
+                ..
+            }
+            | Self::Hybridization {
+                source: HybridizationError::Valence(err),
+                ..
+            }
+            | Self::Atropisomers {
+                source: AtropisomerError::Valence(err),
+                ..
+            }
+            | Self::Chirality {
+                source: StereoError::HydrogenCount(err),
+                ..
+            }
+            | Self::AdjustHs {
+                source: AdjustHsError::Valence(err),
+                ..
+            } => match err {
+                // Atom.cpp 48, 464, 510, 594, 624 throw AtomValenceException.
+                // Its cache getters and numPiElectrons have separate source
+                // preconditions and an invariant (313–337, 969–970).
+                ValenceError::InvalidValence { .. }
+                | ValenceError::ExplicitValenceCacheNotInitialized { .. }
+                | ValenceError::ImplicitValenceCacheNotInitialized { .. }
+                | ValenceError::PiElectronExplicitValenceCacheNotInitialized { .. }
+                | ValenceError::PiElectronInvariant { .. } => true,
+                // Test the native table domain. A missing value for a modeled
+                // element is a CK defect, not an out-of-domain lookup.
+                ValenceError::PeriodicTableLookup { atomic_number, .. } => {
+                    crate::periodic_table::valences(*atomic_number).is_none()
+                }
+                _ => false,
+            },
+            // FindRings.cpp 80–98, convertToBonds throws ValueErrorException.
+            // The pinned RDL path does not enter the legacy BFS branches.
+            Self::Rings {
+                source: RingFindingError::ExpectedBondNotFound { .. },
+                ..
+            }
+            | Self::Kekulize {
+                source: KekulizeError::RingFinding(RingFindingError::ExpectedBondNotFound { .. }),
+                ..
+            }
+            | Self::Aromaticity {
+                source: AromaticityError::ExpectedRingBondNotFound { .. },
+                ..
+            } => true,
+            Self::Kekulize { source, .. } => is_source_kekulize_problem(source),
+            _ => false,
+        }
+    }
+}
+
+impl ChemistryProblem {
+    /// RDKit exception name for diagnostics emitted by detect_chemistry_problems.
+    #[doc(hidden)]
+    pub fn source_exception_type(&self) -> &'static str {
+        // SanitException.h 78, 94, 112. Detection only records caught
+        // MolSanitizeException subclasses and propagates other errors.
+        // RDKit✔️✔️:   std::string getType() const override { return "AtomValenceException"; }
+        // RDKit✔️✔️:   std::string getType() const override { return "AtomKekulizeException"; }
+        // RDKit✔️✔️:   std::string getType() const override { return "KekulizeException"; }
+        match &self.error {
+            ChemistryProblemError::Valence(_)
+            | ChemistryProblemError::Kekulize(KekulizeError::Valence(_)) => "AtomValenceException",
+            ChemistryProblemError::Kekulize(
+                KekulizeError::AromaticAtomOutsideRing { .. }
+                | KekulizeError::PostconditionValenceMismatch { .. },
+            ) => "AtomKekulizeException",
+            ChemistryProblemError::Kekulize(KekulizeError::NotKekulizable { .. }) => {
+                "KekulizeException"
+            }
+            ChemistryProblemError::Kekulize(_) => {
+                unreachable!("only detected chemistry problems have source exception names")
+            }
+        }
+    }
 }
 
 /// Ordered chemistry problems found while inspecting a detached topology.
@@ -644,14 +775,146 @@ pub fn sanitize_owned_topology(
 }
 
 pub(crate) fn sanitize_owned_topology_with_query_state(
-    topology: TopologyBlock,
+    mut working: TopologyBlock,
     params: &SanitizeParams,
     query_state: Option<QueryStateRef<'_>>,
 ) -> Result<SanitizeAssignment, SanitizeError> {
-    #[cfg(test)]
-    if params.operations
-        == (SanitizeOperations::SET_CONJUGATION | SanitizeOperations::SET_HYBRIDIZATION)
+    let operations = params.operations;
+    let mut rings = None;
+    let (valence, aromatic_ring_count) =
+        sanitize_in_place(&mut working, &mut rings, None, operations, query_state)?;
+    // RDKit✔️✔️:   } else {
+    // RDKit✔️✔️:     mol.updatePropertyCache(false);
+    // RDKit✔️✔️:   }
+    // Graph edits can discard the molecule-wide assignment while retaining
+    // the source atom fields. Copy the final rows without recalculating them.
+    valence.store_on_atoms(&mut working.atoms);
+    let (final_valence, non_strict_valence) = if operations.contains(SanitizeOperations::PROPERTIES)
     {
+        (Some(valence), None)
+    } else {
+        (None, Some(valence))
+    };
+
+    // RDKit✔️✔️:   operationThatFailed = 0;
+    // Behavior review: the source leaves the mol's RingInfo in whatever state
+    // the executed stages produced (entry clearComputedProps reset it first);
+    // the local carrier is MOVED into the return only after this final
+    // validation succeeds, so failures publish no partial ring result.
+    // Complexity review: one move of the owned carrier; no clone, re-find,
+    // or quality upgrade is added at the transport point.
+    #[cfg(test)]
+    final_rings_probe::record(&rings);
+    Ok(SanitizeAssignment {
+        topology: working,
+        final_valence,
+        non_strict_valence,
+        aromatic_ring_count,
+        final_rings: rings,
+    })
+}
+
+/// Update the detached atom fields in place, including any successful
+/// prefix of a failed update. The complete source body lives in valence.rs.
+#[doc(hidden)]
+pub fn source_update_property_cache(
+    topology: &mut TopologyBlock,
+    strict: bool,
+) -> Result<(), SanitizeError> {
+    crate::valence::update_source_property_cache(topology, strict).map_err(|source| {
+        SanitizeError::Properties {
+            stage: SanitizeStage::Properties,
+            source: PropertyCacheError::Valence(source),
+        }
+    })
+}
+
+/// Run a single source sanitization attempt over a detached working molecule.
+/// The caller controls retries and retains the state reached on error.
+#[doc(hidden)]
+pub fn source_sanitize_attempt(
+    topology: &mut TopologyBlock,
+    properties: &mut MoleculeProperties,
+    rings: &mut Option<RingInfo>,
+    operations: SanitizeOperations,
+) -> Result<(), SanitizeError> {
+    // RDKit 2026.09.3, ROMol.cpp 601–616. The detached ring reset is None.
+    // RDKit✔️✔️: void ROMol::clearComputedProps(bool includeRings) const {
+    // RDKit✔️✔️:   // the SSSR information:
+    // RDKit✔️✔️:   if (includeRings) {
+    // RDKit✔️✔️:     this->dp_ringInfo->reset();
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   RDProps::clearComputedProps();
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   for (auto atom : atoms()) {
+    // RDKit✔️✔️:     atom->clearComputedProps();
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   for (auto bond : bonds()) {
+    // RDKit✔️✔️:     bond->clearComputedProps();
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
+    sanitize_in_place(topology, rings, Some(properties), operations, None).map(|_| ())
+}
+
+/// Python Chem.Kekulize defaults, distinct from the internal sanitize pass.
+#[doc(hidden)]
+pub fn source_kekulize_preserving_aromatic_flags(
+    topology: &mut TopologyBlock,
+    rings: &mut Option<RingInfo>,
+) -> Result<(), SanitizeError> {
+    // Wrap/MolOps.cpp 425–429 and 1868–1871, MolOps.h 785–787.
+    // RDKit✔️✔️: void kekulizeMol(ROMol &mol, bool clearAromaticFlags = false,
+    // RDKit✔️✔️:                  bool canonical = true) {
+    // RDKit✔️✔️:   auto &wmol = static_cast<RWMol &>(mol);
+    // RDKit✔️✔️:   MolOps::Kekulize(wmol, clearAromaticFlags, canonical);
+    // RDKit✔️✔️: }
+    // RDKit✔️✔️:     python::def("Kekulize", kekulizeMol,
+    // RDKit✔️✔️:                 (python::arg("mol"), python::arg("clearAromaticFlags") = false,
+    // RDKit✔️✔️:                  python::arg("canonical") = true),
+    // RDKit✔️✔️:                 docString.c_str());
+    // RDKit✔️✔️: RDKIT_GRAPHMOL_EXPORT void Kekulize(RWMol &mol, bool markAtomsBonds = true,
+    // RDKit✔️✔️:                                     bool canonical = true,
+    // RDKit✔️✔️:                                     unsigned int maxBackTracks = 100);
+    // The shared source_kekulize_attempt mutates the live detached rings and
+    // both valence columns. Transporting the signed fields costs two O(V)
+    // buffers. Keep those writes even if the canonical search fails.
+    let mut valence = ValenceAssignment::from_stored_fields(&topology.atoms);
+    let state = rings.get_or_insert_with(|| {
+        let mut state = RingInfo::new(crate::RingFindType::OtherOrUnknown, 0, 0);
+        state.reset();
+        state
+    });
+    let result = crate::source_kekulize_attempt(
+        topology,
+        &mut valence,
+        state,
+        &KekulizeParams {
+            mark_atoms_bonds: false,
+            canonical: true,
+            max_backtracks: 100,
+        },
+    );
+    valence.store_on_atoms(&mut topology.atoms);
+    if !state.is_initialized() {
+        *rings = None;
+    }
+    result.map_err(|source| SanitizeError::Kekulize {
+        stage: SanitizeStage::Kekulize,
+        source,
+    })
+}
+
+fn sanitize_in_place(
+    working: &mut TopologyBlock,
+    rings: &mut Option<RingInfo>,
+    mut properties: Option<&mut MoleculeProperties>,
+    operations: SanitizeOperations,
+    query_state: Option<QueryStateRef<'_>>,
+) -> Result<(ValenceAssignment, Option<usize>), SanitizeError> {
+    #[cfg(test)]
+    if operations == (SanitizeOperations::SET_CONJUGATION | SanitizeOperations::SET_HYBRIDIZATION) {
         hybridizations_probe::record_selected_entry();
     }
 
@@ -767,17 +1030,23 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
     // RDKit✔️❌:   }
     // RDKit✔️❌:   operationThatFailed = 0;
     // RDKit✔️❌: }
-    // The source mutates one RWMol. Move the already-owned construction attempt
-    // through the same stages. Only the borrowed public wrapper makes a copy;
-    // errors discard this detached attempt before any live state is installed.
-
-    let operations = params.operations;
-    let mut working = topology;
-    clear_topology_computed_properties(&mut working)?;
-
+    // Both call sites use the same graph and ring buffers throughout. Only
+    // a source attempt carries molecule properties and observes partial atom
+    // cache writes. The ordinary caller still publishes a complete success.
+    *rings = None;
+    if let Some(props) = &mut properties {
+        props.clear_computed_props()?;
+    }
+    clear_topology_computed_properties(working)?;
+    let record = properties.is_some();
+    let run_cleanup = if record {
+        crate::cleanup::cleanup_stages::<true>
+    } else {
+        cleanup_in_place
+    };
     if operations.contains(SanitizeOperations::CLEANUP) {
-        cleanup_in_place(
-            &mut working,
+        run_cleanup(
+            working,
             &CleanupParams {
                 charge_normalization: true,
                 organometallics: false,
@@ -790,8 +1059,8 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
     }
 
     if operations.contains(SanitizeOperations::CLEANUP_ORGANOMETALLICS) {
-        cleanup_in_place(
-            &mut working,
+        run_cleanup(
+            working,
             &CleanupParams {
                 charge_normalization: false,
                 organometallics: true,
@@ -803,19 +1072,19 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
         })?;
     }
 
-    let mut valence = assign_property_cache(
-        &working,
-        &PropertyCacheParams {
-            strict: operations.contains(SanitizeOperations::PROPERTIES),
-        },
-    )
-    .map_err(|source| SanitizeError::Properties {
-        stage: SanitizeStage::Properties,
-        source,
-    })?
-    .into_valence();
+    let strict = operations.contains(SanitizeOperations::PROPERTIES);
+    let mut valence = if record {
+        source_update_property_cache(working, strict)?;
+        ValenceAssignment::from_stored_fields(&working.atoms)
+    } else {
+        assign_property_cache(working, &PropertyCacheParams { strict })
+            .map_err(|source| SanitizeError::Properties {
+                stage: SanitizeStage::Properties,
+                source,
+            })?
+            .into_valence()
+    };
 
-    let mut rings: Option<RingInfo> = None;
     let mut aromatic_ring_count = None;
     // RDKit✔️✔️:   const bool trackAromaticAtomsForAdjustHs =
     // RDKit✔️✔️:       (sanitizeOps & SANITIZE_ADJUSTHS) &&
@@ -839,7 +1108,7 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
         }
     ];
     if track_aromatic_atoms {
-        include_aromatic_atoms(&working, &mut atoms_to_adjust);
+        include_aromatic_atoms(working, &mut atoms_to_adjust);
     }
 
     if operations.contains(SanitizeOperations::KEKULIZE) {
@@ -850,13 +1119,17 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
         // Source retry controller shares the one mutable detached attempt;
         // only true MolSanitizeException equivalents trigger canonical retry.
         // Borrow current intermediate valence/rings, without topology/ring clone.
-        crate::kekulize::source_kekulize_for_sanitize(
-            &mut working,
+        let attempt = crate::kekulize::source_kekulize_for_sanitize(
+            working,
             &mut valence,
-            &mut rings,
+            rings,
             query_state,
-        )
-        .map_err(|source| SanitizeError::Kekulize {
+        );
+        // The helper can refresh atom cache rows before reporting failure.
+        if record {
+            valence.store_on_atoms(&mut working.atoms);
+        }
+        attempt.map_err(|source| SanitizeError::Kekulize {
             stage: SanitizeStage::Kekulize,
             source,
         })?;
@@ -881,7 +1154,7 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
             )
         });
         crate::symmetrized_sssr_with_existing(
-            &working,
+            working,
             ring_state,
             false,
             &RingSearchParams::default(),
@@ -895,11 +1168,11 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
     }
 
     if operations.contains(SanitizeOperations::FIND_RADICALS) {
-        let assignment = assign_radicals(&working).map_err(|source| SanitizeError::Radicals {
+        let assignment = assign_radicals(working).map_err(|source| SanitizeError::Radicals {
             stage: SanitizeStage::FindRadicals,
             source,
         })?;
-        materialize_radicals(&mut working, &assignment.radical_electrons);
+        materialize_radicals(working, &assignment.radical_electrons);
     }
 
     if operations.contains(SanitizeOperations::SET_AROMATICITY) {
@@ -926,8 +1199,8 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
         // clone on both arms; the only allocation is the single fresh
         // symmetrized result when the carrier is absent.
         if rings.is_none() {
-            rings = Some(
-                symmetrized_sssr(&working, &RingSearchParams::default()).map_err(|source| {
+            *rings = Some(
+                symmetrized_sssr(working, &RingSearchParams::default()).map_err(|source| {
                     SanitizeError::Rings {
                         stage: SanitizeStage::SetAromaticity,
                         source,
@@ -941,9 +1214,9 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
         // source-refreshed Kekulize N/P rows applied above.
         // Complexity: borrow those rows into the default aromaticity owner,
         // avoiding a second O(V+E) assignment while keeping its validation.
-        let aromaticity = crate::aromaticity::assign_default_aromaticity_owned_with_cached_valence(
+        let count = crate::aromaticity::assign_default_aromaticity_in_place(
             working,
-            &ring_assignment,
+            ring_assignment,
             &valence,
             query_state,
         )
@@ -953,36 +1226,43 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
         })?;
         // RDKit✔️✔️:   mol.setProp(common_properties::numArom, narom, true);
         // Transport the scalar computed by the aromaticity owner, O(1).
-        aromatic_ring_count = Some(aromaticity.aromatic_ring_count);
-        working = aromaticity.topology;
+        aromatic_ring_count = Some(count);
+        if let Some(props) = &mut properties {
+            let value = i32::try_from(count).map_err(|_| SanitizeError::Aromaticity {
+                stage: SanitizeStage::SetAromaticity,
+                source: AromaticityError::IntegerOverflow {
+                    field: "source numArom int",
+                },
+            })?;
+            props.set_computed_prop("numArom", value)?;
+        }
         // RDKit✔️✔️:     if (trackAromaticAtomsForAdjustHs) {
         // RDKit✔️✔️:       includeAromaticAtoms(mol, atomsToAdjustHs);
         // RDKit✔️✔️:     }
         // Union, not replacement: atoms aromatic before Kekulize still qualify.
         if track_aromatic_atoms {
-            include_aromatic_atoms(&working, &mut atoms_to_adjust);
+            include_aromatic_atoms(working, &mut atoms_to_adjust);
         }
     }
 
     if operations.contains(SanitizeOperations::SET_CONJUGATION) {
-        working =
-            crate::conjugation::assign_conjugation_owned(working, &valence).map_err(|source| {
-                SanitizeError::Conjugation {
-                    stage: SanitizeStage::SetConjugation,
-                    source,
-                }
-            })?;
+        crate::conjugation::assign_conjugation_in_place(working, &valence).map_err(|source| {
+            SanitizeError::Conjugation {
+                stage: SanitizeStage::SetConjugation,
+                source,
+            }
+        })?;
     }
 
     let mut hybridization = None;
     if operations.contains(SanitizeOperations::SET_HYBRIDIZATION) {
-        let assignment = assign_hybridization(&working, &valence).map_err(|source| {
+        let assignment = assign_hybridization(working, &valence).map_err(|source| {
             SanitizeError::Hybridization {
                 stage: SanitizeStage::SetHybridization,
                 source,
             }
         })?;
-        materialize_hybridization(&mut working, &assignment);
+        materialize_hybridization(working, &assignment);
         hybridization = Some(assignment);
     }
 
@@ -996,13 +1276,8 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
         // Hybridizations are ALWAYS constructed first (even without tags);
         // the owned-ring-state wrapper then prevalidates topology/hybridization
         // before its tag loop and maps its two private causes structurally.
-        let assignment = cleanup_stage_hybridizations(&working, hybridization.take())?;
-        let (output, ring_state) =
-            crate::atropisomer::cleanup_owned_invalid_atropisomers_with_ring_state(
-                working,
-                &assignment,
-                rings.take(),
-            )
+        let assignment = cleanup_stage_hybridizations(working, hybridization.take())?;
+        crate::atropisomer::cleanup_invalid_atropisomers_in_place(working, &assignment, rings)
             .map_err(|source| match source {
                 crate::atropisomer::AtropisomerCleanupError::Rings(inner) => SanitizeError::Rings {
                     stage: SanitizeStage::CleanupAtropisomers,
@@ -1015,21 +1290,19 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
                     }
                 }
             })?;
-        working = output;
-        rings = ring_state;
     }
 
     if operations.contains(SanitizeOperations::CLEANUP_CHIRALITY) {
-        working = crate::structure_tags::cleanup_chirality_owned(working, &valence).map_err(
-            |source| SanitizeError::Chirality {
+        crate::structure_tags::cleanup_chirality_in_place(working, &valence).map_err(|source| {
+            SanitizeError::Chirality {
                 stage: SanitizeStage::CleanupChirality,
                 source,
-            },
-        )?;
+            }
+        })?;
     }
 
     if operations.contains(SanitizeOperations::ADJUST_HS) {
-        let assignment = crate::hcount::adjust_hs_owned_with_mask(
+        valence = crate::hcount::adjust_hs_in_place(
             working,
             &valence,
             track_aromatic_atoms.then_some(atoms_to_adjust.as_slice()),
@@ -1038,8 +1311,9 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
             stage: SanitizeStage::AdjustHs,
             source,
         })?;
-        working = assignment.topology;
-        valence = assignment.valence;
+        if record {
+            valence.store_on_atoms(&mut working.atoms);
+        }
     }
 
     // RDKit✔️✔️:   operationThatFailed = SANITIZE_PROPERTIES;
@@ -1048,43 +1322,19 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
     // RDKit✔️✔️:   }
     // Without PROPERTIES the source retains the values from earlier stages,
     // even when they differ from a fresh calculation on the final topology.
-    if operations.contains(SanitizeOperations::PROPERTIES) {
-        valence = assign_property_cache(&working, &PropertyCacheParams { strict: true })
-            .map_err(|source| SanitizeError::Properties {
-                stage: SanitizeStage::Properties,
-                source,
-            })?
-            .into_valence();
+    if strict {
+        if record {
+            source_update_property_cache(working, true)?;
+        } else {
+            valence = assign_property_cache(working, &PropertyCacheParams { strict: true })
+                .map_err(|source| SanitizeError::Properties {
+                    stage: SanitizeStage::Properties,
+                    source,
+                })?
+                .into_valence();
+        }
     }
-    // RDKit✔️✔️:   } else {
-    // RDKit✔️✔️:     mol.updatePropertyCache(false);
-    // RDKit✔️✔️:   }
-    // Graph edits can discard the molecule-wide assignment while retaining
-    // the source atom fields. Copy the final rows without recalculating them.
-    valence.store_on_atoms(&mut working.atoms);
-    let (final_valence, non_strict_valence) = if operations.contains(SanitizeOperations::PROPERTIES)
-    {
-        (Some(valence), None)
-    } else {
-        (None, Some(valence))
-    };
-
-    // RDKit✔️✔️:   operationThatFailed = 0;
-    // Behavior review: the source leaves the mol's RingInfo in whatever state
-    // the executed stages produced (entry clearComputedProps reset it first);
-    // the local carrier is MOVED into the return only after this final
-    // validation succeeds, so failures publish no partial ring result.
-    // Complexity review: one move of the owned carrier; no clone, re-find,
-    // or quality upgrade is added at the transport point.
-    #[cfg(test)]
-    final_rings_probe::record(&rings);
-    Ok(SanitizeAssignment {
-        topology: working,
-        final_valence,
-        non_strict_valence,
-        aromatic_ring_count,
-        final_rings: rings,
-    })
+    Ok((valence, aromatic_ring_count))
 }
 
 /// Test-only observation at the ACTUAL final_rings move point: captures the
@@ -1264,8 +1514,8 @@ pub fn detect_chemistry_problems(
     let mut report = ChemistryProblemReport::default();
 
     if operations.contains(SanitizeOperations::CLEANUP) {
-        working = cleanup(
-            &working,
+        cleanup_in_place(
+            &mut working,
             &CleanupParams {
                 charge_normalization: true,
                 organometallics: false,

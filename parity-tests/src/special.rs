@@ -23,6 +23,8 @@ pub const TASKS: &[(&str, &str)] = &[
     ("mcs_upstream", "special"),
     ("mcs_jnk1", "special"),
     ("bio_mmcif_switches", "special"),
+    ("bio_assembly", "special"),
+    ("ccd_cases", "special"),
 ];
 pub fn input(task: &str) -> Option<&'static str> {
     match task {
@@ -43,14 +45,20 @@ pub fn input(task: &str) -> Option<&'static str> {
         "mcs_upstream" => Some("testdata/special/mcs_upstream.jsonl"),
         "mcs_jnk1" => Some("testdata/special/mcs_jnk1.jsonl"),
         "bio_mmcif_switches" => Some("testdata/special/bio_mmcif_switches.jsonl"),
+        "bio_assembly" => Some("testdata/special/bio_assembly.jsonl"),
+        "ccd_cases" => Some("testdata/special/ccd_cases.jsonl"),
         _ => None,
     }
 }
 pub fn profiles(task: &str) -> Vec<Json> {
     vec![if task == "structure_tags" {
         json!({"result":"typed_structure_state_v1","error_result":"no_return_value","source_preservation":"cow_atomic"})
+    } else if task == "bio_assembly" {
+        json!({"result":"assembly_add_number_v2","gemmi_version":crate::bio::GEMMI})
     } else if task == "bio_mmcif_switches" {
         json!({"result":"complete_mmcif_switch_matrix_v1","gemmi_version":crate::bio::GEMMI})
+    } else if task == "ccd_cases" {
+        crate::bio::ccd_profile(task)
     } else if task == "charge_policy_cases" {
         json!({"result":"indexed_charge_outcome_v3"})
     } else {
@@ -445,6 +453,9 @@ fn charge_policy_case(row: &Json) -> Result<Vec<u8>> {
 }
 
 fn observe(task: &str, row: &Json) -> Result<Vec<u8>> {
+    if task == "ccd_cases" {
+        return crate::bio::ccd_observe(row["case"].as_str().ok_or("missing CCD case")?, row, None);
+    }
     if task == "fragment_policy_cases" {
         return fragment_policy_case(row);
     }
@@ -529,6 +540,7 @@ fn observe(task: &str, row: &Json) -> Result<Vec<u8>> {
         }
         "mcs_upstream" | "mcs_jnk1" => mcs(row)?,
         "bio_mmcif_switches" => cif(row)?,
+        "bio_assembly" => crate::bio::assembly(row)?,
         _ => return Err("unknown special regression".into()),
     };
     Ok(tasks::success(value))
@@ -661,6 +673,8 @@ mod tests {
             ("mcs_upstream", 44),
             ("mcs_jnk1", 210),
             ("bio_mmcif_switches", 2),
+            ("bio_assembly", 4),
+            ("ccd_cases", 55),
         ] {
             let input = std::fs::read_to_string(root.join(input(task).unwrap())).unwrap();
             assert_eq!(input.lines().count(), count);

@@ -4,6 +4,37 @@ File IO and Arrays
 .. meta::
    :description: Read and write molecular files with COSMolKit using SDF, MolBlock, MOL2, PDB, XYZ, streaming datasets, bounded-memory batches, and NumPy coordinate arrays.
 
+Chemical Component Dictionary
+-----------------------------
+
+Read a text CCD file once and look up entries by their exact block names.
+The original columns remain available even if a conversion fails.
+
+.. code-block:: python
+
+   from pathlib import Path
+   import cosmolkit as ck
+
+   dictionary = ck.CcdDictionary.from_cif(Path("HEM.cif").read_text())
+   entry = dictionary.get("HEM")
+   if entry is not None:
+       print(entry.raw_column("_chem_comp_bond.value_order"))
+       result = entry.to_molecule()
+       print(result.molecule, result.sanitized, result.warnings, result.errors)
+
+Use ``column(tag)`` for decoded strings and ``None`` cells. Use
+``raw_column(tag)`` to distinguish ``.``, ``?`` and quoted literals.
+Both return ``None`` for an absent column.
+
+``entry.component_atoms()`` follows Biotite and returns one set of
+float32 coordinates in atom order. Pass ``use_ideal_coord=False`` to prefer
+Model coordinates. A fallback replaces the entire coordinate set.
+
+``entry.to_molecule()`` follows PDBe CCDUtils and keeps both Ideal and Model
+conformers. Inspect ``errors`` even when ``sanitized`` is true. For example,
+the reader reports and omits an unsupported bond order such as ``AROM``.
+Pass ``sanitize=False`` to skip sanitization and stereo assignment.
+
 SDF Files
 ---------
 

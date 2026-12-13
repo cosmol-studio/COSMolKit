@@ -379,7 +379,7 @@ impl Default for BioModRes {
     }
 }
 
-fn source_seq_id_matches(
+pub(crate) fn source_seq_id_matches(
     left_number: Option<i32>,
     left_insertion_code: Option<u8>,
     right_number: Option<i32>,

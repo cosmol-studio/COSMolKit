@@ -1930,6 +1930,72 @@ binding_contract! {
         },
         #[cfg(feature = "cap-bio")]
         {
+            semantic_id: "types.BioAssemblyError", item: type, owner: type_,
+            rust: crate::BioAssemblyError, python: "BioAssemblyError", javascript: "BioAssemblyError",
+            feature: "cap-bio", status: experimental, role: error,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "BioStructure.with_assembly", item: callable, owner: type_,
+            rust: crate::BioStructure::with_assembly, python: "with_assembly", javascript: "withAssembly",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: assembly_id, type: &str, default: required }],
+            output: crate::BioStructure, error: crate::BioOperationError,
+            state: value_returning, operation: "with_assembly",
+            signature: fn(&crate::BioStructure, &str) -> Result<crate::BioStructure, crate::BioOperationError>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "BioStructure.assemble_", item: callable, owner: type_,
+            rust: crate::BioStructure::assemble_, python: "assemble_", javascript: "assemble_",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: assembly_id, type: &str, default: required }],
+            output: (), error: crate::BioOperationError,
+            state: in_place, operation: "assemble_",
+            signature: fn(&mut crate::BioStructure, &str) -> Result<(), crate::BioOperationError>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "BioStructure.with_transform", item: callable, owner: type_,
+            rust: crate::BioStructure::with_transform, python: "with_transform", javascript: "withTransform",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: transform, type: &crate::BioTransform, default: required }],
+            output: crate::BioStructure, error: crate::BioOperationError,
+            state: value_returning, operation: "with_transform",
+            signature: fn(&crate::BioStructure, &crate::BioTransform) -> Result<crate::BioStructure, crate::BioOperationError>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "BioStructure.transform_", item: callable, owner: type_,
+            rust: crate::BioStructure::transform_, python: "transform_", javascript: "transform_",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: transform, type: &crate::BioTransform, default: required }],
+            output: (), error: crate::BioOperationError,
+            state: in_place, operation: "transform_",
+            signature: fn(&mut crate::BioStructure, &crate::BioTransform) -> Result<(), crate::BioOperationError>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "Protein.with_transform", item: callable, owner: type_,
+            rust: crate::Protein::with_transform, python: "with_transform", javascript: "withTransform",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: transform, type: &crate::BioTransform, default: required }],
+            output: crate::Protein, error: crate::BioOperationError,
+            state: value_returning, operation: "with_transform",
+            signature: fn(&crate::Protein, &crate::BioTransform) -> Result<crate::Protein, crate::BioOperationError>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "Protein.transform_", item: callable, owner: type_,
+            rust: crate::Protein::transform_, python: "transform_", javascript: "transform_",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: transform, type: &crate::BioTransform, default: required }],
+            output: (), error: crate::BioOperationError,
+            state: in_place, operation: "transform_",
+            signature: fn(&mut crate::Protein, &crate::BioTransform) -> Result<(), crate::BioOperationError>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
             semantic_id: "BioStructure.with_translated_coordinates", item: callable, owner: type_,
             rust: crate::BioStructure::with_translated_coordinates, python: "with_translated_coordinates", javascript: "withTranslatedCoordinates",
             feature: "cap-bio", status: experimental, kind: instance,
@@ -2039,6 +2105,339 @@ binding_contract! {
         feature: "cap-bio", status: experimental, role: error,
 
     },
+        // Dictionary lookup and structural projection share the BIO capability.
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "types.CcdDictionary", item: type, owner: type_,
+            rust: crate::CcdDictionary, python: "CcdDictionary", javascript: "CcdDictionary",
+            feature: "cap-bio", status: experimental, role: value,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "types.CcdEntry", item: type, owner: type_,
+            rust: crate::CcdEntry, python: "CcdEntry", javascript: "CcdEntry",
+            feature: "cap-bio", status: experimental, role: result,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "types.CifReadError", item: type, owner: type_,
+            rust: crate::CifReadError, python: "CifReadError", javascript: "CifReadError",
+            feature: "cap-bio", status: experimental, role: error,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "types.CcdComponentParams", item: type, owner: type_,
+            rust: crate::CcdComponentParams, python: "CcdComponentParams", javascript: "CcdComponentParams",
+            feature: "cap-bio", status: experimental, role: parameter,
+            python_configuration: [
+                { name: use_ideal_coord, python_type: "builtins.bool", default: "True" },
+                { name: res_name, python_type: "typing.Optional[builtins.str]", default: "None" },
+                { name: allow_missing_coord, python_type: "builtins.bool", default: "False" },
+            ],
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdComponentParams.new", item: callable, owner: type_,
+            rust: crate::CcdComponentParams::new, python: "__new__", javascript: "new",
+            feature: "cap-bio", status: experimental, kind: constructor,
+            parameters: [
+                { name: use_ideal_coord, type: bool, default: true },
+                { name: res_name, type: Option<String>, default: none },
+                { name: allow_missing_coord, type: bool, default: false },
+            ],
+            output: crate::CcdComponentParams, error: none, state: value_returning, operation: none,
+            signature: fn(bool, Option<String>, bool) -> crate::CcdComponentParams,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "types.CcdComponent", item: type, owner: type_,
+            rust: crate::CcdComponent, python: "CcdComponent", javascript: "CcdComponent",
+            feature: "cap-bio", status: experimental, role: result,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "types.CcdComponentAtom", item: type, owner: type_,
+            rust: crate::CcdComponentAtom, python: "CcdComponentAtom", javascript: "CcdComponentAtom",
+            feature: "cap-bio", status: experimental, role: result,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "types.CcdComponentBond", item: type, owner: type_,
+            rust: crate::CcdComponentBond, python: "CcdComponentBond", javascript: "CcdComponentBond",
+            feature: "cap-bio", status: experimental, role: result,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "types.CcdComponentBondType", item: type, owner: type_,
+            rust: crate::CcdComponentBondType, python: "CcdComponentBondType", javascript: "CcdComponentBondType",
+            feature: "cap-bio", status: experimental, role: value,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "types.CcdComponentError", item: type, owner: type_,
+            rust: crate::CcdComponentError, python: "CcdComponentError", javascript: "CcdComponentError",
+            feature: "cap-bio", status: experimental, role: error,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "types.CcdComponentErrorKind", item: type, owner: type_,
+            rust: crate::CcdComponentErrorKind, python: "CcdComponentErrorKind", javascript: "CcdComponentErrorKind",
+            feature: "cap-bio", status: experimental, role: value,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdDictionary.from_cif", item: callable, owner: type_,
+            rust: crate::CcdDictionary::from_cif, python: "from_cif", javascript: "fromCif",
+            feature: "cap-bio", status: experimental, kind: static_,
+            parameters: [{ name: text, type: &str, default: required }],
+            output: crate::CcdDictionary, error: crate::CifReadError, state: value_returning, operation: none,
+            signature: fn(&str) -> Result<crate::CcdDictionary, crate::CifReadError>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdDictionary.len", item: callable, owner: type_,
+            rust: crate::CcdDictionary::len, python: "len", javascript: "len",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [],
+            output: usize, error: none, state: read_only, operation: none,
+            signature: fn(&crate::CcdDictionary) -> usize,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdDictionary.is_empty", item: callable, owner: type_,
+            rust: crate::CcdDictionary::is_empty, python: "is_empty", javascript: "isEmpty",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [],
+            output: bool, error: none, state: read_only, operation: none,
+            signature: fn(&crate::CcdDictionary) -> bool,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdDictionary.codes", item: callable, owner: type_,
+            rust: crate::CcdDictionary::codes, python: "codes", javascript: "codes",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [],
+            output: Vec<&'a str>, error: none, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::CcdDictionary) -> Vec<&'a str>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdDictionary.get", item: callable, owner: type_,
+            rust: crate::CcdDictionary::get, python: "get", javascript: "get",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: code, type: &str, default: required }],
+            output: Option<crate::CcdEntry>, error: none, state: read_only, operation: none,
+            signature: fn(&crate::CcdDictionary, &str) -> Option<crate::CcdEntry>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdEntry.name", item: callable, owner: type_,
+            rust: crate::CcdEntry::name, python: "name", javascript: "name",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [],
+            output: &'a str, error: none, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::CcdEntry) -> &'a str,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdEntry.category_names", item: callable, owner: type_,
+            rust: crate::CcdEntry::category_names, python: "category_names", javascript: "categoryNames",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [],
+            output: Vec<String>, error: none, state: read_only, operation: none,
+            signature: fn(&crate::CcdEntry) -> Vec<String>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdEntry.column_names", item: callable, owner: type_,
+            rust: crate::CcdEntry::column_names, python: "column_names", javascript: "columnNames",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: category, type: &str, default: required }],
+            output: Vec<&'a str>, error: crate::CifReadError, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::CcdEntry, &str) -> Result<Vec<&'a str>, crate::CifReadError>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdEntry.raw_column", item: callable, owner: type_,
+            rust: crate::CcdEntry::raw_column, python: "raw_column", javascript: "rawColumn",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: tag, type: &str, default: required }],
+            output: Option<Vec<&'a str>>, error: none, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::CcdEntry, &str) -> Option<Vec<&'a str>>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdEntry.column", item: callable, owner: type_,
+            rust: crate::CcdEntry::column, python: "column", javascript: "column",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: tag, type: &str, default: required }],
+            output: Option<Vec<Option<String>>>, error: none, state: read_only, operation: none,
+            signature: fn(&crate::CcdEntry, &str) -> Option<Vec<Option<String>>>,
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdEntry.component_atoms", item: callable, owner: type_,
+            rust: crate::CcdEntry::component_atoms, python: "component_atoms", javascript: "componentAtoms",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [],
+            output: crate::CcdComponent, error: crate::CcdComponentError, state: value_returning, operation: none,
+            signature: fn(&crate::CcdEntry) -> Result<crate::CcdComponent, crate::CcdComponentError>,
+            python_keywords: { parameters: "CcdComponentParams.new", target: "CcdEntry.component_atoms_with_params" },
+        },
+        #[cfg(feature = "cap-bio")]
+        {
+            semantic_id: "CcdEntry.component_atoms_with_params", item: callable, owner: type_,
+            rust: crate::CcdEntry::component_atoms_with_params, python: "component_atoms_with_params", javascript: "componentAtomsWithParams",
+            feature: "cap-bio", status: experimental, kind: instance,
+            parameters: [{ name: params, type: &crate::CcdComponentParams, default: required }],
+            output: crate::CcdComponent, error: crate::CcdComponentError, state: value_returning, operation: none,
+            signature: fn(&crate::CcdEntry, &crate::CcdComponentParams) -> Result<crate::CcdComponent, crate::CcdComponentError>,
+        },
+        // Chemical conversion requires the IO molecule reader and stereo owner.
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "types.CcdMoleculeParams", item: type, owner: type_,
+            rust: crate::CcdMoleculeParams, python: "CcdMoleculeParams", javascript: "CcdMoleculeParams",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, role: parameter,
+            python_configuration: [
+                { name: sanitize, python_type: "builtins.bool", default: "True" },
+            ],
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "CcdMoleculeParams.new", item: callable, owner: type_,
+            rust: crate::CcdMoleculeParams::new, python: "__new__", javascript: "new",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, kind: constructor,
+            parameters: [{ name: sanitize, type: bool, default: true }],
+            output: crate::CcdMoleculeParams, error: none, state: value_returning, operation: none,
+            signature: fn(bool) -> crate::CcdMoleculeParams,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "types.CcdMoleculeResult", item: type, owner: type_,
+            rust: crate::CcdMoleculeResult, python: "CcdMoleculeResult", javascript: "CcdMoleculeResult",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, role: result,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "types.CcdProperties", item: type, owner: type_,
+            rust: crate::CcdProperties, python: "CcdProperties", javascript: "CcdProperties",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, role: result,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "types.CcdDate", item: type, owner: type_,
+            rust: crate::CcdDate, python: "CcdDate", javascript: "CcdDate",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, role: value,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "types.CcdReleaseStatus", item: type, owner: type_,
+            rust: crate::CcdReleaseStatus, python: "CcdReleaseStatus", javascript: "CcdReleaseStatus",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, role: value,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "types.CcdDescriptor", item: type, owner: type_,
+            rust: crate::CcdDescriptor, python: "CcdDescriptor", javascript: "CcdDescriptor",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, role: result,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "types.CcdMoleculeError", item: type, owner: type_,
+            rust: crate::CcdMoleculeError, python: "CcdMoleculeError", javascript: "CcdMoleculeError",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, role: error,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "types.CcdConversionError", item: type, owner: type_,
+            rust: crate::CcdConversionError, python: "CcdConversionError", javascript: "CcdConversionError",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, role: error,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "CcdEntry.to_molecule", item: callable, owner: type_,
+            rust: crate::CcdEntry::to_molecule, python: "to_molecule", javascript: "toMolecule",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, kind: instance,
+            parameters: [],
+            output: crate::CcdMoleculeResult, error: crate::CcdConversionError, state: value_returning, operation: none,
+            signature: fn(&crate::CcdEntry) -> Result<crate::CcdMoleculeResult, crate::CcdConversionError>,
+            python_keywords: { parameters: "CcdMoleculeParams.new", target: "CcdEntry.to_molecule_with_params" },
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "CcdEntry.to_molecule_with_params", item: callable, owner: type_,
+            rust: crate::CcdEntry::to_molecule_with_params, python: "to_molecule_with_params", javascript: "toMoleculeWithParams",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, kind: instance,
+            parameters: [{ name: params, type: &crate::CcdMoleculeParams, default: required }],
+            output: crate::CcdMoleculeResult, error: crate::CcdConversionError, state: value_returning, operation: none,
+            signature: fn(&crate::CcdEntry, &crate::CcdMoleculeParams) -> Result<crate::CcdMoleculeResult, crate::CcdConversionError>,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "CcdMoleculeResult.molecule", item: callable, owner: type_,
+            rust: crate::CcdMoleculeResult::molecule, python: "molecule", javascript: "molecule",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, kind: instance,
+            parameters: [],
+            output: &'a crate::Molecule, error: none, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::CcdMoleculeResult) -> &'a crate::Molecule,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "CcdMoleculeResult.properties", item: callable, owner: type_,
+            rust: crate::CcdMoleculeResult::properties, python: "properties", javascript: "properties",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, kind: instance,
+            parameters: [],
+            output: &'a crate::CcdProperties, error: none, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::CcdMoleculeResult) -> &'a crate::CcdProperties,
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "CcdMoleculeResult.descriptors", item: callable, owner: type_,
+            rust: crate::CcdMoleculeResult::descriptors, python: "descriptors", javascript: "descriptors",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, kind: instance,
+            parameters: [],
+            output: &'a [crate::CcdDescriptor], error: none, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::CcdMoleculeResult) -> &'a [crate::CcdDescriptor],
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "CcdMoleculeResult.warnings", item: callable, owner: type_,
+            rust: crate::CcdMoleculeResult::warnings, python: "warnings", javascript: "warnings",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, kind: instance,
+            parameters: [],
+            output: &'a [String], error: none, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::CcdMoleculeResult) -> &'a [String],
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "CcdMoleculeResult.errors", item: callable, owner: type_,
+            rust: crate::CcdMoleculeResult::errors, python: "errors", javascript: "errors",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, kind: instance,
+            parameters: [],
+            output: &'a [String], error: none, state: read_only, operation: none,
+            signature: for<'a> fn(&'a crate::CcdMoleculeResult) -> &'a [String],
+        },
+        #[cfg(feature = "cap-io")]
+        {
+            semantic_id: "CcdMoleculeResult.sanitized", item: callable, owner: type_,
+            rust: crate::CcdMoleculeResult::sanitized, python: "sanitized", javascript: "sanitized",
+            python_property: getter, javascript_property: getter,
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, kind: instance,
+            parameters: [],
+            output: bool, error: none, state: read_only, operation: none,
+            signature: fn(&crate::CcdMoleculeResult) -> bool,
+        },
     // Structural readers and explicit Protein projection. Binding names are
         // declarations, not implemented Python/JS adapters; no parity promotion.
         #[cfg(feature = "cap-bio")]

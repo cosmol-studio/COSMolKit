@@ -133,6 +133,12 @@ mod callback;
     feature = "cap-sanitize",
 ))]
 mod canonical_errors;
+#[cfg(feature = "cap-bio")]
+mod ccd;
+#[cfg(all(feature = "cap-bio", feature = "cap-io", feature = "cap-stereo"))]
+mod ccd_errors;
+#[cfg(all(feature = "cap-bio", feature = "cap-io", feature = "cap-stereo"))]
+mod ccd_molecule;
 mod chemistry;
 #[cfg(feature = "cap-sanitize")]
 mod chemistry_problems;

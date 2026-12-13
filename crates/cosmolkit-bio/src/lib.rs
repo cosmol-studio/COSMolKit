@@ -5,6 +5,7 @@
     doc = "Normal builds keep selection test probes private to explicit test configurations.\n\n```compile_fail\nuse cosmolkit_bio::__bio_rows_probe;\n```"
 )]
 
+mod ccd;
 mod hierarchy;
 mod metadata;
 mod protein;
@@ -191,17 +192,22 @@ pub mod __bio_rows_probe {
 #[doc(hidden)]
 pub use hierarchy::__configuration_BioCrystalCell;
 
+pub use ccd::{
+    CcdComponent, CcdComponentAtom, CcdComponentBond, CcdComponentBondType, CcdDate, CcdDescriptor,
+    CcdProperties, CcdReleaseStatus,
+};
 pub use hierarchy::{
-    AltLocRequest, BioAltLocGroupId, BioAssembly, BioAssemblyGenerator, BioAssemblyId,
-    BioAssemblyOperator, BioAssemblySpecialKind, BioAtomId, BioAtomRow, BioCalcFlag, BioChainId,
-    BioChainRow, BioCoordinateBlock, BioCoordinateFormat, BioCrystalCell, BioCrystalInfo,
-    BioEntityDbRef, BioEntityId, BioEntityRow, BioModelId, BioModelRow, BioNcsOperator,
-    BioNearestImage, BioResidueId, BioResidueRow, BioRowSpan, BioSiftsUnpResidue,
-    BioStructureCopySource, BioStructureData, BioStructureError, BioStructureParts, BioTransform,
-    ChainKind, EntityKind, PolymerKind, ResidueKind, altloc_matches, atom_name_logical_view,
+    AltLocRequest, BioAltLocGroupId, BioAssembly, BioAssemblyBlocks, BioAssemblyError,
+    BioAssemblyGenerator, BioAssemblyId, BioAssemblyOperator, BioAssemblySource,
+    BioAssemblySpecialKind, BioAtomId, BioAtomRow, BioCalcFlag, BioChainId, BioChainRow,
+    BioCoordinateBlock, BioCoordinateFormat, BioCrystalCell, BioCrystalInfo, BioEntityDbRef,
+    BioEntityId, BioEntityRow, BioModelId, BioModelRow, BioNcsOperator, BioNearestImage,
+    BioResidueId, BioResidueRow, BioRowSpan, BioSiftsUnpResidue, BioStructureCopySource,
+    BioStructureData, BioStructureError, BioStructureParts, BioTransform, ChainKind, EntityKind,
+    PolymerKind, ResidueKind, altloc_matches, atom_name_logical_view, expand_assembly,
     find_nearest_image, is_same_conformer, residue_name_logical_view, set_crystal_cell,
     set_crystal_fractional_transform, set_crystal_space_group_hm, set_crystal_z_pdb_if_nonempty,
-    setup_cell_images,
+    setup_cell_images, transform_rows,
 };
 pub use metadata::{
     BioBasicRefinementInfo, BioDiffractionInfo, BioExperimentInfo, BioExperimentalCrystalInfo,
@@ -240,10 +246,16 @@ pub use structure_metadata::BioStructureSourceState;
 use cosmolkit_model::TopologyBlock;
 
 /// Translate coordinate rows only; metadata and anisotropic tensors are unchanged.
-pub fn translate_coordinates(coordinates: &mut BioCoordinateBlock, offset: [f64; 3]) {
+pub fn translate_coordinates(
+    mut coordinates: impl AsRef<[[f64; 3]]> + AsMut<[[f64; 3]]>,
+    offset: [f64; 3],
+) {
     // Project-defined coordinate-only translation. No full Gemmi structure
     // transformation or metadata rewrite is claimed. One pass, O(n), no allocation.
-    for position in coordinates.positions_mut() {
+    if coordinates.as_ref().is_empty() {
+        return;
+    }
+    for position in coordinates.as_mut() {
         for axis in 0..3 {
             position[axis] += offset[axis];
         }

@@ -330,29 +330,31 @@ pub fn assign_conjugation(
     topology: &TopologyBlock,
     valence: &ValenceAssignment,
 ) -> Result<TopologyBlock, ConjugationError> {
-    assign_conjugation_owned(topology.clone(), valence)
+    let mut result = topology.clone();
+    assign_conjugation_in_place(&mut result, valence)?;
+    Ok(result)
 }
 
-pub(crate) fn assign_conjugation_owned(
-    mut topology: TopologyBlock,
+pub(crate) fn assign_conjugation_in_place(
+    topology: &mut TopologyBlock,
     valence: &ValenceAssignment,
-) -> Result<TopologyBlock, ConjugationError> {
+) -> Result<(), ConjugationError> {
     // RDKit❗✔️:   for (auto bond : mol.bonds()) {
     // RDKit❗✔️:     bond->setIsConjugated(bond->getIsAromatic());
     // RDKit❗✔️:   }
     // Reset the owned bond rows before constructing the same atomInfo cache;
     // only that source-sized cache is allocated, never a second graph.
-    validate_valence(&topology, valence)?;
+    validate_valence(topology, valence)?;
     for bond in &mut topology.bonds {
         bond.set_conjugated(bond.is_aromatic());
     }
-    let atom_info = build_conjugation_atom_info(&topology, valence)?;
+    let atom_info = build_conjugation_atom_info(topology, valence)?;
     assign_conjugation_to(
         &topology.adjacency,
         &atom_info,
         &mut ConjugationOutput::Bonds(&mut topology.bonds),
     )?;
-    Ok(topology)
+    Ok(())
 }
 
 enum ConjugationOutput<'a> {

@@ -80,6 +80,32 @@ fn gemmi_cif_comments_quotes_and_crlf_text_fields_preserve_raw_tokens() {
 }
 
 #[test]
+fn gemmi_keyword_lookahead_accepts_adjacent_comments() {
+    let text = "global_#first\ndata_Q#1\nLoOp_#fields\n_x.id\nY\nstop_#end\n_y.id X#keep";
+    let doc = read_cif_document(text, "comments.cif", CifCheckLevel::Default).unwrap();
+    assert_eq!(doc.blocks()[0].name(), "");
+    let block = doc.find_block("Q#1").unwrap();
+    assert_eq!(
+        block.find_values("_x.id").unwrap().get(0).unwrap().raw(),
+        "Y"
+    );
+    assert_eq!(block.find_value("_y.id").unwrap().raw(), "X#keep");
+}
+
+#[test]
+fn gemmi_requires_whitespace_after_tags_and_separates_text_fields() {
+    for invalid in ["data_Q\nloop_\n_x.id", "data_Q\n_x.id\n;Q\n;_x.name X\n"] {
+        assert!(read_cif_document(invalid, "separator.cif", CifCheckLevel::Default).is_err());
+    }
+    for valid in [
+        "data_Q\nloop_\n_x.id\n",
+        "data_Q\n_x.id\n;Q\n;#ok\n_x.name X\n",
+    ] {
+        read_cif_document(valid, "separator.cif", CifCheckLevel::Default).unwrap();
+    }
+}
+
+#[test]
 fn gemmi_cif_read_check_levels_keep_missing_value_scope() {
     let input = "data_a\n_x\n_next yes\n";
     assert!(read_cif_document(input, "missing.cif", CifCheckLevel::Syntax).is_ok());

@@ -265,6 +265,32 @@ includes the separate `reBRICS` post-processing step.
 `children(key)` and `leaves()`. Shared products retain all direct parents.
 Unknown keys return `RecapLookupError`; a root without products has no leaves.
 
+## Chemical Component Dictionary
+
+Look up a component by block name and inspect the deposited bond orders
+alongside the conversion diagnostics. Check errors even when sanitization
+succeeds, since the reader reports and omits unsupported bond orders.
+
+```rust,no_run
+use cosmolkit::CcdDictionary;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let text = std::fs::read_to_string("HEM.cif")?;
+    let dictionary = CcdDictionary::from_cif(&text)?;
+    if let Some(entry) = dictionary.get("HEM") {
+        println!("{:?}", entry.raw_column("_chem_comp_bond.value_order"));
+        let result = entry.to_molecule()?;
+        println!("{:?} {:?}", result.warnings(), result.errors());
+        let molecule = result.into_molecule();
+        println!("{} atoms", molecule.num_atoms());
+    }
+    Ok(())
+}
+```
+
+Dictionary access and `component_atoms()` require `cap-bio`. The
+`to_molecule()` conversion also needs `cap-io` and `cap-stereo`.
+
 ## Protein Structures
 
 ```rust
@@ -278,6 +304,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("chains: {}", summary.chains);
     println!("residues: {}", summary.residues);
     println!("atoms: {}", summary.atoms);
+    Ok(())
+}
+```
+
+Expand a named biological assembly before projecting its amino-acid chains.
+The source retains its original coordinates and assembly definitions.
+
+```rust,no_run
+use cosmolkit::BioStructure;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let source = BioStructure::read("1FHA.cif")?;
+    let assembly = source.with_assembly("1")?;
+    let protein = assembly.protein()?;
+    println!("{} chains", protein.num_chains());
     Ok(())
 }
 ```

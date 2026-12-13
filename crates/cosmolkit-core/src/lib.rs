@@ -47,6 +47,7 @@ mod source_sort;
 #[doc(hidden)]
 pub use rings::{find_fused_ring_systems, renumber_ring_state, sort_bond_rings_by_descending_size};
 pub use source_sort::sort_by as source_sort_by;
+mod stereo_3d;
 #[doc(hidden)]
 pub mod stereo_graph;
 mod stereo_order;
@@ -177,6 +178,9 @@ pub use legacy_stereo::{
     assign_legacy_stereochemistry_with_flags, assign_legacy_stereochemistry_with_query_state,
 };
 
+#[doc(hidden)]
+pub use stereo_3d::{StereoFrom3DError, assign_stereochemistry_from_3d};
+
 pub use structure_tags::cleanup_stereo_groups;
 
 pub use matrices::{
@@ -240,6 +244,11 @@ pub use sanitize::{
     source_sanitize_tautomer_product,
 };
 pub(crate) use sanitize::{PropertyCacheAssignment, PropertyCacheParams, assign_property_cache};
+#[doc(hidden)]
+pub use sanitize::{
+    source_kekulize_preserving_aromatic_flags, source_sanitize_attempt,
+    source_update_property_cache,
+};
 
 pub use stereo_order::{
     StereoOrderError, TetrahedralLigand, TetrahedralRemap, atom_nonzero_degree,

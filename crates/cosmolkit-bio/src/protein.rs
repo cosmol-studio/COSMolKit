@@ -1,14 +1,14 @@
 //! Amino-acid-only projection and read-only hierarchy views.
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 use cosmolkit_types::Element;
 
 use crate::{
     AltLocLabel, AtomName, BioAtomId, BioAtomRow, BioChainId, BioChainRow, BioCoordinateBlock,
     BioEntityId, BioModelId, BioModelRow, BioResidueId, BioResidueRow, BioRowSpan,
-    BioStructureData, BioStructureError, BioStructureParts, ChainKind, ChainSourceIds, ResidueCode,
-    ResidueInfo, ResidueInfoKind, ResidueKind, ResidueName, find_residue_info,
+    BioStructureData, BioStructureError, ChainKind, ChainSourceIds, ResidueCode, ResidueInfo,
+    ResidueInfoKind, ResidueKind, ResidueName, find_residue_info,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -533,26 +533,101 @@ impl ProteinData {
             }
         }
 
-        let mut entity_map = vec![None; source.entities().len()];
-        let mut entities = Vec::new();
-        for (source_index, (entity, retain)) in source
-            .entities()
-            .iter()
-            .zip(retained_entities.iter())
-            .enumerate()
-        {
-            if *retain {
-                let projected_id = BioEntityId::new(checked_row_index(entities.len())?);
-                entity_map[source_index] = Some(projected_id);
-                entities.push(entity.clone());
+        let all_residues = retained_residues.iter().all(|&keep| keep);
+        let all_chains = retained_chains.iter().all(|&keep| keep);
+        let all_models = retained_models.iter().all(|&keep| keep);
+        let all_entities = retained_entities.iter().all(|&keep| keep);
+        // Gemmi✔️✔️:     st.name = name;
+        // Gemmi✔️✔️:     st.connections = connections;
+        // Gemmi✔️✔️:     st.cispeps = cispeps;
+        // Gemmi✔️✔️:     st.mod_residues = mod_residues;
+        // Gemmi✔️✔️:     st.helices = helices;
+        // Gemmi✔️✔️:     st.sheets = sheets;
+        // Gemmi✔️✔️:     st.meta = meta;
+        // Gemmi✔️✔️:     st.info = info;
+        // Gemmi✔️✔️:     st.raw_remarks = raw_remarks;
+        // Gemmi✔️✔️:     st.has_origx = has_origx;
+        // Gemmi✔️✔️:     st.origx = origx;
+        // Gemmi✔️✔️:     st.resolution = resolution;
+        // Behavior review: M23 preserves source-address relationships and
+        // source metadata verbatim through the projection, even when an
+        // address names a row excluded by the protein-only hierarchy.
+        // Assemblies remain omitted under the existing projection
+        // rule; source serial connectivity remains metadata, not bonds.
+        // Complexity review: sharing each unchanged Arc costs O(1).
+        // Gemmi❗✔️:   std::map<int, std::vector<int>> conect_map;
+        // Gemmi❗✔️:   bool has_d_fraction = false;  // uses Refmac's ccp4_deuterium_fraction
+        // Gemmi❗✔️:   int non_ascii_line = 0;  // first PDB line with non-ASCII bytes, or 0
+        // Gemmi❗✔️:   char ter_status = '\0';
+        // M23 explicitly freezes preservation of these source-state fields
+        // although `Structure::empty_copy` does not copy all of them. This
+        // is the approved BIO projection contract, not a claim of exact
+        // Gemmi empty_copy behavior. In particular, CONECT serial ids are
+        // preserved in the original serial space during projection.
+        // A generator referencing an excluded chain is not a valid
+        // biological assembly of the projection. ProteinData is deliberately
+        // not a lossless structure/writer value, so assemblies are absent
+        // instead of being guessed or partially rewritten.
+        let mut structure = source.clone();
+        if !source.assemblies.is_empty() {
+            structure.assemblies = Arc::default();
+        }
+        if all_models && all_chains && all_residues && all_entities {
+            if source
+                .chains()
+                .iter()
+                .any(|c| c.kind() != ChainKind::Protein)
+            {
+                structure.chains = Arc::new(
+                    source
+                        .chains()
+                        .iter()
+                        .map(|c| {
+                            BioChainRow::new(
+                                c.model_id(),
+                                c.entity_id(),
+                                c.residue_span(),
+                                ChainKind::Protein,
+                                c.source().clone(),
+                            )
+                        })
+                        .collect(),
+                );
             }
+            structure.validate()?;
+            return Ok(Self { structure });
         }
 
+        let mut entity_map = vec![None; source.entities().len()];
+        let mut entities = Vec::new();
+        for (i, &keep) in retained_entities.iter().enumerate() {
+            if keep {
+                let index = if all_entities { i } else { entities.len() };
+                entity_map[i] = Some(BioEntityId::new(checked_row_index(index)?));
+                if !all_entities {
+                    entities.push(source.entities()[i].clone());
+                }
+            }
+        }
+        if !all_entities {
+            structure.entities = Arc::new(entities);
+        }
+
+        // Dropping empty parents or unused entities can remap residue rows
+        // without changing any atom's residue ID or any Cartesian position.
+        let atom_count: usize = source
+            .residues()
+            .iter()
+            .zip(&retained_residues)
+            .filter(|(_, keep)| **keep)
+            .map(|(r, _)| r.atom_span().len() as usize)
+            .sum();
         let mut models = Vec::new();
         let mut chains = Vec::new();
         let mut residues = Vec::new();
-        let mut atoms = Vec::new();
-        let mut positions = Vec::new();
+        let mut atoms = (!all_residues).then(|| Vec::with_capacity(atom_count));
+        let mut positions =
+            (atom_count != source.atoms().len()).then(|| Vec::with_capacity(atom_count));
 
         for (model_index, model) in source.models().iter().enumerate() {
             if !retained_models[model_index] {
@@ -574,33 +649,25 @@ impl ProteinData {
                         continue;
                     }
                     let source_residue = &source.residues()[residue_index];
-                    let projected_residue_id =
-                        BioResidueId::new(checked_row_index(residues.len())?);
-                    let atom_start = atoms.len();
-
-                    for atom_index in span_range(source_residue.atom_span(), source.atoms())? {
-                        let source_atom = &source.atoms()[atom_index];
-                        atoms.push(BioAtomRow::new(
-                            projected_residue_id,
-                            source_atom.name(),
-                            source_atom.element(),
-                            source_atom.isotope_mass_number(),
-                            source_atom.altloc(),
-                            source_atom.formal_charge(),
-                            source_atom.calc_flag(),
-                            source_atom.occupancy(),
-                            source_atom.b_iso(),
-                            *source_atom.anisou(),
-                            source_atom.tls_group_id(),
-                            source_atom.fraction(),
-                            *source_atom.source(),
-                        ));
-                        positions.push(source.coordinates().positions()[atom_index]);
+                    let mut atom_span = source_residue.atom_span();
+                    if let Some(atoms) = &mut atoms {
+                        let id = BioResidueId::new(checked_row_index(residues.len())?);
+                        let rows = atom_span.slice(source.atoms())?;
+                        if let Some(positions) = &mut positions {
+                            positions.extend_from_slice(
+                                atom_span.slice(source.coordinates().positions())?,
+                            );
+                        }
+                        atom_span = BioRowSpan::from_usize(atoms.len(), rows.len())?;
+                        if id.index() == residue_index {
+                            atoms.extend_from_slice(rows);
+                        } else {
+                            atoms.extend(rows.iter().cloned().map(|row| row.with_residue_id(id)));
+                        }
                     }
-
                     residues.push(BioResidueRow::new(
                         projected_chain_id,
-                        BioRowSpan::from_usize(atom_start, atoms.len() - atom_start)?,
+                        atom_span,
                         source_residue.name(),
                         source_residue.residue_info_kind(),
                         source_residue.entity_kind(),
@@ -626,59 +693,16 @@ impl ProteinData {
             ));
         }
 
-        let structure = BioStructureData::from_parts(BioStructureParts {
-            input_format: source.input_format(),
-            models,
-            chains,
-            residues,
-            atoms,
-            entities,
-            // Gemmi✔️✔️:     st.name = name;
-            // Gemmi✔️✔️:     st.connections = connections;
-            // Gemmi✔️✔️:     st.cispeps = cispeps;
-            // Gemmi✔️✔️:     st.mod_residues = mod_residues;
-            // Gemmi✔️✔️:     st.helices = helices;
-            // Gemmi✔️✔️:     st.sheets = sheets;
-            // Gemmi✔️✔️:     st.meta = meta;
-            // Gemmi✔️✔️:     st.info = info;
-            // Gemmi✔️✔️:     st.raw_remarks = raw_remarks;
-            // Gemmi✔️✔️:     st.has_origx = has_origx;
-            // Gemmi✔️✔️:     st.origx = origx;
-            // Gemmi✔️✔️:     st.resolution = resolution;
-            // Behavior review: M23 preserves source-address relationships and
-            // source metadata verbatim through the projection, even when an
-            // address names a row excluded by the protein-only hierarchy.
-            // Assemblies remain omitted above under the existing projection
-            // rule; source serial connectivity remains metadata, not bonds.
-            // Complexity review: these clones are linear in their retained
-            // owned values, as Gemmi's `empty_copy` deep-copies the same
-            // aggregates; no full BioStructureData clone or remapping scan occurs.
-            connections: source.connections().to_vec(),
-            cispeps: source.cispeps().to_vec(),
-            mod_residues: source.mod_residues().to_vec(),
-            helices: source.helices().to_vec(),
-            sheets: source.sheets().to_vec(),
-            metadata: source.metadata().clone(),
-            // Gemmi❗✔️:   std::map<int, std::vector<int>> conect_map;
-            // Gemmi❗✔️:   bool has_d_fraction = false;  // uses Refmac's ccp4_deuterium_fraction
-            // Gemmi❗✔️:   int non_ascii_line = 0;  // first PDB line with non-ASCII bytes, or 0
-            // Gemmi❗✔️:   char ter_status = '\0';
-            // M23 explicitly freezes preservation of these source-state fields
-            // although `Structure::empty_copy` does not copy all of them. This
-            // is the approved BIO projection contract, not a claim of exact
-            // Gemmi empty_copy behavior. In particular, CONECT serial ids are
-            // never reinterpreted as projected row ids or chemical bonds.
-            source_state: source.source_state().clone(),
-            coordinates: BioCoordinateBlock::new(positions),
-            crystal: source.crystal().cloned(),
-            ncs_operators: source.ncs_operators().to_vec(),
-            // A generator referencing an excluded chain is not a valid
-            // biological assembly of the projection. ProteinData is deliberately
-            // not a lossless structure/writer value, so assemblies are absent
-            // instead of being guessed or partially rewritten.
-            assemblies: Vec::new(),
-        })?;
-
+        structure.models = Arc::new(models);
+        structure.chains = Arc::new(chains);
+        structure.residues = Arc::new(residues);
+        if let Some(atoms) = atoms {
+            structure.atoms = Arc::new(atoms);
+        }
+        if let Some(positions) = positions {
+            structure.coordinates = Arc::new(BioCoordinateBlock::new(positions));
+        }
+        structure.validate()?;
         Ok(Self { structure })
     }
 

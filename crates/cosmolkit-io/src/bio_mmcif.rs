@@ -5,8 +5,8 @@ use super::bio_pdb::{
     rename_ccd_sequence_tokens,
 };
 use crate::cif::{
-    CifBlock, CifCheckLevel, CifDocument, CifReadError, CifReadErrorKind, CifRow, CifTable,
-    CifValue, cif_as_char, cif_as_f64, cif_as_i32, cif_as_string, cif_is_null, read_cif_document,
+    CifBlock, CifDocument, CifReadError, CifReadErrorKind, CifRow, CifTable, CifValue, cif_as_char,
+    cif_as_f64, cif_as_i32, cif_as_string, cif_is_null, read_coordinate_document,
 };
 use cosmolkit_bio::{
     AltLocLabel, AtomAddress, AtomName, AtomSourceIds, BioAssembly, BioAssemblyGenerator,
@@ -5681,7 +5681,7 @@ pub fn read_mmcif_bio_structure(
     text: &str,
     source_name: &str,
 ) -> Result<BioStructureData, BioMmcifReadError> {
-    let document = read_cif_document(text, source_name, CifCheckLevel::Default)
+    let document = read_coordinate_document(text, source_name)
         .map_err(|error| BioMmcifReadError::new(BioMmcifReadStage::CifDocument, error))?;
     populate_mmcif_bio_structure_document(&document)
 }

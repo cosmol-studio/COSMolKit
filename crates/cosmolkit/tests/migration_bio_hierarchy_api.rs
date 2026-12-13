@@ -9,6 +9,103 @@ use cosmolkit::{
     ResidueKind, ResidueName, ResidueSourceIds,
 };
 
+const ASSEMBLY_CIF: &str =
+    include_str!("../../../testdata/bio/fixtures/gemmi_full_feature_sample.cif");
+
+#[test]
+fn assembly_selects_label_subchains_and_renumbers_author_chains() {
+    let structure = BioStructure::from_mmcif(ASSEMBLY_CIF).unwrap();
+    let transform = structure.assemblies()[0].generators[0].operators[1].transform;
+    let result = structure.with_assembly("1").unwrap();
+    assert_eq!(result.num_chains(), 2);
+    assert_eq!(result.num_atoms(), 4);
+    assert!(result.assemblies().is_empty());
+    assert_eq!(result.crystal().unwrap().space_group_hm(), Some("P 1"));
+    let parts = result.into_parts();
+    assert_eq!(parts.entities[0].subchains(), ["A1", "A2"]);
+    assert_eq!(
+        parts.chains[1].source().auth_chain_id().unwrap().as_str(),
+        "X2"
+    );
+    assert_eq!(parts.residues[2].source().subchain_id(), Some("A2"));
+    assert_eq!(parts.atoms[3].source().serial().unwrap().value(), 4);
+    let protein = structure
+        .protein()
+        .unwrap()
+        .with_transform(&transform)
+        .unwrap();
+    assert_eq!(
+        protein.as_bio_structure().coordinates().positions(),
+        &parts.coordinates.positions()[2..]
+    );
+    assert_eq!(structure.num_atoms(), 2);
+}
+
+#[test]
+fn assembly_merges_equivalent_copies_by_source_identity_and_reports_missing_targets() {
+    let text = ASSEMBLY_CIF.replace("1 0 0 10 0 1", "1 0 0 0.1 0 1");
+    let mut s = BioStructure::from_mmcif(&text).unwrap();
+    s.assemble_("1").unwrap();
+    assert_eq!((s.num_chains(), s.num_atoms()), (1, 2));
+    assert_eq!(s.coordinates().positions()[0][0], 0.05);
+    assert!(matches!(
+        s.with_assembly("1"),
+        Err(cosmolkit::BioOperationError::Assembly(
+            cosmolkit::BioAssemblyError::NoAssemblies
+        ))
+    ));
+    let missing =
+        BioStructure::from_mmcif(&ASSEMBLY_CIF.replace("1 (1-2) A", "1 (1-2) Z")).unwrap();
+    assert_eq!(
+        missing.with_assembly("1").unwrap_err().to_string(),
+        "no subchain Z"
+    );
+    assert_eq!(
+        missing.with_assembly("5").unwrap_err().to_string(),
+        "wrong assembly name, use one of: 1"
+    );
+}
+
+#[test]
+fn assembly_chain_entity_follows_the_first_survivor_after_selection_and_merging() {
+    // Keep the atom and operator tables, without annotations that refer to
+    // the original second cysteine (the test replaces it with a ligand).
+    let (atoms, rest) = ASSEMBLY_CIF.split_once("loop_\n_struct_conn.id").unwrap();
+    let (_, operators) = rest.split_once("loop_\n_pdbx_struct_oper_list.id").unwrap();
+    let operators = operators.split_once("loop_\n_pdbx_sifts").unwrap().0;
+    let mixed = format!("{atoms}loop_\n_pdbx_struct_oper_list.id{operators}")
+        .replace("1 polymer\n", "1 polymer\n2 non-polymer\n")
+        .replace(
+            "_struct_asym.entity_id\nA 1",
+            "_struct_asym.entity_id\nA 1\nB 2",
+        )
+        .replace(
+            "ATOM 2 S SG . CYS A 1 2 1.0 0.0 0.0 102 CYS X",
+            "HETATM 2 S SG . LIG B 2 . 1.0 0.0 0.0 102 LIG X",
+        )
+        .replace("2 identity 1 0 0 10 0 1", "2 rotation -1 0 0 0 0 -1");
+    for (selection, expected_atoms) in [("B", 2), ("A,B", 3)] {
+        // Both subchains share author X. A sits on the rotation axis and
+        // only B survives in the second copy even when A is selected.
+        let text = mixed.replace("1 (1-2) A", &format!("1 (1-2) {selection}"));
+        let expanded = BioStructure::from_mmcif(&text)
+            .unwrap()
+            .with_assembly("1")
+            .unwrap();
+        assert_eq!(expanded.num_atoms(), expected_atoms);
+        let reread = BioStructure::from_mmcif(&expanded.to_mmcif().unwrap()).unwrap();
+        for structure in [expanded, reread] {
+            let data = structure.into_parts();
+            let second = &data.chains[1];
+            assert_eq!(second.source().label_asym_id(), Some("B2"));
+            assert_eq!(second.entity_id(), Some(BioEntityId::new(1)));
+            let residue = &data.residues[second.residue_span().start() as usize];
+            assert_eq!(residue.source().subchain_id(), Some("B2"));
+            assert_eq!(residue.entity_id(), second.entity_id());
+        }
+    }
+}
+
 fn empty_parts() -> BioStructureParts {
     BioStructureParts {
         input_format: BioCoordinateFormat::Unknown,

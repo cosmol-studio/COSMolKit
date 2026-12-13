@@ -126,14 +126,19 @@ impl std::error::Error for CifReadError {}
 /// One raw CIF value and its source start position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CifValue {
-    raw: String,
+    // Short tokens (coordinates, element symbols, flags) stay inline.
+    raw: compact_str::CompactString,
     line: usize,
     column: usize,
 }
 
 impl CifValue {
-    fn new(raw: String, line: usize, column: usize) -> Self {
-        Self { raw, line, column }
+    fn new(raw: impl Into<compact_str::CompactString>, line: usize, column: usize) -> Self {
+        Self {
+            raw: raw.into(),
+            line,
+            column,
+        }
     }
 
     pub fn raw(&self) -> &str {
@@ -1448,20 +1453,20 @@ impl<'a> CifRow<'a> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum TokenKind {
-    Data(String),
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TokenKind<'a> {
+    Data(&'a str),
     Global,
     Loop,
-    Save(String),
+    Save(&'a str),
     Stop,
-    Tag(String),
-    Value(String),
+    Tag(&'a str),
+    Value(&'a str),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Token {
-    kind: TokenKind,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Token<'a> {
+    kind: TokenKind<'a>,
     line: usize,
     column: usize,
 }
@@ -1487,14 +1492,6 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn tokenize(mut self) -> Result<Vec<Token>, CifReadError> {
-        let mut tokens = Vec::new();
-        while self.skip_space_and_comments() {
-            tokens.push(self.next_token()?);
-        }
-        Ok(tokens)
-    }
-
     fn skip_space_and_comments(&mut self) -> bool {
         loop {
             while self.index < self.bytes.len() && char_table(self.bytes[self.index]) == 2 {
@@ -1510,26 +1507,26 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn next_token(&mut self) -> Result<Token, CifReadError> {
-        // Gemmi❗❌: template<typename Q>
-        // Gemmi❗❌: struct endq : pegtl::seq<Q, pegtl::at<pegtl::sor<
-        // Gemmi❗❌:                                           pegtl::one<' ','\n','\r','\t','#'>,
-        // Gemmi❗❌:                                           pegtl::eof>>> {};
-        // Gemmi❗❌: template<typename Q>
-        // Gemmi❗❌: struct quoted_tail : pegtl::until<endq<Q>, pegtl::not_one<'\n'>> {};
-        // Gemmi❗❌: template<typename Q>
-        // Gemmi❗❌: struct quoted : pegtl::if_must<Q, quoted_tail<Q>> {};
-        // Gemmi❗❌: struct singlequoted : quoted<pegtl::one<'\''>> {};
-        // Gemmi❗❌: struct doublequoted : quoted<pegtl::one<'"'>> {};
-        // Gemmi❗❌: struct field_sep : pegtl::seq<pegtl::bol, pegtl::one<';'>> {};
-        // Gemmi❗❌: struct textfield : pegtl::if_must<field_sep, pegtl::until<field_sep>> {};
-        // Gemmi❗❌: struct unquoted : pegtl::seq<pegtl::not_at<keyword>,
-        // Gemmi❗❌:                                pegtl::not_at<pegtl::one<'_','$','#'>>,
-        // Gemmi❗❌:                                pegtl::plus<nonblank_ch>> {};
+    fn next_token(&mut self) -> Result<Token<'a>, CifReadError> {
+        // Gemmi❗✔️: template<typename Q>
+        // Gemmi❗✔️: struct endq : pegtl::seq<Q, pegtl::at<pegtl::sor<
+        // Gemmi❗✔️:                                           pegtl::one<' ','\n','\r','\t','#'>,
+        // Gemmi❗✔️:                                           pegtl::eof>>> {};
+        // Gemmi❗✔️: template<typename Q>
+        // Gemmi❗✔️: struct quoted_tail : pegtl::until<endq<Q>, pegtl::not_one<'\n'>> {};
+        // Gemmi❗✔️: template<typename Q>
+        // Gemmi❗✔️: struct quoted : pegtl::if_must<Q, quoted_tail<Q>> {};
+        // Gemmi❗✔️: struct singlequoted : quoted<pegtl::one<'\''>> {};
+        // Gemmi❗✔️: struct doublequoted : quoted<pegtl::one<'"'>> {};
+        // Gemmi❗✔️: struct field_sep : pegtl::seq<pegtl::bol, pegtl::one<';'>> {};
+        // Gemmi❗✔️: struct textfield : pegtl::if_must<field_sep, pegtl::until<field_sep>> {};
+        // Gemmi❗✔️: struct unquoted : pegtl::seq<pegtl::not_at<keyword>,
+        // Gemmi❗✔️:                                pegtl::not_at<pegtl::one<'_','$','#'>>,
+        // Gemmi❗✔️:                                pegtl::plus<nonblank_ch>> {};
         // Behavior review: token dispatch follows these source grammar rules;
         // complete lexical and UTF-8 position parity remains unverified.
-        // Complexity review: this token-vector design retains an extra token
-        // allocation layer versus PEGTL's direct document-building actions.
+        // Complexity review: the parser borrows one token, comparable to
+        // PEGTL actions. Neither keyword tests nor token slices allocate.
         let line = self.line;
         let column = self.column;
         let byte = self.bytes[self.index];
@@ -1544,25 +1541,46 @@ impl<'a> Lexer<'a> {
         }
         let start = self.index;
         while self.index < self.bytes.len() && char_table(self.bytes[self.index]) != 2 {
+            // Gemmi✔️✔️:   struct str_loop : pegtl::seq<TAOCPP_PEGTL_ISTRING("loop_"), pegtl::at<ws_or_eof>> {};
+            // Gemmi✔️✔️:   struct str_global : pegtl::seq<TAOCPP_PEGTL_ISTRING("global_"), pegtl::at<ws_or_eof>> {};
+            // Gemmi✔️✔️:   struct str_stop : pegtl::seq<TAOCPP_PEGTL_ISTRING("stop_"), pegtl::at<ws_or_eof>> {};
+            // The lookahead accepts an adjacent comment for just these
+            // keywords. A '#' inside an ordinary value or block name stays
+            // part of its spelling. Compare borrowed prefixes only at '#'.
+            if self.bytes[self.index] == b'#' {
+                let prefix = &self.input[start..self.index];
+                if prefix.eq_ignore_ascii_case("loop_")
+                    || prefix.eq_ignore_ascii_case("global_")
+                    || prefix.eq_ignore_ascii_case("stop_")
+                {
+                    break;
+                }
+            }
             if !(b'!'..=b'~').contains(&self.bytes[self.index]) {
                 return Err(self.error("unexpected non-ASCII byte in unquoted value"));
             }
             self.bump_ascii();
         }
         let raw = &self.input[start..self.index];
-        let lower = raw.to_ascii_lowercase();
-        let kind = if let Some(name) = lower.strip_prefix("data_") {
-            TokenKind::Data(raw[raw.len() - name.len()..].to_owned())
-        } else if lower == "global_" {
+        let prefix = raw.get(..5).unwrap_or_default();
+        let kind = if prefix.eq_ignore_ascii_case("data_") {
+            TokenKind::Data(&raw[5..])
+        } else if raw.eq_ignore_ascii_case("global_") {
             TokenKind::Global
-        } else if lower == "loop_" {
+        } else if raw.eq_ignore_ascii_case("loop_") {
             TokenKind::Loop
-        } else if let Some(name) = lower.strip_prefix("save_") {
-            TokenKind::Save(raw[raw.len() - name.len()..].to_owned())
-        } else if lower == "stop_" {
+        } else if prefix.eq_ignore_ascii_case("save_") {
+            TokenKind::Save(&raw[5..])
+        } else if raw.eq_ignore_ascii_case("stop_") {
             TokenKind::Stop
         } else if raw.starts_with('_') && raw.len() > 1 {
-            TokenKind::Tag(raw.to_owned())
+            // Gemmi✔️✔️:   struct dataitem : pegtl::if_must<item_tag, whitespace,
+            // Gemmi✔️✔️:                   pegtl::plus<pegtl::seq<loop_tag, whitespace, pegtl::discard>>,
+            // Both tag contexts require a separator even at end-of-input.
+            if self.index == self.bytes.len() {
+                return Err(self.error("expected whitespace after CIF tag"));
+            }
+            TokenKind::Tag(raw)
         } else if raw.starts_with('_') || raw.starts_with('$') || raw.starts_with('#') {
             return Err(CifReadError::new(
                 CifReadErrorKind::Syntax,
@@ -1572,12 +1590,12 @@ impl<'a> Lexer<'a> {
                 format!("invalid unquoted CIF token {raw:?}"),
             ));
         } else {
-            TokenKind::Value(raw.to_owned())
+            TokenKind::Value(raw)
         };
         Ok(Token { kind, line, column })
     }
 
-    fn quoted(&mut self, quote: u8, line: usize, column: usize) -> Result<Token, CifReadError> {
+    fn quoted(&mut self, quote: u8, line: usize, column: usize) -> Result<Token<'a>, CifReadError> {
         // Gemmi❗✔️: template<typename Q>
         // Gemmi❗✔️: struct endq : pegtl::seq<Q, pegtl::at<pegtl::sor<
         // Gemmi❗✔️:                                           pegtl::one<' ','\n','\r','\t','#'>,
@@ -1589,7 +1607,7 @@ impl<'a> Lexer<'a> {
         // Behavior review: matching-quote delimiters and the pinned current-
         // cursor failure location are reproduced; broader UTF-8 location
         // parity remains unverified. Complexity review: one forward scan and
-        // one owned raw-token allocation, with no rescanning.
+        // a borrowed raw slice, with no rescanning.
         let start = self.index;
         self.bump_ascii();
         loop {
@@ -1614,7 +1632,7 @@ impl<'a> Lexer<'a> {
                     || next.is_some_and(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n' | b'#'))
                 {
                     self.bump_ascii();
-                    let raw = self.input[start..self.index].to_owned();
+                    let raw = &self.input[start..self.index];
                     return Ok(Token {
                         kind: TokenKind::Value(raw),
                         line,
@@ -1626,20 +1644,32 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn text_field(&mut self, line: usize, column: usize) -> Result<Token, CifReadError> {
+    fn text_field(&mut self, line: usize, column: usize) -> Result<Token<'a>, CifReadError> {
         // Gemmi❗✔️: struct field_sep : pegtl::seq<pegtl::bol, pegtl::one<';'>> {};
         // Gemmi❗✔️: struct textfield : pegtl::if_must<field_sep, pegtl::until<field_sep>> {};
         // Behavior review: BOL field delimiters and raw delimiter retention
         // are implemented; malformed EOF location remains outside the cases
         // established by this step. Complexity review: one forward scan and
-        // one raw-value allocation.
+        // one borrowed raw slice.
         let start = self.index;
         self.bump_ascii();
         while self.index < self.bytes.len() {
             if self.column == 1 && self.bytes[self.index] == b';' {
                 self.bump_ascii();
+                // Gemmi✔️✔️:   struct comment : pegtl::if_must<pegtl::one<'#'>, pegtl::until<pegtl::eolf>>{};
+                // Gemmi✔️✔️:   struct whitespace : pegtl::plus<pegtl::sor<ws_char, comment>> {};
+                // Gemmi✔️✔️:   struct ws_or_eof : pegtl::sor<whitespace, pegtl::eof> {};
+                // Gemmi✔️✔️:                   pegtl::sor<pegtl::plus<pegtl::seq<loop_value, ws_or_eof,
+                // Gemmi✔️✔️:                                    pegtl::if_then_else<item_value, ws_or_eof,
+                if self
+                    .bytes
+                    .get(self.index)
+                    .is_some_and(|&next| next != b'#' && char_table(next) != 2)
+                {
+                    return Err(self.error("expected whitespace after CIF text field"));
+                }
                 return Ok(Token {
-                    kind: TokenKind::Value(self.input[start..self.index].to_owned()),
+                    kind: TokenKind::Value(&self.input[start..self.index]),
                     line,
                     column,
                 });
@@ -1704,44 +1734,84 @@ impl<'a> Lexer<'a> {
 }
 
 struct Parser<'a> {
-    tokens: Vec<Token>,
-    source: &'a str,
-    index: usize,
+    lexer: Lexer<'a>,
+    current: Option<Token<'a>>,
+    last_line: usize,
+    lexical_error: Option<CifReadError>,
     syntax_check_only: bool,
 }
 
 impl<'a> Parser<'a> {
-    fn new(tokens: Vec<Token>, source: &'a str, syntax_check_only: bool) -> Self {
+    fn new(text: &'a str, source: &'a str, syntax_check_only: bool) -> Self {
         Self {
-            tokens,
-            source,
-            index: 0,
+            lexer: Lexer::new(text, source),
+            current: None,
+            last_line: 1,
+            lexical_error: None,
             syntax_check_only,
         }
     }
 
+    // Keep one lookahead, borrowing spelling from the input until the
+    // document takes ownership. A large CCD needs no second token table.
+    fn advance(&mut self) {
+        self.current = if self.lexer.skip_space_and_comments() {
+            match self.lexer.next_token() {
+                Ok(token) => {
+                    self.last_line = token.line;
+                    Some(token)
+                }
+                Err(error) => {
+                    self.lexical_error = Some(error);
+                    None
+                }
+            }
+        } else {
+            None
+        };
+    }
+
     fn parse(mut self) -> Result<CifDocument, CifReadError> {
+        self.advance();
+        let result = self.document();
+        // The previous eager scan reported the first lexical error even
+        // after an earlier grammar failure. Only that path needs a drain.
+        if result.is_err() && self.lexical_error.is_none() {
+            while self.lexer.skip_space_and_comments() {
+                self.lexer.next_token()?;
+            }
+        }
+        match self.lexical_error {
+            Some(error) => Err(error),
+            None => result,
+        }
+    }
+
+    fn document(&mut self) -> Result<CifDocument, CifReadError> {
         // Gemmi✔️✔️: struct datablock : pegtl::seq<datablockheading, ws_or_eof,
         // Gemmi✔️✔️:                              pegtl::star<pegtl::sor<dataitem, loop, frame>>> {};
         // Gemmi✔️✔️: struct content : pegtl::plus<datablock> {};
         // Gemmi✔️✔️: struct file : pegtl::seq<pegtl::opt<whitespace>,
         // Gemmi✔️✔️:                            pegtl::if_must<pegtl::not_at<pegtl::eof>,
         // Gemmi✔️✔️:                                           content, pegtl::eof>> {};
-        // Behavior review: the parser requires one or more data/global blocks
-        // and consumes the complete token stream. Complexity review: each token
-        // is consumed once; nested frame parsing uses the same vector cursor.
-        if self.tokens.is_empty() {
+        // Gemmi✔️✔️: template<typename Input> void parse_input(Document& d, Input&& in) {
+        // Gemmi✔️✔️:   pegtl::parse<rules::file, Action, Errors>(in, d);
+        // Gemmi✔️✔️: }
+        // Gemmi✔️✔️:       template< typename Cond, typename... Thens > struct if_must : internal::if_must< false, Cond, Thens... > {};
+        // At EOF after whitespace the condition fails without throwing.
+        // parse_input discards false and keeps the empty document. Only
+        // try_parse returns that boolean. Both paths use the same token pass.
+        if self.syntax_check_only && self.current.is_none() {
             return Err(self.error_at(1, 1, "expected block header (data_)"));
         }
         let mut blocks = Vec::new();
-        while self.index < self.tokens.len() {
-            let heading = self.tokens[self.index].clone();
+        while let Some(heading) = self.current {
             let name = match heading.kind {
                 TokenKind::Data(name) => {
                     if name.is_empty() {
                         " ".to_owned()
                     } else {
-                        name
+                        name.to_owned()
                     }
                 }
                 TokenKind::Global => String::new(),
@@ -1749,7 +1819,7 @@ impl<'a> Parser<'a> {
                     return Err(self.error_token(&heading, "expected block header (data_)"));
                 }
             };
-            self.index += 1;
+            self.advance();
             let items = self.parse_items(false)?;
             blocks.push(CifBlock {
                 name,
@@ -1758,26 +1828,26 @@ impl<'a> Parser<'a> {
             });
         }
         Ok(CifDocument {
-            source: self.source.to_owned(),
+            source: self.lexer.source.to_owned(),
             blocks,
         })
     }
 
     fn parse_items(&mut self, in_frame: bool) -> Result<Vec<CifItem>, CifReadError> {
         let mut items = Vec::new();
-        while let Some(token) = self.tokens.get(self.index).cloned() {
+        while let Some(token) = self.current {
             match token.kind {
                 TokenKind::Data(_) | TokenKind::Global if !in_frame => break,
                 TokenKind::Save(ref name) if in_frame && name.is_empty() => {
-                    self.index += 1;
+                    self.advance();
                     return Ok(items);
                 }
                 TokenKind::Tag(tag) => {
-                    self.index += 1;
-                    let value = match self.tokens.get(self.index) {
+                    self.advance();
+                    let value = match self.current.as_ref() {
                         Some(next) if matches!(next.kind, TokenKind::Value(_)) => {
-                            let next = self.tokens[self.index].clone();
-                            self.index += 1;
+                            let next = *next;
+                            self.advance();
                             let TokenKind::Value(raw) = next.kind else {
                                 unreachable!();
                             };
@@ -1804,20 +1874,20 @@ impl<'a> Parser<'a> {
                         }
                     };
                     items.push(CifItem::Pair(CifPair {
-                        tag,
+                        tag: tag.to_owned(),
                         value,
                         line: token.line,
                     }));
                 }
                 TokenKind::Loop => {
-                    self.index += 1;
+                    self.advance();
                     items.push(CifItem::Loop(self.parse_loop(token.line)?));
                 }
                 TokenKind::Save(name) if !name.is_empty() && !in_frame => {
-                    self.index += 1;
+                    self.advance();
                     let frame_items = self.parse_items(true)?;
                     items.push(CifItem::Frame(CifBlock {
-                        name,
+                        name: name.to_owned(),
                         items: frame_items,
                         line: token.line,
                     }));
@@ -1829,11 +1899,7 @@ impl<'a> Parser<'a> {
             }
         }
         if in_frame {
-            return Err(self.error_at(
-                self.tokens.last().map_or(1, |token| token.line),
-                1,
-                "unterminated save_ frame",
-            ));
+            return Err(self.error_at(self.last_line, 1, "unterminated save_ frame"));
         }
         Ok(items)
     }
@@ -1856,27 +1922,27 @@ impl<'a> Parser<'a> {
         while let Some(Token {
             kind: TokenKind::Tag(tag),
             ..
-        }) = self.tokens.get(self.index)
+        }) = self.current.as_ref()
         {
-            tags.push(tag.clone());
-            self.index += 1;
+            tags.push((*tag).to_owned());
+            self.advance();
         }
         if tags.is_empty() {
-            let token = self.tokens.get(self.index);
+            let token = self.current.as_ref();
             return Err(match token {
                 Some(token) => self.error_token(token, "loop_ without tags"),
                 None => self.error_at(line, 1, "loop_ without tags"),
             });
         }
         let mut values = Vec::new();
-        while let Some(token) = self.tokens.get(self.index).cloned() {
+        while let Some(token) = self.current {
             match token.kind {
                 TokenKind::Value(raw) => {
                     values.push(CifValue::new(raw, token.line, token.column));
-                    self.index += 1;
+                    self.advance();
                 }
                 TokenKind::Stop => {
-                    self.index += 1;
+                    self.advance();
                     break;
                 }
                 _ => break,
@@ -1893,7 +1959,7 @@ impl<'a> Parser<'a> {
         Ok(loop_)
     }
 
-    fn error_token(&self, token: &Token, message: impl Into<String>) -> CifReadError {
+    fn error_token(&self, token: &Token<'_>, message: impl Into<String>) -> CifReadError {
         self.error_at(token.line, token.column, message)
     }
 
@@ -1911,7 +1977,7 @@ impl<'a> Parser<'a> {
         // based at this boundary. Complexity review: constant-time conversion.
         CifReadError::new(
             CifReadErrorKind::Syntax,
-            self.source,
+            self.lexer.source,
             line,
             column.saturating_sub(1),
             message,
@@ -1945,8 +2011,7 @@ pub fn read_cif_document(
     // Behavior review: validation layers are applied only after a fully built
     // document. Complexity review: parsing plus each enabled validation pass is
     // linear in input/items/tags and does not clone document payloads.
-    let tokens = Lexer::new(text, source_name).tokenize()?;
-    let document = Parser::new(tokens, source_name, false).parse()?;
+    let document = Parser::new(text, source_name, false).parse()?;
     match check_level {
         CifCheckLevel::Syntax => {}
         CifCheckLevel::Default => {
@@ -1973,6 +2038,25 @@ pub fn read_cif_document(
     Ok(document)
 }
 
+/// BIO structure readers have always reported empty coordinate input as
+/// a CIF document error. A CCD dictionary may legitimately have no blocks.
+pub(crate) fn read_coordinate_document(
+    text: &str,
+    source_name: &str,
+) -> Result<CifDocument, CifReadError> {
+    let document = read_cif_document(text, source_name, CifCheckLevel::Default)?;
+    if document.blocks.is_empty() {
+        return Err(CifReadError::new(
+            CifReadErrorKind::Syntax,
+            source_name,
+            1,
+            0,
+            "expected block header (data_)",
+        ));
+    }
+    Ok(document)
+}
+
 /// Check only the pinned CIF grammar plus the source's tag-without-value rule.
 pub fn check_cif_syntax(text: &str, source_name: &str) -> Result<(), CifReadError> {
     // Gemmi✔️✔️: template<typename Input> bool try_parse(Input&& in, std::string* msg) {
@@ -1989,8 +2073,7 @@ pub fn check_cif_syntax(text: &str, source_name: &str) -> Result<(), CifReadErro
     // Action validation, matching the separate CheckAction source path.
     // Complexity review: it shares the linear tokenizer/parser without cloning
     // a second input buffer.
-    let tokens = Lexer::new(text, source_name).tokenize()?;
-    Parser::new(tokens, source_name, true).parse()?;
+    Parser::new(text, source_name, true).parse()?;
     Ok(())
 }
 

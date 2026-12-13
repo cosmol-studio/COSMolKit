@@ -1,0 +1,12 @@
+{
+  "snapshot": "20260101",
+  "urls": [
+    "https://snapshots.pdbj.org/20260101/pub/pdb/data/monomers/components.cif.gz",
+    "https://pdbsnapshots.s3.amazonaws.com/20260101/pub/pdb/data/monomers/components.cif.gz"
+  ],
+  "archive_bytes": 113196569,
+  "archive_sha256": "4a487a587dd146bbfcf0c32de9fb057aef9345df63c15800bc344f7ae5f8c0ae",
+  "cif_sha256": "bb31ae5cf6c8bc669924313077cb4231ee5ffefd3a20118cd14f3ec89f8bb6a5",
+  "records": 48965,
+  "jsonl_sha256": "50f7cc699b2db6835e9a96c780fa0f0226f65772cde9d7ee1bf674374a84cd8c"
+}

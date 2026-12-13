@@ -2,7 +2,9 @@
 
 Prepare references once, then compare COSMolKit through Cargo. Run from the
 repository root with the development `.venv` installed (RDKit **2026.09.3**
-and Gemmi **0.7.5** for BIO). All descriptor references come from this same
+and Gemmi **0.7.5** for BIO). CCD comparisons additionally use Biotite
+**2.0.0** and PDBe CCDUtils **2.0.1** on the pinned Python 3.13 environment.
+All descriptor references come from this same
 RDKit Python environment.
 
 All reference generation uses the NumPy/OpenBLAS binary identity recorded in
@@ -34,6 +36,7 @@ Append these options to **both** commands:
 | Several tasks | `--task cip,valence` |
 | A family | `--suite fingerprints` |
 | InChI on 5,000 bundled inputs | `--suite inchi --corpus smiles_5000` |
+| Full wwPDB CCD annual snapshot | `--corpus ccd_20260101` |
 | Several families | `--suite cip,valence,rings` |
 | Fixed special regressions | `--suite special` |
 | First 5,000 records of a file | `--corpus /data/chembl37.smi --limit 5000` |
@@ -137,6 +140,65 @@ the selected SMILES range. For a custom fixed-input selection, use exactly one
 `--task` with `--corpus /path/to/cases.jsonl`; offset/limit then apply to that file.
 Recipes specify molecular inputs, coordinates and options; the reference
 implementations provide the expected chemical outputs.
+
+`--task bio_assembly` expands four synthetic mmCIF inputs with
+Gemmi's `transform_to_assembly` and `HowToNameCopiedChain.AddNumber`.
+They exercise multiple models, subchain selection, special-position merging,
+tensor rotation and unit-cell expansion. Comparisons include coordinates
+before writer rounding, entity assignments and complete atom addresses.
+Each JSONL row provides `case`, `assembly` and `text`. The Rust BIO conversion
+tests cover CK's serial remapping for PDB CONECT records.
+
+`--task ccd_cases` covers 55 fixed selections of synthetic CCD text. Each row
+selects an original block and one projection. The two inputs missing coordinate
+columns are run both with and without sanitization using the existing process
+isolation. A native crash supplies no reference value and cannot count as a
+match. Structural warnings, conversion diagnostics and sanitization status are
+part of the compared output even when the reader returns a molecule.
+
+The `bio` suite runs `ccd_entry`, `ccd_component`, `ccd_molecule`
+and `ccd_molecule_sanitized` on AL, ATP and MSE by default. These three
+unaltered text blocks in `testdata/bio/ccd.jsonl` are from the
+[wwPDB CCD](https://www.wwpdb.org/data/ccd), 2026-12-05 snapshot (CC0).
+The source `components.cif` SHA-256 is
+`b41217d67c33edb564b432a252f7d45e4e1af4c96bc7c2aac52eca5fa6d6a89b`.
+
+### Full CCD audit
+
+Select the [wwPDB annual snapshot](https://www.wwpdb.org/ftp/pdb-ftp-sites)
+of 2026-01-01 explicitly. The following commands run all four dictionary
+tasks on 48,965 components using the reference versions above.
+
+```bash
+cargo run -p cosmolkit-parity-tests --profile dev-test --features cosmolkit/op-contracts-strict -- prepare --corpus ccd_20260101 --threads 32
+cargo test -p cosmolkit-parity-tests --profile dev-test --features cosmolkit/op-contracts-strict --test corpus -- --corpus ccd_20260101 --threads 32
+```
+
+Use the same `--task`, `--offset` and `--limit` in both commands to restrict
+the selection. The first `prepare` downloads `components.cif.gz` from PDBj
+or RCSB using the URLs and SHA-256 pins in `testdata/bio/ccd_20260101.json`.
+It verifies the archive, decompressed bytes, record count and JSONL checksum
+before publishing the input. Both files stay in the Git-ignored directory
+`parity-tests/cache/ccd_20260101/` across Cargo cleans.
+
+The single JSONL shard retains all blocks in file order. Each row contains
+`id`, the exact `block` name and `text` with the complete original block,
+including its header. Both stages check the entire JSONL checksum before
+selecting rows. Only `prepare` can repair the input, reusing the compressed
+archive when valid. Comparison runs offline with the standard exact-value
+and error rules. Each run's `reports/run-*/manifest.json` records the
+snapshot, selection, Git revision and tracked diff digest when available,
+executable, preparation tool and dependency lock digests, reference identities
+and checksums of the reference manifests, summaries and difference reports.
+
+For an independent local JSONL file, select one task and pass
+`--corpus path/to/components.jsonl` to both commands.
+
+For `ccd_component`, `--random-profiles` samples without replacement from
+the seven additional combinations of `use_ideal_coord`, `allow_missing_coord`
+and `filter_by_block`. The last switch supplies the selected block name as
+Biotite's `res_name` on both sides. Entry lookup and the two fixed sanitization
+modes run once per row regardless of the sampling count.
 
 `--task tetrahedral_geometry` restores the historical ordered-ligand
 geometry check. Prepare uses RDKit ETKDGv3 with seed 42; comparison checks CK

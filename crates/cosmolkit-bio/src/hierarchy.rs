@@ -10,6 +10,10 @@ use crate::{
     ResidueInfoKind, ResidueName, ResidueSourceIds,
 };
 
+mod assembly;
+pub use assembly::{
+    BioAssemblyBlocks, BioAssemblyError, BioAssemblySource, expand_assembly, transform_rows,
+};
 mod lattice;
 mod spacegroup;
 pub use lattice::{BioNearestImage, find_nearest_image};
@@ -316,6 +320,10 @@ impl BioAtomRow {
     #[must_use]
     pub const fn residue_id(&self) -> BioResidueId {
         self.residue_id
+    }
+    pub(crate) fn with_residue_id(mut self, residue_id: BioResidueId) -> Self {
+        self.residue_id = residue_id;
+        self
     }
     #[must_use]
     pub const fn name(&self) -> AtomName {
@@ -669,6 +677,18 @@ impl BioEntityRow {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct BioCoordinateBlock {
     positions: Vec<[f64; 3]>,
+}
+
+impl AsRef<[[f64; 3]]> for BioCoordinateBlock {
+    fn as_ref(&self) -> &[[f64; 3]] {
+        self.positions()
+    }
+}
+
+impl AsMut<[[f64; 3]]> for BioCoordinateBlock {
+    fn as_mut(&mut self) -> &mut [[f64; 3]] {
+        self.positions_mut()
+    }
 }
 
 impl BioCoordinateBlock {
@@ -1726,92 +1746,7 @@ impl BioStructureData {
         address: &crate::AtomAddress,
         ignore_segment: bool,
     ) -> Result<Option<(BioChainId, BioResidueId, Option<BioAtomId>)>, BioStructureError> {
-        // Gemmi❗✔️:   CRA find_cra(const AtomAddress& address, bool ignore_segment=false) {
-        // Gemmi❗✔️:     for (Chain& chain : chains)
-        // Gemmi❗✔️:       if (chain.name == address.chain_name) {
-        // Gemmi❗✔️:         for (Residue& res : chain.residues)
-        // Gemmi❗✔️:           if (address.res_id.matches_noseg(res) &&
-        // Gemmi❗✔️:               (ignore_segment || address.res_id.segment == res.segment)) {
-        // Gemmi❗✔️:             Atom *at = nullptr;
-        // Gemmi❗✔️:             if (!address.atom_name.empty())
-        // Gemmi❗✔️:               at = res.find_atom(address.atom_name, address.altloc);
-        // Gemmi❗✔️:             return {&chain, &res, at};
-        // Gemmi❗✔️:           }
-        // Gemmi❗✔️:       }
-        // Gemmi❗✔️:     return {nullptr, nullptr, nullptr};
-        // Gemmi❗✔️:   }
-        // Behavior: delegates residue matching and altloc matching to the canonical BIO owners.
-        // Cost: one ordered chain/residue/atom traversal, no cloned rows or temporary atom names.
-        let model = self.models.get(model_id.index()).ok_or(
-            BioStructureError::RowReferenceOutOfBounds {
-                table: "models",
-                index: model_id.value(),
-                table_len: self.models.len(),
-            },
-        )?;
-        for (chain_offset, chain) in model.chain_span().slice(&self.chains)?.iter().enumerate() {
-            if !chain.source().auth_chain_id().map_or_else(
-                || address.chain_name().as_str().is_empty(),
-                |id| id == address.chain_name(),
-            ) {
-                continue;
-            }
-            for (residue_offset, residue) in chain
-                .residue_span()
-                .slice(&self.residues)?
-                .iter()
-                .enumerate()
-            {
-                let seq = residue.source().seq_id();
-                let segment = residue.source().segment_id().map_or(&[][..], |bytes| {
-                    let end = bytes
-                        .iter()
-                        .rposition(|b| *b != 0 && *b != b' ')
-                        .map_or(0, |i| i + 1);
-                    &bytes[..end]
-                });
-                let candidate = crate::ResidueAddress::new(
-                    seq.map(|s| s.seq_num()),
-                    seq.and_then(|s| s.ins_code()),
-                    segment,
-                    residue.name(),
-                )
-                .expect("validated BIO source identifiers are bounded ASCII");
-                if !address.residue().matches_without_segment(&candidate)
-                    || (!ignore_segment && address.residue().segment() != candidate.segment())
-                {
-                    continue;
-                }
-                let chain_id = BioChainId::new(model.chain_span().start() + chain_offset as u32);
-                let residue_id =
-                    BioResidueId::new(chain.residue_span().start() + residue_offset as u32);
-                let atom_id = if address.logical_atom_name().is_empty() {
-                    None
-                } else {
-                    residue
-                        .atom_span()
-                        .slice(&self.atoms)?
-                        .iter()
-                        .enumerate()
-                        .find_map(|(offset, atom)| {
-                            let requested = if address.altloc() == b'*' {
-                                AltLocRequest::Any
-                            } else {
-                                AltLocRequest::Exact(
-                                    (address.altloc() != 0)
-                                        .then(|| crate::AltLocLabel::new(address.altloc())),
-                                )
-                            };
-                            (atom_name_logical_view(&atom.name(), self.input_format)
-                                == address.logical_atom_name()
-                                && altloc_matches(atom.altloc(), requested))
-                            .then(|| BioAtomId::new(residue.atom_span().start() + offset as u32))
-                        })
-                };
-                return Ok(Some((chain_id, residue_id, atom_id)));
-            }
-        }
-        Ok(None)
+        BioStructureView::from(self).find_cra(self.input_format, model_id, address, ignore_segment)
     }
 
     #[must_use]
@@ -1871,6 +1806,103 @@ struct BioStructureView<'a> {
     entities: &'a [BioEntityRow],
     coordinates: &'a BioCoordinateBlock,
     assemblies: &'a [BioAssembly],
+}
+
+impl BioStructureView<'_> {
+    fn find_cra(
+        &self,
+        input_format: BioCoordinateFormat,
+        model_id: BioModelId,
+        address: &crate::AtomAddress,
+        ignore_segment: bool,
+    ) -> Result<Option<(BioChainId, BioResidueId, Option<BioAtomId>)>, BioStructureError> {
+        // Gemmi❗✔️:   CRA find_cra(const AtomAddress& address, bool ignore_segment=false) {
+        // Gemmi❗✔️:     for (Chain& chain : chains)
+        // Gemmi❗✔️:       if (chain.name == address.chain_name) {
+        // Gemmi❗✔️:         for (Residue& res : chain.residues)
+        // Gemmi❗✔️:           if (address.res_id.matches_noseg(res) &&
+        // Gemmi❗✔️:               (ignore_segment || address.res_id.segment == res.segment)) {
+        // Gemmi❗✔️:             Atom *at = nullptr;
+        // Gemmi❗✔️:             if (!address.atom_name.empty())
+        // Gemmi❗✔️:               at = res.find_atom(address.atom_name, address.altloc);
+        // Gemmi❗✔️:             return {&chain, &res, at};
+        // Gemmi❗✔️:           }
+        // Gemmi❗✔️:       }
+        // Gemmi❗✔️:     return {nullptr, nullptr, nullptr};
+        // Gemmi❗✔️:   }
+        // Behavior: delegates residue matching and altloc matching to the canonical BIO owners.
+        // Cost: one ordered chain/residue/atom traversal, no cloned rows or temporary atom names.
+        let model = self.models.get(model_id.index()).ok_or(
+            BioStructureError::RowReferenceOutOfBounds {
+                table: "models",
+                index: model_id.value(),
+                table_len: self.models.len(),
+            },
+        )?;
+        for (chain_offset, chain) in model.chain_span().slice(self.chains)?.iter().enumerate() {
+            if !chain.source().auth_chain_id().map_or_else(
+                || address.chain_name().as_str().is_empty(),
+                |id| id == address.chain_name(),
+            ) {
+                continue;
+            }
+            for (residue_offset, residue) in chain
+                .residue_span()
+                .slice(self.residues)?
+                .iter()
+                .enumerate()
+            {
+                let seq = residue.source().seq_id();
+                let segment = residue.source().segment_id().map_or(&[][..], |bytes| {
+                    let end = bytes
+                        .iter()
+                        .rposition(|b| *b != 0 && *b != b' ')
+                        .map_or(0, |i| i + 1);
+                    &bytes[..end]
+                });
+                let candidate = crate::ResidueAddress::new(
+                    seq.map(|s| s.seq_num()),
+                    seq.and_then(|s| s.ins_code()),
+                    segment,
+                    residue.name(),
+                )
+                .expect("validated BIO source identifiers are bounded ASCII");
+                if !address.residue().matches_without_segment(&candidate)
+                    || (!ignore_segment && address.residue().segment() != candidate.segment())
+                {
+                    continue;
+                }
+                let chain_id = BioChainId::new(model.chain_span().start() + chain_offset as u32);
+                let residue_id =
+                    BioResidueId::new(chain.residue_span().start() + residue_offset as u32);
+                let atom_id = if address.logical_atom_name().is_empty() {
+                    None
+                } else {
+                    residue
+                        .atom_span()
+                        .slice(self.atoms)?
+                        .iter()
+                        .enumerate()
+                        .find_map(|(offset, atom)| {
+                            let requested = if address.altloc() == b'*' {
+                                AltLocRequest::Any
+                            } else {
+                                AltLocRequest::Exact(
+                                    (address.altloc() != 0)
+                                        .then(|| crate::AltLocLabel::new(address.altloc())),
+                                )
+                            };
+                            (atom_name_logical_view(&atom.name(), input_format)
+                                == address.logical_atom_name()
+                                && altloc_matches(atom.altloc(), requested))
+                            .then(|| BioAtomId::new(residue.atom_span().start() + offset as u32))
+                        })
+                };
+                return Ok(Some((chain_id, residue_id, atom_id)));
+            }
+        }
+        Ok(None)
+    }
 }
 
 impl<'a> From<&'a BioStructureParts> for BioStructureView<'a> {

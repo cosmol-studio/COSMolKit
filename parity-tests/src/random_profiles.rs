@@ -13,6 +13,28 @@ pub fn sample(task: &str, count: usize, seed: u64) -> Result<Vec<Value>> {
             .wrapping_add(1442695040888963407);
         state >> 32
     };
+    // The two molecule tasks already fix sanitize to opposite values.
+    // Entry lookup has no options. Only the structural reader has a matrix
+    // of additional calls: prefer Model, allow missing, filter on block ID.
+    if matches!(
+        task,
+        "ccd_entry" | "ccd_molecule" | "ccd_molecule_sanitized"
+    ) {
+        return Ok(Vec::new());
+    }
+    if task == "ccd_component" {
+        let mut choices = (1..8).collect::<Vec<_>>();
+        let mut sampled = Vec::new();
+        for _ in 0..count.min(choices.len()) {
+            let mask = choices.swap_remove(next() as usize % choices.len());
+            let mut p = crate::bio::ccd_profile(task);
+            p["use_ideal_coord"] = json!(mask & 1 == 0);
+            p["allow_missing_coord"] = json!(mask & 2 != 0);
+            p["filter_by_block"] = json!(mask & 4 != 0);
+            sampled.push(tasks::normalize_profile(task, p)?);
+        }
+        return Ok(sampled);
+    }
     let base = tasks::profiles(task)?;
     let mut sampled = Vec::new();
     for _ in 0..count {
@@ -211,6 +233,14 @@ mod tests {
         for (task, _) in tasks::available() {
             let a = sample(task, 4, 20260306).unwrap();
             assert_eq!(a, sample(task, 4, 20260306).unwrap());
+            if matches!(
+                task,
+                "ccd_entry" | "ccd_molecule" | "ccd_molecule_sanitized"
+            ) {
+                assert!(a.is_empty());
+                assert_eq!(tasks::profiles(task).unwrap().len(), 1);
+                continue;
+            }
             assert_eq!(
                 a.len(),
                 if crate::special::input(task).is_some() {
@@ -223,6 +253,26 @@ mod tests {
         assert_ne!(
             sample("fingerprint_morgan", 4, 1).unwrap(),
             sample("fingerprint_morgan", 4, 2).unwrap()
+        );
+    }
+
+    #[test]
+    fn ccd_sampling_exhausts_non_default_calls_without_repetition() {
+        let profiles = sample("ccd_component", 12, 42).unwrap();
+        assert_eq!(profiles.len(), 7);
+        let mut masks = profiles
+            .iter()
+            .map(|p| {
+                usize::from(!p["use_ideal_coord"].as_bool().unwrap())
+                    | (usize::from(p["allow_missing_coord"].as_bool().unwrap()) << 1)
+                    | (usize::from(p["filter_by_block"].as_bool().unwrap()) << 2)
+            })
+            .collect::<Vec<_>>();
+        masks.sort_unstable();
+        assert_eq!(masks, [1, 2, 3, 4, 5, 6, 7]);
+        assert_ne!(
+            sample("ccd_component", 4, 1).unwrap(),
+            sample("ccd_component", 4, 2).unwrap()
         );
     }
 }

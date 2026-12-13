@@ -1,4 +1,5 @@
 /expected/
 /reports/
+/cache/
 /testdata/corpora/chembl*/
 __pycache__/

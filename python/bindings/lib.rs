@@ -39,6 +39,8 @@ mod builder;
 #[path = "../framework/callbacks.rs"]
 mod callbacks;
 mod canonical_errors;
+mod ccd;
+mod ccd_errors;
 mod chemical_params;
 mod chemical_values;
 mod chemistry_calls;
@@ -283,10 +285,10 @@ pub mod native {
 
     #[pymodule_export]
     use super::bio_selection_errors::{
-        BioOperationError, BioOperationErrorKind, BioRowChainError, BioRowChainErrorKind,
-        BioRowModelError, BioRowModelErrorKind, BioRowTraverseError, BioRowTraverseErrorKind,
-        BioSelectionCopyCause, BioSelectionCopyCauseKind, BioSelectionCopyError,
-        BioSelectionMatchError,
+        BioAssemblyError, BioAssemblyErrorKind, BioOperationError, BioOperationErrorKind,
+        BioRowChainError, BioRowChainErrorKind, BioRowModelError, BioRowModelErrorKind,
+        BioRowTraverseError, BioRowTraverseErrorKind, BioSelectionCopyCause,
+        BioSelectionCopyCauseKind, BioSelectionCopyError, BioSelectionMatchError,
     };
     #[pymodule_export]
     use super::bio_selection_values::{
@@ -885,6 +887,18 @@ pub mod native {
     };
     #[pymodule_export]
     use super::bio_write_configuration::BioMmcifWriteParams;
+    #[pymodule_export]
+    use super::ccd::{
+        CcdComponent, CcdComponentAtom, CcdComponentBond, CcdComponentBondType, CcdComponentParams,
+        CcdDate, CcdDescriptor, CcdDictionary, CcdEntry, CcdMoleculeParams, CcdMoleculeResult,
+        CcdProperties, CcdReleaseStatus,
+    };
+    #[pymodule_export]
+    use super::ccd_errors::{
+        AtomicSymbolLookupError, CcdComponentError, CcdComponentErrorKind, CcdConversionError,
+        CcdConversionErrorKind, CcdMoleculeError, CcdMoleculeErrorKind, StereoFrom3DError,
+        StereoFrom3DErrorKind,
+    };
     #[pymodule_export]
     use super::mol2_post_errors::Mol2PostError;
     #[pymodule_export]

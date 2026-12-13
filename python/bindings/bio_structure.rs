@@ -263,6 +263,26 @@ let params = pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).tra
             fn to_molecule_with_params(&self, py: Python<'_>, params: &crate::params::BioMoleculeParams) -> PyResult<crate::native::Molecule> {
                 self._to_molecule_params(py, Some(params))
             }
+            /// Expand the named assembly using numbered chains and a 0.2 Å merge distance.
+            fn with_assembly(&self, py: Python<'_>, assembly_id: &str) -> PyResult<Self> {
+                py.detach(|| self.inner.with_assembly(assembly_id)).map(|inner| Self { inner })
+                    .map_err(crate::bio_selection_errors::BioOperationError::from_rust)
+            }
+            /// Replace this structure with the requested biological assembly.
+            fn assemble_(&mut self, py: Python<'_>, assembly_id: &str) -> PyResult<()> {
+                py.detach(|| self.inner.assemble_(assembly_id))
+                    .map_err(crate::bio_selection_errors::BioOperationError::from_rust)
+            }
+            /// Apply one Cartesian transform to every atom and anisotropic tensor.
+            fn with_transform(&self, transform: &BioTransform) -> PyResult<Self> {
+                self.inner.with_transform(&transform.inner).map(|inner| Self { inner })
+                    .map_err(crate::bio_selection_errors::BioOperationError::from_rust)
+            }
+            /// Apply one Cartesian transform in place.
+            fn transform_(&mut self, transform: &BioTransform) -> PyResult<()> {
+                self.inner.transform_(&transform.inner)
+                    .map_err(crate::bio_selection_errors::BioOperationError::from_rust)
+            }
             /// Return a new structure with every Cartesian position translated by the three-component offset.
             fn with_translated_coordinates(&self, offset: [f64; 3]) -> PyResult<Self> {
                 self.inner.with_translated_coordinates(offset).map(|inner| Self { inner })

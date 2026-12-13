@@ -107,10 +107,28 @@ crate::error_framework::error_projection! {methods impl BioSelectionCopyError {
 }
 }
 
+error_projection!(BioAssemblyError, BioAssemblyErrorKind, ck::BioAssemblyError, "bio", {
+    NoAssemblies, UnknownAssembly(_), MissingChain(_), MissingSubchain(_), ChainNameTooLong(_), SerialOverflow, Structure(_), AmbiguousConect, InconsistentModelConect,
+}, cause = |inner: &ck::BioAssemblyError| match inner {
+    ck::BioAssemblyError::Structure(source) => Some(BioStructureError::from_rust(source.clone())),
+    _ => None,
+}, source = Option<crate::error_framework::ErrorObject<BioStructureError>>, methods = {
+    #[getter]
+    /// Available assembly IDs or the offending chain or subchain name.
+    fn value(&self) -> Option<&str> {
+        use ck::BioAssemblyError::*;
+        match &self.inner {
+            UnknownAssembly(s) | MissingChain(s) | MissingSubchain(s) | ChainNameTooLong(s) => Some(s),
+            _ => None,
+        }
+    }
+});
+
 crate::enums::binding_enum!(BioOperationErrorKind, {
     Structure,
     Protein,
     Selection,
+    Assembly,
 });
 
 crate::error_framework::error_projection! {record
@@ -139,7 +157,7 @@ crate::error_framework::error_projection! {methods impl BioOperationError {
     ) -> PyResult<
         Source<
             crate::error_framework::ErrorObject<BioStructureError>,
-            Source<crate::error_framework::ErrorObject<ProteinProjectionError>, crate::error_framework::ErrorObject<BioSelectionCopyError>>,
+            Source<crate::error_framework::ErrorObject<ProteinProjectionError>, Source<crate::error_framework::ErrorObject<BioSelectionCopyError>, crate::error_framework::ErrorObject<BioAssemblyError>>>,
         >,
     > {
         Ok(slf.getattr("__cause__")?.extract()?)
@@ -157,6 +175,10 @@ impl BioOperationError {
             // Consume each native cause once. SelectionCopyError is not Clone;
             // retaining a second root error would force duplicate ownership.
             let (kind, cause) = match inner {
+                ck::BioOperationError::Assembly(source) => (
+                    BioOperationErrorKind::Assembly,
+                    BioAssemblyError::from_rust(source),
+                ),
                 ck::BioOperationError::Structure(source) => (
                     BioOperationErrorKind::Structure,
                     BioStructureError::from_rust(source),

@@ -198,6 +198,15 @@ def _iter_outcomes(
     task: str, profiles: Sequence[Profile], smiles: Iterable[str]
 ) -> Iterator[list[bytes]]:
     for text in smiles:
+        if task == "ccd_cases" or task in bio.CCD_TASKS:
+            case = json.loads(text)
+            projection = case["case"] if task == "ccd_cases" else task
+            outcomes = []
+            for profile in profiles:
+                status, data = bio.ccd_observe(projection, case, profile)
+                outcomes.append(bytes((status,)) + encode(data))
+            yield outcomes
+            continue
         if task in special.TASKS:
             try:
                 result = special.observe(task, text)
@@ -257,8 +266,12 @@ def compress_frame(raw, count):
 
 def calculate(job: tuple[str, list[dict], list[str], str]) -> tuple[int, str]:
     task, profiles, smiles, folder = job
+    if task in ("ccd_cases", "ccd_molecule", "ccd_molecule_sanitized"):
+        # Import once per worker before forking isolated reader calls.
+        from pdbeccdutils.core import ccd_reader  # noqa: F401
     if task in ("fingerprint_layered", "inchi_write", "inchi_key", "inchi_roundtrip",
-                "decompose_r_brics", "decompose_brics"):
+                "decompose_r_brics", "decompose_brics", "ccd_cases",
+                "ccd_molecule", "ccd_molecule_sanitized"):
         outcomes = isolated(evaluate_rows, task, profiles, smiles)
     else:
         outcomes = iter_outcomes(task, profiles, smiles)
@@ -300,6 +313,9 @@ def generate(pool, request, task):
     request = dict(request, **{key:task[key] for key in ("corpus", "offset", "limit")})
     identity, folder = task["identity"], Path(task["folder"])
     name, profiles = identity["task"], identity["profiles"]
+    if name == "ccd_cases" or name in bio.CCD_TASKS:
+        for profile in profiles:
+            bio.verify_ccd_profile(profile)
     if identity["rdkit"] != request["rdkit"]:
         raise ValueError("reference identity does not match the pinned RDKit Python version")
     numerical_contract = "numerical:" + json.dumps(NUMERICAL_BACKEND, sort_keys=True, separators=(",", ":"))
@@ -324,7 +340,8 @@ def generate(pool, request, task):
                 encoded = text.encode("utf-8")
                 input_digest.update(struct.pack("<Q", len(encoded)))
                 input_digest.update(encoded)
-            if structured and name not in special.TASKS and name != "bio_pdb_output":
+            if (structured and name not in special.TASKS and name != "bio_pdb_output"
+                    and name not in bio.CCD_TASKS):
                 decoded = [json.loads(line) for line in batch]
                 if any(not isinstance(row, dict) or set(row) != {"smiles"}
                        or not isinstance(row["smiles"], str) for row in decoded):

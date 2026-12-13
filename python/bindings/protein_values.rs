@@ -335,6 +335,21 @@ impl Protein {
     ) -> PyResult<crate::native::Molecule> {
         self._to_molecule_params(py, Some(params))
     }
+    /// Apply a single Cartesian operator to the entire protein, including anisotropic tensors.
+    fn with_transform(&self, transform: &crate::bio_values::BioTransform) -> PyResult<Self> {
+        self.inner
+            .with_transform(&transform.inner)
+            .map(|inner| Self {
+                inner: Arc::new(inner),
+            })
+            .map_err(crate::bio_selection_errors::BioOperationError::from_rust)
+    }
+    /// Apply a single Cartesian operator to the entire protein in place.
+    fn transform_(&mut self, transform: &crate::bio_values::BioTransform) -> PyResult<()> {
+        Arc::make_mut(&mut self.inner)
+            .transform_(&transform.inner)
+            .map_err(crate::bio_selection_errors::BioOperationError::from_rust)
+    }
     /// Return a new protein with Cartesian coordinates translated by the three-component offset; leave the source unchanged.
     fn with_translated_coordinates(&self, offset: [f64; 3]) -> PyResult<Self> {
         self.inner

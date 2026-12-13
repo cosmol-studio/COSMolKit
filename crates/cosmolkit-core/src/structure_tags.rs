@@ -1032,14 +1032,16 @@ pub fn cleanup_chirality(
     topology: &TopologyBlock,
     valence: &ValenceAssignment,
 ) -> Result<TopologyBlock, StereoError> {
-    cleanup_chirality_owned(topology.clone(), valence)
+    let mut result = topology.clone();
+    cleanup_chirality_in_place(&mut result, valence)?;
+    Ok(result)
 }
 
-pub(crate) fn cleanup_chirality_owned(
-    topology: TopologyBlock,
+pub(crate) fn cleanup_chirality_in_place(
+    result: &mut TopologyBlock,
     valence: &ValenceAssignment,
-) -> Result<TopologyBlock, StereoError> {
-    validate_valence(&topology, valence)?;
+) -> Result<(), StereoError> {
+    validate_valence(result, valence)?;
 
     // Complete pinned source: Chirality.cpp::cleanupChirality.
     // RDKit✔️❌: void cleanupChirality(RWMol &mol) {
@@ -1122,7 +1124,6 @@ pub(crate) fn cleanup_chirality_owned(
     // RDKit✔️❌: }
     // The same detached graph is already isolated from live state. Update its
     // tags in place; the borrowed public entry owns its one necessary copy.
-    let mut result = topology;
     let mut need_cleanup_stereo_groups = false;
     for index in 0..result.atoms.len() {
         let tag = result.atoms[index].chiral_tag();
@@ -1145,7 +1146,7 @@ pub(crate) fn cleanup_chirality_owned(
             ChiralTag::SquarePlanar | ChiralTag::TrigonalBipyramidal | ChiralTag::Octahedral => {
                 let atom = AtomId::new(index);
                 let degree = result.adjacency.neighbors_of(index).len()
-                    + total_hydrogens(&result, valence, atom)?;
+                    + total_hydrogens(result, valence, atom)?;
                 let (maximum_degree, maximum_permutation) = match tag {
                     ChiralTag::SquarePlanar => (4, 3),
                     ChiralTag::TrigonalBipyramidal => (5, 20),
@@ -1165,9 +1166,9 @@ pub(crate) fn cleanup_chirality_owned(
         }
     }
     if need_cleanup_stereo_groups {
-        cleanup_stereo_groups(&mut result)?;
+        cleanup_stereo_groups(result)?;
     }
-    Ok(result)
+    Ok(())
 }
 
 fn total_hydrogens(
@@ -1299,7 +1300,7 @@ pub fn assign_chiral_tags_from_structure(
     valence: &ValenceAssignment,
     params: &StructureTagParams,
 ) -> Result<StructureTagAssignment, StereoError> {
-    // BEGIN RDKIT CPP FUNCTION assignChiralTypesFrom3D
+    // BEGIN RDKIT CPP FUNCTION assignChiralTypesFrom3D selection
     // RDKit✔️❌: void assignChiralTypesFrom3D(ROMol &mol, int confId, bool replaceExistingTags) {
     // RDKit✔️❌:   const double ZERO_VOLUME_TOL = 0.1;
     // RDKit✔️❌:   if (!mol.getNumConformers()) {
@@ -1318,113 +1319,7 @@ pub fn assign_chiral_tags_from_structure(
     // RDKit✔️❌:     mol.clearProp(common_properties::_StereochemDone);
     // RDKit✔️❌:   }
     // RDKit✔️❌:
-    // RDKit✔️❌:   auto allowNontetrahedralStereo = Chirality::getAllowNontetrahedralChirality();
-    // RDKit✔️❌:
-    // RDKit✔️❌:   boost::dynamic_bitset<> explicitAtoms;
-    // RDKit✔️❌:   explicitAtoms.resize(mol.getNumAtoms(), 0);
-    // RDKit✔️❌:   for (auto bond : mol.bonds()) {
-    // RDKit✔️❌:     auto bondDir = bond->getBondDir();
-    // RDKit✔️❌:     if (bondDir == Bond::BondDir::BEGINWEDGE ||
-    // RDKit✔️❌:         bondDir == Bond::BondDir::BEGINDASH) {
-    // RDKit✔️❌:       explicitAtoms[bond->getBeginAtom()->getIdx()] = 1;
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:   }
-    // RDKit✔️❌:
-    // RDKit✔️❌:   for (auto atom : mol.atoms()) {
-    // RDKit✔️❌:     if (atom->getChiralTag() != Atom::ChiralType::CHI_UNSPECIFIED) {
-    // RDKit✔️❌:       explicitAtoms[atom->getIdx()] = 1;
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:   }
-    // RDKit✔️❌:
-    // RDKit✔️❌:   for (auto atom : mol.atoms()) {
-    // RDKit✔️❌:     // if we aren't replacing existing tags and the atom is already tagged,
-    // RDKit✔️❌:     // punt:
-    // RDKit✔️❌:     if (!replaceExistingTags && atom->getChiralTag() != Atom::CHI_UNSPECIFIED) {
-    // RDKit✔️❌:       continue;
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:     atom->setChiralTag(Atom::CHI_UNSPECIFIED);
-    // RDKit✔️❌:     // additional reasons to skip the atom:
-    // RDKit✔️❌:     auto nzDegree = Chirality::detail::getAtomNonzeroDegree(atom);
-    // RDKit✔️❌:     auto tnzDegree = nzDegree + atom->getTotalNumHs();
-    // RDKit✔️❌:     if (nzDegree < 3 || tnzDegree > 6) {
-    // RDKit✔️❌:       // not enough explicit neighbors or too many total neighbors
-    // RDKit✔️❌:       continue;
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:     if (allowNontetrahedralStereo &&
-    // RDKit✔️❌:         assignNontetrahedralChiralTypeFrom3D(mol, conf, atom)) {
-    // RDKit✔️❌:       if (explicitAtoms[atom->getIdx()] == 0) {
-    // RDKit✔️❌:         atom->setProp(common_properties::_NonExplicit3DChirality, 1);
-    // RDKit✔️❌:       }
-    // RDKit✔️❌:       continue;
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:     /* We're only doing tetrahedral cases here */
-    // RDKit✔️❌:     if (tnzDegree > 4) {
-    // RDKit✔️❌:       continue;
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:     int anum = atom->getAtomicNum();
-    // RDKit✔️❌:     if (anum != 16 && anum != 34 &&  // S or Se are special
-    // RDKit✔️❌:                                      // (just using the InChI list for now)
-    // RDKit✔️❌:         tnzDegree != 4               // not enough total neighbors
-    // RDKit✔️❌:     ) {
-    // RDKit✔️❌:       continue;
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:
-    // RDKit✔️❌:     const auto &p0 = conf.getAtomPos(atom->getIdx());
-    // RDKit✔️❌:     const RDGeom::Point3D *nbrs[4];
-    // RDKit✔️❌:     unsigned int nbrIdx = 0;
-    // RDKit✔️❌:     int hasWigglyBond = 0;
-    // RDKit✔️❌:     for (const auto bond : mol.atomBonds(atom)) {
-    // RDKit✔️❌:       hasWigglyBond = isWigglyBond(bond, atom);
-    // RDKit✔️❌:       if (hasWigglyBond) {
-    // RDKit✔️❌:         break;
-    // RDKit✔️❌:       }
-    // RDKit✔️❌:       if (!Chirality::detail::bondAffectsAtomChirality(bond, atom)) {
-    // RDKit✔️❌:         continue;
-    // RDKit✔️❌:       }
-    // RDKit✔️❌:       nbrs[nbrIdx++] = &conf.getAtomPos(bond->getOtherAtomIdx(atom->getIdx()));
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:     if (hasWigglyBond) {
-    // RDKit✔️❌:       continue;
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:     auto v1 = *nbrs[0] - p0;
-    // RDKit✔️❌:     auto v2 = *nbrs[1] - p0;
-    // RDKit✔️❌:     auto v3 = *nbrs[2] - p0;
-    // RDKit✔️❌:
-    // RDKit✔️❌:     double chiralVol = v1.dotProduct(v2.crossProduct(v3));
-    // RDKit✔️❌:     bool chiralitySet = false;
-    // RDKit✔️❌:     if (chiralVol < -ZERO_VOLUME_TOL) {
-    // RDKit✔️❌:       atom->setChiralTag(Atom::CHI_TETRAHEDRAL_CW);
-    // RDKit✔️❌:       chiralitySet = true;
-    // RDKit✔️❌:     } else if (chiralVol > ZERO_VOLUME_TOL) {
-    // RDKit✔️❌:       atom->setChiralTag(Atom::CHI_TETRAHEDRAL_CCW);
-    // RDKit✔️❌:       chiralitySet = true;
-    // RDKit✔️❌:     } else if (nbrIdx == 4) {
-    // RDKit✔️❌:       // The first three neighbors are on the same plane as the chiral atom (or
-    // RDKit✔️❌:       // very close to it). If a 4th neighbor is present, let's see if this one
-    // RDKit✔️❌:       // determines a chiral volume
-    // RDKit✔️❌:
-    // RDKit✔️❌:       auto v4 = *nbrs[3] - p0;
-    // RDKit✔️❌:       // v4 would be in the opposite direction to v3
-    // RDKit✔️❌:       chiralVol = -v1.dotProduct(v2.crossProduct(v4));
-    // RDKit✔️❌:       if (chiralVol < -ZERO_VOLUME_TOL) {
-    // RDKit✔️❌:         atom->setChiralTag(Atom::CHI_TETRAHEDRAL_CW);
-    // RDKit✔️❌:         chiralitySet = true;
-    // RDKit✔️❌:       } else if (chiralVol > ZERO_VOLUME_TOL) {
-    // RDKit✔️❌:         atom->setChiralTag(Atom::CHI_TETRAHEDRAL_CCW);
-    // RDKit✔️❌:         chiralitySet = true;
-    // RDKit✔️❌:       } else {
-    // RDKit✔️❌:         atom->setChiralTag(Atom::CHI_UNSPECIFIED);
-    // RDKit✔️❌:       }
-    // RDKit✔️❌:     } else {
-    // RDKit✔️❌:       atom->setChiralTag(Atom::CHI_UNSPECIFIED);
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:
-    // RDKit✔️❌:     if (chiralitySet && explicitAtoms[atom->getIdx()] == 0) {
-    // RDKit✔️❌:       atom->setProp<int>(common_properties::_NonExplicit3DChirality, 1);
-    // RDKit✔️❌:     }
-    // RDKit✔️❌:   }
-    // RDKit✔️❌: }
-    // END RDKIT CPP FUNCTION assignChiralTypesFrom3D
+    // END RDKIT CPP FUNCTION assignChiralTypesFrom3D selection
     // BEGIN RDKIT CPP FUNCTION ROMol::getConformer
     // RDKit✔️✔️: const Conformer &ROMol::getConformer(int id) const {
     // RDKit✔️✔️:   // make sure we have more than one conformation
@@ -1493,10 +1388,142 @@ pub fn assign_chiral_tags_from_structure(
     // each actual getTotalNumHs call after the existing-tag short circuit.
     validate_valence_shape(topology, valence)?;
 
+    let mut working = topology.clone();
+    assign_selected_chiral_tags(
+        &mut working,
+        conformer,
+        valence,
+        params.replace_existing_tags,
+    )?;
+    Ok(StructureTagAssignment {
+        topology: working,
+        selected_conformer_id: Some(conformer.id()),
+        clear_stereochem_done: true,
+    })
+}
+
+/// Both callers validate the selected conformer's row count before this point.
+/// The atom-only operation keeps its borrowed input intact. The full 3D
+/// operation already owns its graph and can tag it without making a copy.
+/// Return whether atropisomer detection refreshed any stored valence fields.
+pub(crate) fn assign_selected_chiral_tags(
+    working: &mut TopologyBlock,
+    conformer: &cosmolkit_model::Conformer3D,
+    valence: &ValenceAssignment,
+    replace_existing_tags: bool,
+) -> Result<bool, StereoError> {
+    // RDKit 2026.09.3, Chirality.cpp 3426–3532. One explicit-atom bitset,
+    // incident-bond traversals and bounded local vectors. The final atropisomer
+    // call retains its separate candidate allocation and traversal costs.
+    // RDKit✔️✔️:   auto allowNontetrahedralStereo = Chirality::getAllowNontetrahedralChirality();
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   boost::dynamic_bitset<> explicitAtoms;
+    // RDKit✔️✔️:   explicitAtoms.resize(mol.getNumAtoms(), 0);
+    // RDKit✔️✔️:   for (auto bond : mol.bonds()) {
+    // RDKit✔️✔️:     auto bondDir = bond->getBondDir();
+    // RDKit✔️✔️:     if (bondDir == Bond::BondDir::BEGINWEDGE ||
+    // RDKit✔️✔️:         bondDir == Bond::BondDir::BEGINDASH) {
+    // RDKit✔️✔️:       explicitAtoms[bond->getBeginAtom()->getIdx()] = 1;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   for (auto atom : mol.atoms()) {
+    // RDKit✔️✔️:     if (atom->getChiralTag() != Atom::ChiralType::CHI_UNSPECIFIED) {
+    // RDKit✔️✔️:       explicitAtoms[atom->getIdx()] = 1;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:   for (auto atom : mol.atoms()) {
+    // RDKit✔️✔️:     // if we aren't replacing existing tags and the atom is already tagged,
+    // RDKit✔️✔️:     // punt:
+    // RDKit✔️✔️:     if (!replaceExistingTags && atom->getChiralTag() != Atom::CHI_UNSPECIFIED) {
+    // RDKit✔️✔️:       continue;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     atom->setChiralTag(Atom::CHI_UNSPECIFIED);
+    // RDKit✔️✔️:     // additional reasons to skip the atom:
+    // RDKit✔️✔️:     auto nzDegree = Chirality::detail::getAtomNonzeroDegree(atom);
+    // RDKit✔️✔️:     auto tnzDegree = nzDegree + atom->getTotalNumHs();
+    // RDKit✔️✔️:     if (nzDegree < 3 || tnzDegree > 6) {
+    // RDKit✔️✔️:       // not enough explicit neighbors or too many total neighbors
+    // RDKit✔️✔️:       continue;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     if (allowNontetrahedralStereo &&
+    // RDKit✔️✔️:         assignNontetrahedralChiralTypeFrom3D(mol, conf, atom)) {
+    // RDKit✔️✔️:       if (explicitAtoms[atom->getIdx()] == 0) {
+    // RDKit✔️✔️:         atom->setProp(common_properties::_NonExplicit3DChirality, 1);
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       continue;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     /* We're only doing tetrahedral cases here */
+    // RDKit✔️✔️:     if (tnzDegree > 4) {
+    // RDKit✔️✔️:       continue;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     int anum = atom->getAtomicNum();
+    // RDKit✔️✔️:     if (anum != 16 && anum != 34 &&  // S or Se are special
+    // RDKit✔️✔️:                                      // (just using the InChI list for now)
+    // RDKit✔️✔️:         tnzDegree != 4               // not enough total neighbors
+    // RDKit✔️✔️:     ) {
+    // RDKit✔️✔️:       continue;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:     const auto &p0 = conf.getAtomPos(atom->getIdx());
+    // RDKit✔️✔️:     const RDGeom::Point3D *nbrs[4];
+    // RDKit✔️✔️:     unsigned int nbrIdx = 0;
+    // RDKit✔️✔️:     int hasWigglyBond = 0;
+    // RDKit✔️✔️:     for (const auto bond : mol.atomBonds(atom)) {
+    // RDKit✔️✔️:       hasWigglyBond = isWigglyBond(bond, atom);
+    // RDKit✔️✔️:       if (hasWigglyBond) {
+    // RDKit✔️✔️:         break;
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       if (!Chirality::detail::bondAffectsAtomChirality(bond, atom)) {
+    // RDKit✔️✔️:         continue;
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:       nbrs[nbrIdx++] = &conf.getAtomPos(bond->getOtherAtomIdx(atom->getIdx()));
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     if (hasWigglyBond) {
+    // RDKit✔️✔️:       continue;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:     auto v1 = *nbrs[0] - p0;
+    // RDKit✔️✔️:     auto v2 = *nbrs[1] - p0;
+    // RDKit✔️✔️:     auto v3 = *nbrs[2] - p0;
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:     double chiralVol = v1.dotProduct(v2.crossProduct(v3));
+    // RDKit✔️✔️:     bool chiralitySet = false;
+    // RDKit✔️✔️:     if (chiralVol < -ZERO_VOLUME_TOL) {
+    // RDKit✔️✔️:       atom->setChiralTag(Atom::CHI_TETRAHEDRAL_CW);
+    // RDKit✔️✔️:       chiralitySet = true;
+    // RDKit✔️✔️:     } else if (chiralVol > ZERO_VOLUME_TOL) {
+    // RDKit✔️✔️:       atom->setChiralTag(Atom::CHI_TETRAHEDRAL_CCW);
+    // RDKit✔️✔️:       chiralitySet = true;
+    // RDKit✔️✔️:     } else if (nbrIdx == 4) {
+    // RDKit✔️✔️:       // The first three neighbors are on the same plane as the chiral atom (or
+    // RDKit✔️✔️:       // very close to it). If a 4th neighbor is present, let's see if this one
+    // RDKit✔️✔️:       // determines a chiral volume
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:       auto v4 = *nbrs[3] - p0;
+    // RDKit✔️✔️:       // v4 would be in the opposite direction to v3
+    // RDKit✔️✔️:       chiralVol = -v1.dotProduct(v2.crossProduct(v4));
+    // RDKit✔️✔️:       if (chiralVol < -ZERO_VOLUME_TOL) {
+    // RDKit✔️✔️:         atom->setChiralTag(Atom::CHI_TETRAHEDRAL_CW);
+    // RDKit✔️✔️:         chiralitySet = true;
+    // RDKit✔️✔️:       } else if (chiralVol > ZERO_VOLUME_TOL) {
+    // RDKit✔️✔️:         atom->setChiralTag(Atom::CHI_TETRAHEDRAL_CCW);
+    // RDKit✔️✔️:         chiralitySet = true;
+    // RDKit✔️✔️:       } else {
+    // RDKit✔️✔️:         atom->setChiralTag(Atom::CHI_UNSPECIFIED);
+    // RDKit✔️✔️:       }
+    // RDKit✔️✔️:     } else {
+    // RDKit✔️✔️:       atom->setChiralTag(Atom::CHI_UNSPECIFIED);
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:
+    // RDKit✔️✔️:     if (chiralitySet && explicitAtoms[atom->getIdx()] == 0) {
+    // RDKit✔️✔️:       atom->setProp<int>(common_properties::_NonExplicit3DChirality, 1);
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
     let positions = conformer.coordinates();
     let allow_nontetrahedral = nontetrahedral_enabled();
-    let mut explicit = vec![false; topology.atoms.len()];
-    for bond in &topology.bonds {
+    let mut explicit = vec![false; working.atoms.len()];
+    for bond in &working.bonds {
         if matches!(
             bond.direction(),
             BondDirection::BeginWedge | BondDirection::BeginDash
@@ -1504,29 +1531,26 @@ pub fn assign_chiral_tags_from_structure(
             explicit[bond.begin().index()] = true;
         }
     }
-    for atom in &topology.atoms {
+    for atom in &working.atoms {
         if atom.chiral_tag() != ChiralTag::Unspecified {
             explicit[atom.id().index()] = true;
         }
     }
 
-    let mut working = topology.clone();
     for index in 0..working.atoms.len() {
         let center = AtomId::new(index);
-        if !params.replace_existing_tags
-            && working.atoms[index].chiral_tag() != ChiralTag::Unspecified
-        {
+        if !replace_existing_tags && working.atoms[index].chiral_tag() != ChiralTag::Unspecified {
             continue;
         }
         working.atoms[index].set_chiral_tag(ChiralTag::Unspecified);
-        let degree = nonzero_degree(&working, center)?;
-        let total_degree = degree + total_hydrogens(&working, valence, center)?;
+        let degree = nonzero_degree(working, center)?;
+        let total_degree = degree + total_hydrogens(working, valence, center)?;
         if degree < 3 || total_degree > 6 {
             continue;
         }
         if allow_nontetrahedral
             && let Some((tag, permutation)) =
-                non_tetrahedral_assignment(&working, positions, center)?
+                non_tetrahedral_assignment(working, positions, center)?
         {
             working.atoms[index].set_chiral_tag(tag);
             working.atoms[index].set_chiral_permutation(Some(permutation));
@@ -1599,20 +1623,18 @@ pub fn assign_chiral_tags_from_structure(
         }
     }
 
-    // RDKit❗❌: Atropisomers::detectAtropisomerChirality(mol, &conf, replaceExistingTags);
+    // RDKit❗❌:   Atropisomers::detectAtropisomerChirality(mol, &conf, replaceExistingTags);
+    // RDKit❗❌: }
     let assignment = crate::detect_atropisomer_chirality_with_replacement(
-        &working,
+        working,
         Some(crate::AtropisomerConformer::ThreeD(conformer)),
-        params.replace_existing_tags,
+        replace_existing_tags,
     )
     .map_err(|error| StereoError::Atropisomer(Box::new(error)))?;
-    crate::atropisomer::apply_detected_atropisomers(&mut working, assignment)
+    let cache_updated = !assignment.atom_valence_updates.is_empty();
+    crate::atropisomer::apply_detected_atropisomers(working, assignment)
         .map_err(|error| StereoError::Atropisomer(Box::new(error)))?;
-    Ok(StructureTagAssignment {
-        topology: working,
-        selected_conformer_id: Some(conformer.id()),
-        clear_stereochem_done: true,
-    })
+    Ok(cache_updated)
 }
 
 #[cfg(test)]

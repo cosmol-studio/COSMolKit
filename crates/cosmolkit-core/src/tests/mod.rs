@@ -1,5 +1,6 @@
 //! Fixed regressions that exercise private algorithm owners.
 
+mod assign_stereochemistry_from_3d;
 mod atropisomer_cleanup;
 mod attachment_points;
 mod cleanup;

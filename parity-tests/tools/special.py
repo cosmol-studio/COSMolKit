@@ -12,7 +12,7 @@ import search_tautomer
 from chemistry import JsonValue, charge_state, state
 
 TASKS = {"coordgen_upstream", "pains_upstream", "tetrahedral_geometry", "structure_tags", "tautomer_focused", "tautomer_long_conjugated", "mmff_builtin",
-         "fragment_policy_cases",
+         "fragment_policy_cases", "ccd_cases", "bio_assembly",
          "charge_policy_cases",
          "forcefield_properties", "mcs_upstream", "mcs_jnk1", "bio_mmcif_switches", "conformer_fixed19", "conformer_library", "molalign_focused", "forcefield_optimizers"}
 
@@ -538,6 +538,8 @@ def observe(task: str, text: str) -> ReferenceValue:
         return mcs(row)
     if task == "bio_mmcif_switches":
         return cif(row)
+    if task == "bio_assembly":
+        return bio.assembly(row)
     smiles = c if isinstance(c, str) else c["smiles"]
     p = Chem.SmilesParserParams()
     if task.startswith("tautomer_"):

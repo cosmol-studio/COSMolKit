@@ -661,6 +661,57 @@ contains one residue in chain A:
 
 For mmCIF use ``BioStructure.fromMmcif(text)`` and ``structure.toMmcif()``.
 
+Given the original 1FHA mmCIF text, expand its biological assembly before
+projecting the protein.
+
+.. code-block:: javascript
+
+   const source = ck.BioStructure.fromMmcif(cifText);
+   const assembly = source.withAssembly("1");
+   const protein = assembly.protein();
+   try {
+       console.log(protein.numChains); // 24
+   } finally {
+       protein.free();
+       assembly.free();
+       source.free();
+   }
+
+``withAssembly`` selects the chains and subchains named by the generators.
+``withTransform`` takes a single ``BioTransform`` and moves the entire
+structure or protein. The in-place forms are ``assemble_`` and ``transform_``.
+
+Read a chemical component
+-------------------------
+
+Given the text of a CCD file in ``cifText``, compare the original bond
+orders with the reader diagnostics. An omitted bond can produce an error
+even when the resulting molecule passes sanitization.
+
+.. code-block:: javascript
+
+   const dictionary = ck.CcdDictionary.fromCif(cifText);
+   const entry = dictionary.get("HEM");
+   dictionary.free();
+   if (entry) {
+       try {
+           console.log(entry.rawColumn("_chem_comp_bond.value_order"));
+           const result = entry.toMolecule();
+           try {
+               console.log(result.sanitized, result.warnings, result.errors);
+           } finally {
+               result.free();
+           }
+       } finally {
+           entry.free();
+       }
+   }
+
+``entry.column(tag)`` returns ``undefined`` for an absent column and
+``null`` for individual CIF nulls. For a structural view with one coordinate
+set, use ``entry.componentAtoms()``. Molecular conversion retains both
+coordinate sets and accepts ``{sanitize: false}``.
+
 Ownership and API reference
 ---------------------------
 

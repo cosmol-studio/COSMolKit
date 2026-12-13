@@ -1,5 +1,6 @@
 //! Bounded, runtime-selected reference preparation and corpus comparisons.
 pub mod bio;
+mod ccd_snapshot;
 pub mod chemistry;
 pub mod cli;
 pub mod corpus;

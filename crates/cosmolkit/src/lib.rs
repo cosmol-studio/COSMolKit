@@ -345,28 +345,47 @@ pub use binding_contract::{
 #[cfg(feature = "cap-bio")]
 mod bio;
 #[cfg(feature = "cap-bio")]
+mod ccd;
+#[cfg(feature = "cap-bio")]
+pub use ccd::{CcdDictionary, CcdEntry};
+#[cfg(feature = "cap-bio")]
+#[doc(hidden)]
+pub use cosmolkit_io::__ck_configuration_CcdComponentParams;
+#[cfg(feature = "cap-bio")]
+pub use cosmolkit_io::ccd::{
+    CcdComponent, CcdComponentAtom, CcdComponentBond, CcdComponentBondType, CcdComponentError,
+    CcdComponentErrorKind, CcdComponentParams,
+};
+#[cfg(all(feature = "cap-bio", feature = "cap-io", feature = "cap-stereo"))]
+mod ccd_molecule;
+#[cfg(feature = "cap-bio")]
 pub use bio::{
     BioAtom, BioChain, BioModel, BioOperationError, BioResidue, BioSelection, BioStructure,
     Protein, ProteinReadError,
 };
+#[cfg(all(feature = "cap-bio", feature = "cap-io", feature = "cap-stereo"))]
+#[doc(hidden)]
+pub use ccd_molecule::__configuration_CcdMoleculeParams;
+#[cfg(all(feature = "cap-bio", feature = "cap-io", feature = "cap-stereo"))]
+pub use ccd_molecule::{CcdConversionError, CcdMoleculeParams, CcdMoleculeResult};
 #[cfg(feature = "cap-bio")]
 #[doc(hidden)]
 pub use cosmolkit_bio::__ck_configuration_BioCrystalCell;
 #[cfg(feature = "cap-bio")]
 pub use cosmolkit_bio::{
     AltLocLabel, AltLocRequest, AtomAddress, AtomName, AtomSourceIds, BioAltLocGroupId,
-    BioAssembly, BioAssemblyGenerator, BioAssemblyId, BioAssemblyOperator, BioAssemblySpecialKind,
-    BioAsu, BioAtomId, BioAtomRow, BioBasicRefinementInfo, BioCalcFlag, BioChainId, BioChainRow,
-    BioCisPep, BioConnection, BioConnectionKind, BioCoordinateBlock, BioCoordinateFormat,
-    BioCrystalCell, BioCrystalInfo, BioDiffractionInfo, BioEntityDbRef, BioEntityId, BioEntityRow,
-    BioExperimentInfo, BioExperimentalCrystalInfo, BioHelix, BioHelixClass, BioMetadata, BioModRes,
-    BioModelId, BioModelRow, BioNcsOperator, BioRefinementInfo, BioRefinementRestraint,
-    BioReflectionsInfo, BioResidueId, BioResidueRow, BioRowChainError, BioRowModelError,
-    BioRowSpan, BioRowTraverseError, BioSelectionCopyCause, BioSelectionCopyError,
-    BioSelectionMatchError, BioSheet, BioSiftsUnpResidue, BioSoftwareClassification,
-    BioSoftwareItem, BioStrand, BioStructureError, BioStructureParts, BioStructureSourceState,
-    BioTlsGroup, BioTlsSelection, BioTransform, ChainKind, ChainSourceIds, EntityKind,
-    EntitySourceIds, PdbAtomSerial, PdbChainId, PdbSeqId, PolymerKind, ProteinAtomIter,
+    BioAssembly, BioAssemblyError, BioAssemblyGenerator, BioAssemblyId, BioAssemblyOperator,
+    BioAssemblySpecialKind, BioAsu, BioAtomId, BioAtomRow, BioBasicRefinementInfo, BioCalcFlag,
+    BioChainId, BioChainRow, BioCisPep, BioConnection, BioConnectionKind, BioCoordinateBlock,
+    BioCoordinateFormat, BioCrystalCell, BioCrystalInfo, BioDiffractionInfo, BioEntityDbRef,
+    BioEntityId, BioEntityRow, BioExperimentInfo, BioExperimentalCrystalInfo, BioHelix,
+    BioHelixClass, BioMetadata, BioModRes, BioModelId, BioModelRow, BioNcsOperator,
+    BioRefinementInfo, BioRefinementRestraint, BioReflectionsInfo, BioResidueId, BioResidueRow,
+    BioRowChainError, BioRowModelError, BioRowSpan, BioRowTraverseError, BioSelectionCopyCause,
+    BioSelectionCopyError, BioSelectionMatchError, BioSheet, BioSiftsUnpResidue,
+    BioSoftwareClassification, BioSoftwareItem, BioStrand, BioStructureError, BioStructureParts,
+    BioStructureSourceState, BioTlsGroup, BioTlsSelection, BioTransform, ChainKind, ChainSourceIds,
+    EntityKind, EntitySourceIds, PdbAtomSerial, PdbChainId, PdbSeqId, PolymerKind, ProteinAtomIter,
     ProteinAtomRef, ProteinChainIter, ProteinChainRef, ProteinProjectionError, ProteinResidueIter,
     ProteinResidueRef, ProteinSelectionSummary, ResidueAddress, ResidueCode, ResidueCodeParseError,
     ResidueIdentity, ResidueInfo, ResidueInfoKind, ResidueKind, ResidueName, ResidueSequenceError,
@@ -376,6 +395,13 @@ pub use cosmolkit_bio::{
 };
 #[cfg(feature = "cap-rings")]
 pub use cosmolkit_core::RingSearchParams;
+#[cfg(all(feature = "cap-bio", feature = "cap-io", feature = "cap-stereo"))]
+#[doc(hidden)]
+pub use cosmolkit_core::{AtomicSymbolLookupError, StereoFrom3DError};
+#[cfg(all(feature = "cap-bio", feature = "cap-io", feature = "cap-stereo"))]
+pub use cosmolkit_io::ccd::{
+    CcdDate, CcdDescriptor, CcdMoleculeError, CcdProperties, CcdReleaseStatus,
+};
 #[cfg(feature = "cap-rings")]
 mod rings;
 #[cfg(any(

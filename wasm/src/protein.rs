@@ -197,6 +197,31 @@ impl Protein {
         ProteinSelectionSummary(self.0.selection_summary())
     }
     #[cfg(feature = "cap-bio")]
+    #[wasm_bindgen(js_name = withTransform)]
+    pub fn with_transform(
+        &self,
+        transform: crate::bio_geometry::BioTransformInput,
+    ) -> Result<Self, JsValue> {
+        crate::bio_geometry::BioTransform::with_ref(&transform, |tr| {
+            self.0
+                .with_transform(tr)
+                .map(|v| Self(Arc::new(v)))
+                .map_err(BioOperationError::from_rust)
+        })
+    }
+    #[cfg(feature = "cap-bio")]
+    #[wasm_bindgen(js_name = transform_)]
+    pub fn transform_(
+        &mut self,
+        transform: crate::bio_geometry::BioTransformInput,
+    ) -> Result<(), JsValue> {
+        crate::bio_geometry::BioTransform::with_ref(&transform, |tr| {
+            Arc::make_mut(&mut self.0)
+                .transform_(tr)
+                .map_err(BioOperationError::from_rust)
+        })
+    }
+    #[cfg(feature = "cap-bio")]
     #[wasm_bindgen(js_name=withTranslatedCoordinates)]
     pub fn with_translated_coordinates(&self, offset: Ts<Point3>) -> Result<Self, JsValue> {
         self.0

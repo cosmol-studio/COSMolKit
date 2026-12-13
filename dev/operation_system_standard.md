@@ -64,9 +64,10 @@ topology mapping
 Truly read-only accessors are outside this system.
 
 BioStructure and Protein use the lighter `bio_structure_ops!` design in
-[BIO architecture](./bio_architecture.md): generated field borrows, COW and
-shared value/in-place implementation, without Molecule write-back tracing,
-derived-cache contracts or runtime permission accounting.
+[BIO architecture](./bio_architecture.md). They share the in-place failure
+and COW principles below. BIO uses fixed-length writes and typed replacement
+sets with compile-time access control. Molecule write-back tracing, derived
+cache contracts and runtime permission accounting remain specific to Molecule.
 
 ---
 

@@ -30,12 +30,35 @@ enum_error!(BioSelectionCopyCause,BioSelectionCopyCauseKind,ck::BioSelectionCopy
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(
-        typescript_type = "BioStructureError | ProteinProjectionError | BioSelectionCopyError"
+        typescript_type = "BioStructureError | ProteinProjectionError | BioSelectionCopyError | BioAssemblyError"
     )]
     #[derive(Clone)]
     pub type BioOperationErrorSource;
 }
-enum_error!(BioOperationError,BioOperationErrorKind,ck::BioOperationError,{Structure=>ck::BioOperationError::Structure(_),Protein=>ck::BioOperationError::Protein(_),Selection=>ck::BioOperationError::Selection(_)},{},source=BioOperationErrorSource,cause=|owner:&ReadonlyValue<ck::BioOperationError>|Some(match owner.as_ref(){ck::BioOperationError::Structure(_)=>BioStructureError::from_owner(owner.child(|e|match e{ck::BioOperationError::Structure(v)=>v,_=>unreachable!("immutable structural error source")})),ck::BioOperationError::Protein(_)=>ProteinProjectionError::from_owner(owner.child(|e|match e{ck::BioOperationError::Protein(v)=>v,_=>unreachable!("immutable structural error source")})),ck::BioOperationError::Selection(_)=>BioSelectionCopyError::from_owner(owner.child(|e|match e{ck::BioOperationError::Selection(v)=>v,_=>unreachable!("immutable structural error source")}))}.unchecked_into()));
+enum_error!(BioOperationError,BioOperationErrorKind,ck::BioOperationError,{Structure=>ck::BioOperationError::Structure(_),Protein=>ck::BioOperationError::Protein(_),Selection=>ck::BioOperationError::Selection(_),Assembly=>ck::BioOperationError::Assembly(_)},{},source=BioOperationErrorSource,cause=|owner:&ReadonlyValue<ck::BioOperationError>|Some(match owner.as_ref(){ck::BioOperationError::Assembly(_)=>BioAssemblyError::from_owner(owner.child(|e|match e{ck::BioOperationError::Assembly(v)=>v,_=>unreachable!("immutable assembly error source")})),ck::BioOperationError::Structure(_)=>BioStructureError::from_owner(owner.child(|e|match e{ck::BioOperationError::Structure(v)=>v,_=>unreachable!("immutable structural error source")})),ck::BioOperationError::Protein(_)=>ProteinProjectionError::from_owner(owner.child(|e|match e{ck::BioOperationError::Protein(v)=>v,_=>unreachable!("immutable structural error source")})),ck::BioOperationError::Selection(_)=>BioSelectionCopyError::from_owner(owner.child(|e|match e{ck::BioOperationError::Selection(v)=>v,_=>unreachable!("immutable structural error source")}))}.unchecked_into()));
+enum_error!(BioAssemblyError, BioAssemblyErrorKind, ck::BioAssemblyError, {
+    NoAssemblies => ck::BioAssemblyError::NoAssemblies,
+    UnknownAssembly => ck::BioAssemblyError::UnknownAssembly(_),
+    MissingChain => ck::BioAssemblyError::MissingChain(_),
+    MissingSubchain => ck::BioAssemblyError::MissingSubchain(_),
+    ChainNameTooLong => ck::BioAssemblyError::ChainNameTooLong(_),
+    SerialOverflow => ck::BioAssemblyError::SerialOverflow,
+    Structure => ck::BioAssemblyError::Structure(_),
+    AmbiguousConect => ck::BioAssemblyError::AmbiguousConect,
+    InconsistentModelConect => ck::BioAssemblyError::InconsistentModelConect
+}, {
+    #[wasm_bindgen(getter)]
+    pub fn value(&self) -> Option<String> {
+        use ck::BioAssemblyError::*;
+        match self.inner.as_ref() {
+            UnknownAssembly(s) | MissingChain(s) | MissingSubchain(s) | ChainNameTooLong(s) => Some(s.clone()),
+            _ => None,
+        }
+    }
+}, source=ProteinProjectionCause, cause=|owner:&ReadonlyValue<ck::BioAssemblyError>|match owner.as_ref(){
+    ck::BioAssemblyError::Structure(_) => Some(BioStructureError::from_owner(owner.child(|e|match e{ck::BioAssemblyError::Structure(v)=>v,_=>unreachable!("immutable assembly source")})).unchecked_into()),
+    _ => None
+});
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(typescript_type = "BioStructureError")]
@@ -121,6 +144,41 @@ impl BioSelection {
 }
 #[wasm_bindgen]
 impl BioStructure {
+    /// Expand one assembly with numbered chain names and Gemmi's default overlap merge.
+    #[wasm_bindgen(js_name = withAssembly)]
+    pub fn with_assembly(&self, assembly_id: Ts<input::TextInput>) -> Result<Self, JsValue> {
+        self.0
+            .with_assembly(&input::read::<String>(assembly_id)?)
+            .map(Self)
+            .map_err(BioOperationError::from_rust)
+    }
+    #[wasm_bindgen(js_name = assemble_)]
+    pub fn assemble_(&mut self, assembly_id: Ts<input::TextInput>) -> Result<(), JsValue> {
+        self.0
+            .assemble_(&input::read::<String>(assembly_id)?)
+            .map_err(BioOperationError::from_rust)
+    }
+    #[wasm_bindgen(js_name = withTransform)]
+    pub fn with_transform(
+        &self,
+        transform: crate::bio_geometry::BioTransformInput,
+    ) -> Result<Self, JsValue> {
+        crate::bio_geometry::BioTransform::with_ref(&transform, |tr| {
+            self.0
+                .with_transform(tr)
+                .map(Self)
+                .map_err(BioOperationError::from_rust)
+        })
+    }
+    #[wasm_bindgen(js_name = transform_)]
+    pub fn transform_(
+        &mut self,
+        transform: crate::bio_geometry::BioTransformInput,
+    ) -> Result<(), JsValue> {
+        crate::bio_geometry::BioTransform::with_ref(&transform, |tr| {
+            self.0.transform_(tr).map_err(BioOperationError::from_rust)
+        })
+    }
     #[wasm_bindgen(js_name=selectedAtomIds)]
     pub fn selected_atom_ids(&self, selection: BioSelectionInput) -> Result<Vec<u32>, JsValue> {
         BioSelection::with_ref(&selection, |s| {

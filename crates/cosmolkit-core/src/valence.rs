@@ -1454,6 +1454,33 @@ pub fn update_source_atom_cache(
     result.map(|_| ())
 }
 
+/// Store the source prefix even when a later atom fails.
+pub(crate) fn update_source_property_cache(
+    topology: &mut TopologyBlock,
+    strict: bool,
+) -> Result<(), ValenceError> {
+    // ROMol.cpp 618–625, Atom.cpp 757–760, Bond.h 381.
+    // RDKit✔️✔️: void ROMol::updatePropertyCache(bool strict) {
+    // RDKit✔️✔️:   for (auto atom : atoms()) {
+    // RDKit✔️✔️:     atom->updatePropertyCache(strict);
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   for (auto bond : bonds()) {
+    // RDKit✔️✔️:     bond->updatePropertyCache(strict);
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️: }
+    // RDKit✔️✔️: void Atom::updatePropertyCache(bool strict) {
+    // RDKit✔️✔️:   calcExplicitValence(strict);
+    // RDKit✔️✔️:   calcImplicitValence(strict);
+    // RDKit✔️✔️: }
+    // RDKit✔️✔️:   void updatePropertyCache(bool strict = true) { (void)strict; }
+    // Update every atom in order. The bond
+    // method is empty. Each atom visits only its incident bonds.
+    for index in 0..topology.atoms.len() {
+        update_source_atom_cache(topology, AtomId::new(index), strict)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn source_atom_needs_cache_update(atom: &Atom) -> bool {
     // BEGIN RDKIT CPP FUNCTION Atom::needsUpdatePropertyCache complete source
     // RDKit✔️✔️: bool Atom::needsUpdatePropertyCache() const {

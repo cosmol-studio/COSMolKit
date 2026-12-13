@@ -6,9 +6,9 @@
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
 use cosmolkit_core::{
-    AtropisomerError, DoubleBondStereoError, KekulizeAttempt, KekulizeError, KekulizeParams,
-    PeriodicTableError, RingFindingError, RingInfo, ValenceAssignment, ValenceError, ValenceModel,
-    assign_valence_for_topology, atomic_mass, fast_find_rings, kekulize_if_possible,
+    AtropisomerError, DoubleBondStereoError, KekulizeError, KekulizeParams, PeriodicTableError,
+    RingFindingError, RingInfo, ValenceAssignment, ValenceError, ValenceModel,
+    assign_valence_for_topology, atomic_mass, fast_find_rings, source_kekulize_attempt,
 };
 use cosmolkit_model::{
     Atom, AtomPropertyError, Bond, BondId, BondValueError, CipDescriptor, MoleculePropertyError,
@@ -4845,73 +4845,95 @@ impl<'a> CipMol<'a> {
             != 0)
     }
 
-    // BEGIN RDKIT CPP FUNCTION CIPMol::getBondOrder (CIPMol.cpp)
-    // RDKit✔️✔️: int CIPMol::getBondOrder(Bond *bond) const {
-    // RDKit✔️✔️:   PRECONDITION(bond, "bad bond")
-    // RDKit✔️✔️:   if (d_kekulized_bonds.empty()) {
-    // RDKit✔️✔️:     RWMol tmp{d_mol};
-    // RDKit✔️✔️:     try {
-    // RDKit✔️✔️:       MolOps::Kekulize(tmp);
-    // RDKit✔️✔️:     } catch (const MolSanitizeException &) {
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:     auto& bonds = const_cast<std::vector<RDKit::Bond::BondType>&>(d_kekulized_bonds);
-    // RDKit✔️✔️:     bonds.reserve(d_mol.getNumBonds());
-    // RDKit✔️✔️:     for (const auto &b : tmp.bonds()) {
-    // RDKit✔️✔️:       bonds.push_back(b->getBondType());
-    // RDKit✔️✔️:     }
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   const auto bond_type = d_kekulized_bonds.at(bond->getIdx());
-    // RDKit✔️✔️:
-    // RDKit✔️✔️:   // Dative bonds might need to be considered with a different bond order
-    // RDKit✔️✔️:   // for the end atom at the end of the bond.
-    // RDKit✔️✔️:   switch (bond_type) {
-    // RDKit✔️✔️:     case Bond::ZERO:
-    // RDKit✔️✔️:     case Bond::HYDROGEN:
-    // RDKit✔️✔️:     case Bond::DATIVE:
-    // RDKit✔️✔️:     case Bond::DATIVEL:
-    // RDKit✔️✔️:     case Bond::DATIVER:
-    // RDKit✔️✔️:       return 0;
-    // RDKit✔️✔️:     case Bond::SINGLE:
-    // RDKit✔️✔️:       return 1;
-    // RDKit✔️✔️:     case Bond::AROMATIC:
-    // RDKit✔️✔️:       BOOST_LOG(rdWarningLog)
-    // RDKit✔️✔️:           << "non kekulizable aromatic bond being treated as bond order 1"
-    // RDKit✔️✔️:           << std::endl;
-    // RDKit✔️✔️:       return 1;
-    // RDKit✔️✔️:     case Bond::DOUBLE:
-    // RDKit✔️✔️:       return 2;
-    // RDKit✔️✔️:     case Bond::TRIPLE:
-    // RDKit✔️✔️:       return 3;
-    // RDKit✔️✔️:     case Bond::QUADRUPLE:
-    // RDKit✔️✔️:       return 4;
-    // RDKit✔️✔️:     case Bond::QUINTUPLE:
-    // RDKit✔️✔️:       return 5;
-    // RDKit✔️✔️:     case Bond::HEXTUPLE:
-    // RDKit✔️✔️:       return 6;
-    // RDKit✔️✔️:     default:
-    // RDKit✔️✔️:       throw std::runtime_error("Non integer-order bonds are not allowed.");
-    // RDKit✔️✔️:   }
-    // RDKit✔️✔️: };
-    // END RDKIT CPP FUNCTION CIPMol::getBondOrder
     pub(crate) fn get_bond_order(&mut self, bond_idx: usize) -> Result<i32, CipLabelerError> {
+        // BEGIN RDKIT CPP FUNCTION CIPMol::getBondOrder (CIPMol.cpp)
+        // RDKit✔️✔️: int CIPMol::getBondOrder(Bond *bond) const {
+        // RDKit✔️✔️:   PRECONDITION(bond, "bad bond")
+        // RDKit✔️✔️:   if (d_kekulized_bonds.empty()) {
+        // RDKit✔️✔️:     RWMol tmp{d_mol};
+        // RDKit✔️✔️:     try {
+        // RDKit✔️✔️:       MolOps::Kekulize(tmp);
+        // RDKit✔️✔️:     } catch (const MolSanitizeException &) {
+        // RDKit✔️✔️:     }
+        // RDKit✔️✔️:     auto& bonds = const_cast<std::vector<RDKit::Bond::BondType>&>(d_kekulized_bonds);
+        // RDKit✔️✔️:     bonds.reserve(d_mol.getNumBonds());
+        // RDKit✔️✔️:     for (const auto &b : tmp.bonds()) {
+        // RDKit✔️✔️:       bonds.push_back(b->getBondType());
+        // RDKit✔️✔️:     }
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:   const auto bond_type = d_kekulized_bonds.at(bond->getIdx());
+        // RDKit✔️✔️:
+        // RDKit✔️✔️:   // Dative bonds might need to be considered with a different bond order
+        // RDKit✔️✔️:   // for the end atom at the end of the bond.
+        // RDKit✔️✔️:   switch (bond_type) {
+        // RDKit✔️✔️:     case Bond::ZERO:
+        // RDKit✔️✔️:     case Bond::HYDROGEN:
+        // RDKit✔️✔️:     case Bond::DATIVE:
+        // RDKit✔️✔️:     case Bond::DATIVEL:
+        // RDKit✔️✔️:     case Bond::DATIVER:
+        // RDKit✔️✔️:       return 0;
+        // RDKit✔️✔️:     case Bond::SINGLE:
+        // RDKit✔️✔️:       return 1;
+        // RDKit✔️✔️:     case Bond::AROMATIC:
+        // RDKit✔️✔️:       BOOST_LOG(rdWarningLog)
+        // RDKit✔️✔️:           << "non kekulizable aromatic bond being treated as bond order 1"
+        // RDKit✔️✔️:           << std::endl;
+        // RDKit✔️✔️:       return 1;
+        // RDKit✔️✔️:     case Bond::DOUBLE:
+        // RDKit✔️✔️:       return 2;
+        // RDKit✔️✔️:     case Bond::TRIPLE:
+        // RDKit✔️✔️:       return 3;
+        // RDKit✔️✔️:     case Bond::QUADRUPLE:
+        // RDKit✔️✔️:       return 4;
+        // RDKit✔️✔️:     case Bond::QUINTUPLE:
+        // RDKit✔️✔️:       return 5;
+        // RDKit✔️✔️:     case Bond::HEXTUPLE:
+        // RDKit✔️✔️:       return 6;
+        // RDKit✔️✔️:     default:
+        // RDKit✔️✔️:       throw std::runtime_error("Non integer-order bonds are not allowed.");
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️: };
+        // END RDKIT CPP FUNCTION CIPMol::getBondOrder
         self.bond(bond_idx)?;
         let missing = self.cache.borrow().kekulized_bond_orders.is_none();
         if missing {
-            let mut orders = self
-                .molecule
-                .bonds()
-                .iter()
-                .map(Bond::order)
-                .collect::<Vec<_>>();
-            match kekulize_if_possible(self.molecule, &KekulizeParams::default())? {
-                KekulizeAttempt::Applied(assignment) => {
-                    for (order, bond) in orders.iter_mut().zip(&assignment.topology.bonds) {
-                        *order = bond.order();
-                    }
-                }
-                KekulizeAttempt::NotKekulizable { .. } => {}
+            // CIPMol.cpp 65–78 reads the private copy even on a caught
+            // MolSanitizeException. Earlier bond changes remain visible
+            // in that copy and the input molecule is untouched.
+            // One private working graph and ring state per lazy CIPMol cache.
+            // The detached Kekulize owner also needs two O(V) signed columns.
+            let mut tmp = self.molecule.clone();
+            let mut valence = self
+                .prepared_valence
+                .cloned()
+                .unwrap_or_else(|| ValenceAssignment::from_stored_fields(&tmp.atoms));
+            let mut rings = self
+                .prepared_rings
+                .cloned()
+                .or_else(|| self.cache.borrow().rings.clone())
+                .unwrap_or_else(|| {
+                    let mut state =
+                        RingInfo::new(cosmolkit_core::RingFindType::OtherOrUnknown, 0, 0);
+                    state.reset();
+                    state
+                });
+            match source_kekulize_attempt(
+                &mut tmp,
+                &mut valence,
+                &mut rings,
+                &KekulizeParams::default(),
+            ) {
+                Ok(())
+                | Err(
+                    KekulizeError::NotKekulizable { .. }
+                    | KekulizeError::AromaticAtomOutsideRing { .. }
+                    | KekulizeError::PostconditionValenceMismatch { .. }
+                    | KekulizeError::Valence(ValenceError::InvalidValence { .. }),
+                ) => {}
+                Err(error) => return Err(error.into()),
             }
+            let orders = tmp.bonds.iter().map(Bond::order).collect();
             self.cache.borrow_mut().kekulized_bond_orders = Some(orders);
             #[cfg(test)]
             {
@@ -5475,4 +5497,45 @@ fn calc_frac_atom_nums(mol: &mut CipMol<'_>) -> Result<Vec<FractionalAtomicNum>,
         }
     }
     Ok(fractions)
+}
+
+#[cfg(test)]
+mod ccd_cip {
+    use super::*;
+    use cosmolkit_model::{AtomId, AtomSpec, BondSpec};
+
+    #[test]
+    fn failed_kekulization_keeps_earlier_double_bonds_only_in_the_shared_lookup_copy() {
+        // RDKit 2026.09.3, c1ccccc1.c read unsanitized. Kekulize(true,true)
+        // fails on non-ring atom 6 after assigning the six ring bond orders.
+        let atoms = (0..7)
+            .map(|i| {
+                Atom::from_spec(
+                    AtomId::new(i),
+                    AtomSpec::new(Element::C).with_aromatic(true),
+                )
+            })
+            .collect();
+        let bonds = (0..6)
+            .map(|i| {
+                Bond::from_spec(
+                    BondId::new(i),
+                    BondSpec::new(
+                        AtomId::new(i),
+                        AtomId::new((i + 1) % 6),
+                        BondOrder::Aromatic,
+                    )
+                    .with_aromatic(true),
+                )
+            })
+            .collect();
+        let mut topology = TopologyBlock::try_from_parts(atoms, bonds, vec![], vec![]).unwrap();
+        cosmolkit_core::source_update_property_cache(&mut topology, false).unwrap();
+        let before = topology.clone();
+        let mut reader = CipMol::new(&topology);
+        let orders: Vec<_> = (0..6).map(|i| reader.get_bond_order(i).unwrap()).collect();
+        assert_eq!(orders, [1, 2, 1, 2, 1, 2]);
+        assert_eq!(reader.cache.borrow().preparations[1], 1);
+        assert_eq!(topology, before);
+    }
 }

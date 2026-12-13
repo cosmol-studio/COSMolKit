@@ -13,6 +13,8 @@ dev = [
     "pytest>=8.0",
     "rdkit==2026.9.3",
     "gemmi==0.7.5",
+    "biotite==2.0.0; python_version >= '3.12'",
+    "pdbeccdutils==2.0.1",
     "sphinx>=8.0",
     "furo>=2024.8.6",
     "epam-indigo>=1.45.0",

@@ -26,6 +26,8 @@ mod bio_read;
 #[cfg(feature = "bio")]
 mod bio_write;
 #[cfg(feature = "bio")]
+pub mod ccd;
+#[cfg(feature = "bio")]
 #[doc(hidden)]
 pub mod cif;
 #[cfg(feature = "molecule")]
@@ -167,6 +169,9 @@ pub use bio_pdb::__configuration_BioPdbReadParams;
 #[doc(hidden)]
 #[cfg(feature = "bio")]
 pub use bio_pdb_write::__configuration_BioPdbWriteParams;
+#[cfg(feature = "bio")]
+#[doc(hidden)]
+pub use ccd::__configuration_CcdComponentParams;
 #[doc(hidden)]
 #[cfg(feature = "molecule")]
 pub use xyz::__configuration_XyzWriteParams;

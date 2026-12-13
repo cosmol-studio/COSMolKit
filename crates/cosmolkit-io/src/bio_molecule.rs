@@ -84,7 +84,14 @@ pub fn bio_structure_to_molecule_parts(
     data.validate()?;
     let mut atoms = Vec::with_capacity(data.atoms().len());
     let mut positions = Vec::with_capacity(data.atoms().len());
-    let mut serials = HashMap::new();
+    // PDB serials (including those reassigned by assembly expansion)
+    // restart in each model. Resolve the common CONECT table locally.
+    let conect = &data.source_state().conect_map;
+    let mut serials = if conect.is_empty() {
+        Vec::new()
+    } else {
+        vec![HashMap::new(); data.models().len()]
+    };
     for (index, row) in data.atoms().iter().enumerate() {
         let residue = &data.residues()[row.residue_id().index()];
         let chain = &data.chains()[residue.chain_id().index()];
@@ -209,23 +216,27 @@ pub fn bio_structure_to_molecule_parts(
         }
         atoms.push(Atom::from_spec(id, spec));
         positions.push(data.coordinates().positions()[index]);
-        serials.insert(serial, id);
+        if !conect.is_empty() {
+            serials[chain.model_id().index()].insert(serial, id);
+        }
     }
     let mut bonds: Vec<Bond> = Vec::new();
     let mut bond_map = HashMap::new();
     let mut seen = HashMap::new();
-    for (&source, targets) in &data.source_state().conect_map {
-        for &target in targets {
-            if !crate::pdb::apply_conect_target(
-                &atoms,
-                &serials,
-                &mut bonds,
-                &mut bond_map,
-                &mut seen,
-                source,
-                target,
-            ) {
-                break;
+    for model in &serials {
+        for (&source, targets) in conect {
+            for &target in targets {
+                if !crate::pdb::apply_conect_target(
+                    &atoms,
+                    model,
+                    &mut bonds,
+                    &mut bond_map,
+                    &mut seen,
+                    source,
+                    target,
+                ) {
+                    break;
+                }
             }
         }
     }

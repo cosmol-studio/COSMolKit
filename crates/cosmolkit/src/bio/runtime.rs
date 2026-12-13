@@ -1,4 +1,4 @@
-//! Private storage and generated transactions; sibling operation bodies see only access structs.
+//! Private storage and generated operations. Bodies see only declared fields.
 use crate::*;
 use cosmolkit_bio::BioStructureData;
 mod hierarchy;
@@ -27,6 +27,22 @@ pub struct BioStructure {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Protein {
     structure: BioStructure,
+}
+
+/// Direct writes can edit existing rows but cannot resize or install a block.
+/// Only requesting mutable rows detaches storage shared with another snapshot.
+pub(super) struct BioWrite<'a, B>(&'a mut std::sync::Arc<B>);
+
+impl<B: AsRef<[T]>, T> AsRef<[T]> for BioWrite<'_, B> {
+    fn as_ref(&self) -> &[T] {
+        B::as_ref(self.0)
+    }
+}
+
+impl<B: Clone + AsMut<[T]>, T> AsMut<[T]> for BioWrite<'_, B> {
+    fn as_mut(&mut self) -> &mut [T] {
+        std::sync::Arc::make_mut(self.0).as_mut()
+    }
 }
 
 impl BioStructure {
@@ -494,6 +510,46 @@ pub(super) struct BioOperationSpec {
     pub replace: &'static [&'static str],
 }
 cosmolkit_macros::bio_structure_ops! {
+    assembly(assembly_id: &str) {
+        targets: [BioStructure],
+        value: with_assembly,
+        inplace: assemble_,
+        body: super::assembly_impl,
+        access: AssemblyAccess,
+        read: [
+            input_format: cosmolkit_bio::BioCoordinateFormat,
+        ],
+        write: [],
+        replace: [
+            source_state: cosmolkit_bio::BioStructureSourceState,
+            models: Vec<cosmolkit_bio::BioModelRow>,
+            chains: Vec<cosmolkit_bio::BioChainRow>,
+            residues: Vec<cosmolkit_bio::BioResidueRow>,
+            atoms: Vec<cosmolkit_bio::BioAtomRow>,
+            entities: Vec<cosmolkit_bio::BioEntityRow>,
+            connections: Vec<cosmolkit_bio::BioConnection>,
+            cispeps: Vec<cosmolkit_bio::BioCisPep>,
+            helices: Vec<cosmolkit_bio::BioHelix>,
+            sheets: Vec<cosmolkit_bio::BioSheet>,
+            coordinates: cosmolkit_bio::BioCoordinateBlock,
+            crystal: Option<cosmolkit_bio::BioCrystalInfo>,
+            assemblies: Vec<cosmolkit_bio::BioAssembly>,
+        ],
+    }
+
+    transform(transform: &crate::BioTransform) {
+        targets: [BioStructure, Protein],
+        value: with_transform,
+        inplace: transform_,
+        body: super::transform_impl,
+        access: TransformAccess,
+        read: [],
+        write: [
+            coordinates: cosmolkit_bio::BioCoordinateBlock,
+            atoms: Vec<cosmolkit_bio::BioAtomRow>,
+        ],
+    }
+
     selection(selection: &crate::BioSelection) {
         targets: [BioStructure, Protein],
         value: with_selection,
@@ -571,7 +627,8 @@ mod tests {
                 body: super::replace_residues,
                 access: ResidueAccess,
                 read: [],
-                write: [residues: Vec<cosmolkit_bio::BioResidueRow>],
+                write: [],
+                replace: [residues: Vec<cosmolkit_bio::BioResidueRow>],
             }
         }
     }
@@ -589,12 +646,12 @@ mod tests {
             2 => Ok(probes::ReplacementFailureAccessReplacement {
                 coordinates: Arc::new(BioCoordinateBlock::default()),
             }),
-            _ => panic!("intentional replacement rollback probe"),
+            _ => panic!("intentional replacement failure"),
         }
     }
 
     #[test]
-    fn bio_selection_public_replacement_error_validation_unwind_are_atomic() {
+    fn bio_rejected_replacements_are_not_installed() {
         let source = BioStructure::from_pdb(ATOM).unwrap();
         let protein = source.protein().unwrap();
         assert_eq!(source.probe_replacement(0).unwrap(), source);
@@ -639,29 +696,26 @@ mod tests {
         }
     }
 
-    fn fail_body(access: probes::FailureAccess<'_>, mode: u8) -> Result<(), BioOperationError> {
-        assert_eq!(access.atoms.len(), access.coordinates.len());
+    fn fail_body(mut access: probes::FailureAccess<'_>, mode: u8) -> Result<(), BioOperationError> {
+        assert_eq!(access.atoms.len(), access.coordinates.as_ref().len());
         if mode == 0 {
             return Ok(());
         } // Declared writable does not mean mandatory writing.
-        access.coordinates.positions_mut()[0][0] = 99.0;
+        access.coordinates.as_mut()[0][0] = 99.0;
         match mode {
             1 => Err(BioOperationError::Structure(
                 BioStructureError::AtomNotFound,
             )),
-            2 => {
-                *access.coordinates = BioCoordinateBlock::default();
-                Ok(())
-            }
-            _ => panic!("intentional rollback probe"),
+            _ => panic!("intentional failure after writing a coordinate"),
         }
     }
     fn replace_residues(
-        access: probes::ResidueAccess<'_>,
+        _access: probes::ResidueAccess<'_>,
         rows: Vec<cosmolkit_bio::BioResidueRow>,
-    ) -> Result<(), BioOperationError> {
-        *access.residues = rows;
-        Ok(())
+    ) -> Result<probes::ResidueAccessReplacement, BioOperationError> {
+        Ok(probes::ResidueAccessReplacement {
+            residues: Arc::new(rows),
+        })
     }
 
     #[test]
@@ -741,7 +795,7 @@ mod tests {
             &source.structure.data.coordinates,
             &transformed.structure.data.coordinates
         ));
-        assert_eq!(BIO_STRUCTURE_OPS.len(), 4);
+        assert_eq!(BIO_STRUCTURE_OPS.len(), 7);
         for spec in BIO_STRUCTURE_OPS
             .iter()
             .filter(|spec| spec.id == "translate_coordinates")
@@ -917,7 +971,7 @@ mod tests {
     }
 
     #[test]
-    fn bio_selection_public_typed_errors_rollback_both_receivers() {
+    fn bio_selection_typed_errors_precede_replacement_on_both_receivers() {
         use std::error::Error;
         let mut source = BioStructure::from_pdb(ATOM).unwrap();
         Arc::make_mut(&mut source.data.models)[0] =
@@ -975,42 +1029,76 @@ mod tests {
     }
 
     #[test]
-    fn bio_ops_failure_validation_and_unwind_are_atomic_on_both_targets() {
+    fn bio_write_is_lazy_and_inplace_failure_keeps_writes_local() {
         let source = BioStructure::from_pdb(ATOM).unwrap();
         let protein = source.protein().unwrap();
-        assert_eq!(source.probe_failure(0).unwrap(), source);
-        assert_eq!(protein.probe_failure(0).unwrap(), protein);
-        for mode in [1, 2] {
-            // Mode 2 injects malformed detached storage, rather than a body
-            // error or panic. Its rejection belongs to runtime invariants.
-            #[cfg(not(feature = "runtime-invariants"))]
-            if mode == 2 {
-                continue;
-            }
-
-            let mut value = source.clone();
-            assert!(value.probe_failure_(mode).is_err());
-            assert_eq!(value, source);
-            assert!(Arc::ptr_eq(
-                &value.data.coordinates,
-                &source.data.coordinates
-            ));
-            let mut value = protein.clone();
-            assert!(value.probe_failure_(mode).is_err());
-            assert_eq!(value, protein);
+        let read_only = source.probe_failure(0).unwrap();
+        assert!(Arc::ptr_eq(
+            &read_only.data.coordinates,
+            &source.data.coordinates
+        ));
+        let mut peer = protein.clone();
+        peer.probe_failure_(0).unwrap();
+        assert!(Arc::ptr_eq(
+            &peer.structure.data.coordinates,
+            &protein.structure.data.coordinates
+        ));
+        assert!(source.probe_failure(1).is_err());
+        assert!(protein.probe_failure(1).is_err());
+        let mut value = source.clone();
+        assert!(value.probe_failure_(1).is_err());
+        assert!(peer.probe_failure_(1).is_err());
+        for changed in [&value, peer.as_bio_structure()] {
+            changed.validate().unwrap();
+            assert_eq!(changed.coordinates().positions()[0], [99., 2., 3.]);
+        }
+        for original in [&source, protein.as_bio_structure()] {
+            assert_eq!(original.coordinates().positions()[0], [1., 2., 3.]);
         }
         let mut value = source.clone();
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| value.probe_failure_(3)))
                 .is_err()
         );
-        assert_eq!(value, source);
-        let mut value = protein.clone();
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| value.probe_failure_(3)))
-                .is_err()
+        assert_eq!(value.coordinates().positions()[0], [99., 2., 3.]);
+        assert_eq!(source.coordinates().positions()[0], [1., 2., 3.]);
+    }
+
+    #[test]
+    fn bio_direct_writes_reuse_unique_blocks_and_detach_only_once() {
+        let mut value = BioStructure::from_pdb(ATOM).unwrap();
+        let ptr = value.coordinates().positions().as_ptr();
+        value.translate_([1., 0., 0.]).unwrap();
+        assert_eq!(value.coordinates().positions().as_ptr(), ptr);
+        let peer = value.clone();
+        value.transform_(&BioTransform::identity()).unwrap();
+        let detached = value.coordinates().positions().as_ptr();
+        assert_ne!(detached, ptr);
+        assert!(Arc::ptr_eq(&value.data.atoms, &peer.data.atoms));
+        value.translate_([1., 0., 0.]).unwrap();
+        assert_eq!(value.coordinates().positions().as_ptr(), detached);
+        assert_eq!(peer.coordinates().positions()[0], [2., 2., 3.]);
+        assert_eq!(value.coordinates().positions()[0], [3., 2., 3.]);
+    }
+
+    #[test]
+    fn anisotropic_transform_detaches_shared_atoms_then_reuses_them() {
+        let text = format!(
+            "{ATOM}ANISOU    1  CA  ALA A   1      100      0      0      0      0      0       C  \n"
         );
-        assert_eq!(value, protein);
+        let mut protein = BioStructure::from_pdb(&text).unwrap().protein().unwrap();
+        let before = protein.clone();
+        let turn = BioTransform::new([[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]], [0.; 3]);
+        protein.transform_(&turn).unwrap();
+        let rows = &protein.structure.data.atoms;
+        assert!(!Arc::ptr_eq(rows, &before.structure.data.atoms));
+        let original = before.structure.data.atoms[0].anisou()[0];
+        assert!(original > 0.);
+        assert_eq!(rows[0].anisou()[1], original);
+        let ptr = rows.as_ptr();
+        protein.transform_(&turn).unwrap();
+        assert_eq!(protein.structure.data.atoms.as_ptr(), ptr);
+        assert_eq!(protein.structure.data.atoms[0].anisou()[0], original);
     }
 
     #[test]
@@ -1036,6 +1124,27 @@ mod tests {
         );
         let source = BioStructure::from_pdb(&mixed).unwrap();
         let protein = source.protein().unwrap();
+        let projected = &protein.structure.data;
+        assert!(Arc::ptr_eq(&source.data.metadata, &projected.metadata));
+        assert!(Arc::ptr_eq(
+            &source.data.source_state,
+            &projected.source_state
+        ));
+        assert!(Arc::ptr_eq(
+            &source.data.connections,
+            &projected.connections
+        ));
+        assert!(!Arc::ptr_eq(
+            &source.data.coordinates,
+            &projected.coordinates
+        ));
+        assert!(source.data.atoms[0].pdb_coordinate_text().is_some());
+        assert_eq!(projected.atoms[0], source.data.atoms[0]);
+        let repeated = protein.as_bio_structure().protein().unwrap();
+        let same = &repeated.structure.data;
+        assert!(Arc::ptr_eq(&projected.atoms, &same.atoms));
+        assert!(Arc::ptr_eq(&projected.coordinates, &same.coordinates));
+        assert!(Arc::ptr_eq(&projected.residues, &same.residues));
         assert_eq!(source.atoms().len(), 2);
         assert_eq!(protein.atoms().len(), 1);
         assert_eq!(protein.structure.atoms().len(), 1);
@@ -1066,7 +1175,22 @@ mod tests {
     }
 
     #[test]
-    fn protein_recovery_storage_failed_finalization_and_unwind_preserve_receiver() {
+    fn protein_projection_remaps_parents_without_losing_pdb_columns() {
+        let mixed = format!(
+            "HETATM    2  O   HOH A   0       4.000   5.000   6.000  1.00 20.00           O  \n{ATOM}"
+        );
+        let source = BioStructure::from_pdb(&mixed).unwrap();
+        let protein = source.protein().unwrap();
+        let old = &source.data.atoms[1];
+        let new = &protein.structure.data.atoms[0];
+        assert_eq!(old.residue_id().index(), 1);
+        assert_eq!(new.residue_id().index(), 0);
+        assert_eq!(new.pdb_coordinate_text(), old.pdb_coordinate_text());
+        assert_eq!(protein.atoms().next().unwrap().position(), [1., 2., 3.]);
+    }
+
+    #[test]
+    fn protein_unwind_isolates_snapshots_and_retains_completed_writes() {
         let source = BioStructure::from_pdb(ATOM).unwrap().protein().unwrap();
         let snapshot = source.clone();
         #[cfg(feature = "runtime-invariants")]
@@ -1092,7 +1216,10 @@ mod tests {
             }))
             .is_err()
         );
-        assert_eq!(candidate, snapshot);
+        assert_eq!(candidate.atoms().next().unwrap().position(), [99., 2., 3.]);
+        assert_eq!(snapshot.atoms().next().unwrap().position(), [1., 2., 3.]);
+        candidate.translate_([1., 0., 0.]).unwrap();
+        assert_eq!(candidate.atoms().next().unwrap().position(), [100., 2., 3.]);
     }
 }
 

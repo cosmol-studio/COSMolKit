@@ -44,6 +44,60 @@ different state boundaries. The writer emits the state represented by
 ``BioStructure``; arbitrary source categories not modeled by that value are
 not claimed to round-trip.
 
+Biological assemblies
+---------------------
+
+Inspect the assembly IDs on the deposited structure. Expand the selected
+assembly before taking the protein projection. For example, the original
+1FHA mmCIF contains one protein chain and assembly ``"1"`` produces 24.
+
+.. code-block:: python
+
+   import cosmolkit as ck
+
+   structure = ck.BioStructure.read("1FHA.cif")
+   for definition in structure.assemblies:
+       print(definition.name, definition.oligomeric_count)
+
+   assembly = structure.with_assembly("1")
+   protein = assembly.protein()
+   print(protein.num_chains, protein.num_atoms)  # 24, 32112
+
+``with_assembly`` applies each generator to its specified chains or subchains,
+numbers copied chains and merges equivalent atoms closer than 0.2 Å.
+It clears the assembly definitions on the result. ``assemble_`` updates the
+receiver in place. The special ID ``"unit_cell"`` expands the unit cell when
+there is no deposited assembly of that name.
+
+When expanding a PDB structure, CK updates explicit ``CONECT`` records to
+refer to the new atom serials. If different models require incompatible
+connection tables, expansion raises ``BioOperationError``.
+
+To apply one operator to a whole protein, first check its generator's chain
+and subchain selection. In 1FHA each operator covers the protein.
+
+.. code-block:: python
+
+   generator = structure.assemblies[0].generators[0]
+   print(generator.chains, generator.subchains)
+   transform = generator.operators[1].transform
+   copy = structure.protein().with_transform(transform)
+
+``with_transform`` and ``transform_`` apply a single Cartesian transform to all
+atom positions and anisotropic displacement tensors on either object. One
+operator can move several chains. The number of operators can therefore
+differ from the number of subunits.
+
+Methods such as ``with_transform`` leave the original object unchanged.
+In-place methods such as ``transform_`` can reuse storage and preserve
+previously obtained snapshots. If an in-place operation raises an exception,
+the receiver may retain completed changes. Use the value-returning method
+when you need the original on failure.
+
+The reader follows Gemmi 0.7.5 for operator expressions. It expands lists and
+ranges but only reads the first group of a product such as ``(1-3)(4-6)``.
+Copied chain names must fit the four-byte ASCII chain ID representation.
+
 Protein Projections
 -------------------
 

@@ -97,9 +97,10 @@ impl std::error::Error for ProteinReadError {
     }
 }
 
-/// Final data validation failure; a failed operation never replaces its input.
+/// BIO operation failure. In-place operations may retain completed writes.
 #[derive(Debug)]
 pub enum BioOperationError {
+    Assembly(crate::BioAssemblyError),
     Structure(BioStructureError),
     Protein(ProteinProjectionError),
     Selection(crate::BioSelectionCopyError),
@@ -110,6 +111,7 @@ impl std::fmt::Display for BioOperationError {
             Self::Structure(e) => write!(f, "{e}"),
             Self::Protein(e) => write!(f, "{e}"),
             Self::Selection(e) => write!(f, "{e}"),
+            Self::Assembly(e) => write!(f, "{e}"),
         }
     }
 }
@@ -119,8 +121,56 @@ impl std::error::Error for BioOperationError {
             Self::Structure(e) => e,
             Self::Protein(e) => e,
             Self::Selection(e) => e,
+            Self::Assembly(e) => e,
         })
     }
+}
+
+fn assembly_impl(
+    access: runtime::AssemblyAccess<'_>,
+    assembly_id: &str,
+) -> Result<runtime::AssemblyAccessReplacement, BioOperationError> {
+    let source = cosmolkit_bio::BioAssemblySource {
+        input_format: *access.input_format,
+        models: access.models,
+        chains: access.chains,
+        residues: access.residues,
+        atoms: access.atoms,
+        entities: access.entities,
+        connections: access.connections,
+        cispeps: access.cispeps,
+        helices: access.helices,
+        sheets: access.sheets,
+        coordinates: access.coordinates,
+        crystal: access.crystal,
+        assemblies: access.assemblies,
+        source_state: access.source_state,
+    };
+    let result =
+        cosmolkit_bio::expand_assembly(source, assembly_id).map_err(BioOperationError::Assembly)?;
+    Ok(runtime::AssemblyAccessReplacement {
+        source_state: result.source_state,
+        models: result.models,
+        chains: result.chains,
+        residues: result.residues,
+        atoms: result.atoms,
+        entities: result.entities,
+        connections: result.connections,
+        cispeps: result.cispeps,
+        helices: result.helices,
+        sheets: result.sheets,
+        coordinates: result.coordinates,
+        crystal: result.crystal,
+        assemblies: result.assemblies,
+    })
+}
+
+fn transform_impl(
+    access: runtime::TransformAccess<'_>,
+    transform: &crate::BioTransform,
+) -> Result<(), BioOperationError> {
+    cosmolkit_bio::transform_rows(access.atoms, access.coordinates, transform);
+    Ok(())
 }
 
 fn selection_impl(
@@ -172,11 +222,11 @@ fn translate_coordinates_impl(
 #[cfg(cosmolkit_bio_privacy_probe)]
 #[allow(dead_code, unused_variables)]
 fn bio_privacy_probe(
-    access: runtime::TranslateCoordinatesAccess<'_>,
+    mut access: runtime::TranslateCoordinatesAccess<'_>,
     structure: BioStructure,
     protein: Protein,
 ) {
-    let _ = access.coordinates.positions_mut();
+    let _: &mut [[f64; 3]] = access.coordinates.as_mut();
     #[cfg(cosmolkit_bio_privacy_case = "undeclared")]
     let _ = access.atoms;
     #[cfg(cosmolkit_bio_privacy_case = "storage")]

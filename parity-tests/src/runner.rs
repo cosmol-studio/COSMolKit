@@ -28,12 +28,14 @@ pub fn main() -> Result<()> {
         return Ok(());
     }
     let started = Instant::now();
-    let selected = comparison_tasks(select(&available, &options)?);
+    let mut selected = select(&available, &options)?;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let snapshot = crate::ccd_snapshot::resolve(root, &options, &mut selected)?;
+    let selected = comparison_tasks(selected);
     if selected.is_empty() {
         println!("No reference preparation or comparisons run: all selected tasks are exempt.");
         return Ok(());
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let reference_manifest: serde_json::Value = serde_json::from_reader(File::open(
         root.parent().unwrap().join("testdata/reference/rdkit.json"),
     )?)?;
@@ -54,7 +56,9 @@ pub fn main() -> Result<()> {
     let mut inputs = std::collections::HashMap::new();
     for task in selected {
         let mut input_options = options.clone();
-        if let Some(path) = tasks::fixed_input(task) {
+        if let Some(path) = &snapshot {
+            input_options.corpus = path.clone();
+        } else if let Some(path) = tasks::fixed_input(task) {
             if !(options.tasks.len() == 1
                 && options.corpus.extension().is_some_and(|e| e == "jsonl"))
             {
@@ -188,10 +192,10 @@ pub fn main() -> Result<()> {
         .keep();
     let mut all_failures = 0u64;
     let mut empty_tasks = 0u64;
-    for ((identity, _, profiles, corpus), mut reference) in selection.into_iter().zip(references) {
+    for ((identity, _, profiles, corpus), mut reference) in selection.iter().zip(references) {
         let clock = Instant::now();
         let prepared_search = matches!(identity.task.as_str(), "substructure" | "tautomer")
-            .then(|| crate::search_tautomer::prepare(&identity.task, &profiles))
+            .then(|| crate::search_tautomer::prepare(&identity.task, profiles))
             .transpose()?;
         let mut rows = corpus.rows()?;
         let mut completed = 0usize;
@@ -254,7 +258,7 @@ pub fn main() -> Result<()> {
                 } else {
                     tasks::evaluate(
                         &identity.task,
-                        &profiles,
+                        profiles,
                         &task_inputs[range.clone()],
                         completed + range.start,
                         options.threads,
@@ -367,6 +371,16 @@ pub fn main() -> Result<()> {
         )?;
         println!("{summary}");
         all_failures += failures;
+    }
+    if snapshot.is_some() {
+        crate::ccd_snapshot::record_run(
+            root,
+            &report_dir,
+            &options,
+            selection
+                .iter()
+                .map(|(id, folder, _, _)| (id, folder.as_path())),
+        )?;
     }
     println!("Reports: {}", report_dir.display());
     if all_failures != 0 || empty_tasks != 0 {

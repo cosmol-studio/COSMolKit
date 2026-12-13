@@ -7,8 +7,7 @@ use crate::bio_chemcomp::{
 use crate::bio_mmcif::{BioMmcifReadError, populate_mmcif_bio_structure_document};
 use crate::bio_pdb::{BioPdbReadError, BioPdbReadParams, read_pdb_bio_structure};
 use crate::cif::{
-    CifCheckLevel, CifDocument, CifReadError, MmjsonReadError, read_cif_document,
-    read_mmjson_insitu,
+    CifDocument, CifReadError, MmjsonReadError, read_coordinate_document, read_mmjson_insitu,
 };
 use cosmolkit_bio::{BioCoordinateFormat, BioStructureData};
 use std::error::Error;
@@ -349,8 +348,8 @@ fn read_structure_from_memory(
                 .map_err(BioMemoryReadError::Pdb)
         }
         BioCoordinateFormat::Mmcif => {
-            let document = read_cif_document(text, source_name, CifCheckLevel::Default)
-                .map_err(BioMemoryReadError::Cif)?;
+            let document =
+                read_coordinate_document(text, source_name).map_err(BioMemoryReadError::Cif)?;
             make_structure_from_doc(&document, true).map_err(BioMemoryReadError::Document)
         }
         BioCoordinateFormat::Mmjson => {
@@ -461,8 +460,7 @@ fn read_structure_file(
                 .map_err(BioFileReadError::Pdb)
         }
         BioFileRoute::Format(BioCoordinateFormat::Mmcif | BioCoordinateFormat::ChemComp) => {
-            let document = read_cif_document(&text, &name, CifCheckLevel::Default)
-                .map_err(BioFileReadError::Cif)?;
+            let document = read_coordinate_document(&text, &name).map_err(BioFileReadError::Cif)?;
             if route == BioFileRoute::Format(BioCoordinateFormat::ChemComp) {
                 make_structure_from_chemcomp_doc(&document, 7).map_err(BioFileReadError::ChemComp)
             } else {
