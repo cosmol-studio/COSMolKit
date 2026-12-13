@@ -486,16 +486,41 @@ pub(crate) fn apply_cx_to_smiles_record(
     parsed: &ParsedCxExtensions,
     strict: bool,
 ) -> Result<(), SmilesParseError> {
-    // RDKit✔️❌: parseCXExtensions mutates the destination while parsing.
+    // RDKit❗❌: void parseCXExtensions(RDKit::RWMol &mol, const std::string &extText,
+    // RDKit❗❌:                        std::string::const_iterator &first,
+    // RDKit❗❌:                        unsigned int startAtomIdx, unsigned int startBondIdx) {
+    // RDKit❗❌:   // BOOST_LOG(rdWarningLog) << "parseCXNExtensions: " << extText << std::endl;
+    // RDKit❗❌:   if (extText.empty()) {
+    // RDKit❗❌:     return;
+    // RDKit❗❌:   }
+    // RDKit❗❌:   if (extText[0] != '|') {
+    // RDKit❗❌:     throw RDKit::SmilesParseException(
+    // RDKit❗❌:         "CXSMILES extension does not start with |");
+    // RDKit❗❌:   }
+    // RDKit❗❌:   first = extText.begin();
+    // RDKit❗❌:   bool ok =
+    // RDKit❗❌:       parser::parse_it(first, extText.end(), mol, startAtomIdx, startBondIdx);
+    // RDKit❗❌:   if (!ok) {
+    // RDKit❗❌:     throw RDKit::SmilesParseException("failure parsing CXSMILES extensions");
+    // RDKit❗❌:   }
+    // RDKit❗❌:   processCXSmilesLabels(mol);
+    // RDKit❗❌:   mol.clearProp("_cxsmilesLabelsProcessed");
+    // RDKit❗❌:   mol.clearProp(cxsgTracker);
+    // RDKit❗❌: }
     // Strict failures discard the entire new detached parse attempt, so mutate
     // it directly, matching the source allocation shape on this branch. Lax
     // recovery retains its existing O(graph-size) staged rollback copy; the
     // whole entry therefore does not claim source-equivalent allocation cost.
+    let apply = |destination: &mut SmilesRecord| -> Result<(), SmilesParseError> {
+        apply_cx_to_smiles_record_in_place(destination, parsed, None, &mut 0)?;
+        destination.properties.clear_prop("_sgTracker")?;
+        Ok(())
+    };
     if strict {
-        return apply_cx_to_smiles_record_in_place(record, parsed, None, &mut 0);
+        return apply(record);
     }
     let mut staged = record.clone();
-    apply_cx_to_smiles_record_in_place(&mut staged, parsed, None, &mut 0)?;
+    apply(&mut staged)?;
     *record = staged;
     Ok(())
 }
@@ -605,6 +630,8 @@ pub(crate) fn apply_enhanced_duplicate_progress(
                 .unwrap_or_else(|| "failure parsing CXSMILES extensions".to_owned()),
         ));
     }
+    // RDKit❗❌:   mol.clearProp(cxsgTracker);
+    record.properties.clear_prop("_sgTracker")?;
     Ok(())
 }
 
@@ -839,7 +866,6 @@ fn apply_cx_to_smiles_record_in_place(
 
     let atom_count = record.topology.atoms.len();
     let mut sgroup_index = 0_u32;
-    let mut stereo_hashes = Vec::new();
     for (record_index, item) in parsed.records().iter().enumerate() {
         if let Some(cursors) = source_record_cursors {
             *source_cursor = cursors[record_index];
@@ -1303,9 +1329,8 @@ fn apply_cx_to_smiles_record_in_place(
                     .filter(|&&index| index < atom_count)
                     .map(|&index| AtomId::new(index))
                     .collect();
-                let groups = cosmolkit_core::parser_stereo_order::merge_cx_stereo_group(
+                let merge = cosmolkit_core::parser_stereo_order::merge_cx_stereo_group(
                     &record.topology.stereo_groups,
-                    &mut stereo_hashes,
                     record.properties.prop(b"_sgTracker"),
                     kind,
                     stereo.group_id,
@@ -1317,8 +1342,13 @@ fn apply_cx_to_smiles_record_in_place(
                     ) => SmilesParseError::StereoGroup(cause),
                     other => model_failure(other),
                 })?;
-                if let Some(groups) = groups {
-                    record.topology.stereo_groups = groups;
+                if let Some(merge) = merge {
+                    if let Some(hashes) = merge.tracker_update {
+                        record
+                            .properties
+                            .set_prop("_sgTracker", PropertyValue::UIntVector(hashes))?;
+                    }
+                    record.topology.stereo_groups = merge.groups;
                 }
             }
             CxRecord::WedgedBonds(wedges) => {
@@ -2802,6 +2832,10 @@ mod recovery_chem29_smiles {
             assert_eq!(record.topology.stereo_groups.len(), 1);
             assert_eq!(record.topology.stereo_groups[0].atoms(), [AtomId::new(0)]);
             assert_eq!(
+                record.properties.prop("_sgTracker"),
+                Some(&PropertyValue::UIntVector(vec![11]))
+            );
+            assert_eq!(
                 record
                     .properties
                     .prop("_CXSMILES_Data")
@@ -2829,6 +2863,7 @@ mod recovery_chem29_smiles {
             },
         )
         .unwrap();
+        assert_eq!(record.properties.prop("_sgTracker"), None);
         assert_eq!(record.topology.stereo_groups.len(), 3);
         for group in record.topology.stereo_groups {
             assert_eq!(group.atoms(), [AtomId::new(0)]);

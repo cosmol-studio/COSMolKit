@@ -609,19 +609,24 @@ pub enum CxStereoGroupMergeError {
     TrackerCount { groups: usize, hashes: usize },
 }
 
-/// Merge the completed CX member list using the source's transient hash state.
-/// The unsigned-vector source property is not a modeled native property tag;
-/// parser-local hashes carry that transient state and never masquerade as an
-/// IntVector. Every actually present modeled property tag is a type error.
+/// A completed CX helper writes the tracker only when it adds a group,
+/// before installing the new group list.
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct CxStereoGroupMerge {
+    pub groups: Vec<cosmolkit_model::StereoGroup>,
+    pub tracker_update: Option<Vec<u32>>,
+}
+
+/// Merge the completed CX member list using the molecule's transient hash state.
 #[doc(hidden)]
 pub fn merge_cx_stereo_group(
     groups: &[cosmolkit_model::StereoGroup],
-    hashes: &mut Vec<u32>,
     tracker_property: Option<&cosmolkit_model::PropertyValue>,
     kind: cosmolkit_model::StereoGroupKind,
     read_id: u32,
     atoms: Vec<cosmolkit_model::AtomId>,
-) -> Result<Option<Vec<cosmolkit_model::StereoGroup>>, CxStereoGroupMergeError> {
+) -> Result<Option<CxStereoGroupMerge>, CxStereoGroupMergeError> {
     // BEGIN COMPLETE RDKit .6 SF205 graph-effect projection .6 controller
     // RDKit❗❌: template <typename Iterator>
     // RDKit❗❌: bool parse_enhanced_stereo(Iterator &first, Iterator last, RDKit::RWMol &mol,
@@ -738,21 +743,23 @@ pub fn merge_cx_stereo_group(
     // RDKit✔️✔️:   }
     // END COMPLETE default source exception invariant
     // Behavior: empty valid-member lists return before property conversion or
-    // count validation. All seven present modeled tags fail the reached
-    // unsigned-vector cast. Native unsigned hash wrapping, first match, group
+    // count validation. Native unsigned hash wrapping, first match, group
     // kind reuse, duplicate atom append, empty replacement bonds, incoming read
     // ID and reset write ID follow the source. No preexisting-group offset is
     // inferred. The tracker append precedes the caller's final group write.
-    // Complexity: one ordered O(G) hash scan, one source-equivalent group copy,
-    // and one matched atom copy/append; no alternate index or full graph clone.
+    // One ordered O(G) hash scan and group copy. Copy the tracker only on append.
     if atoms.is_empty() {
         return Ok(None);
     }
-    if let Some(value) = tracker_property {
-        return Err(CxStereoGroupMergeError::TrackerPropertyType {
-            actual: value.kind(),
-        });
-    }
+    let hashes: &[u32] = match tracker_property {
+        None => &[],
+        Some(cosmolkit_model::PropertyValue::UIntVector(hashes)) => hashes,
+        Some(value) => {
+            return Err(CxStereoGroupMergeError::TrackerPropertyType {
+                actual: value.kind(),
+            });
+        }
+    };
     let mut copied_groups = groups.to_vec();
     if copied_groups.len() != hashes.len() {
         return Err(CxStereoGroupMergeError::TrackerCount {
@@ -766,19 +773,25 @@ pub fn merge_cx_stereo_group(
         cosmolkit_model::StereoGroupKind::And => 2_u32,
     };
     let hash = read_id.wrapping_mul(10).wrapping_add(kind_code);
-    if let Some(index) = hashes.iter().position(|value| *value == hash) {
+    let tracker_update = if let Some(index) = hashes.iter().position(|value| *value == hash) {
         let previous_kind = copied_groups[index].kind();
         let mut merged_atoms = copied_groups[index].atoms().to_vec();
         merged_atoms.extend(atoms);
         copied_groups[index] =
             cosmolkit_model::StereoGroup::new(previous_kind, merged_atoms, Vec::new())?
                 .with_id(read_id);
+        None
     } else {
         copied_groups
             .push(cosmolkit_model::StereoGroup::new(kind, atoms, Vec::new())?.with_id(read_id));
+        let mut hashes = hashes.to_vec();
         hashes.push(hash);
-    }
-    Ok(Some(copied_groups))
+        Some(hashes)
+    };
+    Ok(Some(CxStereoGroupMerge {
+        groups: copied_groups,
+        tracker_update,
+    }))
 }
 
 #[cfg(test)]
@@ -1029,27 +1042,17 @@ mod tests {
 #[cfg(test)]
 mod recovery_chem29_core {
     use super::*;
-    use cosmolkit_model::{AtomId, StereoGroupError, StereoGroupKind};
+    use cosmolkit_model::{AtomId, PropertyValue, StereoGroupError, StereoGroupKind};
     use std::error::Error;
     #[test]
-    fn cx_same_identity_constructor_failure_preserves_tracker_and_groups() {
-        let mut hashes = Vec::new();
-        let groups = merge_cx_stereo_group(
-            &[],
-            &mut hashes,
-            None,
-            StereoGroupKind::Or,
-            7,
-            vec![AtomId::new(0)],
-        )
-        .unwrap()
-        .unwrap();
-        let before = groups.clone();
-        let old_hashes = hashes.clone();
+    fn cx_same_identity_constructor_failure_propagates_duplicate_atom() {
+        let first = merge_cx_stereo_group(&[], None, StereoGroupKind::Or, 7, vec![AtomId::new(0)])
+            .unwrap()
+            .unwrap();
+        let tracker = PropertyValue::UIntVector(first.tracker_update.unwrap());
         let error = merge_cx_stereo_group(
-            &groups,
-            &mut hashes,
-            None,
+            &first.groups,
+            Some(&tracker),
             StereoGroupKind::Or,
             7,
             vec![AtomId::new(0)],
@@ -1063,25 +1066,25 @@ mod recovery_chem29_core {
             error.source().unwrap().downcast_ref::<StereoGroupError>(),
             Some(&StereoGroupError::DuplicateAtom)
         );
-        assert_eq!(groups, before);
-        assert_eq!(hashes, old_hashes);
     }
     #[test]
     fn cx_different_kind_or_id_overlap_remains_valid_and_ordered() {
-        let mut hashes = Vec::new();
+        let mut tracker = None;
         let mut groups = Vec::new();
         for (kind, id) in [
             (StereoGroupKind::Or, 7),
             (StereoGroupKind::And, 7),
             (StereoGroupKind::Or, 8),
         ] {
-            groups =
-                merge_cx_stereo_group(&groups, &mut hashes, None, kind, id, vec![AtomId::new(0)])
+            let merged =
+                merge_cx_stereo_group(&groups, tracker.as_ref(), kind, id, vec![AtomId::new(0)])
                     .unwrap()
                     .unwrap();
+            groups = merged.groups;
+            tracker = Some(PropertyValue::UIntVector(merged.tracker_update.unwrap()));
         }
         assert_eq!(groups.len(), 3);
-        assert_eq!(hashes, [71, 72, 81]);
+        assert_eq!(tracker, Some(PropertyValue::UIntVector(vec![71, 72, 81])));
         assert_eq!(
             groups.iter().map(|g| g.id()).collect::<Vec<_>>(),
             [Some(7), Some(7), Some(8)]
