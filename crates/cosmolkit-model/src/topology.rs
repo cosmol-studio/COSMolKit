@@ -3320,6 +3320,30 @@ fn remove_bond_source<E: From<TopologyEditError>>(
     Ok(())
 }
 
+/// Eagerly remove one source bond from a detached topology value.
+#[doc(hidden)]
+pub fn remove_source_bond<E: From<TopologyEditError>>(
+    topology: &mut TopologyBlock,
+    begin: AtomId,
+    end: AtomId,
+    mut reset_ring: impl FnMut(),
+    mut uint_reader: impl FnMut(&crate::PropertyValue) -> Result<u32, E>,
+) -> Result<bool, E> {
+    let old_bond_count = topology.bonds.len();
+    let mut bookmarks = std::collections::BTreeMap::<i32, Vec<BondId>>::new();
+    remove_bond_source(
+        topology,
+        begin,
+        end,
+        SourceBondRemovalState::Immediate {
+            bookmarks: &mut bookmarks,
+            reset_ring: &mut reset_ring,
+            uint_reader: &mut uint_reader,
+        },
+    )?;
+    Ok(topology.bonds.len() < old_bond_count)
+}
+
 #[cfg(test)]
 mod source_remove_bond_complete_tests {
     use super::*;

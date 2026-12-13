@@ -3,6 +3,7 @@
 mod catalog;
 mod charge_working_state;
 mod chooser;
+mod metal;
 mod reionizer;
 mod reionizer_catalog;
 mod remover;
@@ -11,6 +12,7 @@ mod uncharger;
 #[doc(hidden)]
 pub use chooser::__configuration_LargestFragmentChooser;
 pub use chooser::LargestFragmentChooser;
+pub use metal::{MetalDisconnectionError, MetalDisconnectionOutcome, disconnect_metals};
 pub use reionizer::reionize;
 pub use remover::FragmentRemover;
 #[doc(hidden)]

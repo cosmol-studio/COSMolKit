@@ -21,6 +21,79 @@ fn input(s: &str) -> (SmilesRecord, RingInfo, ValenceAssignment) {
     (record, rings, valence)
 }
 
+#[test]
+fn default_metal_disconnection_preserves_reference_charge_and_bond_rows() {
+    // RDKit 2026.09.3, MetalDisconnector::disconnect. Bond IDs refer to
+    // the input rows, including the ring closure after the exocyclic O–Na.
+    let cases: &[(&str, &[i8], &[usize], Option<usize>)] = &[
+        ("C=N[Na]", &[0, 0, 0], &[0], None),
+        ("C=C[Cu]", &[0, 0, 0], &[0], None),
+        ("C=[CH][Cu]", &[0, 0, 0], &[0], None),
+        ("CO[Na]", &[0, -1, 1], &[0], None),
+        ("O->[Na]", &[0, 0], &[], None),
+        ("[Na]O[Na]", &[1, -2, 1], &[], None),
+        ("[Cu]OC[Cu]", &[1, -1, -1, 1], &[1], None),
+        ("C[Mg]Br", &[0, 0, 0], &[0, 1], Some(0)),
+        (
+            "c1ccccc1O[Na]",
+            &[0, 0, 0, 0, 0, 0, -1, 1],
+            &[0, 1, 2, 3, 4, 5, 7],
+            None,
+        ),
+        (
+            "[Cu]c1ccccc1",
+            &[0, 0, 0, 0, 0, 0, 0],
+            &[0, 1, 2, 3, 4, 5, 6],
+            Some(1),
+        ),
+    ];
+    for &(smiles, charges, bonds, n_rings) in cases {
+        let (mut m, initial_rings, valence) = input(smiles);
+        // All retained property rows must follow the same indexed cut as the graph.
+        for bond in &mut m.topology.bonds {
+            bond.set_computed_prop("sourceRow", bond.id().index() as i32)
+                .unwrap();
+        }
+        let mut rings = Some(initial_rings);
+        let mut valence = Some(valence);
+        let outcome = disconnect_metals(
+            &mut m.topology,
+            &m.coordinates,
+            rings.as_ref(),
+            &mut valence,
+        );
+        outcome.result.unwrap();
+        if outcome.rings_invalidated {
+            rings = None;
+        }
+        assert_eq!(
+            m.topology
+                .atoms
+                .iter()
+                .map(|a| a.formal_charge())
+                .collect::<Vec<_>>(),
+            charges,
+            "{smiles}"
+        );
+        let origins: Vec<_> = m
+            .topology
+            .bonds
+            .iter()
+            .map(|b| b.prop("sourceRow"))
+            .collect();
+        let expected: Vec<_> = bonds
+            .iter()
+            .map(|&i| cosmolkit_model::PropertyValue::Int(i as i32))
+            .collect();
+        assert_eq!(
+            origins,
+            expected.iter().map(Some).collect::<Vec<_>>(),
+            "{smiles}"
+        );
+        assert_eq!(rings.as_ref().map(|r| r.num_rings()), n_rings, "{smiles}");
+    }
+}
+
 fn subset(indices: &[usize]) -> FragmentRetention {
     FragmentRetention::Subset(indices.iter().map(|&i| AtomId::new(i)).collect())
 }
