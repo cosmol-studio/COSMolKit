@@ -319,7 +319,7 @@ mod property_numeric;
 #[doc(hidden)]
 pub use numeric::parse_rdkit_atof_prefix;
 #[doc(hidden)]
-pub use property_numeric::{PropertyIntReadError, property_value_to_int};
+pub use property_numeric::{PropertyIntReadError, property_value_to_int, source_atom_map_number};
 #[doc(hidden)]
 pub use property_numeric::{PropertyUIntReadError, UIntLexicalReadError, property_value_to_uint};
 

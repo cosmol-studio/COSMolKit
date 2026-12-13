@@ -1030,6 +1030,15 @@ fn apply_cx_to_smiles_record_in_place(
                     }
                     if let Some(atom) = record.topology.atoms.get_mut(property.atom) {
                         atom.set_prop(property.name.clone(), property.value.clone())?;
+                        if property.name.as_bytes() == b"molAtomMapNumber" {
+                            // A CX assignment follows the bracket map. Keep its original
+                            // string, including invalid text: a numeric getter may fail later.
+                            let map = atom
+                                .prop("molAtomMapNumber")
+                                .and_then(|value| cosmolkit_core::property_value_to_int(value).ok())
+                                .and_then(|n| u32::try_from(n).ok());
+                            atom.set_atom_map(map);
+                        }
                     }
                 }
             }

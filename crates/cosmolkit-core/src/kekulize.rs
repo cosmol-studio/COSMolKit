@@ -3730,7 +3730,6 @@ struct CanonAtom<'a> {
     degree: usize,
     atomic_number: u8,
     isotope: u16,
-    atom_map: u32,
     source_atom: &'a Atom,
     source_neighbors: &'a [cosmolkit_model::NeighborRef],
     formal_charge: i8,
@@ -3881,7 +3880,6 @@ fn empty_canon_atom_from_source_atom<'a>(atom: &'a Atom) -> CanonAtom<'a> {
         degree: 0,
         atomic_number: atom.atomic_number(),
         isotope: atom.isotope().unwrap_or(0),
-        atom_map: atom.atom_map().unwrap_or(0),
         // Like source canon_atom::atom, borrow without reading rank metadata.
         // Property lookup and conversion belong to the guarded comparator.
         source_atom: atom,
@@ -6436,7 +6434,16 @@ fn canonical_rank_property_to_int(
     let Some(value) = atom.prop(property) else {
         return Ok(0);
     };
-    crate::property_value_to_int(value).map_err(|error| match error {
+    crate::property_value_to_int(value)
+        .map_err(|error| rank_integer_error(atom_index, property, error))
+}
+
+fn rank_integer_error(
+    atom_index: usize,
+    property: &'static str,
+    error: crate::PropertyIntReadError,
+) -> CanonicalRankError {
+    match error {
         crate::PropertyIntReadError::UnsignedOverflow { value } => {
             CanonicalRankError::UnsignedRankOverflow {
                 atom_index,
@@ -6459,7 +6466,7 @@ fn canonical_rank_property_to_int(
                 kind: cosmolkit_model::PropertyValueKind::String,
             }
         }
-    })
+    }
 }
 
 fn compare_canon_atom_base_for_kekulize(
@@ -6557,20 +6564,17 @@ fn compare_canon_atom_base_for_kekulize(
     }
 
     if flags.use_atom_maps || flags.use_atom_maps_on_dummies {
-        let left_map = if flags.use_atom_maps
-            || (flags.use_atom_maps_on_dummies && left_atom.atomic_number == 0)
-        {
-            left_atom.atom_map
-        } else {
-            0
+        let read_map = |atom: &CanonAtom<'_>, index| {
+            if flags.use_atom_maps || (flags.use_atom_maps_on_dummies && atom.atomic_number == 0) {
+                crate::source_atom_map_number(atom.source_atom)
+                    .map(Option::unwrap_or_default)
+                    .map_err(|error| rank_integer_error(index, "molAtomMapNumber", error))
+            } else {
+                Ok(0)
+            }
         };
-        let right_map = if flags.use_atom_maps
-            || (flags.use_atom_maps_on_dummies && right_atom.atomic_number == 0)
-        {
-            right_atom.atom_map
-        } else {
-            0
-        };
+        let left_map = read_map(left_atom, left)?;
+        let right_map = read_map(right_atom, right)?;
         cmp = left_map.cmp(&right_map);
         if cmp != Ordering::Equal {
             return Ok(cmp);
