@@ -1,0 +1,4 @@
+# A dative cut at oxygen leaves a strict valence failure after the graph edit.
+[C-]#[O+]->[Pt+2]<-N
+[C-]#[O+]->[Fe+2]<-N.[Cl-]
+[C-]#[O+]->[Cu+2]<-[O-]C.[Cl-]

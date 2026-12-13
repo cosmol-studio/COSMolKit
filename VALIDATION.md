@@ -4,6 +4,29 @@ This document is the single record of measured validation coverage. Each
 section names the tested COSMolKit and reference versions; counts apply to
 that section, independently of the version shown by the current API docs.
 
+## Molecular standardization — COSMolKit 0.6.6-rc.2 / RDKit 2026.09.3
+
+Each input ran through six operations, with both `skip_standardize` settings
+for fragment parent and charge parent. All 1,216 outcomes on `smiles_small`
+matched: 1,119 molecular results, 96 parse rejections and one kekulization
+error. At input index 142, both default charge parent calls reported
+`non-ring atom 7 marked aromatic`. The value call’s source and the in-place
+receiver each matched RDKit after the error. The message was the only
+discrepancy in the 0.6.6-rc.1 comparison ([#29](https://github.com/cosmol-studio/COSMolKit/issues/29)).
+
+On `standardization_metal_valence`, all 24 outcomes matched: nine molecular
+results and 15 strict valence errors. In each error case the value call left
+oxygen 1 at charge +1 on its source. The in-place call removed the dative bond
+and left that oxygen neutral before raising the same error.
+
+Separate checks compared the molecules left after cleanup, fragment parent
+and charge parent failed on unsanitized inputs with explicit H. With a
+noninteger `molAtomMapNumber` on carbon 1 of `[H]c1cccc1` or `[H]CN(C)(C)[Fe]`,
+both libraries removed H in place. COSMolKit’s error identified that carbon
+at its new index, 0. On `[H]C.[C-120]`, both left two atoms and no bonds
+after the valence lookup failed. The value calls preserved the original
+atom and bond counts. These checks did not compare exception text.
+
 ## RDKit 2026.09.3 source upgrade
 
 The source target is `2b54009e0b381fa12447402412dd0701d16f8138`.
