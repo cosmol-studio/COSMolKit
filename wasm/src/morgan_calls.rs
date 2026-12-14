@@ -20,7 +20,7 @@ macro_rules! morgan_call {
                     FingerprintAdditionalOutput::with_optional(
                         additional_output.as_ref(),
                         |output| {
-                            self.0
+                            self.native()?
                                 .$native(params, output)
                                 .map($output)
                                 .map_err(MorganReadError::from_rust)

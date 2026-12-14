@@ -267,8 +267,8 @@ pub use structure_tags::{
 pub use transforms::{
     AtomPositionParams, CanonicalTransformParams, CentroidParams, PrincipalAxesAndMoments,
     PrincipalAxesKind, PrincipalAxesParams, Transform3D, TransformError, angle_degrees,
-    angle_radians, bond_length, canonical_transform, canonicalize_conformer, centroid,
-    dihedral_degrees, dihedral_radians, principal_axes_and_moments, transform_conformer,
+    angle_radians, atom_position_index, bond_length, canonical_transform, canonicalize_conformer,
+    centroid, dihedral_degrees, dihedral_radians, principal_axes_and_moments, transform_conformer,
     with_angle_degrees, with_angle_radians, with_atom_position, with_bond_length,
     with_dihedral_degrees, with_dihedral_radians,
 };

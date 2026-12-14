@@ -115,8 +115,8 @@ impl TopologicalTorsionFingerprintGenerator {
             .collect::<Result<Vec<_>, _>>()?;
         let inputs = guards
             .iter()
-            .map(|value| value.as_ref().map(|value| &value.inner))
-            .collect::<Vec<_>>();
+            .map(|value| value.as_ref().map(|value| value.native()).transpose())
+            .collect::<PyResult<Vec<_>>>()?;
         py.detach(|| self.inner.fingerprints(&inputs, num_threads))
             .map(crate::sequence::Output)
             .map_err(TopologicalTorsionReadError::from_rust)
@@ -136,8 +136,8 @@ impl TopologicalTorsionFingerprintGenerator {
             .collect::<Result<Vec<_>, _>>()?;
         let inputs = guards
             .iter()
-            .map(|value| value.as_ref().map(|value| &value.inner))
-            .collect::<Vec<_>>();
+            .map(|value| value.as_ref().map(|value| value.native()).transpose())
+            .collect::<PyResult<Vec<_>>>()?;
         py.detach(|| self.inner.counts(&inputs, num_threads))
             .map(|values| {
                 values
@@ -162,8 +162,8 @@ impl TopologicalTorsionFingerprintGenerator {
             .collect::<Result<Vec<_>, _>>()?;
         let inputs = guards
             .iter()
-            .map(|value| value.as_ref().map(|value| &value.inner))
-            .collect::<Vec<_>>();
+            .map(|value| value.as_ref().map(|value| value.native()).transpose())
+            .collect::<PyResult<Vec<_>>>()?;
         py.detach(|| self.inner.sparse_fingerprints(&inputs, num_threads))
             .map(|values| {
                 values
@@ -188,8 +188,8 @@ impl TopologicalTorsionFingerprintGenerator {
             .collect::<Result<Vec<_>, _>>()?;
         let inputs = guards
             .iter()
-            .map(|value| value.as_ref().map(|value| &value.inner))
-            .collect::<Vec<_>>();
+            .map(|value| value.as_ref().map(|value| value.native()).transpose())
+            .collect::<PyResult<Vec<_>>>()?;
         py.detach(|| self.inner.sparse_counts(&inputs, num_threads))
             .map(|values| {
                 values
@@ -261,7 +261,7 @@ mod tests {
         Python::attach(|py|->PyResult<()>{
             let source=ck::Molecule::from_smiles("C[C@H](O)CC").unwrap();
             let before=source.to_binary().unwrap();
-            let molecule=Py::new(py,Molecule{inner:source.clone()})?;
+            let molecule=Py::new(py,Molecule{inner:Some(source.clone())})?;
             let native_params=ck::TopologicalTorsionGeneratorParams{fp_size:128,include_chirality:true,..Default::default()};
             let native_provider=ck::AtomPairAtomInvariantsGenerator{include_chirality:true,topological_torsion_correction:true};
             let params=Py::new(py,TopologicalTorsionGeneratorParams::from_rust(py,native_params.clone())?)?;
@@ -367,7 +367,7 @@ mod tests {
             output!(_sparse,sparse_fingerprints,SparseBitFingerprint);
             output!(_sparse_count,sparse_counts,SparseCountFingerprint);
             assert_eq!(call.borrow(py).to_rust(py)?,options);
-            assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(),before);
+            assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(),before);
             drop(generator);
             settings.setattr("torsion_atom_count",4)?;
             assert_eq!(settings.getattr("torsion_atom_count")?.extract::<u32>()?,4);
@@ -390,14 +390,13 @@ pub(crate) fn fingerprint_topological_torsion_with_generator(
     additional_output: Option<&mut FingerprintAdditionalOutput>,
 ) -> PyResult<Fingerprint> {
     let params = params.map(|value| value.to_rust(py)).transpose()?;
+    let molecule = molecule.native()?;
     py.detach(|| {
-        molecule
-            .inner
-            .fingerprint_topological_torsion_with_generator(
-                &generator.inner,
-                params.as_ref(),
-                additional_output.map(|v| &mut v.inner),
-            )
+        molecule.fingerprint_topological_torsion_with_generator(
+            &generator.inner,
+            params.as_ref(),
+            additional_output.map(|v| &mut v.inner),
+        )
     })
     .map(|inner| Fingerprint { inner })
     .map_err(TopologicalTorsionReadError::from_rust)
@@ -411,14 +410,13 @@ pub(crate) fn fingerprint_topological_torsion_count_with_generator(
     additional_output: Option<&mut FingerprintAdditionalOutput>,
 ) -> PyResult<SparseCountFingerprint32> {
     let params = params.map(|value| value.to_rust(py)).transpose()?;
+    let molecule = molecule.native()?;
     py.detach(|| {
-        molecule
-            .inner
-            .fingerprint_topological_torsion_count_with_generator(
-                &generator.inner,
-                params.as_ref(),
-                additional_output.map(|v| &mut v.inner),
-            )
+        molecule.fingerprint_topological_torsion_count_with_generator(
+            &generator.inner,
+            params.as_ref(),
+            additional_output.map(|v| &mut v.inner),
+        )
     })
     .map(|inner| SparseCountFingerprint32 { inner })
     .map_err(TopologicalTorsionReadError::from_rust)
@@ -432,14 +430,13 @@ pub(crate) fn fingerprint_topological_torsion_sparse_with_generator(
     additional_output: Option<&mut FingerprintAdditionalOutput>,
 ) -> PyResult<SparseBitFingerprint> {
     let params = params.map(|value| value.to_rust(py)).transpose()?;
+    let molecule = molecule.native()?;
     py.detach(|| {
-        molecule
-            .inner
-            .fingerprint_topological_torsion_sparse_with_generator(
-                &generator.inner,
-                params.as_ref(),
-                additional_output.map(|v| &mut v.inner),
-            )
+        molecule.fingerprint_topological_torsion_sparse_with_generator(
+            &generator.inner,
+            params.as_ref(),
+            additional_output.map(|v| &mut v.inner),
+        )
     })
     .map(|inner| SparseBitFingerprint { inner })
     .map_err(TopologicalTorsionReadError::from_rust)
@@ -453,14 +450,13 @@ pub(crate) fn fingerprint_topological_torsion_sparse_count_with_generator(
     additional_output: Option<&mut FingerprintAdditionalOutput>,
 ) -> PyResult<SparseCountFingerprint> {
     let params = params.map(|value| value.to_rust(py)).transpose()?;
+    let molecule = molecule.native()?;
     py.detach(|| {
-        molecule
-            .inner
-            .fingerprint_topological_torsion_sparse_count_with_generator(
-                &generator.inner,
-                params.as_ref(),
-                additional_output.map(|v| &mut v.inner),
-            )
+        molecule.fingerprint_topological_torsion_sparse_count_with_generator(
+            &generator.inner,
+            params.as_ref(),
+            additional_output.map(|v| &mut v.inner),
+        )
     })
     .map(|inner| SparseCountFingerprint { inner })
     .map_err(TopologicalTorsionReadError::from_rust)

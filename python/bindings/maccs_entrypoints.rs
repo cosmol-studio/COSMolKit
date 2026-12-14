@@ -13,7 +13,7 @@ fn raw_and_explicit_params_preserve_complete_native_vectors_and_errors() {
             let before = native.to_binary().unwrap();
             let raw = native.fingerprint_maccs_raw().unwrap();
             let expected = native.fingerprint_maccs().unwrap();
-            let molecule = Py::new(py, Molecule { inner: native })?;
+            let molecule = Py::new(py, Molecule {inner:Some(native)})?;
             let params = Py::new(
                 py,
                 MaccsFingerprintParams::from_rust(py, ck::MaccsFingerprintParams::default())?,
@@ -39,7 +39,7 @@ fn raw_and_explicit_params_preserve_complete_native_vectors_and_errors() {
             params.bind(py).setattr("n_bits", 200)?;
             let expected = molecule
                 .borrow(py)
-                .inner
+                .inner.as_ref().unwrap()
                 .fingerprint_maccs_with_params(&params.borrow(py).to_rust(py)?)
                 .unwrap_err();
             let error = molecule
@@ -48,7 +48,7 @@ fn raw_and_explicit_params_preserve_complete_native_vectors_and_errors() {
                 .unwrap_err();
             assert!(error.is_instance(py, <crate::maccs_errors::MaccsFingerprintError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any()));
             assert_eq!(error.value(py).str()?.to_str()?, expected.to_string());
-            assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
         }
         Ok(())
     })

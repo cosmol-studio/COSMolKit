@@ -124,8 +124,8 @@ canonical-order options, graph hydrogens, and SMILES/MOL inputs with differing
 preparation. Its atom-indexed output includes cached explicit valence, implicit
 hydrogens, total hydrogens and valence, and stored CIP labels where present.
 Strict valence failures count as matched errors only when the exception kind,
-message and atom-indexed receiver state agree. The value-returning call leaves
-the receiver unchanged; the in-place call can leave partial edits. Malformed
+message and atom-indexed surviving source state agree. Rust consumes the
+working molecule and returns only the error on failure. Malformed
 MOL inputs are compared as parse rejections, before either policy runs.
 
 The same suite compares metal disconnection, functional-group normalization,
@@ -137,7 +137,7 @@ their reference; `normalize_by_fragment` compares the value-only operation to
 Use `--task disconnect_metals --corpus standardization_metal_valence` to
 exercise dative bond cuts that fail the subsequent valence check. For these
 failures, the exception class, atom index and message must match. The runner
-also compares the value call's source and the in-place receiver after failure:
+also compares the value call's input and the surviving shared source after failure:
 atom and bond rows, cached valence and CIP labels, ring count or its absence,
 and the stored stereo-completion and SMILES output-order properties.
 

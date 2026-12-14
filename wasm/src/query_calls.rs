@@ -143,8 +143,10 @@ impl QueryGraph {
 impl Molecule {
     #[wasm_bindgen(js_name=toSmarts)]
     pub fn to_smarts(&self, params: Option<SmartsWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         SmartsWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_smarts_with_params(p)
                 .map_err(crate::smarts_errors::SmartsWriteError::from_rust)
                 .and_then(|v| crate::property_errors::text(&v))
@@ -152,8 +154,10 @@ impl Molecule {
     }
     #[wasm_bindgen(js_name=toCxSmarts)]
     pub fn to_cx_smarts(&self, params: Option<SmartsWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         SmartsWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_cx_smarts_with_params(p)
                 .map_err(crate::smarts_errors::SmartsWriteError::from_rust)
                 .and_then(|v| crate::property_errors::text(&v))

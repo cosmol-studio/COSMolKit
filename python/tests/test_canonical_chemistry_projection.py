@@ -35,14 +35,14 @@ def test_fragment_selection_and_seed_transport():
     assert molecule.to_random_smiles(5, 42) == molecule.to_random_smiles_with_params(5, 42, ck.RandomSmilesWriteParams())
 
 
-def test_failed_coordinate_change_is_atomic():
+def test_failed_coordinate_change_preserves_peer():
     molecule = ck.Molecule.from_smiles("CC")
     editor = molecule.to_builder()
     editor.add_3d_conformer([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
     molecule = editor.build()
     before = molecule.distance_matrix_3d().values
     with pytest.raises(ck.OperationError):
-        molecule.set_atom_position_(99, [1.0, 2.0, 3.0])
+        molecule.copy().set_atom_position_(99, [1.0, 2.0, 3.0])
     assert molecule.distance_matrix_3d().values == before
     moved = molecule.with_atom_position_with_params(1, [3.0, 0.0, 0.0], ck.AtomPositionParams(conformer_id=0))
     assert molecule.distance_matrix_3d().get(0, 1) == 2.0

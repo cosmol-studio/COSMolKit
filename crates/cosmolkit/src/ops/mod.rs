@@ -40,9 +40,9 @@ pub use indexed_edits::{MappedSubgraph, SubgraphMapping};
 #[cfg(feature = "cap-standardization")]
 pub(crate) use runtime::registry::{
     AssignCleanupStereochemistryReportAccess, ChooseFragmentReportAccess,
-    DisconnectMetalsReportAccess, NormalizeFunctionalGroupsReportAccess,
-    PrepareNormalizationReportAccess, RemoveCleanupHydrogensReportAccess,
-    WithFragmentNormalizationProductAccess, WithReionizedSitesAccess,
+    NormalizeFunctionalGroupsReportAccess, PrepareNormalizationReportAccess,
+    RemoveCleanupHydrogensReportAccess, WithDisconnectedMetalsAccess,
+    WithFunctionalGroupsNormalizedByFragmentAccess, WithReionizedSitesAccess,
     WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
 };
 #[cfg(feature = "cap-transforms")]
@@ -129,7 +129,7 @@ pub use uff_optimization::{
 };
 
 pub use crate::FunctionStatus;
-pub(crate) use runtime::context::{OpParts, PreservationProof};
+pub(crate) use runtime::context::{BlockWrite, OpParts, OperationBlocks, PreservationProof};
 pub(crate) use runtime::context::{PendingMolecule, PendingResult, ResultFinalizer};
 pub(crate) use runtime::multiple::MultiOutputOpParts;
 pub use runtime::multiple::StereoisomerIterator;
@@ -156,7 +156,7 @@ pub(crate) use runtime::registry::WithKekulizedBondsAccess;
 #[cfg(test)]
 pub(crate) use runtime::registry::{
     CowCoordinatesFailureForTestAccess, CowCoordinatesForTestAccess,
-    ReactionApplyReportForTestAccess, RingLiveCowCheckoutConflictForTestAccess,
+    ReactionApplyReportForTestAccess,
 };
 #[cfg(feature = "cap-rings")]
 pub(crate) use runtime::registry::{WithAssignedRingFamiliesAccess, WithAssignedRingsAccess};

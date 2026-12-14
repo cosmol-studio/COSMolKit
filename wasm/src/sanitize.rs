@@ -95,17 +95,19 @@ ck::__ck_configuration_SanitizeParams!(crate::project_parameters, ck::SanitizePa
 #[wasm_bindgen]
 impl Molecule {
     pub fn sanitize(&self, params: Option<SanitizeParamsInput>) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         SanitizeParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .sanitize_with_params(params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(crate::operation_errors::OperationError::from_rust)
         })
     }
     pub fn sanitize_(&mut self, params: Option<SanitizeParamsInput>) -> Result<(), JsValue> {
         SanitizeParams::with_input(params.as_ref(), |params| {
-            self.0
-                .sanitize_with_params_(params)
+            self.edit()?
+                .apply(|m| m.sanitize_with_params_(params))
                 .map_err(crate::operation_errors::OperationError::from_rust)
         })
     }

@@ -61,9 +61,11 @@ impl Molecule {
         &self,
         query: CompiledQueryInput,
     ) -> Result<MatchResults, JsValue> {
+        let native_mol = self.native()?;
+
         CompiledQuery::with_ref(&query, |q| {
             Vec::<ck::MatchResult>::get(crate::storage::NativeField::owned(
-                self.0
+                native_mol
                     .substruct_matches_compiled(q)
                     .map_err(MatchError::from_rust)?,
             ))

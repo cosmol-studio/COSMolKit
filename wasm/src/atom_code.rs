@@ -23,7 +23,7 @@ impl AtomPairAtomCodeResult {
     }
     #[wasm_bindgen(getter)]
     pub fn molecule(&self) -> Molecule {
-        Molecule(self.0.molecule.clone())
+        Molecule::from(self.0.molecule.clone())
     }
 }
 #[wasm_bindgen]
@@ -36,7 +36,9 @@ impl Molecule {
         include_chirality: Option<Ts<input::BoolInput>>,
         use_legacy_stereo_perception: Option<Ts<input::BoolInput>>,
     ) -> Result<AtomPairAtomCodeResult, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .with_atom_pair_atom_code(
                 ck::AtomId::new(input::read(atom_id)?),
                 branch_subtract.map(input::read).transpose()?.unwrap_or(0),

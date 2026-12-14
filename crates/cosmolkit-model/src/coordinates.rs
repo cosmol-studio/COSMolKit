@@ -400,6 +400,18 @@ impl PartialEq for CoordinateBlock {
 }
 
 impl CoordinateBlock {
+    /// Infer the source dimension when installing newly produced conformers.
+    #[doc(hidden)]
+    pub fn complete_coordinate_dimension(&mut self) {
+        if self.source_coordinate_dim.is_none() {
+            self.source_coordinate_dim = if self.conformers_3d.is_empty() {
+                (!self.conformers_2d.is_empty()).then_some(CoordinateDimension::TwoD)
+            } else {
+                Some(CoordinateDimension::ThreeD)
+            };
+        }
+    }
+
     #[cfg(any(feature = "runtime-invariants", feature = "op-contracts"))]
     pub fn validate_for_atom_count(
         &self,
@@ -444,23 +456,19 @@ impl CoordinateBlock {
 
     /// Project a deletion-only mapping without first cloning the input rows.
     #[doc(hidden)]
-    pub fn remap_retained_rows(
-        block: &mut std::borrow::Cow<'_, Self>,
-        mapping: &crate::TopologyMapping,
-    ) {
-        if (block.conformers_2d.is_empty() && block.conformers_3d.is_empty())
+    pub fn project_retained_rows(&self, mapping: &crate::TopologyMapping) -> Option<Self> {
+        if (self.conformers_2d.is_empty() && self.conformers_3d.is_empty())
             || mapping.atoms().is_identity()
         {
-            return;
+            return None;
         }
-        let rows = mapping.retained_atom_indices();
-        let (conformers_2d, conformers_3d) = block.project_rows(&rows);
-        *block = std::borrow::Cow::Owned(Self {
+        let (conformers_2d, conformers_3d) = self.project_rows(&mapping.retained_atom_indices());
+        Some(Self {
             conformers_2d,
             conformers_3d,
-            source_coordinate_dim: block.source_coordinate_dim,
-            source_conformer_order: block.source_conformer_order.clone(),
-        });
+            source_coordinate_dim: self.source_coordinate_dim,
+            source_conformer_order: self.source_conformer_order.clone(),
+        })
     }
 
     fn project_rows(&self, kept_old_indices: &[usize]) -> (Vec<Conformer2D>, Vec<Conformer3D>) {

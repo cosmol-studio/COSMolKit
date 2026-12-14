@@ -168,60 +168,68 @@ impl Molecule {
     /// Return a copy after default metal disconnection and charge adjustment.
     #[wasm_bindgen(js_name = withDisconnectedMetals)]
     pub fn with_disconnected_metals(&self) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .with_disconnected_metals()
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
     /// Disconnect default metal–ligand bonds in place.
     #[wasm_bindgen(js_name = disconnectMetals_)]
     pub fn disconnect_metals_(&mut self) -> Result<(), JsValue> {
-        self.0
-            .disconnect_metals_()
+        self.edit()?
+            .apply(|m| m.disconnect_metals_())
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
     /// Return a copy after whole-molecule functional-group normalization.
     #[wasm_bindgen(js_name = withNormalizedFunctionalGroups)]
     pub fn with_normalized_functional_groups(&self) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .with_normalized_functional_groups()
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
     /// Normalize functional groups in place without splitting fragments.
     #[wasm_bindgen(js_name = normalizeFunctionalGroups_)]
     pub fn normalize_functional_groups_(&mut self) -> Result<(), JsValue> {
-        self.0
-            .normalize_functional_groups_()
+        self.edit()?
+            .apply(|m| m.normalize_functional_groups_())
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
     /// Return a copy after standalone fragment-by-fragment normalization.
     #[wasm_bindgen(js_name = withFunctionalGroupsNormalizedByFragment)]
     pub fn with_functional_groups_normalized_by_fragment(&self) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .with_functional_groups_normalized_by_fragment()
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
     /// Return a copy after the cleanup pipeline.
     #[wasm_bindgen(js_name = withCleanedStructure)]
     pub fn with_cleaned_structure(&self) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .with_cleaned_structure()
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
     /// Run the cleanup pipeline in place.
     #[wasm_bindgen(js_name = cleanStructure_)]
     pub fn clean_structure_(&mut self) -> Result<(), JsValue> {
-        self.0
-            .clean_structure_()
+        self.edit()?
+            .apply(|m| m.clean_structure_())
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
@@ -231,10 +239,12 @@ impl Molecule {
         &self,
         params: Option<StandardizationParentParamsInput>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         StandardizationParentParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .with_fragment_parent_with_params(params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(MoleculeStandardizationError::from_rust)
         })
     }
@@ -246,8 +256,8 @@ impl Molecule {
         params: Option<StandardizationParentParamsInput>,
     ) -> Result<(), JsValue> {
         StandardizationParentParams::with_input(params.as_ref(), |params| {
-            self.0
-                .fragment_parent_with_params_(params)
+            self.edit()?
+                .apply(|m| m.fragment_parent_with_params_(params))
                 .map_err(MoleculeStandardizationError::from_rust)
         })
     }
@@ -258,10 +268,12 @@ impl Molecule {
         &self,
         params: Option<StandardizationParentParamsInput>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         StandardizationParentParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .with_charge_parent_with_params(params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(MoleculeStandardizationError::from_rust)
         })
     }
@@ -273,8 +285,8 @@ impl Molecule {
         params: Option<StandardizationParentParamsInput>,
     ) -> Result<(), JsValue> {
         StandardizationParentParams::with_input(params.as_ref(), |params| {
-            self.0
-                .charge_parent_with_params_(params)
+            self.edit()?
+                .apply(|m| m.charge_parent_with_params_(params))
                 .map_err(MoleculeStandardizationError::from_rust)
         })
     }
@@ -285,10 +297,12 @@ impl Molecule {
         &self,
         chooser: Option<LargestFragmentChooserInput>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         LargestFragmentChooser::with_input(chooser.as_ref(), |policy| {
-            self.0
+            native_mol
                 .with_largest_fragment_chosen(policy)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(FragmentStandardizationError::from_rust)
         })
     }
@@ -300,8 +314,8 @@ impl Molecule {
         chooser: Option<LargestFragmentChooserInput>,
     ) -> Result<(), JsValue> {
         LargestFragmentChooser::with_input(chooser.as_ref(), |policy| {
-            self.0
-                .choose_largest_fragment_(policy)
+            self.edit()?
+                .apply(|m| m.choose_largest_fragment_(policy))
                 .map_err(FragmentStandardizationError::from_rust)
         })
     }
@@ -312,10 +326,12 @@ impl Molecule {
         &self,
         remover: Option<FragmentRemoverInput>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         FragmentRemover::with_policy(remover.as_ref(), |policy| {
-            self.0
+            native_mol
                 .without_matched_fragments(policy)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(FragmentStandardizationError::from_rust)
         })
     }
@@ -327,8 +343,8 @@ impl Molecule {
         remover: Option<FragmentRemoverInput>,
     ) -> Result<(), JsValue> {
         FragmentRemover::with_policy(remover.as_ref(), |policy| {
-            self.0
-                .remove_matched_fragments_(policy)
+            self.edit()?
+                .apply(|m| m.remove_matched_fragments_(policy))
                 .map_err(FragmentStandardizationError::from_rust)
         })
     }
@@ -337,16 +353,20 @@ impl Molecule {
     /// This operation does not guarantee a neutral molecule.
     #[wasm_bindgen(js_name = withReionizedSites)]
     pub fn with_reionized_sites(&self) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .with_reionized_sites()
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(OperationError::from_rust)
     }
 
-    /// Reionize in place. A strict valence failure retains the atom edits reached.
+    /// Reionize in place. A failed native edit invalidates this molecule.
     #[wasm_bindgen(js_name = reionize_)]
     pub fn reionize_(&mut self) -> Result<(), JsValue> {
-        self.0.reionize_().map_err(OperationError::from_rust)
+        self.edit()?
+            .apply(|m| m.reionize_())
+            .map_err(OperationError::from_rust)
     }
 
     /// Neutralize eligible sites on a copy using the default or supplied policy.
@@ -355,10 +375,12 @@ impl Molecule {
         &self,
         params: Option<UnchargerParamsInput>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         UnchargerParams::with_input(params.as_ref(), |policy| {
-            self.0
+            native_mol
                 .with_uncharged_sites_with_params(policy)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(OperationError::from_rust)
         })
     }
@@ -367,8 +389,8 @@ impl Molecule {
     #[wasm_bindgen(js_name = uncharge_)]
     pub fn uncharge_(&mut self, params: Option<UnchargerParamsInput>) -> Result<(), JsValue> {
         UnchargerParams::with_input(params.as_ref(), |policy| {
-            self.0
-                .uncharge_with_params_(policy)
+            self.edit()?
+                .apply(|m| m.uncharge_with_params_(policy))
                 .map_err(OperationError::from_rust)
         })
     }

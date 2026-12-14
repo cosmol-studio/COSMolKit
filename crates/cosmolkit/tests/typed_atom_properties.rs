@@ -13,7 +13,7 @@ fn exact_types_missing_values_errors_and_cow() {
             assert_eq!(tagged.$read(atom, "tag").unwrap(), Some($expected));
             assert_eq!(source.$read(atom, "tag").unwrap(), None);
             let peer = tagged.clone();
-            tagged.$set(atom, "other", $value).unwrap();
+            tagged = tagged.$set(atom, "other", $value).unwrap();
             assert_eq!(tagged.$read(atom, "other").unwrap(), Some($expected));
             assert_eq!(peer.$read(atom, "other").unwrap(), None);
         }};
@@ -112,9 +112,11 @@ fn exact_types_missing_values_errors_and_cow() {
             .to_bits(),
         (-0.0_f64).to_bits()
     );
-    let mut unchanged = source.clone();
+    let unchanged = source.clone();
     assert!(matches!(
-        unchanged.set_atom_property_int_(atom, "_CIPCode", 1),
+        unchanged
+            .clone()
+            .set_atom_property_int_(atom, "_CIPCode", 1),
         Err(OperationError::ReservedAtomPropertyKey { .. })
     ));
     assert_eq!(unchanged, source);

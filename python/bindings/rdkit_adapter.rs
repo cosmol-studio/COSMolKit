@@ -228,7 +228,7 @@ pub(crate) fn import(
         None => molecule.with_assigned_valence(),
     }
     .map_err(|error| crate::operation_errors::OperationError::from_rust(error))?;
-    Ok(crate::native::Molecule { inner })
+    Ok(crate::native::Molecule { inner: Some(inner) })
 }
 
 #[cfg(test)]
@@ -313,14 +313,14 @@ bond = Bond()
                 let typed = source.extract::<RdkitMol>()?;
                 let raw = import(py, &typed, Some(false))?;
                 assert_eq!(
-                    raw.inner.num_atoms(),
+                    raw.inner.as_ref().unwrap().num_atoms(),
                     extract::<usize>(&source, "GetNumAtoms")?
                 );
                 assert_eq!(
-                    raw.inner.num_bonds(),
+                    raw.inner.as_ref().unwrap().num_bonds(),
                     extract::<usize>(&source, "GetNumBonds")?
                 );
-                for (index, atom) in raw.inner.atoms().iter().enumerate() {
+                for (index, atom) in raw.inner.as_ref().unwrap().atoms().iter().enumerate() {
                     let rd = indexed(&source, "GetAtomWithIdx", index)?;
                     assert_eq!(atom.atomic_number(), extract::<u8>(&rd, "GetAtomicNum")?);
                     assert_eq!(atom.formal_charge(), extract::<i8>(&rd, "GetFormalCharge")?);
@@ -347,7 +347,7 @@ bond = Bond()
                     assert_eq!(atom.isotope(), (isotope != 0).then_some(isotope));
                     assert_eq!(atom.atom_map(), (map != 0).then_some(map));
                 }
-                for (index, bond) in raw.inner.bonds().iter().enumerate() {
+                for (index, bond) in raw.inner.as_ref().unwrap().bonds().iter().enumerate() {
                     let rd = indexed(&source, "GetBondWithIdx", index)?;
                     assert_eq!(
                         bond.begin().index(),
@@ -382,31 +382,31 @@ bond = Bond()
                     .call_method1("from_rdkit", (&source,))?
                     .extract::<Py<crate::native::Molecule>>()?;
                 assert_eq!(
-                    public.borrow(py).inner.to_binary().unwrap(),
-                    default.inner.to_binary().unwrap()
+                    public.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(),
+                    default.inner.as_ref().unwrap().to_binary().unwrap()
                 );
                 assert_eq!(
-                    default.inner.to_binary().unwrap(),
-                    raw.inner
+                    default.inner.as_ref().unwrap().to_binary().unwrap(),
+                    raw.inner.as_ref().unwrap()
                         .with_assigned_valence()
                         .unwrap()
                         .to_binary()
                         .unwrap()
                 );
                 assert_eq!(
-                    sanitized.inner.to_binary().unwrap(),
-                    raw.inner.sanitize().unwrap().to_binary().unwrap()
+                    sanitized.inner.as_ref().unwrap().to_binary().unwrap(),
+                    raw.inner.as_ref().unwrap().sanitize().unwrap().to_binary().unwrap()
                 );
-                assert!(raw.inner.atom_metadata(false).is_err());
-                assert!(default.inner.atom_metadata(false).is_ok());
+                assert!(raw.inner.as_ref().unwrap().atom_metadata(false).is_err());
+                assert!(default.inner.as_ref().unwrap().atom_metadata(false).is_ok());
                 assert_eq!(
                     source.call_method0("ToBinary")?.extract::<Vec<u8>>()?,
                     before
                 );
                 let free = mol_from_rdkit(py, source.extract::<RdkitMol>()?, None)?;
                 assert_eq!(
-                    free.inner.to_binary().unwrap(),
-                    default.inner.to_binary().unwrap()
+                    free.inner.as_ref().unwrap().to_binary().unwrap(),
+                    default.inner.as_ref().unwrap().to_binary().unwrap()
                 );
             }
             let scope = PyDict::new(py);
@@ -440,14 +440,14 @@ broken = Broken(source)
             let source = scope.get_item("source")?.unwrap();
             let before = source.call_method0("ToBinary")?.extract::<Vec<u8>>()?;
             let output = import(py, &source.extract::<RdkitMol>()?, None)?;
-            assert_eq!(output.inner.num_3d_conformers(), 2);
-            assert!(!output.inner.has_2d_coordinates());
+            assert_eq!(output.inner.as_ref().unwrap().num_3d_conformers(), 2);
+            assert!(!output.inner.as_ref().unwrap().has_2d_coordinates());
             let expected = scope
                 .get_item("positions")?
                 .unwrap()
                 .extract::<Vec<Vec<[f64; 3]>>>()?;
             for index in 0..2 {
-                let actual = output.inner.coordinates_3d(index).unwrap();
+                let actual = output.inner.as_ref().unwrap().coordinates_3d(index).unwrap();
                 for (a, b) in actual
                     .iter()
                     .flatten()
@@ -466,9 +466,9 @@ broken = Broken(source)
             source
                 .call_method0("GetConformer")?
                 .call_method1("SetAtomPosition", (0, (100., 200., 300.)))?;
-            assert_eq!(output.inner.atoms()[0].isotope(), Some(13));
+            assert_eq!(output.inner.as_ref().unwrap().atoms()[0].isotope(), Some(13));
             assert_eq!(
-                output.inner.coordinates_3d(0).unwrap()[0][0].to_bits(),
+                output.inner.as_ref().unwrap().coordinates_3d(0).unwrap()[0][0].to_bits(),
                 (-0.0f64).to_bits()
             );
             let broken = scope.get_item("broken")?.unwrap().extract::<RdkitMol>()?;

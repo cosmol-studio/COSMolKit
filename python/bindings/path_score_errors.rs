@@ -50,7 +50,7 @@ mod tests {
         Python::attach(|py| -> PyResult<()> {
             let native = ck::Molecule::from_smiles("CCCC").unwrap();
             let before = native.to_binary().unwrap();
-            let molecule = Py::new(py, crate::native::Molecule { inner: native })?;
+            let molecule = Py::new(py, crate::native::Molecule {inner:Some(native)})?;
             for path in [
                 vec![0, 1, 2, 3],
                 vec![3, 2, 1, 0],
@@ -64,7 +64,7 @@ mod tests {
                 ] {
                     let expected = molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .topological_torsion_path_score(ck::AtomId::from_indices(&path), 4, codes.as_deref())
                         .unwrap();
                     let actual = molecule
@@ -76,7 +76,7 @@ mod tests {
             }
             let expected = molecule
                 .borrow(py)
-                .inner
+                .inner.as_ref().unwrap()
                 .topological_torsion_path_score(ck::AtomId::from_indices(&[0, 1, 2, 3]), 4, None)
                 .unwrap();
             assert_eq!(
@@ -95,7 +95,7 @@ mod tests {
             ] {
                 let native = molecule
                     .borrow(py)
-                    .inner
+                    .inner.as_ref().unwrap()
                     .topological_torsion_path_score(ck::AtomId::from_indices(&path), size, codes.as_deref())
                     .unwrap_err();
                 let expected = native.to_string();
@@ -125,7 +125,7 @@ mod tests {
                 source.getattr("what")?.extract::<String>()?,
                 "real native category"
             );
-            assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
             Ok(())
         })
         .unwrap();

@@ -290,9 +290,9 @@ mod tests {
                         sanitize: prepared, remove_hs: prepared, ..Default::default()
                     }).unwrap();
                     let before = native.to_binary().unwrap();
-                    let molecule = Py::new(py, crate::native::Molecule { inner: native })?;
+                    let molecule = Py::new(py, crate::native::Molecule {inner:Some(native)})?;
                     for (name, run) in counts {
-                        let expected = run(&molecule.borrow(py).inner);
+                        let expected = run(&molecule.borrow(py).inner.as_ref().unwrap());
                         let actual = molecule.bind(py).call_method0(name);
                         match expected {
                             Ok(value) => assert_eq!(actual?.extract::<u32>()?, value, "{name}"),
@@ -304,7 +304,7 @@ mod tests {
                         }
                     }
                     for (name, run) in scalars {
-                        let expected = run(&molecule.borrow(py).inner);
+                        let expected = run(&molecule.borrow(py).inner.as_ref().unwrap());
                         let actual = molecule.bind(py).call_method0(name);
                         match expected {
                             Ok(value) => assert_eq!(actual?.extract::<f64>()?.to_bits(), value.to_bits(), "{name}"),
@@ -315,7 +315,7 @@ mod tests {
                             }
                         }
                     }
-                    let formula = molecule.borrow(py).inner.molecular_formula();
+                    let formula = molecule.borrow(py).inner.as_ref().unwrap().molecular_formula();
                     match formula {
                         Ok(expected) => assert_eq!(molecule.bind(py).call_method0("molecular_formula")?.extract::<String>()?, expected),
                         Err(expected) => {
@@ -326,7 +326,7 @@ mod tests {
                     }
                     if prepared {
                         for option in [ck::RotatableBondsOptions::Default, ck::RotatableBondsOptions::NonStrict, ck::RotatableBondsOptions::Strict, ck::RotatableBondsOptions::StrictLinkages] {
-                            let expected = molecule.borrow(py).inner.num_rotatable_bonds_with_params(&option).unwrap();
+                            let expected = molecule.borrow(py).inner.as_ref().unwrap().num_rotatable_bonds_with_params(&option).unwrap();
                             let option = crate::public_selectors::RotatableBondsOptions::from(option);
                             assert_eq!(molecule.bind(py).call_method1("num_rotatable_bonds", (option,))?.extract::<u32>()?, expected);
                             assert_eq!(molecule.bind(py).call_method1("num_rotatable_bonds_with_params", (option,))?.extract::<u32>()?, expected);
@@ -336,7 +336,7 @@ mod tests {
                             ("exact_molecular_weight", ck::Molecule::exact_molecular_weight_with_params),
                         ] {
                             for heavy in [false, true] {
-                                let expected = run(&molecule.borrow(py).inner, heavy).unwrap();
+                                let expected = run(&molecule.borrow(py).inner.as_ref().unwrap(), heavy).unwrap();
                                 let kwargs = pyo3::types::PyDict::new(py);
                                 kwargs.set_item("only_heavy", heavy)?;
                                 assert_eq!(molecule.bind(py).call_method(name, (), Some(&kwargs))?.extract::<f64>()?.to_bits(), expected.to_bits());
@@ -345,7 +345,7 @@ mod tests {
                         }
                         for option in [false, true] {
                             for force in [false, true] {
-                                let expected = molecule.borrow(py).inner.molecular_formula_with_params(option, force).unwrap();
+                                let expected = molecule.borrow(py).inner.as_ref().unwrap().molecular_formula_with_params(option, force).unwrap();
                                 let kwargs = pyo3::types::PyDict::new(py);
                                 kwargs.set_item("separate_isotopes", option)?;
                                 kwargs.set_item("abbreviate_h_isotopes", force)?;
@@ -355,7 +355,7 @@ mod tests {
                                     ("labute_asa", "include_hydrogens", ck::Molecule::labute_asa_with_params as fn(&ck::Molecule, bool, bool) -> Result<f64, ck::DescriptorReadError>),
                                     ("tpsa", "include_sulfur_phosphorus", ck::Molecule::tpsa_with_params),
                                 ] {
-                                    let expected = run(&molecule.borrow(py).inner, option, force).unwrap();
+                                    let expected = run(&molecule.borrow(py).inner.as_ref().unwrap(), option, force).unwrap();
                                     let kwargs = pyo3::types::PyDict::new(py);
                                     kwargs.set_item(key, option)?; kwargs.set_item("force", force)?;
                                     assert_eq!(molecule.bind(py).call_method(name, (), Some(&kwargs))?.extract::<f64>()?.to_bits(), expected.to_bits());
@@ -363,7 +363,7 @@ mod tests {
                                 }
                                 let kwargs = pyo3::types::PyDict::new(py);
                                 kwargs.set_item("include_hydrogens", option)?; kwargs.set_item("force", force)?;
-                                let expected = molecule.borrow(py).inner.crippen_descriptors_with_params(option, force).unwrap();
+                                let expected = molecule.borrow(py).inner.as_ref().unwrap().crippen_descriptors_with_params(option, force).unwrap();
                                 for actual in [
                                     molecule.bind(py).call_method("crippen_descriptors", (), Some(&kwargs))?,
                                     molecule.bind(py).call_method1("crippen_descriptors_with_params", (option, force))?,
@@ -372,7 +372,7 @@ mod tests {
                                     assert_eq!(actual.inner.logp.to_bits(), expected.logp.to_bits());
                                     assert_eq!(actual.inner.molar_refractivity.to_bits(), expected.molar_refractivity.to_bits());
                                 }
-                                let expected = molecule.borrow(py).inner.labute_asa_contributions_with_params(option, force).unwrap();
+                                let expected = molecule.borrow(py).inner.as_ref().unwrap().labute_asa_contributions_with_params(option, force).unwrap();
                                 for actual in [
                                     molecule.bind(py).call_method("labute_asa_contributions", (), Some(&kwargs))?,
                                     molecule.bind(py).call_method1("labute_asa_contributions_with_params", (option, force))?,
@@ -388,10 +388,10 @@ mod tests {
                             ("slogp_vsa", ck::Molecule::slogp_vsa_with_params as fn(&ck::Molecule, Option<&[f64]>, bool) -> Result<Vec<f64>, ck::DescriptorReadError>),
                             ("smr_vsa", ck::Molecule::smr_vsa_with_params),
                         ] {
-                            assert_eq!(bits(molecule.bind(py).call_method0(name)?.extract::<Vec<f64>>()?), bits(run(&molecule.borrow(py).inner, None, false).unwrap()));
+                            assert_eq!(bits(molecule.bind(py).call_method0(name)?.extract::<Vec<f64>>()?), bits(run(&molecule.borrow(py).inner.as_ref().unwrap(), None, false).unwrap()));
                             for bins in [None, Some(vec![]), Some(vec![-1.0, 0.0, 0.0, 2.0])] {
                                 for force in [false, true] {
-                                    let expected = bits(run(&molecule.borrow(py).inner, bins.as_deref(), force).unwrap());
+                                    let expected = bits(run(&molecule.borrow(py).inner.as_ref().unwrap(), bins.as_deref(), force).unwrap());
                                     let kwargs = pyo3::types::PyDict::new(py);
                                     kwargs.set_item("bins", bins.clone())?; kwargs.set_item("force", force)?;
                                     assert_eq!(bits(molecule.bind(py).call_method(name, (), Some(&kwargs))?.extract::<Vec<f64>>()?), expected);
@@ -400,17 +400,17 @@ mod tests {
                             }
                         }
                         // Default record/scalar paths remain native default calls, not independently recomputed values.
-                        let expected = molecule.borrow(py).inner.crippen_descriptors().unwrap();
+                        let expected = molecule.borrow(py).inner.as_ref().unwrap().crippen_descriptors().unwrap();
                         let actual = molecule.bind(py).call_method0("crippen_descriptors")?.extract::<PyRef<'_, crate::numerical_results::CrippenTotals>>()?;
                         assert_eq!(actual.inner.logp.to_bits(), expected.logp.to_bits());
                         assert_eq!(actual.inner.molar_refractivity.to_bits(), expected.molar_refractivity.to_bits());
-                        let expected = molecule.borrow(py).inner.labute_asa_contributions().unwrap();
+                        let expected = molecule.borrow(py).inner.as_ref().unwrap().labute_asa_contributions().unwrap();
                         let actual = molecule.bind(py).call_method0("labute_asa_contributions")?.extract::<PyRef<'_, crate::numerical_results::LabuteAsaContributions>>()?;
                         assert_eq!(bits(actual.inner.atom_contributions.clone()), bits(expected.atom_contributions));
-                        assert_eq!(molecule.bind(py).call_method0("labute_asa")?.extract::<f64>()?.to_bits(), molecule.borrow(py).inner.labute_asa().unwrap().to_bits());
-                        assert_eq!(molecule.bind(py).call_method0("tpsa")?.extract::<f64>()?.to_bits(), molecule.borrow(py).inner.tpsa().unwrap().to_bits());
+                        assert_eq!(molecule.bind(py).call_method0("labute_asa")?.extract::<f64>()?.to_bits(), molecule.borrow(py).inner.as_ref().unwrap().labute_asa().unwrap().to_bits());
+                        assert_eq!(molecule.bind(py).call_method0("tpsa")?.extract::<f64>()?.to_bits(), molecule.borrow(py).inner.as_ref().unwrap().tpsa().unwrap().to_bits());
                     }
-                    assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                    assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 }
             }
             Ok(())
@@ -441,15 +441,15 @@ mod tests {
                     )
                     .unwrap();
                     let before = native.to_binary().unwrap();
-                    let molecule = Py::new(py, crate::native::Molecule { inner: native })?;
+                    let molecule = Py::new(py, crate::native::Molecule {inner:Some(native)})?;
                     for (name, run) in scalar {
-                        let expected = run(&molecule.borrow(py).inner).unwrap();
+                        let expected = run(&molecule.borrow(py).inner.as_ref().unwrap()).unwrap();
                         let actual = molecule.bind(py).call_method0(name)?.extract::<f64>()?;
                         assert_eq!(actual.to_bits(), expected.to_bits());
                     }
                     let (expected_scalar, expected_rows) = molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .hall_kier_alpha_with_contributions()
                         .unwrap();
                     let (actual_scalar, actual_rows) = molecule
@@ -464,9 +464,9 @@ mod tests {
                             .map(|x| x.to_bits())
                             .collect::<Vec<_>>()
                     );
-                    assert_eq!(actual_rows.len(), molecule.borrow(py).inner.num_atoms());
+                    assert_eq!(actual_rows.len(), molecule.borrow(py).inner.as_ref().unwrap().num_atoms());
                     for force in [false, true] {
-                        let expected = molecule.borrow(py).inner.mqns(force);
+                        let expected = molecule.borrow(py).inner.as_ref().unwrap().mqns(force);
                         let keywords = pyo3::types::PyDict::new(py);
                         keywords.set_item("force", force)?;
                         let actual = molecule.bind(py).call_method("mqns", (), Some(&keywords));
@@ -500,7 +500,7 @@ mod tests {
                             assert!(error.value(py).getattr("source")?.is_none());
                         }
                     }
-                    assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                    assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 }
             }
             Ok(())
@@ -581,14 +581,14 @@ mod tests {
                 )
                 .unwrap();
                 let before = native.to_binary().unwrap();
-                let molecule = Py::new(py, crate::native::Molecule { inner: native })?;
+                let molecule = Py::new(py, crate::native::Molecule {inner:Some(native)})?;
                 for (name, run) in degree {
-                    let expected = run(&molecule.borrow(py).inner).unwrap();
+                    let expected = run(&molecule.borrow(py).inner.as_ref().unwrap()).unwrap();
                     let actual = molecule.bind(py).call_method0(name)?.extract::<f64>()?;
                     assert_eq!(actual.to_bits(), expected.to_bits());
                 }
                 for (name, run, force_run) in valence {
-                    let expected = run(&molecule.borrow(py).inner);
+                    let expected = run(&molecule.borrow(py).inner.as_ref().unwrap());
                     if prepared {
                         let expected = expected.unwrap();
                         assert_eq!(
@@ -600,7 +600,7 @@ mod tests {
                             expected.to_bits()
                         );
                         for force in [false, true] {
-                            let expected = force_run(&molecule.borrow(py).inner, force).unwrap();
+                            let expected = force_run(&molecule.borrow(py).inner.as_ref().unwrap(), force).unwrap();
                             let keywords = pyo3::types::PyDict::new(py);
                             keywords.set_item("force", force)?;
                             let actual = molecule
@@ -639,7 +639,7 @@ mod tests {
                     ("chi_n_n", ck::Molecule::chi_n_n_with_params),
                 ] {
                     if prepared {
-                        let expected = run(&molecule.borrow(py).inner, 3, false).unwrap();
+                        let expected = run(&molecule.borrow(py).inner.as_ref().unwrap(), 3, false).unwrap();
                         assert_eq!(
                             molecule
                                 .bind(py)
@@ -649,7 +649,7 @@ mod tests {
                             expected.to_bits()
                         );
                         for force in [false, true] {
-                            let expected = run(&molecule.borrow(py).inner, 3, force).unwrap();
+                            let expected = run(&molecule.borrow(py).inner.as_ref().unwrap(), 3, force).unwrap();
                             let keywords = pyo3::types::PyDict::new(py);
                             keywords.set_item("force", force)?;
                             assert_eq!(
@@ -675,7 +675,7 @@ mod tests {
                     }
                 }
                 // Native weight memoization is allowed; authoritative value blocks are not changed.
-                assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
             }
             Ok(())
         })
@@ -741,7 +741,7 @@ mod tests {
                         ));
                         assert!(expected[1..].iter().all(|value| matches!(value, Ok(0))));
                     }
-                    let molecule = Py::new(py, crate::native::Molecule { inner: native })?;
+                    let molecule = Py::new(py, crate::native::Molecule {inner:Some(native)})?;
                     for ((name, _), expected) in queries.iter().zip(expected) {
                         let actual = molecule.bind(py).call_method0(*name);
                         match expected {
@@ -763,7 +763,7 @@ mod tests {
                             }
                         }
                     }
-                    assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                    assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 }
             }
             Ok(())

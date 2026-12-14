@@ -490,7 +490,7 @@ fn hydrogen_entries_bind_value_and_in_place_names_with_parity_support() {
             "Molecule.add_hydrogens_",
             "add_hydrogens_",
             "addHydrogens_",
-            "()",
+            "crate::Molecule",
             StateModel::InPlace,
         ),
         (
@@ -504,7 +504,7 @@ fn hydrogen_entries_bind_value_and_in_place_names_with_parity_support() {
             "Molecule.remove_hydrogens_",
             "remove_hydrogens_",
             "removeHydrogens_",
-            "()",
+            "crate::Molecule",
             StateModel::InPlace,
         ),
     ] {

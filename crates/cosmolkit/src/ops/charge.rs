@@ -14,10 +14,11 @@ impl Molecule {
             .map_err(OperationError::ChargeStandardization)
     }
 
-    /// Reionize in place, retaining the source state reached before a chemistry error.
-    pub fn reionize_(&mut self) -> Result<(), OperationError> {
-        self.reionize_report_()?
-            .map_err(OperationError::ChargeStandardization)
+    /// Reionize in place.
+    pub fn reionize_(self) -> Result<Self, OperationError> {
+        let (molecule, result) = self.reionize_report_()?;
+        result.map_err(OperationError::ChargeStandardization)?;
+        Ok(molecule)
     }
 
     /// Return a copy with eligible charges removed using the default policy.
@@ -37,17 +38,15 @@ impl Molecule {
     }
 
     /// Remove eligible charges in place using the default policy.
-    pub fn uncharge_(&mut self) -> Result<(), OperationError> {
+    pub fn uncharge_(self) -> Result<Self, OperationError> {
         self.uncharge_with_params_(&UnchargerParams::default())
     }
 
-    /// Remove eligible charges in place, retaining the reached source state on error.
-    pub fn uncharge_with_params_(
-        &mut self,
-        params: &UnchargerParams,
-    ) -> Result<(), OperationError> {
-        self.uncharge_report_(params)?
-            .map_err(OperationError::ChargeStandardization)
+    /// Remove eligible charges in place.
+    pub fn uncharge_with_params_(self, params: &UnchargerParams) -> Result<Self, OperationError> {
+        let (molecule, result) = self.uncharge_report_(params)?;
+        result.map_err(OperationError::ChargeStandardization)?;
+        Ok(molecule)
     }
 }
 
@@ -57,25 +56,13 @@ impl Molecule {
 // obtains transaction creation, finish, or abort authority.
 macro_rules! apply_charge_policy {
     ($parts:ident, $policy:path $(, $params:expr)?) => {{
-        let mut topology = $parts.checkout_topology()?;
-        let mut cache = match $parts.checkout_derived_cache() {
-            Ok(cache) => cache,
-            Err(error) => {
-                $parts.install_topology(topology)?;
-                return Err(error);
-            }
-        };
-        let coordinates = match $parts.coordinates() {
-            Ok(coordinates) => coordinates,
-            Err(error) => {
-                $parts.install_topology(topology)?;
-                $parts.install_derived_cache(cache)?;
-                return Err(error);
-            }
-        };
-        let mut valence = cache.take_charge_input_valence();
+        let mut blocks = $parts.blocks()?;
+        let topology = blocks.topology.write();
+        let coordinates = blocks.coordinates;
+        let cache = blocks.derived_cache.write();
+        let mut valence = cache.take_valence_assignment();
         let outcome = $policy(
-            &mut topology,
+            topology,
             coordinates,
             cache.valid_ring_info(),
             &mut valence,
@@ -85,8 +72,7 @@ macro_rules! apply_charge_policy {
         if let Some(rows) = valence {
             cache.install_valence_assignment(rows);
         }
-        $parts.install_topology(topology)?;
-        $parts.install_derived_cache(cache)?;
+
 
         if has_valence {
             $parts.mark_cache_updated(DerivedState::VALENCE)?;

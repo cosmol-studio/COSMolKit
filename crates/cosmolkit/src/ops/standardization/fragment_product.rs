@@ -4,7 +4,6 @@ use cosmolkit_model::{
     AtomId, AtomMapping, BondId, BondMapping, MappingValidationError, TopologyMapping,
 };
 use cosmolkit_standardize::NormalizationFragment;
-use std::borrow::Cow;
 
 use crate::{DerivedState, MoleculeStandardizationError, OperationError};
 
@@ -16,7 +15,7 @@ fn original_to_product_rows<Row: Copy>(
     row_id: fn(usize) -> Row,
 ) -> Result<Vec<Option<Row>>, OperationError> {
     let invalid = |source| OperationError::InvalidTopologyMapping {
-        operation: "with_fragment_normalization_product",
+        operation: "with_functional_groups_normalized_by_fragment",
         source,
     };
     let mut result = vec![None; count];
@@ -45,78 +44,66 @@ fn original_to_product_rows<Row: Copy>(
     Ok(result)
 }
 
-#[mol_op_body(with_fragment_normalization_product, parts)]
+#[mol_op_body(with_functional_groups_normalized_by_fragment, parts)]
 pub(crate) fn normalize_by_fragment_impl() -> Result<(), MoleculeStandardizationError> {
-    // Fragment preparation reads the source ring state before replacing it.
-    let mut cache = parts.checkout_derived_cache()?;
-    let input_rings = cache.take_standardization_rings();
-    parts.install_derived_cache(cache)?;
-    let mut outcome = None;
-    parts.edit_mapped_blocks(
-        |t, c, p| {
-            Ok(cosmolkit_standardize::normalize_by_fragment(
-                t,
-                c,
-                p,
-                input_rings.as_ref(),
-            ))
-        },
-        |t, c, p, result| {
-            let product = match result {
-                Ok(Some(product)) => product,
-                Ok(None) => return Err(OperationError::EmptyFragments),
-                Err(error) => {
-                    outcome = Some(Err(error));
-                    return Ok(TopologyMapping::identity(t.atoms.len(), t.bonds.len()));
-                }
-            };
-            let NormalizationFragment {
-                topology,
-                coordinates,
-                properties,
-                rings,
-                valence,
-                atom_origins,
-                bond_origins,
-            } = product;
-            let atoms = AtomMapping {
-                old_to_new: original_to_product_rows(
-                    "atom",
-                    t.atoms.len(),
-                    &atom_origins,
-                    AtomId::index,
-                    AtomId::new,
-                )?,
-                new_to_old: atom_origins,
-            };
-            let bonds = BondMapping {
-                old_to_new: original_to_product_rows(
-                    "bond",
-                    t.bonds.len(),
-                    &bond_origins,
-                    BondId::index,
-                    BondId::new,
-                )?,
-                new_to_old: bond_origins,
-            };
-            *t = Cow::Owned(topology);
-            *c = Cow::Owned(coordinates);
-            *p = Cow::Owned(properties);
-            outcome = Some(Ok((valence, rings)));
-            Ok(TopologyMapping { atoms, bonds })
-        },
-    )?;
-    let (valence, rings) = outcome
-        .ok_or(OperationError::EmptyFragments)?
-        .map_err(MoleculeStandardizationError::FragmentNormalization)?;
-    let mut cache = parts.checkout_derived_cache()?;
+    let mut blocks = parts.blocks()?;
+    // RDKit✔️✔️:   if (!mol.getNumAtoms()) {
+    // RDKit✔️🔝:     return new ROMol(mol);
+    // RDKit✔️✔️:   }
+    if blocks.topology.read().atoms.is_empty() {
+        parts.record_topology_mapping(TopologyMapping::identity(0, 0))?;
+        return Ok(());
+    }
+    let product = cosmolkit_standardize::normalize_by_fragment(
+        blocks.topology.read(),
+        blocks.coordinates.read(),
+        blocks.properties.read(),
+        blocks.derived_cache.read().valid_ring_info(),
+    )
+    .map_err(MoleculeStandardizationError::FragmentNormalization)?
+    .ok_or(OperationError::EmptyFragments)?;
+    let NormalizationFragment {
+        topology,
+        coordinates,
+        properties,
+        rings,
+        valence,
+        atom_origins,
+        bond_origins,
+    } = product;
+    let atoms = AtomMapping {
+        old_to_new: original_to_product_rows(
+            "atom",
+            blocks.topology.read().atoms.len(),
+            &atom_origins,
+            AtomId::index,
+            AtomId::new,
+        )?,
+        new_to_old: atom_origins,
+    };
+    let bonds = BondMapping {
+        old_to_new: original_to_product_rows(
+            "bond",
+            blocks.topology.read().bonds.len(),
+            &bond_origins,
+            BondId::index,
+            BondId::new,
+        )?,
+        new_to_old: bond_origins,
+    };
+    blocks.topology.replace(topology);
+    blocks.coordinates.replace(coordinates);
+    blocks.properties.replace(properties);
+    parts.record_topology_mapping(TopologyMapping { atoms, bonds })?;
+    let mut blocks = parts.blocks()?;
+    let cache = blocks.derived_cache.write();
     cache.install_valence_assignment(valence);
     let mut populated = DerivedState::VALENCE;
     if let Some(rings) = rings.filter(cosmolkit_core::RingInfo::is_initialized) {
         cache.install_ring_info(rings);
         populated = populated.union(DerivedState::RINGS);
     }
-    parts.install_derived_cache(cache)?;
+
     parts.mark_cache_updated(populated)?;
     parts.clear_cache(
         DerivedState::RINGS

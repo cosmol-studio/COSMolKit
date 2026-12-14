@@ -30,7 +30,11 @@ pub(crate) fn with_atom_pair_atom_code_impl(
     // This additional public-call validation remains and is not cost-equivalent.
     // The owner runs numPi, guarded modern CIP and property conversion in their
     // original order. Scoped COW passes existing cached valence, never derives it.
-    let (code, changed) = parts.stage_topology_properties(|topology, properties, cache| {
+    let mut blocks = parts.blocks()?;
+    let (code, changed) = {
+        let topology = std::borrow::Cow::Borrowed(blocks.topology.read());
+        let properties = std::borrow::Cow::Borrowed(blocks.properties.read());
+        let cache = blocks.derived_cache.read();
         let valence = cache
             .valence_assignment()
             .and_then(|values| values.explicit_valence.get(atom_id.index()))
@@ -48,11 +52,13 @@ pub(crate) fn with_atom_pair_atom_code_impl(
             },
         )
         .map(|assignment| assignment.into_optional_owned_parts())
-        .map_err(OperationError::AtomCode)
-    })?;
+        .map_err(OperationError::AtomCode)?
+    };
     // The declared weak identity discipline requires its trace even on a no-op.
     // Recording it does not detach or replace any shared block.
-    if changed {
+    if let Some((topology, properties)) = changed {
+        blocks.topology.replace(topology);
+        blocks.properties.replace(properties);
         parts.clear_cache(
             DerivedState::STEREO
                 .union(DerivedState::DRAWING)

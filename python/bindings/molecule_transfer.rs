@@ -24,7 +24,9 @@ impl Molecule {
         &self,
         py: Python<'py>,
     ) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
-        self.inner
+        let native_mol = self.native()?;
+
+        native_mol
             .to_transfer_binary()
             .map(|data| pyo3::types::PyBytes::new(py, &data))
             .map_err(MoleculeTransferError::from_rust)
@@ -37,7 +39,7 @@ impl Molecule {
     /// Rejects any different complete CK version before molecular decoding.
     fn from_transfer_binary(data: &[u8]) -> PyResult<Self> {
         ck::Molecule::from_transfer_binary(data)
-            .map(|inner| Self { inner })
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(MoleculeTransferError::from_rust)
     }
 }

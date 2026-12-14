@@ -139,7 +139,7 @@ impl MatchInvocation {
         run: impl FnOnce(&ck::SubstructMatchParams) -> Result<T, E>,
     ) -> PyResult<Result<T, E>> {
         let target = target.try_borrow(py)?;
-        self.with_callback_values(py, &[&target.inner], run)
+        self.with_callback_values(py, &[target.native()?], run)
     }
     pub(crate) fn with_callback_values<T, E>(
         self,
@@ -184,7 +184,7 @@ impl MatchInvocation {
                             Py::new(
                                 py,
                                 Molecule {
-                                    inner: target.clone(),
+                                    inner: Some(target.clone()),
                                 },
                             )?,
                             ck::AtomId::as_indices(indices).to_vec(),
@@ -241,7 +241,7 @@ impl MatchInvocation {
                             Py::new(
                                 py,
                                 Molecule {
-                                    inner: target.clone(),
+                                    inner: Some(target.clone()),
                                 },
                             )?,
                             Py::new(
@@ -445,7 +445,7 @@ mod tests {
             let target = Py::new(
                 py,
                 Molecule {
-                    inner: original.clone(),
+                    inner: Some(original.clone()),
                 },
             )?;
             let copied = target
@@ -454,14 +454,14 @@ mod tests {
                 .extract::<Py<Molecule>>()?;
             assert!(!copied.is(&target));
             let source_blocks = original.to_builder();
-            let copied_blocks = copied.borrow(py).inner.to_builder();
+            let copied_blocks = copied.borrow(py).inner.as_ref().unwrap().to_builder();
             assert!(std::ptr::eq(
                 original.topology(),
-                copied.borrow(py).inner.topology()
+                copied.borrow(py).inner.as_ref().unwrap().topology()
             ));
             assert!(std::ptr::eq(
                 original.properties(),
-                copied.borrow(py).inner.properties()
+                copied.borrow(py).inner.as_ref().unwrap().properties()
             ));
             assert!(std::ptr::eq(
                 source_blocks.coordinates(),
@@ -620,14 +620,14 @@ def fail(target, indices):
 def wrong_type(target, indices):
     return "not a bool"
 "#), c_str!("callback_probe.py"), c_str!("callback_probe"))?;
-            let target = Py::new(py, Molecule { inner: ck::Molecule::from_smiles("CCO").unwrap() })?;
+            let target = Py::new(py, Molecule {inner:Some(ck::Molecule::from_smiles("CCO").unwrap())})?;
             let query = ck::parse_smarts("CO").unwrap();
             callbacks.setattr("target", target.clone_ref(py))?;
             let mut params = SubstructMatchParams::from_native(py, ck::SubstructMatchParams::default())?;
             params.final_match = Some(callbacks.getattr("final_filter")?.extract()?);
             params.atom_match = Some(callbacks.getattr("atom_filter")?.extract()?);
             params.bond_match = Some(callbacks.getattr("bond_filter")?.extract()?);
-            let run = |native: &ck::SubstructMatchParams| target.borrow(py).inner.substruct_matches_with_params(&query, native);
+            let run = |native: &ck::SubstructMatchParams| target.borrow(py).inner.as_ref().unwrap().substruct_matches_with_params(&query, native);
             let matches = params.with_callbacks(py, &target, run)?.unwrap();
             assert_eq!(matches.len(), 1);
             assert_eq!(ck::AtomId::as_indices(&matches[0].atom_mapping), vec![1, 2]);

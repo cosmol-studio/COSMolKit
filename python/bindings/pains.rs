@@ -87,11 +87,13 @@ impl Molecule {
     #[doc = r#"{"role":"overload","target":"Molecule.has_pains"}"#]
     #[pyo3(signature = (params=None))]
     fn _has_pains_params(&self, py: Python<'_>, params: Option<&PainsParams>) -> PyResult<bool> {
+        let native_mol = self.native()?;
+
         let params = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        py.detach(|| self.inner.has_pains_with_params(&params))
+        py.detach(|| native_mol.has_pains_with_params(&params))
             .map(|value| value)
             .map_err(PainsError::from_rust)
     }
@@ -99,10 +101,12 @@ impl Molecule {
     #[doc = r#"{"role":"overload","target":"Molecule.has_pains"}"#]
     #[pyo3(signature = (*, families))]
     fn _has_pains_keywords(&self, py: Python<'_>, families: FamiliesInput) -> PyResult<bool> {
+        let native_mol = self.native()?;
+
         let params = ck::PainsParams {
             families: families.or_default(|| ck::PainsParams::default().families),
         };
-        py.detach(|| self.inner.has_pains_with_params(&params))
+        py.detach(|| native_mol.has_pains_with_params(&params))
             .map(|value| value)
             .map_err(PainsError::from_rust)
     }
@@ -131,11 +135,13 @@ impl Molecule {
         py: Python<'_>,
         params: Option<&PainsParams>,
     ) -> PyResult<Option<PainsMatch>> {
+        let native_mol = self.native()?;
+
         let params = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        py.detach(|| self.inner.first_pains_match_with_params(&params))
+        py.detach(|| native_mol.first_pains_match_with_params(&params))
             .map(|value| value.map(|inner| PainsMatch { inner }))
             .map_err(PainsError::from_rust)
     }
@@ -147,10 +153,12 @@ impl Molecule {
         py: Python<'_>,
         families: FamiliesInput,
     ) -> PyResult<Option<PainsMatch>> {
+        let native_mol = self.native()?;
+
         let params = ck::PainsParams {
             families: families.or_default(|| ck::PainsParams::default().families),
         };
-        py.detach(|| self.inner.first_pains_match_with_params(&params))
+        py.detach(|| native_mol.first_pains_match_with_params(&params))
             .map(|value| value.map(|inner| PainsMatch { inner }))
             .map_err(PainsError::from_rust)
     }
@@ -179,11 +187,13 @@ impl Molecule {
         py: Python<'_>,
         params: Option<&PainsParams>,
     ) -> PyResult<Vec<PainsMatch>> {
+        let native_mol = self.native()?;
+
         let params = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        py.detach(|| self.inner.pains_matches_with_params(&params))
+        py.detach(|| native_mol.pains_matches_with_params(&params))
             .map(|value| {
                 value
                     .into_iter()
@@ -200,10 +210,12 @@ impl Molecule {
         py: Python<'_>,
         families: FamiliesInput,
     ) -> PyResult<Vec<PainsMatch>> {
+        let native_mol = self.native()?;
+
         let params = ck::PainsParams {
             families: families.or_default(|| ck::PainsParams::default().families),
         };
-        py.detach(|| self.inner.pains_matches_with_params(&params))
+        py.detach(|| native_mol.pains_matches_with_params(&params))
             .map(|value| {
                 value
                     .into_iter()

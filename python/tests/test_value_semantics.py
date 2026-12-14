@@ -142,10 +142,10 @@ def test_3d_coordinate_in_place_api_returns_conformer_ids_and_validates_input():
     assert np.allclose(mol.coordinates_3d(), replacement)
 
     with pytest.raises(ValueError, match="ConformerRowCount|row count mismatch"):
-        mol.add_3d_conformer_([[0.0, 0.0, 0.0]])
+        mol.copy().add_3d_conformer_([[0.0, 0.0, 0.0]])
 
     with pytest.raises(cosmolkit.OperationError) as caught:
-        mol.set_3d_coordinates_(replacement, conformer_id=7)
+        mol.copy().set_3d_coordinates_(replacement, conformer_id=7)
     assert caught.value.variant.name == "CoordinateInput"
     assert isinstance(caught.value.__cause__, cosmolkit.CoordinateInputError)
     assert caught.value.__cause__.variant.name == "ConformerNotFound"
@@ -228,6 +228,22 @@ def test_from_smiles_sanitize_flag_and_molecule_sanitize_are_value_style():
     assert [atom.formal_charge for atom in raw.atoms] == [0, 0, 0, 0]
     assert [atom.formal_charge for atom in sanitized.atoms] == [0, 1, -1, 0]
     assert raw is not sanitized
+
+
+def test_failed_native_edit_invalidates_only_the_consumed_wrapper():
+    mol = cosmolkit.Molecule.from_smiles("CCO")
+    peer = mol.copy()
+    read = mol.to_smiles
+    with pytest.raises(TypeError):
+        mol.remove_atom_(1.5)
+    assert mol.num_atoms == 3
+    with pytest.raises(cosmolkit.OperationError):
+        mol.remove_atom_(8)
+    with pytest.raises(ReferenceError):
+        read()
+    with pytest.raises(ReferenceError):
+        peer.insert_molecule_(mol)
+    assert peer.num_atoms == 3
 
 
 def test_in_place_molecule_methods_mutate_receiver_and_return_none():

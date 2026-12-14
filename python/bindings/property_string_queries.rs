@@ -46,7 +46,7 @@ fn native_property_strings_preserve_all_kinds_absence_bytes_and_source() {
         let native =
             ck::Molecule::from_parts(topology, Default::default(), Default::default()).unwrap();
         let before = native.to_binary().unwrap();
-        let molecule = Py::new(py, Molecule { inner: native })?;
+        let molecule = Py::new(py, Molecule {inner:Some(native)})?;
         for method in ["bond_property_string"] {
             for (key, value) in &values {
                 let expected = ck::property_value_to_text(value).unwrap();
@@ -125,7 +125,7 @@ fn native_property_strings_preserve_all_kinds_absence_bytes_and_source() {
                 .call_method1("atom_property_string", (usize::MAX, "string"))
                 .is_err()
         );
-        assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+        assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
         Ok(())
     })
     .unwrap();

@@ -86,8 +86,8 @@ fn canonical_public_signatures_and_defaults_compile() {
     let _: fn(&Molecule) -> Result<Molecule, OperationError> = Molecule::with_assigned_aromaticity;
     let _: for<'a, 'b> fn(&'a Molecule, &'b AromaticityParams) -> Result<Molecule, OperationError> =
         Molecule::with_assigned_aromaticity_with_params;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> = Molecule::assign_aromaticity_;
-    let _: for<'a, 'b> fn(&'a mut Molecule, &'b AromaticityParams) -> Result<(), OperationError> =
+    let _: fn(Molecule) -> Result<Molecule, OperationError> = Molecule::assign_aromaticity_;
+    let _: for<'a, 'b> fn(Molecule, &'b AromaticityParams) -> Result<Molecule, OperationError> =
         Molecule::assign_aromaticity_with_params_;
     assert_eq!(
         AromaticityParams::default(),
@@ -265,10 +265,10 @@ fn explicit_model_and_both_inplace_forms_match_value_semantics() {
     assert_eq!(simple, default_output);
 
     let mut short = source.clone();
-    short.assign_aromaticity_().unwrap();
+    short = short.assign_aromaticity_().unwrap();
     assert_eq!(short, default_output);
     let mut explicit = source.clone();
-    explicit
+    explicit = explicit
         .assign_aromaticity_with_params_(&simple_params)
         .unwrap();
     assert_eq!(explicit, simple);
@@ -295,14 +295,17 @@ fn custom_model_failure_is_structured_and_atomic_for_value_and_inplace() {
     assert!(value_error.source().is_some());
     assert_eq!(source, snapshot);
 
-    let mut target = source.clone();
-    let observer = target.clone();
-    let inplace_error = target.assign_aromaticity_with_params_(&params).unwrap_err();
+    let target = source.clone();
+
+    let inplace_error = target
+        .clone()
+        .assign_aromaticity_with_params_(&params)
+        .unwrap_err();
     assert_eq!(inplace_error, value_error);
     assert_eq!(target, source);
-    assert!(std::ptr::eq(target.topology(), observer.topology()));
-    coordinate_views::assert_shared_coordinates(&target, &observer);
-    assert!(std::ptr::eq(target.properties(), observer.properties()));
+    assert!(std::ptr::eq(target.topology(), source.topology()));
+    coordinate_views::assert_shared_coordinates(&target, &source);
+    assert!(std::ptr::eq(target.properties(), source.properties()));
     assert_eq!(
         target.property("_CIPComputed"),
         Some(&cosmolkit::PropertyValue::from("true"))

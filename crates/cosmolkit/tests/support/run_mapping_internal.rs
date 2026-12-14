@@ -500,10 +500,12 @@ fn malformed_mapping_is_rejected_before_commit() {
         all_write(),
     );
     let mut parts = OpParts::<MappingAccess>::new(&source, compact).unwrap();
-    let _ = parts.checkout_topology_runtime().unwrap();
+    let _ = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
     parts
-        .install_topology_runtime(topology(&[Element::O, Element::C]))
-        .unwrap();
+        .blocks_runtime()
+        .unwrap()
+        .topology
+        .replace(topology(&[Element::O, Element::C]));
     parts
         .record_topology_mapping_runtime(mapping(
             vec![None, None, None],

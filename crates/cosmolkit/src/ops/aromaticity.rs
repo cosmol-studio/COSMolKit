@@ -7,10 +7,11 @@ use crate::{AromaticityParams, DerivedState, PreservationProof};
 
 #[mol_op_body(with_assigned_aromaticity, parts)]
 pub(crate) fn assign_aromaticity_impl(params: &AromaticityParams) -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
+    let mut blocks = parts.blocks()?;
+    let topology = blocks.topology.read();
     // Inspect the write-owned derived-cache working value for the source
     // ring guard below.
-    let mut cache = parts.checkout_derived_cache()?;
+    let cache = blocks.derived_cache.read();
     // Complete pinned source: Aromaticity.cpp setAromaticity ring guard.
     // RDKit✔️✔️:   VECT_INT_VECT srings;
     // RDKit✔️✔️:   if (mol.getRingInfo()->isInitialized()) {
@@ -28,38 +29,25 @@ pub(crate) fn assign_aromaticity_impl(params: &AromaticityParams) -> Result<(), 
     let rings = match cache.valid_ring_info() {
         Some(existing) => existing,
         None => {
-            let rings = match cosmolkit_core::symmetrized_sssr(
-                &topology,
+            let rings = cosmolkit_core::symmetrized_sssr(
+                topology,
                 &cosmolkit_core::RingSearchParams::default(),
-            ) {
-                Ok(rings) => rings,
-                Err(error) => {
-                    parts.install_topology(topology)?;
-                    parts.install_derived_cache(cache)?;
-                    return Err(OperationError::Rings(error));
-                }
-            };
+            )
+            .map_err(OperationError::Rings)?;
             #[cfg(test)]
             crate::ops::cow_tests::ring_aromaticity_probe::record_acquisition();
             acquired.insert(rings)
         }
     };
-    let assignment = match cosmolkit_core::assign_aromaticity(&topology, rings, params) {
-        Ok(assignment) => assignment,
-        Err(error) => {
-            parts.install_topology(topology)?;
-            parts.install_derived_cache(cache)?;
-            return Err(OperationError::Aromaticity(error));
-        }
-    };
+    let assignment = cosmolkit_core::assign_aromaticity(topology, rings, params)
+        .map_err(OperationError::Aromaticity)?;
 
     #[cfg(feature = "op-contracts")]
     {
         if assignment.topology.atoms.len() != topology.atoms.len() {
             let actual = assignment.topology.atoms.len();
             let expected = topology.atoms.len();
-            parts.install_topology(topology)?;
-            parts.install_derived_cache(cache)?;
+
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "with_assigned_aromaticity",
                 field: "atom",
@@ -70,8 +58,7 @@ pub(crate) fn assign_aromaticity_impl(params: &AromaticityParams) -> Result<(), 
         if assignment.topology.bonds.len() != topology.bonds.len() {
             let actual = assignment.topology.bonds.len();
             let expected = topology.bonds.len();
-            parts.install_topology(topology)?;
-            parts.install_derived_cache(cache)?;
+
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "with_assigned_aromaticity",
                 field: "bond",
@@ -80,8 +67,6 @@ pub(crate) fn assign_aromaticity_impl(params: &AromaticityParams) -> Result<(), 
             });
         }
         if assignment.topology.adjacency != topology.adjacency {
-            parts.install_topology(topology)?;
-            parts.install_derived_cache(cache)?;
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "with_assigned_aromaticity",
                 field: "adjacency",
@@ -90,13 +75,13 @@ pub(crate) fn assign_aromaticity_impl(params: &AromaticityParams) -> Result<(), 
             });
         }
     }
-    parts.install_topology(assignment.topology)?;
+    blocks.topology.replace(assignment.topology);
     // Borrowed rows stay exactly as supplied (validity explicitly
     // reaffirmed); acquired rows are MOVED into the cache and marked valid.
     if let Some(rings) = acquired {
-        cache.install_ring_info(rings);
+        blocks.derived_cache.write().install_ring_info(rings);
     }
-    parts.install_derived_cache(cache)?;
+
     parts.mark_cache_updated(DerivedState::RINGS)?;
     parts.clear_cache(
         DerivedState::VALENCE
@@ -182,7 +167,7 @@ mod ring_live_tests {
                         crate::ops::cow_tests::ring_aromaticity_probe::acquisitions();
                     let output = if in_place {
                         let mut target = source.clone();
-                        target
+                        target = target
                             .assign_aromaticity_with_params_(&Default::default())
                             .unwrap();
                         target

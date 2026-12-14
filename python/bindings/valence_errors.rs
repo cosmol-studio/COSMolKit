@@ -100,7 +100,7 @@ mod tests {
             let expected_calculated = *calculated;
             let expected_atom = atom.index();
             assert!(native.source().is_none());
-            let molecule = Py::new(py, Molecule { inner: invalid })?;
+            let molecule = Py::new(py, Molecule {inner:Some(invalid)})?;
             let error = molecule.bind(py).call_method0("atom_metadata").unwrap_err();
             assert!(error.is_instance(py, <ValenceError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any()));
             assert_eq!(error.value(py).str()?.to_str()?, display);
@@ -138,7 +138,7 @@ mod tests {
             );
             let native = ck::Molecule::from_smiles("CCO").unwrap();
             let expected = native.atom_metadata(true).unwrap();
-            let projected = Py::new(py, Molecule { inner: native })?;
+            let projected = Py::new(py, Molecule {inner:Some(native)})?;
             let actual = projected.bind(py).call_method0("atom_metadata")?;
             for (index, row) in expected.iter().enumerate() {
                 let item = actual.get_item(index)?;

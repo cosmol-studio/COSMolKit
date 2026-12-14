@@ -5,10 +5,11 @@ use cosmolkit_macros::mol_op_body;
 
 #[mol_op_body(murcko_scaffold, parts)]
 pub(crate) fn murcko_scaffold_impl() -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
-    let coordinates = parts.checkout_coordinates()?;
-    let properties = parts.checkout_properties()?;
-    let mut cache = parts.checkout_derived_cache()?;
+    let mut blocks = parts.blocks()?;
+    let topology = std::mem::take(blocks.topology.write());
+    let coordinates = std::mem::take(blocks.coordinates.write());
+    let properties = std::mem::take(blocks.properties.write());
+    let cache = blocks.derived_cache.write();
     let result = cosmolkit_core::murcko_scaffold(
         topology,
         coordinates,
@@ -21,11 +22,16 @@ pub(crate) fn murcko_scaffold_impl() -> Result<(), OperationError> {
     if let Some(rings) = result.rings {
         cache.install_ring_info(rings);
     }
-    parts.install_derived_cache(cache)?;
+
     parts.mark_cache_updated(DerivedState::VALENCE.union(DerivedState::RINGS))?;
-    parts.install_topology(result.topology)?;
-    parts.install_coordinates(result.coordinates)?;
-    parts.install_properties(result.properties)?;
+    parts.blocks()?.topology.replace(result.topology);
+    parts.blocks()?.coordinates.replace(result.coordinates);
+    parts
+        .blocks()?
+        .coordinates
+        .write()
+        .complete_coordinate_dimension();
+    parts.blocks()?.properties.replace(result.properties);
     parts.record_topology_mapping(result.mapping)?;
 
     parts.clear_cache(
@@ -41,10 +47,11 @@ pub(crate) fn murcko_scaffold_impl() -> Result<(), OperationError> {
 
 #[mol_op_body(net_scaffold, parts)]
 pub(crate) fn net_scaffold_impl() -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
-    let coordinates = parts.checkout_coordinates()?;
-    let properties = parts.checkout_properties()?;
-    let mut cache = parts.checkout_derived_cache()?;
+    let mut blocks = parts.blocks()?;
+    let topology = std::mem::take(blocks.topology.write());
+    let coordinates = std::mem::take(blocks.coordinates.write());
+    let properties = std::mem::take(blocks.properties.write());
+    let cache = blocks.derived_cache.write();
     let result = cosmolkit_core::net_scaffold(
         topology,
         coordinates,
@@ -57,11 +64,16 @@ pub(crate) fn net_scaffold_impl() -> Result<(), OperationError> {
     if let Some(rings) = result.rings {
         cache.install_ring_info(rings);
     }
-    parts.install_derived_cache(cache)?;
+
     parts.mark_cache_updated(DerivedState::VALENCE.union(DerivedState::RINGS))?;
-    parts.install_topology(result.topology)?;
-    parts.install_coordinates(result.coordinates)?;
-    parts.install_properties(result.properties)?;
+    parts.blocks()?.topology.replace(result.topology);
+    parts.blocks()?.coordinates.replace(result.coordinates);
+    parts
+        .blocks()?
+        .coordinates
+        .write()
+        .complete_coordinate_dimension();
+    parts.blocks()?.properties.replace(result.properties);
     parts.record_topology_mapping(result.mapping)?;
 
     parts.clear_cache(
@@ -77,10 +89,11 @@ pub(crate) fn net_scaffold_impl() -> Result<(), OperationError> {
 
 #[mol_op_body(murcko_decompose, parts)]
 pub(crate) fn murcko_decompose_impl() -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
-    let coordinates = parts.checkout_coordinates()?;
-    let properties = parts.checkout_properties()?;
-    let cache = parts.checkout_derived_cache()?;
+    let mut blocks = parts.blocks()?;
+    let topology = std::mem::take(blocks.topology.write());
+    let coordinates = std::mem::take(blocks.coordinates.write());
+    let properties = std::mem::take(blocks.properties.write());
+    let cache = blocks.derived_cache.read();
     let result = cosmolkit_core::murcko_decompose(
         topology,
         coordinates,
@@ -89,11 +102,14 @@ pub(crate) fn murcko_decompose_impl() -> Result<(), OperationError> {
     )
     .map_err(OperationError::Scaffold)?;
 
-    parts.install_derived_cache(cache)?;
-
-    parts.install_topology(result.topology)?;
-    parts.install_coordinates(result.coordinates)?;
-    parts.install_properties(result.properties)?;
+    parts.blocks()?.topology.replace(result.topology);
+    parts.blocks()?.coordinates.replace(result.coordinates);
+    parts
+        .blocks()?
+        .coordinates
+        .write()
+        .complete_coordinate_dimension();
+    parts.blocks()?.properties.replace(result.properties);
     parts.record_topology_mapping(result.mapping)?;
 
     parts.clear_cache(

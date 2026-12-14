@@ -108,7 +108,7 @@ pub fn main() -> Result<()> {
                 | "fragment_parent"
                 | "charge_parent"
         ) {
-            Some("standardization-pair-indexed-errors-v1".into())
+            Some("standardization-pair-owned-errors-v2".into())
         } else {
             crate::inchi::TASKS
                 .iter()

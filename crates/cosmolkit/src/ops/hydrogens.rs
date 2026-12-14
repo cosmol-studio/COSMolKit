@@ -7,11 +7,12 @@ use crate::{AddHsParams, DerivedState, PreservationProof};
 
 #[mol_op_body(with_hydrogens, parts)]
 pub(crate) fn add_hydrogens_impl(params: &AddHsParams) -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
-    let coordinates = parts.checkout_coordinates()?;
-    let properties = parts.checkout_properties()?;
-    let mut cache = parts.checkout_derived_cache()?;
-    let source_valence = cache.valence_assignment().cloned();
+    let mut blocks = parts.blocks()?;
+    let topology = std::mem::take(blocks.topology.write());
+    let coordinates = std::mem::take(blocks.coordinates.write());
+    let properties = std::mem::take(blocks.properties.write());
+    let cache = blocks.derived_cache.write();
+    let source_valence = cache.take_valence_assignment();
     let result = cosmolkit_core::add_hydrogens_with_source_valence(
         topology,
         coordinates,
@@ -24,11 +25,16 @@ pub(crate) fn add_hydrogens_impl(params: &AddHsParams) -> Result<(), OperationEr
     // ROOT CK-474bdce: publish actual selected-parent/new-H source scalars,
     // retaining untouched rows through the canonical validated cache path.
     cache.install_valence_assignment(result.final_valence);
-    parts.install_derived_cache(cache)?;
+
     parts.mark_cache_updated(DerivedState::VALENCE)?;
-    parts.install_topology(result.topology)?;
-    parts.install_coordinates(result.coordinates)?;
-    parts.install_properties(result.properties)?;
+    parts.blocks()?.topology.replace(result.topology);
+    parts.blocks()?.coordinates.replace(result.coordinates);
+    parts
+        .blocks()?
+        .coordinates
+        .write()
+        .complete_coordinate_dimension();
+    parts.blocks()?.properties.replace(result.properties);
     parts.record_topology_mapping(result.mapping)?;
 
     parts.clear_cache(
@@ -94,7 +100,7 @@ mod ring_live_tests {
                         let options = params(remove_nonimplicit, sanitize);
                         let output = if in_place {
                             let mut target = source.clone();
-                            target.remove_hydrogens_with_params_(&options).unwrap();
+                            target = target.remove_hydrogens_with_params_(&options).unwrap();
                             target
                         } else {
                             source.without_hydrogens_with_params(&options).unwrap()
@@ -203,10 +209,8 @@ mod ring_live_tests {
                             &original_cache
                         ));
                         let value_output = source.without_hydrogens_with_params(&options);
-                        let mut in_place_target = source.clone();
-                        let in_place_result = in_place_target
-                            .remove_hydrogens_with_params_(&options)
-                            .map(|()| in_place_target);
+                        let in_place_result =
+                            source.clone().remove_hydrogens_with_params_(&options);
                         match (&value_output, &in_place_result) {
                             (Ok(value), Ok(place)) => {
                                 assert_eq!(value, place, "{label}: value == in-place");
@@ -236,7 +240,7 @@ mod ring_live_tests {
             let options = params(true, true);
             let output = if in_place {
                 let mut target = source.clone();
-                target.remove_hydrogens_with_params_(&options).unwrap();
+                target = target.remove_hydrogens_with_params_(&options).unwrap();
                 target
             } else {
                 source.without_hydrogens_with_params(&options).unwrap()
@@ -279,29 +283,25 @@ mod ring_live_tests {
 pub(crate) fn remove_hydrogens_impl(
     params: &cosmolkit_core::RemoveHsParams,
 ) -> Result<(), OperationError> {
-    let (edit, _) = parts.stage_topology_properties(|mut topology, properties, cache| {
-        cache.materialize_atom_valence(&mut topology);
-        let (topology, properties, edit) = cosmolkit_core::remove_hydrogens_graph(
-            topology.into_owned(),
-            properties.into_owned(),
-            params,
-            None,
-            None,
-        )
-        .map_err(OperationError::Hydrogen)?;
-        if let Some((error, _)) = edit.failure {
-            return Err(OperationError::Hydrogen(error));
-        }
-        Ok((edit, Some((topology, properties))))
-    })?;
-    parts.edit_mapped_blocks(
-        |_, _, _| Ok(edit.mapping),
-        |_, coordinates, _, mapping| {
-            cosmolkit_model::CoordinateBlock::remap_retained_rows(coordinates, &mapping);
-            Ok(mapping)
-        },
-    )?;
-
+    let mut blocks = parts.blocks()?;
+    let topology = std::mem::take(blocks.topology.write());
+    let properties = std::mem::take(blocks.properties.write());
+    let (topology, properties, edit) =
+        cosmolkit_core::remove_hydrogens_graph(topology, properties, params, None, None)
+            .map_err(OperationError::Hydrogen)?;
+    blocks.topology.replace(topology);
+    blocks.properties.replace(properties);
+    if let Some((error, _)) = edit.failure {
+        return Err(OperationError::Hydrogen(error));
+    }
+    if let Some(projected) = blocks
+        .coordinates
+        .read()
+        .project_retained_rows(&edit.mapping)
+    {
+        blocks.coordinates.replace(projected);
+    }
+    parts.record_topology_mapping(edit.mapping)?;
     // BEGIN RDKIT CPP FUNCTION MolOps::removeHs source scalar publication
     // RDKit✔️✔️:   for (auto atom : mol.atoms()) {
     // RDKit✔️✔️:     atom->updatePropertyCache(false);
@@ -313,9 +313,10 @@ pub(crate) fn remove_hydrogens_impl(
     // state even when they differ from a fresh topology calculation. Install
     // them through the existing operation_defined effect and ordinary runtime
     // coherence checks. This moves the carrier; no extra chemistry or clone.
-    let mut cache = parts.checkout_derived_cache()?;
+    let mut blocks = parts.blocks()?;
+    let cache = blocks.derived_cache.write();
     cache.install_valence_assignment(edit.valence);
-    parts.install_derived_cache(cache)?;
+
     parts.mark_cache_updated(DerivedState::VALENCE)?;
     // Moved final ring state from the FINAL pass only — never a preliminary
     // isotope-pass value and never preserved old rows. The owner's source
@@ -324,9 +325,10 @@ pub(crate) fn remove_hydrogens_impl(
     // stored and marked valid, None is an explicit clear. No local finder.
     match edit.rings {
         Some(rings) => {
-            let mut cache = parts.checkout_derived_cache()?;
+            let mut blocks = parts.blocks()?;
+            let cache = blocks.derived_cache.write();
             cache.install_ring_info(rings);
-            parts.install_derived_cache(cache)?;
+
             parts.mark_cache_updated(DerivedState::RINGS)?;
         }
         None => parts.clear_cache(DerivedState::RINGS)?,
@@ -363,7 +365,7 @@ mod add_source_scalar_live_tests {
             let old_assignment = old_cache.valence_assignment().unwrap().clone();
             let out = if in_place {
                 let mut out = source.clone();
-                out.add_hydrogens_().unwrap();
+                out = out.add_hydrogens_().unwrap();
                 out
             } else {
                 source.with_hydrogens().unwrap()
@@ -421,7 +423,7 @@ mod add_source_scalar_live_tests {
             // A fresh-topology preparation would incorrectly append six Hs here.
             let first = if in_place {
                 let mut out = source.clone();
-                out.add_hydrogens_().unwrap();
+                out = out.add_hydrogens_().unwrap();
                 out
             } else {
                 source.with_hydrogens().unwrap()

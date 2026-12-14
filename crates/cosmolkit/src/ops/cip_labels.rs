@@ -7,14 +7,27 @@ use crate::{CipLabelOptions, DerivedState, PreservationProof};
 
 #[mol_op_body(with_cip_labels, parts)]
 pub(crate) fn assign_cip_labels_impl(options: &CipLabelOptions) -> Result<(), OperationError> {
-    let (_completion, _staged) =
-        parts.stage_topology_properties_cow(|topology, properties, _cache| {
-            cosmolkit_stereo::assign_cip_labels_cow(topology, properties, options)
-                .map(|(topology, properties, completion)| {
-                    (completion, Some((topology, properties)))
-                })
-                .map_err(OperationError::CipLabeler)
-        })?;
+    let mut blocks = parts.blocks()?;
+    let (topology, properties, _completion) = cosmolkit_stereo::assign_cip_labels_cow(
+        std::borrow::Cow::Borrowed(blocks.topology.read()),
+        std::borrow::Cow::Borrowed(blocks.properties.read()),
+        options,
+    )
+    .map_err(OperationError::CipLabeler)?;
+    let topology = match topology {
+        std::borrow::Cow::Owned(v) => Some(v),
+        _ => None,
+    };
+    let properties = match properties {
+        std::borrow::Cow::Owned(v) => Some(v),
+        _ => None,
+    };
+    if let Some(value) = topology {
+        blocks.topology.replace(value);
+    }
+    if let Some(value) = properties {
+        blocks.properties.replace(value);
+    }
     parts.clear_cache(
         DerivedState::STEREO
             .union(DerivedState::DRAWING)

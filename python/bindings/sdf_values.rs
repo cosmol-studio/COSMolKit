@@ -21,19 +21,19 @@ pub enum SdfGraph {
 
 #[pymethods]
 impl SdfGraph {
-    fn __repr__(&self) -> String {
-        match self {
+    fn __repr__(&self) -> PyResult<String> {
+        Ok(match self {
             Self::Molecule { value } => format!(
                 "SdfGraph.Molecule(num_atoms={}, num_bonds={})",
-                value.inner.num_atoms(),
-                value.inner.num_bonds()
+                value.native()?.num_atoms(),
+                value.native()?.num_bonds()
             ),
             Self::Query { value } => format!(
                 "SdfGraph.Query(num_atoms={}, num_bonds={})",
                 value.inner().num_atoms(),
                 value.inner().num_bonds()
             ),
-        }
+        })
     }
 }
 
@@ -41,7 +41,7 @@ impl SdfGraph {
     pub(crate) fn from_rust(inner: ck::SdfGraph) -> Self {
         match inner {
             ck::SdfGraph::Molecule(inner) => Self::Molecule {
-                value: Molecule { inner },
+                value: Molecule { inner: Some(inner) },
             },
             ck::SdfGraph::Query(inner) => Self::Query {
                 value: QueryGraph::from_rust(inner),
@@ -60,24 +60,34 @@ mod tests {
         Python::attach(|py| -> PyResult<()> {
             let native = ck::Molecule::from_smiles("CCO").unwrap();
             let expected = native.clone();
-            let original = Py::new(py, Molecule { inner: native })?;
+            let original = Py::new(
+                py,
+                Molecule {
+                    inner: Some(native),
+                },
+            )?;
             let class = py.get_type::<SdfGraph>();
             let graph = class.getattr("Molecule")?.call1((&original,))?;
             assert!(graph.is_instance(&class.getattr("Molecule")?)?);
             let value = graph.getattr("value")?.extract::<Py<Molecule>>()?;
-            assert_eq!(value.borrow(py).inner, expected);
+            assert_eq!(value.borrow(py).inner.as_ref().unwrap(), &expected);
             assert!(std::ptr::eq(
-                value.borrow(py).inner.topology(),
+                value.borrow(py).inner.as_ref().unwrap().topology(),
                 expected.topology()
             ));
-            original.borrow_mut(py).inner.add_hydrogens_().unwrap();
-            assert_eq!(original.borrow(py).inner.num_atoms(), 9);
-            assert_eq!(value.borrow(py).inner.num_atoms(), 3);
+            original
+                .borrow_mut(py)
+                .edit()
+                .unwrap()
+                .run(|m| m.add_hydrogens_().map(|m| (m, ())))
+                .unwrap();
+            assert_eq!(original.borrow(py).inner.as_ref().unwrap().num_atoms(), 9);
+            assert_eq!(value.borrow(py).inner.as_ref().unwrap().num_atoms(), 3);
             let value_again = graph.getattr("value")?.extract::<Py<Molecule>>()?;
-            assert_eq!(value_again.borrow(py).inner, expected);
+            assert_eq!(value_again.borrow(py).inner.as_ref().unwrap(), &expected);
             drop(original);
             drop(graph);
-            assert_eq!(value.borrow(py).inner.num_atoms(), 3);
+            assert_eq!(value.borrow(py).inner.as_ref().unwrap().num_atoms(), 3);
 
             let query = QueryGraph::from_rust(ck::parse_smarts("C=O").unwrap());
             let query = Py::new(py, query)?;

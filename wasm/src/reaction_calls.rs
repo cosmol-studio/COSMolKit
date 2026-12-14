@@ -21,7 +21,7 @@ fn sets(values: Vec<Vec<ck::Molecule>>) -> ProductSets {
     for value in values {
         let row = value
             .into_iter()
-            .map(|m| JsValue::from(Molecule(m)))
+            .map(|m| JsValue::from(Molecule::from(m)))
             .collect::<js_sys::Array>();
         js_sys::Object::freeze(&row);
         result.push(&row);
@@ -47,7 +47,7 @@ impl ReactionApplyResult {
     }
     #[wasm_bindgen(getter)]
     pub fn molecule(&self) -> Molecule {
-        Molecule(self.0.molecule().clone())
+        Molecule::from(self.0.molecule().clone())
     }
     #[wasm_bindgen(getter)]
     pub fn changed(&self) -> bool {
@@ -84,13 +84,15 @@ impl Molecule {
         reactant_template: Ts<input::IndexInput>,
         params: Option<ReactionSingleRunParamsInput>,
     ) -> Result<ProductSets, JsValue> {
+        let native_mol = self.native()?;
+
         let index = input::read::<usize>(reactant_template)?;
         Reaction::with_mut(&reaction, |r| {
             ReactionSingleRunParams::with_input(params.as_ref(), |p| {
                 let targets = crate::search_callbacks::needs_target(r.match_params())
-                    .then(|| vec![self.0.clone()]);
+                    .then(|| vec![native_mol.clone()]);
                 crate::callback::run_with_targets(targets, || {
-                    self.0
+                    native_mol
                         .reaction_products_with_params(r, index, p)
                         .map(sets)
                         .map_err(OperationError::from_rust)
@@ -105,6 +107,8 @@ impl Molecule {
         reactants: Molecules,
         params: Option<ReactionRunParamsInput>,
     ) -> Result<ProductSets, JsValue> {
+        let native_mol = self.native()?;
+
         let reactants = Vec::<ck::Molecule>::input(reactants)?;
         let refs = reactants.iter().collect::<Vec<_>>();
         Reaction::with_mut(&reaction, |r| {
@@ -112,7 +116,7 @@ impl Molecule {
                 let targets = crate::search_callbacks::needs_target(r.match_params())
                     .then(|| reactants.clone());
                 crate::callback::run_with_targets(targets, || {
-                    self.0
+                    native_mol
                         .reaction_products_from_inputs(r, &refs, p)
                         .map(sets)
                         .map_err(OperationError::from_rust)
@@ -126,12 +130,14 @@ impl Molecule {
         reaction: ReactionInput,
         params: Option<ReactionApplyParamsInput>,
     ) -> Result<ReactionApplyResult, JsValue> {
+        let native_mol = self.native()?;
+
         Reaction::with_mut(&reaction, |r| {
             ReactionApplyParams::with_input(params.as_ref(), |p| {
                 let targets = crate::search_callbacks::needs_target(r.match_params())
-                    .then(|| vec![self.0.clone()]);
+                    .then(|| vec![native_mol.clone()]);
                 crate::callback::run_with_targets(targets, || {
-                    self.0
+                    native_mol
                         .apply_reaction_with_params(r, p)
                         .map(ReactionApplyResult)
                         .map_err(OperationError::from_rust)
@@ -148,10 +154,11 @@ impl Molecule {
         Reaction::with_mut(&reaction, |r| {
             ReactionApplyParams::with_input(params.as_ref(), |p| {
                 let targets = crate::search_callbacks::needs_target(r.match_params())
-                    .then(|| vec![self.0.clone()]);
+                    .then(|| self.native().map(|m| vec![m.clone()]))
+                    .transpose()?;
                 crate::callback::run_with_targets(targets, || {
-                    self.0
-                        .apply_reaction_with_params_(r, p)
+                    self.edit()?
+                        .run(|m| m.apply_reaction_with_params_(r, p))
                         .map_err(OperationError::from_rust)
                 })
             })

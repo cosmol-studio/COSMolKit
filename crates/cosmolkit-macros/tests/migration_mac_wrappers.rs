@@ -171,7 +171,7 @@ fn single_typed_result_rejects_an_in_place_wrapper() {
 }
 
 #[test]
-fn untyped_in_place_and_default_aliases_preserve_abort_finish_and_arguments() {
+fn consuming_and_default_aliases_propagate_errors_and_finish_once() {
     let output = molecule(&molecule_operation(
         "normalize",
         "mode: usize, enabled: bool",
@@ -184,14 +184,11 @@ fn untyped_in_place_and_default_aliases_preserve_abort_finish_and_arguments() {
         "#,
     ));
 
-    assert!(output.contains(
-        "ifletErr(error)=crate::operations::normalize_impl(&mutparts,mode,enabled){parts.abort_in_place();returnErr(<crate::ops::OperationErroras::core::convert::From<crate::ops::OperationError>>::from(error));}parts.finish_in_place().map_err(<crate::ops::OperationErroras::core::convert::From<crate::ops::OperationError>>::from)"
-    ));
+    assert!(output.contains("crate::operations::normalize_impl(&mutparts,mode,enabled)?;"));
     assert!(output.contains("self.normalize(3,true)"));
     assert!(output.contains("self.normalize_with_params_(3,true)"));
-    assert_eq!(output.matches("OpParts::new_in_place").count(), 1);
-    assert_eq!(output.matches("abort_in_place").count(), 1);
-    assert_eq!(output.matches("finish_in_place").count(), 1);
+    assert_eq!(output.matches("OpParts::from_owned").count(), 1);
+    assert_eq!(output.matches("parts.finish()").count(), 2);
 }
 
 #[test]
@@ -213,7 +210,7 @@ fn trailing_defaults_keep_leading_operation_parameters_on_both_short_methods() {
     ));
     assert!(output.contains("self.position_with_params(atom,point,&crate::Params::default())"));
     assert!(output.contains(
-        "pubfnset_position_(&mutself,atom:usize,point:[f64;3])->Result<(),crate::ops::OperationError>"
+        "pubfnset_position_(self,atom:usize,point:[f64;3])->Result<Self,crate::ops::OperationError>"
     ));
     assert!(
         output.contains("self.set_position_with_params_(atom,point,&crate::Params::default())")

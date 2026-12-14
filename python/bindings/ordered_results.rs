@@ -16,7 +16,12 @@ mod tests {
                 let expected_stereo = native.tetrahedral_stereo(true).unwrap();
                 let expected_assigned = native.find_chiral_centers(false).unwrap();
                 let expected_all = native.find_chiral_centers(true).unwrap();
-                let molecule = Py::new(py, Molecule { inner: native })?;
+                let molecule = Py::new(
+                    py,
+                    Molecule {
+                        inner: Some(native),
+                    },
+                )?;
                 let rows = molecule
                     .bind(py)
                     .call_method0("tetrahedral_stereo")?
@@ -58,7 +63,7 @@ mod tests {
                         .extract::<Vec<(usize, String)>>()?,
                     expected_all
                 );
-                assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                assert_eq!(molecule.borrow(py).native()?.to_binary().unwrap(), before);
             }
             Ok(())
         })
@@ -231,13 +236,14 @@ pub struct AtomPairAtomCodeResult {
 #[pymethods]
 impl AtomPairAtomCodeResult {
     #[new]
-    fn new(code: u32, molecule: &Molecule) -> Self {
-        Self {
+    fn new(code: u32, molecule: &Molecule) -> PyResult<Self> {
+        let molecule = molecule.native()?;
+        Ok(Self {
             inner: ck::AtomPairAtomCodeResult {
                 code,
-                molecule: molecule.inner.clone(),
+                molecule: molecule.clone(),
             },
-        }
+        })
     }
     #[getter]
     /// Encoded atom-pair atom invariant.
@@ -248,7 +254,7 @@ impl AtomPairAtomCodeResult {
     /// Prepared molecule associated with this code; returned with copy-on-write value semantics.
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule.clone(),
+            inner: Some(self.inner.molecule.clone()),
         }
     }
 }

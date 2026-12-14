@@ -514,8 +514,7 @@ pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
                 })
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             let value = state(&m.with_bonds_cut(&cuts)?);
-            let mut target = m.copy();
-            target.cut_bonds_(&cuts)?;
+            let target = m.copy().cut_bonds_(&cuts)?;
             if state(&target) != value {
                 return Err(
                     "in-place and value-returning cuts produced different atom/bond rows".into(),
@@ -625,18 +624,28 @@ fn standardization_failure_state(molecule: &Molecule) -> Result<Value> {
 fn paired_standardization(
     source: &Molecule,
     value_call: impl FnOnce(&Molecule) -> std::result::Result<Molecule, MoleculeStandardizationError>,
-    in_place_call: impl FnOnce(&mut Molecule) -> std::result::Result<(), MoleculeStandardizationError>,
+    in_place_call: impl FnOnce(Molecule) -> std::result::Result<Molecule, MoleculeStandardizationError>,
 ) -> Result<Vec<u8>> {
     let value_source = source.copy();
-    let mut receiver = source.copy();
-    match (value_call(&value_source), in_place_call(&mut receiver)) {
-        (Ok(product), Ok(())) => Ok(tasks::success(Value::List(vec![
+    match (value_call(&value_source), in_place_call(source.copy())) {
+        (Ok(product), Ok(receiver)) => Ok(tasks::success(Value::List(vec![
             charge_state(&product)?,
             charge_state(&receiver)?,
         ]))),
         (Err(value), Err(edited)) if value == edited => {
             let (kind, index, message) = match value {
-                MoleculeStandardizationError::MetalDisconnection(
+                MoleculeStandardizationError::HydrogenRemoval(
+                    cosmolkit::HydrogenError::Sanitize(cosmolkit::SanitizeError::Properties {
+                        source:
+                            cosmolkit::PropertyCacheError::Valence(ValenceError::InvalidValence {
+                                atom,
+                                message,
+                                ..
+                            }),
+                        ..
+                    }),
+                )
+                | MoleculeStandardizationError::MetalDisconnection(
                     MetalDisconnectionError::Valence(ValenceError::InvalidValence {
                         atom,
                         message,
@@ -658,7 +667,7 @@ fn paired_standardization(
                     Value::Int(index.index() as i64),
                     Value::Text(message),
                     standardization_failure_state(&value_source)?,
-                    standardization_failure_state(&receiver)?,
+                    standardization_failure_state(source)?,
                 ]),
             ))
         }
@@ -666,7 +675,7 @@ fn paired_standardization(
             "value call failed with {value}; in-place call failed with {edited}"
         )
         .into()),
-        (Err(error), Ok(())) => Err(format!("only the value call failed: {error}").into()),
+        (Err(error), Ok(_)) => Err(format!("only the value call failed: {error}").into()),
         (Ok(_), Err(error)) => Err(format!("only the in-place call failed: {error}").into()),
     }
 }
@@ -771,18 +780,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn strict_valence_pair_distinguishes_an_unchanged_receiver_and_one_sided_failure() {
+    fn strict_valence_pair_checks_both_diagnostics_and_rejects_one_sided_failure() {
         let source = Molecule::from_smiles("[C-]#[O+]->[Fe]").unwrap();
         let value_call = Molecule::with_disconnected_metals;
         let reached =
             paired_standardization(&source, value_call, Molecule::disconnect_metals_).unwrap();
-        let unchanged = paired_standardization(&source, value_call, |m| {
-            m.with_disconnected_metals().map(drop)
-        })
-        .unwrap();
         assert_eq!(reached[0], 1);
-        assert_ne!(reached, unchanged);
-        assert!(paired_standardization(&source, value_call, |_| Ok(())).is_err());
+        assert!(paired_standardization(&source, value_call, Ok).is_err());
+        assert_eq!(source.num_bonds(), 2);
     }
 
     #[test]

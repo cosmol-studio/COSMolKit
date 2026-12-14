@@ -118,12 +118,12 @@ def _atom_diagnostic(error: Chem.AtomValenceException | Chem.AtomKekulizeExcepti
 
 
 class StandardizationAtomFailure(Exception):
-    """Matched value and in-place diagnostics, with each receiver's post-failure state."""
+    """Check both diagnostics and the surviving source and value-call input."""
 
-    def __init__(self, diagnostic: tuple[str, int, str], source: Chem.Mol, receiver: Chem.Mol) -> None:
+    def __init__(self, diagnostic: tuple[str, int, str], source: Chem.Mol, original: Chem.Mol) -> None:
         super().__init__(diagnostic[2])
         self.outcome: list[JsonValue] = [
-            *diagnostic, _standardization_failure_state(source), _standardization_failure_state(receiver),
+            *diagnostic, _standardization_failure_state(source), _standardization_failure_state(original),
         ]
 
 
@@ -151,7 +151,7 @@ def _paired_standardization(
             raise ValueError(
                 f"value and in-place diagnostics differ: {value_diagnostic}, {in_place_diagnostic}"
             ) from error
-        raise StandardizationAtomFailure(value_diagnostic, source, receiver) from error
+        raise StandardizationAtomFailure(value_diagnostic, source, molecule) from error
     raise ValueError(f"only the value call failed: {value_diagnostic}")
 
 

@@ -9,9 +9,12 @@ use crate::{DerivedState, Molecule, PreservationProof, ValenceError, ValencePara
 pub(crate) fn assign_valence_impl(params: &ValenceParams) -> Result<(), OperationError> {
     let assignment = cosmolkit_core::assign_valence(parts.topology()?, params)
         .map_err(OperationError::Valence)?;
-    let mut cache = parts.checkout_derived_cache()?;
-    cache.install_valence_assignment(assignment);
-    parts.install_derived_cache(cache)?;
+    parts
+        .blocks()?
+        .derived_cache
+        .write()
+        .install_valence_assignment(assignment);
+
     parts.mark_cache_updated(DerivedState::VALENCE)?;
     parts.prove_preserved(
         DerivedState::RINGS.union(DerivedState::STEREO),

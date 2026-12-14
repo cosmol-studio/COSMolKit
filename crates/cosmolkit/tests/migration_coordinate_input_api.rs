@@ -117,17 +117,16 @@ fn replacement_by_actual_id_preserves_is3d_and_cip() {
 }
 #[test]
 fn append_inplace_commits_scalar_position_and_keeps_shared_observer() {
-    let mut source = transform_molecule();
+    let source = transform_molecule();
     let observer = source.clone();
     let value = source
         .with_added_3d_conformer_with_params(rows(), &Coordinate3DInputParams { is_3d: false })
         .unwrap();
-    assert_eq!(
-        source
-            .add_3d_conformer_with_params_(rows(), &Coordinate3DInputParams { is_3d: false })
-            .unwrap(),
-        3
-    );
+    let (source, index) = source
+        .clone()
+        .add_3d_conformer_with_params_(rows(), &Coordinate3DInputParams { is_3d: false })
+        .unwrap();
+    assert_eq!(index, 3);
     assert_eq!(source.conformers_3d()[3].id(), 12);
     assert!(!source.conformers_3d()[3].is_3d());
     assert_eq!(observer.conformers_3d().len(), 3);
@@ -139,18 +138,17 @@ fn append_inplace_commits_scalar_position_and_keeps_shared_observer() {
 }
 #[test]
 fn only_false_and_clear_preserve_xy_and_original_source_dimension() {
-    let mut source = transform_molecule();
+    let source = transform_molecule();
     let observer = source.clone();
     let params = Coordinate3DInputParams { is_3d: false };
     let value = source
         .with_only_3d_conformer_with_params(rows(), &params)
         .unwrap();
-    assert_eq!(
-        source
-            .set_only_3d_conformer_with_params_(rows(), &params)
-            .unwrap(),
-        0
-    );
+    let (mut source, index) = source
+        .clone()
+        .set_only_3d_conformer_with_params_(rows(), &params)
+        .unwrap();
+    assert_eq!(index, 0);
     assert_eq!(
         source.to_builder().coordinates(),
         value.to_builder().coordinates()
@@ -161,7 +159,7 @@ fn only_false_and_clear_preserve_xy_and_original_source_dimension() {
     );
     assert_eq!(source.coordinates_2d(), observer.coordinates_2d());
     let value = source.with_cleared_3d_conformers().unwrap();
-    source.clear_3d_conformers_().unwrap();
+    source = source.clear_3d_conformers_().unwrap();
     assert_eq!(
         source.to_builder().coordinates(),
         value.to_builder().coordinates()
@@ -195,17 +193,17 @@ fn constructor_retains_explicit_provenance_and_none_keeps_existing_fallback() {
 }
 #[test]
 fn public_coordinate_errors_are_atomic_for_all_live_input_transitions() {
-    let mut source = transform_molecule();
+    let source = transform_molecule();
     let observer = source.clone();
     assert!(matches!(
-        source.set_2d_coordinates_(vec![vec![0.; 2]]),
+        source.clone().set_2d_coordinates_(vec![vec![0.; 2]]),
         Err(OperationError::CoordinateInput(
             CoordinateInputError::RowCount { .. }
         ))
     ));
     coordinate_views::assert_shared_coordinates(&source, &observer);
     assert!(matches!(
-        source.set_3d_coordinates_with_params_(
+        source.clone().set_3d_coordinates_with_params_(
             rows(),
             &Replace3DCoordinatesParams { conformer_id: 99 }
         ),
@@ -217,9 +215,19 @@ fn public_coordinate_errors_are_atomic_for_all_live_input_transitions() {
         ))
     ));
     coordinate_views::assert_shared_coordinates(&source, &observer);
-    assert!(source.add_3d_conformer_(vec![[f64::NAN; 3]; 2]).is_err());
+    assert!(
+        source
+            .clone()
+            .add_3d_conformer_(vec![[f64::NAN; 3]; 2])
+            .is_err()
+    );
     coordinate_views::assert_shared_coordinates(&source, &observer);
-    assert!(source.set_only_3d_conformer_(vec![[0.; 3]]).is_err());
+    assert!(
+        source
+            .clone()
+            .set_only_3d_conformer_(vec![[0.; 3]])
+            .is_err()
+    );
     coordinate_views::assert_shared_coordinates(&source, &observer);
     unchanged_graph(&observer, &source);
 }
@@ -288,7 +296,10 @@ fn missing_replacement_ids_and_default_preserve_all_live_blocks_and_sharing() {
             source
                 .with_3d_coordinates_with_params(rows(), &params)
                 .map(|_| ()),
-            source.set_3d_coordinates_with_params_(rows(), &params),
+            source
+                .clone()
+                .set_3d_coordinates_with_params_(rows(), &params)
+                .map(|_| ()),
         ] {
             assert!(matches!(result, Err(OperationError::CoordinateInput(
                 CoordinateInputError::ConformerNotFound { conformer_id: id, count: 3 }
@@ -298,7 +309,7 @@ fn missing_replacement_ids_and_default_preserve_all_live_blocks_and_sharing() {
         }
     }
     assert!(matches!(
-        source.set_3d_coordinates_(rows()),
+        source.clone().set_3d_coordinates_(rows()),
         Err(OperationError::CoordinateInput(
             CoordinateInputError::ConformerNotFound {
                 conformer_id: 0,
@@ -307,7 +318,7 @@ fn missing_replacement_ids_and_default_preserve_all_live_blocks_and_sharing() {
         ))
     ));
     coordinate_views::assert_shared_coordinates(&source, &observer);
-    source
+    source = source
         .set_3d_coordinates_with_params_(rows(), &Replace3DCoordinatesParams { conformer_id: 7 })
         .unwrap();
     assert_eq!(

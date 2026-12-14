@@ -73,6 +73,6 @@ def test_configured_public_forms_use_same_report_and_typed_errors():
     before=m.to_binary()
     with pytest.raises(ck.AlignmentError) as e:m.alignment_transform_to(ref,bad)
     assert e.value.domain=="alignment" and e.value.variant.name=="ProbeAtomOutOfRange" and e.value.index==7 and e.value.atom_count==2
-    with pytest.raises(ck.OperationError) as e:m.align_to_(ref,bad)
+    with pytest.raises(ck.OperationError) as e:m.copy().align_to_(ref,bad)
     assert e.value.variant.name=="Alignment" and isinstance(e.value.__cause__,ck.AlignmentError)
     assert e.value.__cause__.index==7 and m.to_binary()==before

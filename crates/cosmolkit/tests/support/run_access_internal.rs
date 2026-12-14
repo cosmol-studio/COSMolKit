@@ -36,11 +36,13 @@ fn pending_spec() -> &'static MoleculeOpSpec {
 fn pending_some_and_required_results_commit_detached_blocks_and_preserve_cow() {
     let source = molecule();
     let mut parts = OpParts::<TestAccess>::new(&source, pending_spec()).unwrap();
-    let properties = parts
-        .checkout_properties_runtime()
+    let properties =
+        std::mem::take(parts.blocks_runtime().unwrap().properties.write()).with_name("candidate");
+    parts
+        .blocks_runtime()
         .unwrap()
-        .with_name("candidate");
-    parts.install_properties_runtime(properties).unwrap();
+        .properties
+        .replace(properties);
     parts.apply_cip_policy_runtime().unwrap();
     let pending = parts.pending_molecule_runtime().unwrap();
     assert!(matches!(pending.topology, WorkingBlock::Shared));
@@ -93,7 +95,7 @@ fn pending_none_still_finishes_and_missing_blocks_cannot_be_hidden() {
     assert!(result.molecule.is_none());
 
     let mut parts = OpParts::<TestAccess>::new(&source, pending_spec()).unwrap();
-    let _detached = parts.checkout_properties_runtime().unwrap();
+    parts.properties = WorkingBlock::CheckedOut;
     assert!(parts.pending_molecule_runtime().is_err());
     assert!(
         parts
@@ -149,10 +151,9 @@ fn pending_body_error_drops_candidate_without_touching_source() {
     let before = source.clone();
     let failed = (|| -> Result<(), OperationError> {
         let mut parts = OpParts::<TestAccess>::new(&source, pending_spec())?;
-        let properties = parts
-            .checkout_properties_runtime()?
-            .with_name("not committed");
-        parts.install_properties_runtime(properties)?;
+        let properties =
+            std::mem::take(parts.blocks_runtime()?.properties.write()).with_name("not committed");
+        parts.blocks_runtime()?.properties.replace(properties);
         let _pending = parts.pending_molecule_runtime()?;
         Err(OperationError::IncompleteCommit {
             operation: "pending_test",
@@ -169,11 +170,13 @@ fn pending_body_error_drops_candidate_without_touching_source() {
 fn pending_some_and_none_cannot_skip_strict_contract_validation() {
     let source = molecule();
     let mut parts = OpParts::<TestAccess>::new(&source, pending_spec()).unwrap();
-    let properties = parts
-        .checkout_properties_runtime()
+    let properties =
+        std::mem::take(parts.blocks_runtime().unwrap().properties.write()).with_name("staged");
+    parts
+        .blocks_runtime()
         .unwrap()
-        .with_name("staged");
-    parts.install_properties_runtime(properties).unwrap();
+        .properties
+        .replace(properties);
     // Intentionally omit mandatory CIP bookkeeping. Sealing is not validation.
     let pending = parts.pending_molecule_runtime().unwrap();
     assert!(
@@ -182,11 +185,13 @@ fn pending_some_and_none_cannot_skip_strict_contract_validation() {
             .is_err()
     );
     let mut parts = OpParts::<TestAccess>::new(&source, pending_spec()).unwrap();
-    let properties = parts
-        .checkout_properties_runtime()
+    let properties =
+        std::mem::take(parts.blocks_runtime().unwrap().properties.write()).with_name("staged");
+    parts
+        .blocks_runtime()
         .unwrap()
-        .with_name("staged");
-    parts.install_properties_runtime(properties).unwrap();
+        .properties
+        .replace(properties);
     assert!(
         parts
             .finish_result(PendingReport::<PendingMolecule<TestAccess>> {
@@ -205,10 +210,7 @@ fn pending_generated_capabilities_are_frozen_after_sealing() {
         OpParts::<crate::ops::PotentialStereoAccess>::new(&source, pending_spec()).unwrap();
     let _pending = parts.pending_molecule().unwrap();
     assert!(parts.pending_molecule().is_err());
-    assert!(parts.checkout_topology().is_err());
-    assert!(parts.install_topology(TopologyBlock::default()).is_err());
-    assert!(parts.checkout_properties().is_err());
-    assert!(parts.checkout_derived_cache().is_err());
+    assert!(parts.blocks().is_err());
     assert!(parts.clear_cache(DerivedState::STEREO).is_err());
     assert!(parts.apply_cip_policy().is_err());
     assert!(
@@ -287,13 +289,9 @@ fn conditional_cow_source_borrows_keep_shared_blocks() {
         ),
     );
     let mut parts = OpParts::<TestAccess>::new(&source, operation).unwrap();
-    let (value, changed) = parts
-        .stage_topology_properties_cow_runtime(|topology, properties, _| {
-            Ok((17, Some((topology, properties))))
-        })
-        .unwrap();
-    assert_eq!(value, 17);
-    assert!(changed);
+    let blocks = parts.blocks_runtime().unwrap();
+    assert!(std::ptr::eq(blocks.topology.read(), source.topology()));
+    assert!(std::ptr::eq(blocks.properties.read(), source.properties()));
     assert!(matches!(parts.topology, WorkingBlock::Shared));
     assert!(matches!(parts.properties, WorkingBlock::Shared));
     assert!(std::ptr::eq(
@@ -308,7 +306,7 @@ fn conditional_cow_source_borrows_keep_shared_blocks() {
 
 #[test]
 #[cfg(feature = "runtime-invariants")]
-fn conditional_cow_still_validates_owned_and_foreign_candidates() {
+fn finished_blocks_validate_replacement_structure() {
     let source = molecule();
     let operation = spec(
         "conditional-untrusted-candidate",
@@ -320,62 +318,15 @@ fn conditional_cow_still_validates_owned_and_foreign_candidates() {
                 .union(BlockSet::DERIVED_CACHE),
         ),
     );
-    for owned in [false, true] {
-        for malformed in [false, true] {
-            let mut candidate = topology(1);
-            if malformed {
-                // Keep the old adjacency, breaking only its row alignment.
-                candidate.atoms.push(atom(1));
-            }
-            let mut parts = OpParts::<TestAccess>::new(&source, operation).unwrap();
-            let candidate = if owned {
-                Cow::Owned(candidate)
-            } else {
-                // A static foreign borrow satisfies the callback's HRTB but
-                // must still be rejected as unrelated to its source borrow.
-                Cow::Borrowed(&*Box::leak(Box::new(candidate)))
-            };
-            let result = parts.stage_topology_properties_cow_runtime(|_, properties, _| {
-                Ok(((), Some((candidate, properties))))
-            });
-            if malformed {
-                // Structural errors retain priority over foreign-borrow errors.
-                assert!(matches!(
-                    result,
-                    Err(OperationError::InvalidTopology(
-                        TopologyValidationError::AdjacencyMismatch
-                    ))
-                ));
-            } else if owned {
-                assert_eq!(result.unwrap(), ((), true));
-                assert!(matches!(parts.topology, WorkingBlock::Installed(_)));
-            } else {
-                assert!(matches!(
-                    result,
-                    Err(OperationError::IncompleteCommit {
-                        block: "foreign borrowed topology candidate",
-                        ..
-                    })
-                ));
-            }
-            if malformed || !owned {
-                assert!(matches!(parts.topology, WorkingBlock::Shared));
-                assert!(matches!(parts.properties, WorkingBlock::Shared));
-            }
-        }
-    }
-}
-
-fn denied(operation: &'static str, block: &'static str) -> OperationError {
-    OperationError::AccessDenied { operation, block }
-}
-
-fn checked_out(operation: &'static str, block: &'static str) -> OperationError {
-    OperationError::BlockCheckedOut { operation, block }
-}
-
-fn not_checked_out(operation: &'static str, block: &'static str) -> OperationError {
-    OperationError::BlockNotCheckedOut { operation, block }
+    let mut invalid = topology(1);
+    invalid.atoms.push(atom(1));
+    let mut parts = OpParts::<TestAccess>::new(&source, operation).unwrap();
+    parts.blocks_runtime().unwrap().topology.replace(invalid);
+    assert!(matches!(
+        parts.validate_candidate_invariants(),
+        Err(OperationError::InvalidTopology(_))
+    ));
+    assert_eq!(source.num_atoms(), 1);
 }
 
 fn construction_error(result: Result<OpParts<'_, TestAccess>, OperationError>) -> OperationError {
@@ -429,18 +380,19 @@ fn constructors_are_lazy_and_reject_multiple_output_before_exposure() {
     let mut target = molecule();
     let topology_ptr = target.topology() as *const TopologyBlock;
     {
-        let parts = OpParts::<TestAccess>::new_in_place(&mut target, single).unwrap();
+        let parts = OpParts::<TestAccess>::from_owned(target, single).unwrap();
         assert_eq!(
             parts.source.topology() as *const TopologyBlock,
             topology_ptr
         );
+        target = parts.finish().unwrap();
     }
     assert_eq!(
         target.properties().name().map(|value| value.as_bytes()),
         Some(b"source".as_slice())
     );
     assert_eq!(
-        construction_error(OpParts::<TestAccess>::new_in_place(&mut target, multiple,)),
+        construction_error(OpParts::<TestAccess>::from_owned(target.clone(), multiple,)),
         OperationError::OutputMismatch {
             operation: "multiple",
             expected: MoleculeOpOutput::Single,
@@ -451,378 +403,52 @@ fn constructors_are_lazy_and_reject_multiple_output_before_exposure() {
 
 #[test]
 #[cfg(feature = "op-contracts")]
-fn topology_permissions_and_lifecycle_are_exact() {
+fn projected_permissions_are_exact_for_every_block() {
     let source = molecule();
-    let none = spec(
-        "topology-none",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::NONE, BlockSet::NONE),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, none).unwrap();
-    assert_eq!(
-        parts.read_topology_runtime().unwrap_err(),
-        denied("topology-none", "topology")
-    );
-    assert_eq!(
-        parts.checkout_topology_runtime().unwrap_err(),
-        denied("topology-none", "topology")
-    );
-    assert_eq!(
-        parts.install_topology_runtime(topology(1)).unwrap_err(),
-        denied("topology-none", "topology")
-    );
-
-    let read = spec(
-        "topology-read",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::TOPOLOGY, BlockSet::NONE),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, read).unwrap();
-    assert_eq!(parts.read_topology_runtime().unwrap().atoms.len(), 1);
-    assert_eq!(
-        parts.checkout_topology_runtime().unwrap_err(),
-        denied("topology-read", "topology")
-    );
-
-    let write = spec(
-        "topology-write",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::NONE, BlockSet::TOPOLOGY),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, write).unwrap();
-    assert_eq!(parts.read_topology_runtime().unwrap().atoms.len(), 1);
-    assert_eq!(
-        parts.install_topology_runtime(topology(1)).unwrap_err(),
-        not_checked_out("topology-write", "topology")
-    );
-    let detached = parts.checkout_topology_runtime().unwrap();
-    assert_eq!(detached.atoms.len(), 1);
-    assert_eq!(
-        parts.read_topology_runtime().unwrap_err(),
-        checked_out("topology-write", "topology")
-    );
-    assert_eq!(
-        parts.checkout_topology_runtime().unwrap_err(),
-        checked_out("topology-write", "topology")
-    );
-    parts.install_topology_runtime(detached).unwrap();
-    assert_eq!(parts.read_topology_runtime().unwrap().atoms.len(), 1);
-    assert_eq!(
-        parts.install_topology_runtime(topology(1)).unwrap_err(),
-        not_checked_out("topology-write", "topology")
-    );
-}
-
-#[test]
-#[cfg(feature = "op-contracts")]
-fn coordinate_permissions_and_lifecycle_are_exact() {
-    let source = molecule();
-    let none = spec(
-        "coordinates-none",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::NONE, BlockSet::NONE),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, none).unwrap();
-    assert_eq!(
-        parts.read_coordinates_runtime().unwrap_err(),
-        denied("coordinates-none", "coordinates")
-    );
-    assert_eq!(
-        parts.checkout_coordinates_runtime().unwrap_err(),
-        denied("coordinates-none", "coordinates")
-    );
-    assert_eq!(
-        parts
-            .install_coordinates_runtime(CoordinateBlock::default())
-            .unwrap_err(),
-        denied("coordinates-none", "coordinates")
-    );
-
-    let read = spec(
-        "coordinates-read",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::COORDINATES, BlockSet::NONE),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, read).unwrap();
-    assert_eq!(
-        parts
-            .read_coordinates_runtime()
-            .unwrap()
-            .conformers_2d
-            .len(),
-        1
-    );
-    assert_eq!(
-        parts.checkout_coordinates_runtime().unwrap_err(),
-        denied("coordinates-read", "coordinates")
-    );
-
-    let write = spec(
-        "coordinates-write",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::NONE, BlockSet::COORDINATES),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, write).unwrap();
-    assert_eq!(
-        parts
-            .read_coordinates_runtime()
-            .unwrap()
-            .conformers_2d
-            .len(),
-        1
-    );
-    assert_eq!(
-        parts
-            .install_coordinates_runtime(CoordinateBlock::default())
-            .unwrap_err(),
-        not_checked_out("coordinates-write", "coordinates")
-    );
-    let detached = parts.checkout_coordinates_runtime().unwrap();
-    assert_eq!(
-        parts.read_coordinates_runtime().unwrap_err(),
-        checked_out("coordinates-write", "coordinates")
-    );
-    assert_eq!(
-        parts.checkout_coordinates_runtime().unwrap_err(),
-        checked_out("coordinates-write", "coordinates")
-    );
-    parts.install_coordinates_runtime(detached).unwrap();
-    assert_eq!(
-        parts
-            .read_coordinates_runtime()
-            .unwrap()
-            .conformers_2d
-            .len(),
-        1
-    );
-    assert_eq!(
-        parts
-            .install_coordinates_runtime(CoordinateBlock::default())
-            .unwrap_err(),
-        not_checked_out("coordinates-write", "coordinates")
-    );
-}
-
-#[test]
-#[cfg(feature = "op-contracts")]
-fn property_permissions_and_lifecycle_are_exact() {
-    let source = molecule();
-    let none = spec(
-        "properties-none",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::NONE, BlockSet::NONE),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, none).unwrap();
-    assert_eq!(
-        parts.read_properties_runtime().unwrap_err(),
-        denied("properties-none", "properties")
-    );
-    assert_eq!(
-        parts.checkout_properties_runtime().unwrap_err(),
-        denied("properties-none", "properties")
-    );
-    assert_eq!(
-        parts
-            .install_properties_runtime(MoleculeProperties::default())
-            .unwrap_err(),
-        denied("properties-none", "properties")
-    );
-
-    let read = spec(
-        "properties-read",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::PROPERTIES, BlockSet::NONE),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, read).unwrap();
-    assert_eq!(
-        parts
-            .read_properties_runtime()
-            .unwrap()
-            .name()
-            .map(|value| value.as_bytes()),
-        Some(b"source".as_slice())
-    );
-    assert_eq!(
-        parts.checkout_properties_runtime().unwrap_err(),
-        denied("properties-read", "properties")
-    );
-
-    let write = spec(
-        "properties-write",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::NONE, BlockSet::PROPERTIES),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, write).unwrap();
-    assert_eq!(
-        parts
-            .read_properties_runtime()
-            .unwrap()
-            .name()
-            .map(|value| value.as_bytes()),
-        Some(b"source".as_slice())
-    );
-    assert_eq!(
-        parts
-            .install_properties_runtime(MoleculeProperties::default())
-            .unwrap_err(),
-        not_checked_out("properties-write", "properties")
-    );
-    let detached = parts.checkout_properties_runtime().unwrap();
-    assert_eq!(
-        parts.read_properties_runtime().unwrap_err(),
-        checked_out("properties-write", "properties")
-    );
-    assert_eq!(
-        parts.checkout_properties_runtime().unwrap_err(),
-        checked_out("properties-write", "properties")
-    );
-    parts.install_properties_runtime(detached).unwrap();
-    assert_eq!(
-        parts
-            .read_properties_runtime()
-            .unwrap()
-            .name()
-            .map(|value| value.as_bytes()),
-        Some(b"source".as_slice())
-    );
-    assert_eq!(
-        parts
-            .install_properties_runtime(MoleculeProperties::default())
-            .unwrap_err(),
-        not_checked_out("properties-write", "properties")
-    );
-}
-
-#[test]
-#[cfg(feature = "op-contracts")]
-fn derived_cache_permissions_and_lifecycle_are_exact() {
-    let source = molecule();
-    let none = spec(
-        "cache-none",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::NONE, BlockSet::NONE),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, none).unwrap();
-    assert_eq!(
-        operation_error(parts.read_derived_cache_runtime()),
-        denied("cache-none", "derived_cache")
-    );
-    assert_eq!(
-        operation_error(parts.checkout_derived_cache_runtime()),
-        denied("cache-none", "derived_cache")
-    );
-    assert_eq!(
-        parts
-            .install_derived_cache_runtime(DerivedCacheBlock::default())
-            .unwrap_err(),
-        denied("cache-none", "derived_cache")
-    );
-
-    let read = spec(
-        "cache-read",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::DERIVED_CACHE, BlockSet::NONE),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, read).unwrap();
-    parts.read_derived_cache_runtime().unwrap();
-    assert_eq!(
-        operation_error(parts.checkout_derived_cache_runtime()),
-        denied("cache-read", "derived_cache")
-    );
-
-    let write = spec(
-        "cache-write",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::NONE, BlockSet::DERIVED_CACHE),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, write).unwrap();
-    parts.read_derived_cache_runtime().unwrap();
-    assert_eq!(
-        parts
-            .install_derived_cache_runtime(DerivedCacheBlock::default())
-            .unwrap_err(),
-        not_checked_out("cache-write", "derived_cache")
-    );
-    let detached = parts.checkout_derived_cache_runtime().unwrap();
-    assert_eq!(
-        operation_error(parts.read_derived_cache_runtime()),
-        checked_out("cache-write", "derived_cache")
-    );
-    assert_eq!(
-        operation_error(parts.checkout_derived_cache_runtime()),
-        checked_out("cache-write", "derived_cache")
-    );
-    parts.install_derived_cache_runtime(detached).unwrap();
-    parts.read_derived_cache_runtime().unwrap();
-    assert_eq!(
-        parts
-            .install_derived_cache_runtime(DerivedCacheBlock::default())
-            .unwrap_err(),
-        not_checked_out("cache-write", "derived_cache")
-    );
-}
-
-#[test]
-fn checkout_bookkeeping_is_independent_and_sources_stay_unchanged() {
-    let source = molecule();
-    let all = BlockSet::TOPOLOGY
-        .union(BlockSet::COORDINATES)
-        .union(BlockSet::PROPERTIES)
-        .union(BlockSet::DERIVED_CACHE);
-    let access = spec(
-        "independent",
-        MoleculeOpOutput::Single,
-        BlockAccess::new(BlockSet::NONE, all),
-    );
-    let mut parts = OpParts::<TestAccess>::new(&source, access).unwrap();
-    let topology = parts.checkout_topology_runtime().unwrap();
-    let coordinates = parts.checkout_coordinates_runtime().unwrap();
-    assert_eq!(
-        parts
-            .read_properties_runtime()
-            .unwrap()
-            .name()
-            .map(|value| value.as_bytes()),
-        Some(b"source".as_slice())
-    );
-    parts.install_topology_runtime(topology).unwrap();
-    assert_eq!(parts.read_topology_runtime().unwrap().atoms.len(), 1);
-    assert_eq!(
-        parts.read_coordinates_runtime().unwrap_err(),
-        checked_out("independent", "coordinates")
-    );
-    parts.install_coordinates_runtime(coordinates).unwrap();
-    assert_eq!(source.num_atoms(), 1);
-    assert_eq!(
-        source.properties().name().map(|value| value.as_bytes()),
-        Some(b"source".as_slice())
-    );
-
-    let mut target = molecule();
-    {
-        let mut parts = OpParts::<TestAccess>::new_in_place(&mut target, access).unwrap();
-        let properties = parts.checkout_properties_runtime().unwrap();
-        parts
-            .install_properties_runtime(properties.with_name("working"))
+    for (block, name) in [
+        (BlockSet::TOPOLOGY, "topology"),
+        (BlockSet::COORDINATES, "coordinates"),
+        (BlockSet::PROPERTIES, "properties"),
+        (BlockSet::DERIVED_CACHE, "derived_cache"),
+    ] {
+        for grant in [
+            BlockAccess::new(BlockSet::NONE, BlockSet::NONE),
+            BlockAccess::new(block, BlockSet::NONE),
+            BlockAccess::new(BlockSet::NONE, block),
+        ] {
+            let parts = OpParts::<TestAccess>::new(
+                &source,
+                spec("access", MoleculeOpOutput::Single, grant),
+            )
             .unwrap();
-        assert_eq!(
-            parts
-                .read_properties_runtime()
-                .unwrap()
-                .name()
-                .map(|value| value.as_bytes()),
-            Some(b"working".as_slice())
-        );
+            assert_eq!(
+                parts.ensure_read_access(block, name).is_ok(),
+                grant.can_read(block)
+            );
+            assert_eq!(
+                parts.ensure_write_access(block, name).is_ok(),
+                grant.can_write(block)
+            );
+            assert!(
+                parts
+                    .check_projection(grant.read().bits().into(), grant.write().bits().into())
+                    .is_ok()
+            );
+            assert!(
+                parts
+                    .check_projection(
+                        grant.read().bits().into(),
+                        (grant.write().bits() ^ block.bits()).into()
+                    )
+                    .is_err()
+            );
+        }
     }
-    assert_eq!(
-        target.properties().name().map(|value| value.as_bytes()),
-        Some(b"source".as_slice())
-    );
 }
 
 #[test]
 #[cfg(feature = "runtime-invariants")]
-fn invalid_replacements_are_rejected_without_replacing_working_or_live_state() {
+fn invalid_replacements_never_reach_the_caller() {
     let source = molecule();
     let topology_write = spec(
         "invalid-topology",
@@ -830,7 +456,6 @@ fn invalid_replacements_are_rejected_without_replacing_working_or_live_state() {
         BlockAccess::new(BlockSet::NONE, BlockSet::TOPOLOGY),
     );
     let mut parts = OpParts::<TestAccess>::new(&source, topology_write).unwrap();
-    parts.checkout_topology_runtime().unwrap();
     let invalid_topology = TopologyBlock {
         atoms: vec![atom(1)],
         bonds: Vec::new(),
@@ -838,19 +463,19 @@ fn invalid_replacements_are_rejected_without_replacing_working_or_live_state() {
         substance_groups: Vec::new(),
         stereo_groups: Vec::new(),
     };
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .topology
+        .replace(invalid_topology);
     assert_eq!(
-        parts
-            .install_topology_runtime(invalid_topology)
-            .unwrap_err(),
+        parts.validate_candidate_invariants().unwrap_err(),
         OperationError::InvalidTopology(TopologyValidationError::AtomIdMismatch {
             position: 0,
             id: AtomId::new(1),
         })
     );
-    assert_eq!(
-        parts.read_topology_runtime().unwrap_err(),
-        checked_out("invalid-topology", "topology")
-    );
+
     assert_eq!(source.num_atoms(), 1);
 
     let coordinate_write = spec(
@@ -859,7 +484,6 @@ fn invalid_replacements_are_rejected_without_replacing_working_or_live_state() {
         BlockAccess::new(BlockSet::NONE, BlockSet::COORDINATES),
     );
     let mut parts = OpParts::<TestAccess>::new(&source, coordinate_write).unwrap();
-    parts.checkout_coordinates_runtime().unwrap();
     let invalid_coordinates = CoordinateBlock {
         conformers_2d: vec![
             Conformer2D::new(7, vec![[0.0, 0.0]]),
@@ -867,10 +491,13 @@ fn invalid_replacements_are_rejected_without_replacing_working_or_live_state() {
         ],
         ..Default::default()
     };
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .coordinates
+        .replace(invalid_coordinates);
     assert_eq!(
-        parts
-            .install_coordinates_runtime(invalid_coordinates)
-            .unwrap_err(),
+        parts.validate_candidate_invariants().unwrap_err(),
         OperationError::InvalidCoordinates(CoordinateValidationError::RowCount {
             dimension: "2D",
             conformer: 8,
@@ -878,10 +505,7 @@ fn invalid_replacements_are_rejected_without_replacing_working_or_live_state() {
             atom_count: 1,
         })
     );
-    assert_eq!(
-        parts.read_coordinates_runtime().unwrap_err(),
-        checked_out("invalid-coordinates", "coordinates")
-    );
+
     assert_eq!(source.coordinate_block_runtime().conformers_2d.len(), 1);
 }
 
@@ -910,8 +534,8 @@ fn cip_metadata_preservation_check(
 ) -> Result<(), OperationError> {
     let declaration = &crate::ops::runtime::registry::WITH_CIP_LABELS_SPEC;
     let mut parts = OpParts::<TestAccess>::new(source, declaration)?;
-    let _old = parts.checkout_topology_runtime()?;
-    parts.install_topology_runtime(candidate)?;
+    let _old = std::mem::take(parts.blocks_runtime()?.topology.write());
+    parts.blocks_runtime()?.topology.replace(candidate);
     parts.prove_preserved_runtime(DerivedState::RINGS, PreservationProof::CipLabelAssignment)
 }
 #[cfg(all(feature = "cap-stereo", feature = "op-contracts-strict"))]

@@ -90,7 +90,7 @@ fn three_center_bond_molecule() -> Molecule {
 #[test]
 fn canonical_public_signatures_compile_without_an_invented_parameter_variant() {
     let _: fn(&Molecule) -> Result<Molecule, OperationError> = Molecule::with_assigned_radicals;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> = Molecule::assign_radicals_;
+    let _: fn(Molecule) -> Result<Molecule, OperationError> = Molecule::assign_radicals_;
 }
 
 #[test]
@@ -226,7 +226,7 @@ fn inplace_and_value_forms_commit_the_same_authoritative_result() {
     let source = radical_molecule();
     let expected = source.with_assigned_radicals().unwrap();
     let mut target = source.clone();
-    target.assign_radicals_().unwrap();
+    target = target.assign_radicals_().unwrap();
     assert_eq!(target, expected);
     assert_eq!(source.atom(AtomId::new(0)).unwrap().radical_electrons(), 7);
 }
@@ -236,7 +236,7 @@ fn three_center_bond_contributes_zero_in_both_radical_wrappers() {
     let source = three_center_bond_molecule();
     let value = source.with_assigned_radicals().unwrap();
     let mut target = source.clone();
-    target.assign_radicals_().unwrap();
+    target = target.assign_radicals_().unwrap();
 
     assert_eq!(target, value);
     assert_eq!(value.atom(AtomId::new(0)).unwrap().radical_electrons(), 4);

@@ -3974,7 +3974,7 @@ mod original_runtime_descriptor_conditions {
             let value = source.with_hydrogens().unwrap();
             assert_eq!(source, before, "{smiles}: value transform source");
             let mut inplace = source.clone();
-            inplace.add_hydrogens_().unwrap();
+            inplace = inplace.add_hydrogens_().unwrap();
             assert_eq!(source, before, "{smiles}: COW peer");
             for result in [&value, &inplace] {
                 let snapshot = result.clone();

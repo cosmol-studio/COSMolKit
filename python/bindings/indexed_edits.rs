@@ -73,7 +73,7 @@ impl MappedSubgraph {
     #[getter]
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule().clone(),
+            inner: Some(self.inner.molecule().clone()),
         }
     }
     /// Correspondence to the source at call entry, independent of later edits.
@@ -89,34 +89,40 @@ impl Molecule {
     /// Apply a complete new-to-old permutation to atom and coordinate rows. Bonds retain their row order. Returns a new molecule; this molecule is unchanged.
     #[pyo3(signature=(order))]
     fn with_atoms_renumbered(&self, order: Vec<usize>) -> PyResult<Molecule> {
-        self.inner
+        let native_mol = self.native()?;
+
+        native_mol
             .with_atoms_renumbered(&order.into_iter().map(ck::AtomId::new).collect::<Vec<_>>())
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(OperationError::from_rust)
     }
 
     /// Apply a complete new-to-old permutation to atom and coordinate rows. Bonds retain their row order. Changes this molecule.
     #[pyo3(signature=(order))]
     fn renumber_atoms_(&mut self, order: Vec<usize>) -> PyResult<()> {
-        self.inner
-            .renumber_atoms_(&order.into_iter().map(ck::AtomId::new).collect::<Vec<_>>())
-            .map_err(OperationError::from_rust)
+        let edit = self.edit()?;
+        edit.apply(|m| {
+            m.renumber_atoms_(&order.into_iter().map(ck::AtomId::new).collect::<Vec<_>>())
+        })
+        .map_err(OperationError::from_rust)
     }
 
     /// Remove an atom and its incident bonds; surviving rows stay in source order. Returns a new molecule; this molecule is unchanged.
     #[pyo3(signature=(atom))]
     fn without_atom(&self, atom: usize) -> PyResult<Molecule> {
-        self.inner
+        let native_mol = self.native()?;
+
+        native_mol
             .without_atom(ck::AtomId::new(atom))
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(OperationError::from_rust)
     }
 
     /// Remove an atom and its incident bonds; surviving rows stay in source order. Changes this molecule.
     #[pyo3(signature=(atom))]
     fn remove_atom_(&mut self, atom: usize) -> PyResult<()> {
-        self.inner
-            .remove_atom_(ck::AtomId::new(atom))
+        let edit = self.edit()?;
+        edit.apply(|m| m.remove_atom_(ck::AtomId::new(atom)))
             .map_err(OperationError::from_rust)
     }
 
@@ -128,9 +134,11 @@ impl Molecule {
         replacement: &AtomSpec,
         preserve_props: bool,
     ) -> PyResult<Molecule> {
-        self.inner
+        let native_mol = self.native()?;
+
+        native_mol
             .with_atom_replaced(ck::AtomId::new(atom), &replacement.inner, preserve_props)
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(OperationError::from_rust)
     }
 
@@ -142,8 +150,8 @@ impl Molecule {
         replacement: &AtomSpec,
         preserve_props: bool,
     ) -> PyResult<()> {
-        self.inner
-            .replace_atom_(ck::AtomId::new(atom), &replacement.inner, preserve_props)
+        let edit = self.edit()?;
+        edit.apply(|m| m.replace_atom_(ck::AtomId::new(atom), &replacement.inner, preserve_props))
             .map_err(OperationError::from_rust)
     }
 
@@ -156,14 +164,16 @@ impl Molecule {
         preserve_props: bool,
         keep_sgroups: bool,
     ) -> PyResult<Molecule> {
-        self.inner
+        let native_mol = self.native()?;
+
+        native_mol
             .with_bond_replaced(
                 ck::BondId::new(bond),
                 &replacement.inner,
                 preserve_props,
                 keep_sgroups,
             )
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(OperationError::from_rust)
     }
 
@@ -176,29 +186,35 @@ impl Molecule {
         preserve_props: bool,
         keep_sgroups: bool,
     ) -> PyResult<()> {
-        self.inner
-            .replace_bond_(
+        let edit = self.edit()?;
+        edit.apply(|m| {
+            m.replace_bond_(
                 ck::BondId::new(bond),
                 &replacement.inner,
                 preserve_props,
                 keep_sgroups,
             )
-            .map_err(OperationError::from_rust)
+        })
+        .map_err(OperationError::from_rust)
     }
 
     /// Append the other graph without an inter-molecular bond. Match coordinate sets by dimension and ID. Returns a new molecule; this molecule is unchanged.
     #[pyo3(signature=(right))]
     fn with_molecule_appended(&self, right: &Molecule) -> PyResult<Molecule> {
-        self.inner
-            .with_molecule_appended(&right.inner)
-            .map(|inner| Molecule { inner })
+        let right = right.native()?;
+        let native_mol = self.native()?;
+
+        native_mol
+            .with_molecule_appended(right)
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(OperationError::from_rust)
     }
 
     /// Append the other graph without an inter-molecular bond. Match coordinate sets by dimension and ID. Changes this molecule.
     fn insert_molecule_(&mut self, right: &Self) -> PyResult<()> {
-        self.inner
-            .insert_molecule_(&right.inner)
+        let right = right.native()?;
+        let edit = self.edit()?;
+        edit.apply(|m| m.insert_molecule_(right))
             .map_err(OperationError::from_rust)
     }
 
@@ -239,11 +255,13 @@ impl Molecule {
         selection: &SubgraphSelection,
         params: Option<&SubgraphExtractionParams>,
     ) -> PyResult<MappedSubgraph> {
+        let native_mol = self.native()?;
+
         let p = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        self.inner
+        native_mol
             .extract_subgraph_with_params(&selection.inner, &p)
             .map(|inner| MappedSubgraph { inner })
             .map_err(OperationError::from_rust)
@@ -258,6 +276,8 @@ impl Molecule {
         clear_computed_props: Option<bool>,
         preserve_sgroups: Option<bool>,
     ) -> PyResult<MappedSubgraph> {
+        let native_mol = self.native()?;
+
         let defaults = ck::SubgraphExtractionParams::default();
         let p = ck::SubgraphExtractionParams {
             sanitize: sanitize.unwrap_or(defaults.sanitize),
@@ -265,7 +285,7 @@ impl Molecule {
             clear_computed_props: clear_computed_props.unwrap_or(defaults.clear_computed_props),
             preserve_sgroups: preserve_sgroups.unwrap_or(defaults.preserve_sgroups),
         };
-        self.inner
+        native_mol
             .extract_subgraph_with_params(&selection.inner, &p)
             .map(|inner| MappedSubgraph { inner })
             .map_err(OperationError::from_rust)
@@ -321,8 +341,8 @@ impl Molecule {
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        self.inner
-            .retain_subgraph_with_params_(&selection.inner, &p)
+        let edit = self.edit()?;
+        edit.run(|m| m.retain_subgraph_with_params_(&selection.inner, &p))
             .map(|inner| SubgraphMapping { inner })
             .map_err(OperationError::from_rust)
     }
@@ -343,8 +363,8 @@ impl Molecule {
             clear_computed_props: clear_computed_props.unwrap_or(defaults.clear_computed_props),
             preserve_sgroups: preserve_sgroups.unwrap_or(defaults.preserve_sgroups),
         };
-        self.inner
-            .retain_subgraph_with_params_(&selection.inner, &p)
+        let edit = self.edit()?;
+        edit.run(|m| m.retain_subgraph_with_params_(&selection.inner, &p))
             .map(|inner| SubgraphMapping { inner })
             .map_err(OperationError::from_rust)
     }

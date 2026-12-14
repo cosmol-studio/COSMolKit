@@ -91,9 +91,9 @@ binding_contract! {
           state:value_returning, operation:none, status:experimental, signature:fn(&crate::Molecule,&crate::LargestFragmentChooser)->Result<crate::Molecule,crate::FragmentStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.choose_largest_fragment_", item:callable, owner:molecule, rust:crate::Molecule::choose_largest_fragment_,
-          python:"choose_largest_fragment_", javascript:"chooseLargestFragment_", feature:"cap-standardization", kind:instance, receiver:mutable,
-          parameters:[{name:chooser,type:&crate::LargestFragmentChooser,default:none}], output:(), error:crate::FragmentStandardizationError,
-          state:in_place, operation:none, status:experimental, signature:fn(&mut crate::Molecule,&crate::LargestFragmentChooser)->Result<(),crate::FragmentStandardizationError>, },
+          python:"choose_largest_fragment_", javascript:"chooseLargestFragment_", feature:"cap-standardization", kind:instance, receiver:owned,
+          parameters:[{name:chooser,type:&crate::LargestFragmentChooser,default:none}], output:crate::Molecule, error:crate::FragmentStandardizationError,
+          state:in_place, operation:none, status:experimental, signature:fn(crate::Molecule,&crate::LargestFragmentChooser)->Result<crate::Molecule,crate::FragmentStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.without_matched_fragments", item:callable, owner:molecule, rust:crate::Molecule::without_matched_fragments,
           python:"without_matched_fragments", javascript:"withoutMatchedFragments", feature:"cap-standardization", kind:instance,
@@ -101,9 +101,9 @@ binding_contract! {
           state:value_returning, operation:none, status:experimental, signature:fn(&crate::Molecule,&crate::FragmentRemover)->Result<crate::Molecule,crate::FragmentStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.remove_matched_fragments_", item:callable, owner:molecule, rust:crate::Molecule::remove_matched_fragments_,
-          python:"remove_matched_fragments_", javascript:"removeMatchedFragments_", feature:"cap-standardization", kind:instance, receiver:mutable,
-          parameters:[{name:remover,type:&crate::FragmentRemover,default:none}], output:(), error:crate::FragmentStandardizationError,
-          state:in_place, operation:none, status:experimental, signature:fn(&mut crate::Molecule,&crate::FragmentRemover)->Result<(),crate::FragmentStandardizationError>, },
+          python:"remove_matched_fragments_", javascript:"removeMatchedFragments_", feature:"cap-standardization", kind:instance, receiver:owned,
+          parameters:[{name:remover,type:&crate::FragmentRemover,default:none}], output:crate::Molecule, error:crate::FragmentStandardizationError,
+          state:in_place, operation:none, status:experimental, signature:fn(crate::Molecule,&crate::FragmentRemover)->Result<crate::Molecule,crate::FragmentStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.with_reionized_sites", item:callable, owner:molecule, rust:crate::Molecule::with_reionized_sites,
           python:"with_reionized_sites", javascript:"withReionizedSites", feature:"cap-standardization",
@@ -111,14 +111,14 @@ binding_contract! {
           operation:none, signature:fn(&crate::Molecule)->Result<crate::Molecule,crate::OperationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.with_disconnected_metals", item:callable, owner:molecule, rust:crate::Molecule::with_disconnected_metals,
-          python:"with_disconnected_metals", javascript:"withDisconnectedMetals", feature:"cap-standardization", status:experimental,
+          python:"with_disconnected_metals", javascript:"withDisconnectedMetals", feature:"cap-standardization",
           kind:instance, parameters:[], output:crate::Molecule, error:crate::MoleculeStandardizationError, state:value_returning,
-          operation:none, signature:fn(&crate::Molecule)->Result<crate::Molecule,crate::MoleculeStandardizationError>, },
+          operation:"with_disconnected_metals", signature:fn(&crate::Molecule)->Result<crate::Molecule,crate::MoleculeStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.disconnect_metals_", item:callable, owner:molecule, rust:crate::Molecule::disconnect_metals_,
-          python:"disconnect_metals_", javascript:"disconnectMetals_", feature:"cap-standardization", status:experimental,
-          kind:instance, receiver:mutable, parameters:[], output:(), error:crate::MoleculeStandardizationError, state:in_place,
-          operation:none, signature:fn(&mut crate::Molecule)->Result<(),crate::MoleculeStandardizationError>, },
+          python:"disconnect_metals_", javascript:"disconnectMetals_", feature:"cap-standardization",
+          kind:instance, receiver:owned, parameters:[], output:crate::Molecule, error:crate::MoleculeStandardizationError, state:in_place,
+          operation:"disconnect_metals_", signature:fn(crate::Molecule)->Result<crate::Molecule,crate::MoleculeStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.with_normalized_functional_groups", item:callable, owner:molecule, rust:crate::Molecule::with_normalized_functional_groups,
           python:"with_normalized_functional_groups", javascript:"withNormalizedFunctionalGroups", feature:"cap-standardization", status:experimental,
@@ -127,13 +127,13 @@ binding_contract! {
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.normalize_functional_groups_", item:callable, owner:molecule, rust:crate::Molecule::normalize_functional_groups_,
           python:"normalize_functional_groups_", javascript:"normalizeFunctionalGroups_", feature:"cap-standardization", status:experimental,
-          kind:instance, receiver:mutable, parameters:[], output:(), error:crate::MoleculeStandardizationError, state:in_place,
-          operation:none, signature:fn(&mut crate::Molecule)->Result<(),crate::MoleculeStandardizationError>, },
+          kind:instance, receiver:owned, parameters:[], output:crate::Molecule, error:crate::MoleculeStandardizationError, state:in_place,
+          operation:none, signature:fn(crate::Molecule)->Result<crate::Molecule,crate::MoleculeStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.with_functional_groups_normalized_by_fragment", item:callable, owner:molecule, rust:crate::Molecule::with_functional_groups_normalized_by_fragment,
-          python:"with_functional_groups_normalized_by_fragment", javascript:"withFunctionalGroupsNormalizedByFragment", feature:"cap-standardization", status:experimental,
+          python:"with_functional_groups_normalized_by_fragment", javascript:"withFunctionalGroupsNormalizedByFragment", feature:"cap-standardization",
           kind:instance, parameters:[], output:crate::Molecule, error:crate::MoleculeStandardizationError, state:value_returning,
-          operation:none, signature:fn(&crate::Molecule)->Result<crate::Molecule,crate::MoleculeStandardizationError>, },
+          operation:"with_functional_groups_normalized_by_fragment", signature:fn(&crate::Molecule)->Result<crate::Molecule,crate::MoleculeStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.with_cleaned_structure", item:callable, owner:molecule, rust:crate::Molecule::with_cleaned_structure,
           python:"with_cleaned_structure", javascript:"withCleanedStructure", feature:"cap-standardization", status:experimental,
@@ -142,8 +142,8 @@ binding_contract! {
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.clean_structure_", item:callable, owner:molecule, rust:crate::Molecule::clean_structure_,
           python:"clean_structure_", javascript:"cleanStructure_", feature:"cap-standardization", status:experimental,
-          kind:instance, receiver:mutable, parameters:[], output:(), error:crate::MoleculeStandardizationError, state:in_place,
-          operation:none, signature:fn(&mut crate::Molecule)->Result<(),crate::MoleculeStandardizationError>, },
+          kind:instance, receiver:owned, parameters:[], output:crate::Molecule, error:crate::MoleculeStandardizationError, state:in_place,
+          operation:none, signature:fn(crate::Molecule)->Result<crate::Molecule,crate::MoleculeStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.with_fragment_parent", item:callable, owner:molecule, rust:crate::Molecule::with_fragment_parent,
           python:"with_fragment_parent", javascript:"withFragmentParent", feature:"cap-standardization", status:experimental,
@@ -160,16 +160,16 @@ binding_contract! {
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.fragment_parent_", item:callable, owner:molecule, rust:crate::Molecule::fragment_parent_,
           python:"fragment_parent_", javascript:"fragmentParent_", feature:"cap-standardization", status:experimental,
-          kind:instance, receiver:mutable, parameters:[], output:(),
+          kind:instance, receiver:owned, parameters:[], output:crate::Molecule,
           error:crate::MoleculeStandardizationError, state:in_place, operation:none,
-          signature:fn(&mut crate::Molecule)->Result<(),crate::MoleculeStandardizationError>,
+          signature:fn(crate::Molecule)->Result<crate::Molecule,crate::MoleculeStandardizationError>,
           python_keywords:{parameters:"StandardizationParentParams.new",target:"Molecule.fragment_parent_with_params_"}, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.fragment_parent_with_params_", item:callable, owner:molecule, rust:crate::Molecule::fragment_parent_with_params_,
           python:"fragment_parent_with_params_", javascript:"fragmentParentWithParams_", feature:"cap-standardization", status:experimental,
-          kind:instance, receiver:mutable, parameters:[{name:params,type:&crate::StandardizationParentParams,default:required}], output:(),
+          kind:instance, receiver:owned, parameters:[{name:params,type:&crate::StandardizationParentParams,default:required}], output:crate::Molecule,
           error:crate::MoleculeStandardizationError, state:in_place, operation:none,
-          signature:fn(&mut crate::Molecule,&crate::StandardizationParentParams)->Result<(),crate::MoleculeStandardizationError>, },
+          signature:fn(crate::Molecule,&crate::StandardizationParentParams)->Result<crate::Molecule,crate::MoleculeStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.with_charge_parent", item:callable, owner:molecule, rust:crate::Molecule::with_charge_parent,
           python:"with_charge_parent", javascript:"withChargeParent", feature:"cap-standardization", status:experimental,
@@ -186,21 +186,21 @@ binding_contract! {
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.charge_parent_", item:callable, owner:molecule, rust:crate::Molecule::charge_parent_,
           python:"charge_parent_", javascript:"chargeParent_", feature:"cap-standardization", status:experimental,
-          kind:instance, receiver:mutable, parameters:[], output:(),
+          kind:instance, receiver:owned, parameters:[], output:crate::Molecule,
           error:crate::MoleculeStandardizationError, state:in_place, operation:none,
-          signature:fn(&mut crate::Molecule)->Result<(),crate::MoleculeStandardizationError>,
+          signature:fn(crate::Molecule)->Result<crate::Molecule,crate::MoleculeStandardizationError>,
           python_keywords:{parameters:"StandardizationParentParams.new",target:"Molecule.charge_parent_with_params_"}, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.charge_parent_with_params_", item:callable, owner:molecule, rust:crate::Molecule::charge_parent_with_params_,
           python:"charge_parent_with_params_", javascript:"chargeParentWithParams_", feature:"cap-standardization", status:experimental,
-          kind:instance, receiver:mutable, parameters:[{name:params,type:&crate::StandardizationParentParams,default:required}], output:(),
+          kind:instance, receiver:owned, parameters:[{name:params,type:&crate::StandardizationParentParams,default:required}], output:crate::Molecule,
           error:crate::MoleculeStandardizationError, state:in_place, operation:none,
-          signature:fn(&mut crate::Molecule,&crate::StandardizationParentParams)->Result<(),crate::MoleculeStandardizationError>, },
+          signature:fn(crate::Molecule,&crate::StandardizationParentParams)->Result<crate::Molecule,crate::MoleculeStandardizationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.reionize_", item:callable, owner:molecule, rust:crate::Molecule::reionize_,
           python:"reionize_", javascript:"reionize_", feature:"cap-standardization",
-          kind:instance, receiver:mutable, parameters:[], output:(), error:crate::OperationError, state:in_place,
-          operation:none, signature:fn(&mut crate::Molecule)->Result<(),crate::OperationError>, },
+          kind:instance, receiver:owned, parameters:[], output:crate::Molecule, error:crate::OperationError, state:in_place,
+          operation:none, signature:fn(crate::Molecule)->Result<crate::Molecule,crate::OperationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.with_uncharged_sites", item:callable, owner:molecule, rust:crate::Molecule::with_uncharged_sites,
           python:"with_uncharged_sites", javascript:"withUnchargedSites", feature:"cap-standardization",
@@ -216,15 +216,15 @@ binding_contract! {
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.uncharge_", item:callable, owner:molecule, rust:crate::Molecule::uncharge_,
           python:"uncharge_", javascript:"uncharge_", feature:"cap-standardization",
-          kind:instance, receiver:mutable, parameters:[], output:(), error:crate::OperationError, state:in_place, operation:none,
-          signature:fn(&mut crate::Molecule)->Result<(),crate::OperationError>,
+          kind:instance, receiver:owned, parameters:[], output:crate::Molecule, error:crate::OperationError, state:in_place, operation:none,
+          signature:fn(crate::Molecule)->Result<crate::Molecule,crate::OperationError>,
           python_keywords:{parameters:"UnchargerParams.new",target:"Molecule.uncharge_with_params_"}, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"Molecule.uncharge_with_params_", item:callable, owner:molecule, rust:crate::Molecule::uncharge_with_params_,
           python:"uncharge_with_params_", javascript:"unchargeWithParams_", feature:"cap-standardization",
-          kind:instance, receiver:mutable, parameters:[{name:params,type:&crate::UnchargerParams,default:required}],
-          output:(), error:crate::OperationError, state:in_place, operation:none,
-          signature:fn(&mut crate::Molecule,&crate::UnchargerParams)->Result<(),crate::OperationError>, },
+          kind:instance, receiver:owned, parameters:[{name:params,type:&crate::UnchargerParams,default:required}],
+          output:crate::Molecule, error:crate::OperationError, state:in_place, operation:none,
+          signature:fn(crate::Molecule,&crate::UnchargerParams)->Result<crate::Molecule,crate::OperationError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"FragmentRemover.from_rules", item:callable, owner:type_, rust:crate::FragmentRemover::from_rules,
           python:"from_rules", javascript:"fromRules", feature:"cap-standardization", status:experimental, kind:static_,
@@ -266,32 +266,32 @@ binding_contract! {
         {semantic_id:"Molecule.with_atoms_renumbered",item:callable,owner:molecule,rust:crate::Molecule::with_atoms_renumbered,python:"with_atoms_renumbered",javascript:"withAtomsRenumbered",kind:instance,
           parameters:[{name:order,type:&[crate::AtomId],default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_atoms_renumbered",signature:fn(&crate::Molecule,&[crate::AtomId])->Result<crate::Molecule,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.renumber_atoms_",item:callable,owner:molecule,rust:crate::Molecule::renumber_atoms_,python:"renumber_atoms_",javascript:"renumberAtoms_",kind:instance,receiver:mutable,
-          parameters:[{name:order,type:&[crate::AtomId],default:required}],output:(),error:crate::OperationError,state:in_place,operation:"renumber_atoms_",signature:fn(&mut crate::Molecule,&[crate::AtomId])->Result<(),crate::OperationError>, feature:"cap-transforms",},
+        {semantic_id:"Molecule.renumber_atoms_",item:callable,owner:molecule,rust:crate::Molecule::renumber_atoms_,python:"renumber_atoms_",javascript:"renumberAtoms_",kind:instance,receiver:owned,
+          parameters:[{name:order,type:&[crate::AtomId],default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"renumber_atoms_",signature:fn(crate::Molecule,&[crate::AtomId])->Result<crate::Molecule,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.without_atom",item:callable,owner:molecule,rust:crate::Molecule::without_atom,python:"without_atom",javascript:"withoutAtom",kind:instance,
           parameters:[{name:atom,type:crate::AtomId,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"without_atom",signature:fn(&crate::Molecule,crate::AtomId)->Result<crate::Molecule,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.remove_atom_",item:callable,owner:molecule,rust:crate::Molecule::remove_atom_,python:"remove_atom_",javascript:"removeAtom_",kind:instance,receiver:mutable,
-          parameters:[{name:atom,type:crate::AtomId,default:required}],output:(),error:crate::OperationError,state:in_place,operation:"remove_atom_",signature:fn(&mut crate::Molecule,crate::AtomId)->Result<(),crate::OperationError>, feature:"cap-transforms",},
+        {semantic_id:"Molecule.remove_atom_",item:callable,owner:molecule,rust:crate::Molecule::remove_atom_,python:"remove_atom_",javascript:"removeAtom_",kind:instance,receiver:owned,
+          parameters:[{name:atom,type:crate::AtomId,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"remove_atom_",signature:fn(crate::Molecule,crate::AtomId)->Result<crate::Molecule,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_atom_replaced",item:callable,owner:molecule,rust:crate::Molecule::with_atom_replaced,python:"with_atom_replaced",javascript:"withAtomReplaced",kind:instance,
           parameters:[{name:atom,type:crate::AtomId,default:required},{name:replacement,type:&crate::AtomSpec,default:required},{name:preserve_props,type:bool,default:false}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_atom_replaced",signature:fn(&crate::Molecule,crate::AtomId,&crate::AtomSpec,bool)->Result<crate::Molecule,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.replace_atom_",item:callable,owner:molecule,rust:crate::Molecule::replace_atom_,python:"replace_atom_",javascript:"replaceAtom_",kind:instance,receiver:mutable,
-          parameters:[{name:atom,type:crate::AtomId,default:required},{name:replacement,type:&crate::AtomSpec,default:required},{name:preserve_props,type:bool,default:false}],output:(),error:crate::OperationError,state:in_place,operation:"replace_atom_",signature:fn(&mut crate::Molecule,crate::AtomId,&crate::AtomSpec,bool)->Result<(),crate::OperationError>, feature:"cap-transforms",},
+        {semantic_id:"Molecule.replace_atom_",item:callable,owner:molecule,rust:crate::Molecule::replace_atom_,python:"replace_atom_",javascript:"replaceAtom_",kind:instance,receiver:owned,
+          parameters:[{name:atom,type:crate::AtomId,default:required},{name:replacement,type:&crate::AtomSpec,default:required},{name:preserve_props,type:bool,default:false}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"replace_atom_",signature:fn(crate::Molecule,crate::AtomId,&crate::AtomSpec,bool)->Result<crate::Molecule,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_bond_replaced",item:callable,owner:molecule,rust:crate::Molecule::with_bond_replaced,python:"with_bond_replaced",javascript:"withBondReplaced",kind:instance,
           parameters:[{name:bond,type:crate::BondId,default:required},{name:replacement,type:&crate::BondSpec,default:required},{name:preserve_props,type:bool,default:false},{name:keep_sgroups,type:bool,default:true}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_bond_replaced",signature:fn(&crate::Molecule,crate::BondId,&crate::BondSpec,bool,bool)->Result<crate::Molecule,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.replace_bond_",item:callable,owner:molecule,rust:crate::Molecule::replace_bond_,python:"replace_bond_",javascript:"replaceBond_",kind:instance,receiver:mutable,
-          parameters:[{name:bond,type:crate::BondId,default:required},{name:replacement,type:&crate::BondSpec,default:required},{name:preserve_props,type:bool,default:false},{name:keep_sgroups,type:bool,default:true}],output:(),error:crate::OperationError,state:in_place,operation:"replace_bond_",signature:fn(&mut crate::Molecule,crate::BondId,&crate::BondSpec,bool,bool)->Result<(),crate::OperationError>, feature:"cap-transforms",},
+        {semantic_id:"Molecule.replace_bond_",item:callable,owner:molecule,rust:crate::Molecule::replace_bond_,python:"replace_bond_",javascript:"replaceBond_",kind:instance,receiver:owned,
+          parameters:[{name:bond,type:crate::BondId,default:required},{name:replacement,type:&crate::BondSpec,default:required},{name:preserve_props,type:bool,default:false},{name:keep_sgroups,type:bool,default:true}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"replace_bond_",signature:fn(crate::Molecule,crate::BondId,&crate::BondSpec,bool,bool)->Result<crate::Molecule,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_molecule_appended",item:callable,owner:molecule,rust:crate::Molecule::with_molecule_appended,python:"with_molecule_appended",javascript:"withMoleculeAppended",kind:instance,
           parameters:[{name:right,type:&crate::Molecule,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_molecule_appended",signature:fn(&crate::Molecule,&crate::Molecule)->Result<crate::Molecule,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.insert_molecule_",item:callable,owner:molecule,rust:crate::Molecule::insert_molecule_,python:"insert_molecule_",javascript:"insertMolecule_",kind:instance,receiver:mutable,
-          parameters:[{name:right,type:&crate::Molecule,default:required}],output:(),error:crate::OperationError,state:in_place,operation:"insert_molecule_",signature:fn(&mut crate::Molecule,&crate::Molecule)->Result<(),crate::OperationError>, feature:"cap-transforms",},
+        {semantic_id:"Molecule.insert_molecule_",item:callable,owner:molecule,rust:crate::Molecule::insert_molecule_,python:"insert_molecule_",javascript:"insertMolecule_",kind:instance,receiver:owned,
+          parameters:[{name:right,type:&crate::Molecule,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"insert_molecule_",signature:fn(crate::Molecule,&crate::Molecule)->Result<crate::Molecule,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.extract_subgraph",item:callable,owner:molecule,rust:crate::Molecule::extract_subgraph,python:"extract_subgraph",javascript:"extractSubgraph",kind:instance,
           parameters:[{name:selection,type:&crate::SubgraphSelection,default:required}],output:crate::MappedSubgraph,error:crate::OperationError,state:value_returning,operation:"extract_subgraph",signature:fn(&crate::Molecule,&crate::SubgraphSelection)->Result<crate::MappedSubgraph,crate::OperationError>, feature:"cap-transforms",},
@@ -299,11 +299,11 @@ binding_contract! {
         {semantic_id:"Molecule.extract_subgraph_with_params",item:callable,owner:molecule,rust:crate::Molecule::extract_subgraph_with_params,python:"extract_subgraph_with_params",javascript:"extractSubgraphWithParams",kind:instance,
           parameters:[{name:selection,type:&crate::SubgraphSelection,default:required},{name:params,type:&crate::SubgraphExtractionParams,default:required}],output:crate::MappedSubgraph,error:crate::OperationError,state:value_returning,operation:"extract_subgraph_with_params",signature:fn(&crate::Molecule,&crate::SubgraphSelection,&crate::SubgraphExtractionParams)->Result<crate::MappedSubgraph,crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.retain_subgraph_",item:callable,owner:molecule,rust:crate::Molecule::retain_subgraph_,python:"retain_subgraph_",javascript:"retainSubgraph_",kind:instance,receiver:mutable,
-          parameters:[{name:selection,type:&crate::SubgraphSelection,default:required}],output:crate::SubgraphMapping,error:crate::OperationError,state:in_place,operation:"retain_subgraph_",signature:fn(&mut crate::Molecule,&crate::SubgraphSelection)->Result<crate::SubgraphMapping,crate::OperationError>, feature:"cap-transforms",},
+        {semantic_id:"Molecule.retain_subgraph_",item:callable,owner:molecule,rust:crate::Molecule::retain_subgraph_,python:"retain_subgraph_",javascript:"retainSubgraph_",kind:instance,receiver:owned,
+          parameters:[{name:selection,type:&crate::SubgraphSelection,default:required}],output:(crate::Molecule,crate::SubgraphMapping),error:crate::OperationError,state:in_place,operation:"retain_subgraph_",signature:fn(crate::Molecule,&crate::SubgraphSelection)->Result<(crate::Molecule,crate::SubgraphMapping),crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.retain_subgraph_with_params_",item:callable,owner:molecule,rust:crate::Molecule::retain_subgraph_with_params_,python:"retain_subgraph_with_params_",javascript:"retainSubgraphWithParams_",kind:instance,receiver:mutable,
-          parameters:[{name:selection,type:&crate::SubgraphSelection,default:required},{name:params,type:&crate::SubgraphExtractionParams,default:required}],output:crate::SubgraphMapping,error:crate::OperationError,state:in_place,operation:"retain_subgraph_with_params_",signature:fn(&mut crate::Molecule,&crate::SubgraphSelection,&crate::SubgraphExtractionParams)->Result<crate::SubgraphMapping,crate::OperationError>, feature:"cap-transforms",},
+        {semantic_id:"Molecule.retain_subgraph_with_params_",item:callable,owner:molecule,rust:crate::Molecule::retain_subgraph_with_params_,python:"retain_subgraph_with_params_",javascript:"retainSubgraphWithParams_",kind:instance,receiver:owned,
+          parameters:[{name:selection,type:&crate::SubgraphSelection,default:required},{name:params,type:&crate::SubgraphExtractionParams,default:required}],output:(crate::Molecule,crate::SubgraphMapping),error:crate::OperationError,state:in_place,operation:"retain_subgraph_with_params_",signature:fn(crate::Molecule,&crate::SubgraphSelection,&crate::SubgraphExtractionParams)->Result<(crate::Molecule,crate::SubgraphMapping),crate::OperationError>, feature:"cap-transforms",},
         #[cfg(feature = "cap-kekulize")]
         { semantic_id:"types.AtomRankParams", item:type, owner:type_, rust:crate::AtomRankParams, python:"AtomRankParams", javascript:"AtomRankParams", feature:"cap-kekulize", status:experimental, python_configuration:[{name:break_ties,python_type:"builtins.bool",default:"True"},{name:include_chirality,python_type:"builtins.bool",default:"True"},{name:include_isotopes,python_type:"builtins.bool",default:"True"},{name:include_atom_maps,python_type:"builtins.bool",default:"True"},{name:include_chiral_presence,python_type:"builtins.bool",default:"False"}], role:parameter, },
         #[cfg(feature = "cap-transforms")]
@@ -5951,19 +5951,19 @@ binding_contract! {
         {
             semantic_id: "Molecule.add_2d_coordinates_", item: callable, owner: molecule,
             rust: crate::Molecule::add_2d_coordinates_, python: "add_2d_coordinates_", javascript: "add2dCoordinates_",
-            feature: "cap-depict", kind: instance,
-            parameters: [], output: (), error: crate::OperationError,
+            feature: "cap-depict", kind:instance, receiver:owned,
+            parameters: [], output: crate::Molecule, error: crate::OperationError,
             state: in_place, operation: "add_2d_coordinates_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-depict")]
         {
             semantic_id: "Molecule.add_2d_coordinates_with_params_", item: callable, owner: molecule,
             rust: crate::Molecule::add_2d_coordinates_with_params_, python: "add_2d_coordinates_with_params_", javascript: "add2dCoordinatesWithParams_",
-            feature: "cap-depict", kind: instance,
-            parameters: [{ name: params, type: &crate::Coordinate2DParams, default: required }], output: (), error: crate::OperationError,
+            feature: "cap-depict", kind:instance, receiver:owned,
+            parameters: [{ name: params, type: &crate::Coordinate2DParams, default: required }], output: crate::Molecule, error: crate::OperationError,
             state: in_place, operation: "add_2d_coordinates_with_params_",
-            signature: for<'a, 'b> fn(&'a mut crate::Molecule, &'b crate::Coordinate2DParams) -> Result<(), crate::OperationError>,
+            signature: for<'a, 'b> fn(crate::Molecule, &'b crate::Coordinate2DParams) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-depict")]
         {
@@ -6087,20 +6087,20 @@ binding_contract! {
             python: "set_atom_position_",
             javascript: "setAtomPosition_",
             feature: "cap-transforms",
-            kind: instance,
+            kind: instance, receiver:owned,
             parameters: [
                 { name: atom, type: crate::AtomId, default: required },
                 { name: position, type: [f64; 3], default: required },
             ],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "set_atom_position_",
             signature: fn(
-                &mut crate::Molecule,
+                crate::Molecule,
                 crate::AtomId,
                 [f64; 3],
-            ) -> Result<(), crate::OperationError>,
+            ) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-transforms")]
         {
@@ -6111,22 +6111,22 @@ binding_contract! {
             python: "set_atom_position_with_params_",
             javascript: "setAtomPositionWithParams_",
             feature: "cap-transforms",
-            kind: instance,
+            kind: instance, receiver:owned,
             parameters: [
                 { name: atom, type: crate::AtomId, default: required },
                 { name: position, type: [f64; 3], default: required },
                 { name: params, type: &crate::AtomPositionParams, default: required },
             ],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "set_atom_position_with_params_",
             signature: for<'a, 'b> fn(
-                &'a mut crate::Molecule,
+                crate::Molecule,
                 crate::AtomId,
                 [f64; 3],
                 &'b crate::AtomPositionParams,
-            ) -> Result<(), crate::OperationError>,
+            ) -> Result<crate::Molecule, crate::OperationError>,
         },
         // CHEM-sanitize projects the unique detached core owner through one
         // generated mutation operation plus two read-only diagnostics.
@@ -6406,13 +6406,13 @@ binding_contract! {
             python: "kekulize_bonds_",
             javascript: "kekulizeBonds_",
             feature: "cap-kekulize",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "kekulize_bonds_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-kekulize")]
         {
@@ -6423,18 +6423,18 @@ binding_contract! {
             python: "kekulize_bonds_with_params_",
             javascript: "kekulizeBondsWithParams_",
             feature: "cap-kekulize",
-            kind: instance,
+            kind: instance, receiver:owned,
             parameters: [
                 { name: params, type: &crate::KekulizeParams, default: required },
             ],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "kekulize_bonds_with_params_",
             signature: for<'a, 'b> fn(
-                &'a mut crate::Molecule,
+                crate::Molecule,
                 &'b crate::KekulizeParams,
-            ) -> Result<(), crate::OperationError>,
+            ) -> Result<crate::Molecule, crate::OperationError>,
         },
         // CHEM-aromaticity is projected through the generated operation runtime;
         // the source-backed behavior remains uniquely owned by cosmolkit-core.
@@ -6522,13 +6522,13 @@ binding_contract! {
             python: "assign_aromaticity_",
             javascript: "assignAromaticity_",
             feature: "cap-aromaticity",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_aromaticity_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-aromaticity")]
         {
@@ -6539,18 +6539,18 @@ binding_contract! {
             python: "assign_aromaticity_with_params_",
             javascript: "assignAromaticityWithParams_",
             feature: "cap-aromaticity",
-            kind: instance,
+            kind: instance, receiver:owned,
             parameters: [
                 { name: params, type: &crate::AromaticityParams, default: required },
             ],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_aromaticity_with_params_",
             signature: for<'a, 'b> fn(
-                &'a mut crate::Molecule,
+                crate::Molecule,
                 &'b crate::AromaticityParams,
-            ) -> Result<(), crate::OperationError>,
+            ) -> Result<crate::Molecule, crate::OperationError>,
         },
         // CORE-valence public projection: these frozen names and signatures
         // delegate to the single detached owner through the live runtime.
@@ -6636,13 +6636,13 @@ binding_contract! {
             python: "assign_valence_",
             javascript: "assignValence_",
             feature: "cap-valence",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_valence_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-valence")]
         {
@@ -6653,14 +6653,14 @@ binding_contract! {
             python: "assign_valence_with_params_",
             javascript: "assignValenceWithParams_",
             feature: "cap-valence",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [{ name: params, type: &crate::ValenceParams, default: required }],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_valence_with_params_",
-            signature: for<'a, 'b> fn(&'a mut crate::Molecule, &'b crate::ValenceParams)
-                -> Result<(), crate::OperationError>,
+            signature: for<'a, 'b> fn(crate::Molecule, &'b crate::ValenceParams)
+                -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-valence")]
         {
@@ -6706,13 +6706,13 @@ binding_contract! {
             python: "assign_radicals_",
             javascript: "assignRadicals_",
             feature: "cap-radicals",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_radicals_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-rings")]
         {
@@ -6755,13 +6755,13 @@ binding_contract! {
             python: "assign_rings_",
             javascript: "assignRings_",
             feature: "cap-rings",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_rings_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-rings")]
         {
@@ -6807,13 +6807,13 @@ binding_contract! {
             python: "assign_ring_families_",
             javascript: "assignRingFamilies_",
             feature: "cap-rings",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_ring_families_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-rings")]
         {
@@ -6824,14 +6824,14 @@ binding_contract! {
             python: "assign_ring_families_with_params_",
             javascript: "assignRingFamiliesWithParams_",
             feature: "cap-rings",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [{ name: params, type: &crate::RingSearchParams, default: required }],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_ring_families_with_params_",
-            signature: for<'a, 'b> fn(&'a mut crate::Molecule, &'b crate::RingSearchParams)
-                -> Result<(), crate::OperationError>,
+            signature: for<'a, 'b> fn(crate::Molecule, &'b crate::RingSearchParams)
+                -> Result<crate::Molecule, crate::OperationError>,
         },
         // CORE-structure_tags exposes one source-backed operation family. The
         // short variants select the source
@@ -6913,13 +6913,13 @@ binding_contract! {
             python: "assign_chiral_tags_from_structure_",
             javascript: "assignChiralTagsFromStructure_",
             feature: "cap-stereo",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_chiral_tags_from_structure_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-stereo")]
         {
@@ -6930,18 +6930,18 @@ binding_contract! {
             python: "assign_chiral_tags_from_structure_with_params_",
             javascript: "assignChiralTagsFromStructureWithParams_",
             feature: "cap-stereo",
-            kind: instance,
+            kind: instance, receiver:owned,
             parameters: [
                 { name: params, type: &crate::StructureTagParams, default: required },
             ],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_chiral_tags_from_structure_with_params_",
             signature: for<'a, 'b> fn(
-                &'a mut crate::Molecule,
+                crate::Molecule,
                 &'b crate::StructureTagParams,
-            ) -> Result<(), crate::OperationError>,
+            ) -> Result<crate::Molecule, crate::OperationError>,
         },
         // CORE-potential is registered before its live wrapper is enabled.
         // These rows freeze the canonical public spelling and typed result
@@ -7198,13 +7198,13 @@ binding_contract! {
             python: "assign_cip_labels_",
             javascript: "assignCipLabels_",
             feature: "cap-stereo",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_cip_labels_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-stereo")]
         {
@@ -7215,18 +7215,18 @@ binding_contract! {
             python: "assign_cip_labels_with_options_",
             javascript: "assignCipLabelsWithOptions_",
             feature: "cap-stereo",
-            kind: instance,
+            kind: instance, receiver:owned,
             parameters: [
                 { name: options, type: &crate::CipLabelOptions, default: required },
             ],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "assign_cip_labels_with_options_",
             signature: for<'a, 'b> fn(
-                &'a mut crate::Molecule,
+                crate::Molecule,
                 &'b crate::CipLabelOptions,
-            ) -> Result<(), crate::OperationError>,
+            ) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-descriptors")]
         {
@@ -9206,13 +9206,13 @@ binding_contract! {
             python: "add_hydrogens_",
             javascript: "addHydrogens_",
             feature: "cap-hydrogens",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "add_hydrogens_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-hydrogens")]
         {
@@ -9223,18 +9223,18 @@ binding_contract! {
             python: "add_hydrogens_with_params_",
             javascript: "addHydrogensWithParams_",
             feature: "cap-hydrogens",
-            kind: instance,
+            kind: instance, receiver:owned,
             parameters: [
                 { name: params, type: &crate::AddHsParams, default: required },
             ],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "add_hydrogens_with_params_",
             signature: for<'a, 'b> fn(
-                &'a mut crate::Molecule,
+                crate::Molecule,
                 &'b crate::AddHsParams,
-            ) -> Result<(), crate::OperationError>,
+            ) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-hydrogens")]
         {
@@ -9284,13 +9284,13 @@ binding_contract! {
             python: "remove_hydrogens_",
             javascript: "removeHydrogens_",
             feature: "cap-hydrogens",
-            kind: instance,
+            kind:instance, receiver:owned,
             parameters: [],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "remove_hydrogens_",
-            signature: fn(&mut crate::Molecule) -> Result<(), crate::OperationError>,
+            signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
         #[cfg(feature = "cap-hydrogens")]
         {
@@ -9301,18 +9301,18 @@ binding_contract! {
             python: "remove_hydrogens_with_params_",
             javascript: "removeHydrogensWithParams_",
             feature: "cap-hydrogens",
-            kind: instance,
+            kind: instance, receiver:owned,
             parameters: [
                 { name: params, type: &crate::RemoveHsParams, default: required },
             ],
-            output: (),
+            output: crate::Molecule,
             error: crate::OperationError,
             state: in_place,
             operation: "remove_hydrogens_with_params_",
             signature: for<'a, 'b> fn(
-                &'a mut crate::Molecule,
+                crate::Molecule,
                 &'b crate::RemoveHsParams,
-            ) -> Result<(), crate::OperationError>,
+            ) -> Result<crate::Molecule, crate::OperationError>,
         },
         // BIO-residue owns these immutable vocabulary/source-metadata values.
         // The facade only re-exports their unique detached owner.
@@ -12647,9 +12647,9 @@ binding_contract! {
         {semantic_id:"AtomSpec.with_isotope",item:callable,owner:type_,rust:crate::AtomSpec::with_isotope,python:"with_isotope",javascript:"withIsotope",feature:"runtime",status:experimental,kind:instance,receiver:owned,parameters:[{name:value,type:u16,default:required},],output:crate::AtomSpec,error:none,state:value_returning,operation:none,signature:fn(crate::AtomSpec,u16)->crate::AtomSpec,},
         {semantic_id:"AtomSpec.with_no_implicit",item:callable,owner:type_,rust:crate::AtomSpec::with_no_implicit,python:"with_no_implicit",javascript:"withNoImplicit",feature:"runtime",status:experimental,kind:instance,receiver:owned,parameters:[{name:value,type:bool,default:required},],output:crate::AtomSpec,error:none,state:value_returning,operation:none,signature:fn(crate::AtomSpec,bool)->crate::AtomSpec,},
         #[cfg(feature="cap-sanitize")]
-        {semantic_id:"Molecule.sanitize_",item:callable,owner:molecule,rust:crate::Molecule::sanitize_,python:"sanitize_",javascript:"sanitize_",feature:"cap-sanitize",kind:instance,parameters:[],output:(),error:crate::OperationError,state:in_place,operation:"sanitize_",signature:fn(&mut crate::Molecule)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.sanitize_",item:callable,owner:molecule,rust:crate::Molecule::sanitize_,python:"sanitize_",javascript:"sanitize_",feature:"cap-sanitize",kind:instance, receiver:owned,parameters:[],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"sanitize_",signature:fn(crate::Molecule)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-sanitize")]
-        {semantic_id:"Molecule.sanitize_with_params_",item:callable,owner:molecule,rust:crate::Molecule::sanitize_with_params_,python:"sanitize_with_params_",javascript:"sanitizeWithParams_",feature:"cap-sanitize",kind:instance,parameters:[{name:params,type:&crate::SanitizeParams,default:required},],output:(),error:crate::OperationError,state:in_place,operation:"sanitize_with_params_",signature:for<'a,'b> fn(&'a mut crate::Molecule,&'b crate::SanitizeParams)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.sanitize_with_params_",item:callable,owner:molecule,rust:crate::Molecule::sanitize_with_params_,python:"sanitize_with_params_",javascript:"sanitizeWithParams_",feature:"cap-sanitize",kind:instance, receiver:owned,parameters:[{name:params,type:&crate::SanitizeParams,default:required},],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"sanitize_with_params_",signature:for<'a,'b> fn(crate::Molecule,&'b crate::SanitizeParams)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature = "cap-fingerprints")]
         { semantic_id: "types.LegacyTopologicalTorsionParams", item: type, owner: type_, rust: crate::LegacyTopologicalTorsionParams, python: "LegacyTopologicalTorsionParams", javascript: "LegacyTopologicalTorsionParams", feature: "cap-fingerprints", status: experimental,
             python_configuration: [
@@ -13081,9 +13081,9 @@ binding_contract! {
           state:value_returning,operation:"with_bonds_cut",signature:fn(&crate::Molecule,&[crate::BondCut])->Result<crate::Molecule,crate::OperationError>, },
         #[cfg(feature = "cap-transforms")]
         { semantic_id:"Molecule.cut_bonds_", item:callable, owner:molecule, rust:crate::Molecule::cut_bonds_,
-          python:"cut_bonds_", javascript:"cutBonds_", feature:"cap-transforms", kind:instance,receiver:mutable,
-          parameters:[{name:cuts,type:&[crate::BondCut],default:required}],output:(),error:crate::OperationError,
-          state:in_place,operation:"cut_bonds_",signature:fn(&mut crate::Molecule,&[crate::BondCut])->Result<(),crate::OperationError>, },
+          python:"cut_bonds_", javascript:"cutBonds_", feature:"cap-transforms", kind:instance,receiver:owned,
+          parameters:[{name:cuts,type:&[crate::BondCut],default:required}],output:crate::Molecule,error:crate::OperationError,
+          state:in_place,operation:"cut_bonds_",signature:fn(crate::Molecule,&[crate::BondCut])->Result<crate::Molecule,crate::OperationError>, },
         #[cfg(feature = "cap-transforms")]
         { semantic_id:"Molecule.fragments", item:callable, owner:molecule,
           rust:crate::Molecule::fragments, python:"fragments", javascript:"fragments",
@@ -13254,17 +13254,17 @@ binding_contract! {
 #[cfg(feature="cap-alignment")]
 {semantic_id:"Molecule.with_alignment_to_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_alignment_to_with_params,python:"with_alignment_to_with_params",javascript:"withAlignmentToWithParams",feature:"cap-alignment",kind:instance,receiver:shared,parameters:[{name:reference,type:&crate::Molecule,default:required},{name:params,type:&crate::AlignmentParameters,default:required}],output:(crate::Molecule,crate::AlignmentResult),error:crate::OperationError,state:value_returning,operation:"with_alignment_to_with_params",signature:fn(&crate::Molecule,&crate::Molecule,&crate::AlignmentParameters)->Result<(crate::Molecule,crate::AlignmentResult),crate::OperationError>,},
 #[cfg(feature="cap-alignment")]
-{semantic_id:"Molecule.align_to_",item:callable,owner:molecule,rust:crate::Molecule::align_to_,python:"align_to_",javascript:"alignTo_",feature:"cap-alignment",kind:instance,receiver:mutable,parameters:[{name:reference,type:&crate::Molecule,default:required}],output:crate::AlignmentResult,error:crate::OperationError,state:in_place,operation:"align_to_",signature:fn(&mut crate::Molecule,&crate::Molecule)->Result<crate::AlignmentResult,crate::OperationError>,},
+{semantic_id:"Molecule.align_to_",item:callable,owner:molecule,rust:crate::Molecule::align_to_,python:"align_to_",javascript:"alignTo_",feature:"cap-alignment",kind:instance,receiver:owned,parameters:[{name:reference,type:&crate::Molecule,default:required}],output:(crate::Molecule,crate::AlignmentResult),error:crate::OperationError,state:in_place,operation:"align_to_",signature:fn(crate::Molecule,&crate::Molecule)->Result<(crate::Molecule,crate::AlignmentResult),crate::OperationError>,},
 #[cfg(feature="cap-alignment")]
-{semantic_id:"Molecule.align_to_with_params_",item:callable,owner:molecule,rust:crate::Molecule::align_to_with_params_,python:"align_to_with_params_",javascript:"alignToWithParams_",feature:"cap-alignment",kind:instance,receiver:mutable,parameters:[{name:reference,type:&crate::Molecule,default:required},{name:params,type:&crate::AlignmentParameters,default:required}],output:crate::AlignmentResult,error:crate::OperationError,state:in_place,operation:"align_to_with_params_",signature:fn(&mut crate::Molecule,&crate::Molecule,&crate::AlignmentParameters)->Result<crate::AlignmentResult,crate::OperationError>,},
+{semantic_id:"Molecule.align_to_with_params_",item:callable,owner:molecule,rust:crate::Molecule::align_to_with_params_,python:"align_to_with_params_",javascript:"alignToWithParams_",feature:"cap-alignment",kind:instance,receiver:owned,parameters:[{name:reference,type:&crate::Molecule,default:required},{name:params,type:&crate::AlignmentParameters,default:required}],output:(crate::Molecule,crate::AlignmentResult),error:crate::OperationError,state:in_place,operation:"align_to_with_params_",signature:fn(crate::Molecule,&crate::Molecule,&crate::AlignmentParameters)->Result<(crate::Molecule,crate::AlignmentResult),crate::OperationError>,},
 #[cfg(feature="cap-alignment")]
 {semantic_id:"Molecule.with_aligned_conformers",item:callable,owner:molecule,rust:crate::Molecule::with_aligned_conformers,python:"with_aligned_conformers",javascript:"withAlignedConformers",feature:"cap-alignment",kind:instance,receiver:shared,parameters:[],output:(crate::Molecule,crate::ConformerAlignmentReport),error:crate::OperationError,state:value_returning,operation:"with_aligned_conformers",signature:fn(&crate::Molecule)->Result<(crate::Molecule,crate::ConformerAlignmentReport),crate::OperationError>,},
 #[cfg(feature="cap-alignment")]
 {semantic_id:"Molecule.with_aligned_conformers_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_aligned_conformers_with_params,python:"with_aligned_conformers_with_params",javascript:"withAlignedConformersWithParams",feature:"cap-alignment",kind:instance,receiver:shared,parameters:[{name:params,type:&crate::ConformerAlignmentParameters,default:required}],output:(crate::Molecule,crate::ConformerAlignmentReport),error:crate::OperationError,state:value_returning,operation:"with_aligned_conformers_with_params",signature:fn(&crate::Molecule,&crate::ConformerAlignmentParameters)->Result<(crate::Molecule,crate::ConformerAlignmentReport),crate::OperationError>,},
 #[cfg(feature="cap-alignment")]
-{semantic_id:"Molecule.align_conformers_",item:callable,owner:molecule,rust:crate::Molecule::align_conformers_,python:"align_conformers_",javascript:"alignConformers_",feature:"cap-alignment",kind:instance,receiver:mutable,parameters:[],output:crate::ConformerAlignmentReport,error:crate::OperationError,state:in_place,operation:"align_conformers_",signature:fn(&mut crate::Molecule)->Result<crate::ConformerAlignmentReport,crate::OperationError>,},
+{semantic_id:"Molecule.align_conformers_",item:callable,owner:molecule,rust:crate::Molecule::align_conformers_,python:"align_conformers_",javascript:"alignConformers_",feature:"cap-alignment",kind:instance,receiver:owned,parameters:[],output:(crate::Molecule,crate::ConformerAlignmentReport),error:crate::OperationError,state:in_place,operation:"align_conformers_",signature:fn(crate::Molecule)->Result<(crate::Molecule,crate::ConformerAlignmentReport),crate::OperationError>,},
 #[cfg(feature="cap-alignment")]
-{semantic_id:"Molecule.align_conformers_with_params_",item:callable,owner:molecule,rust:crate::Molecule::align_conformers_with_params_,python:"align_conformers_with_params_",javascript:"alignConformersWithParams_",feature:"cap-alignment",kind:instance,receiver:mutable,parameters:[{name:params,type:&crate::ConformerAlignmentParameters,default:required}],output:crate::ConformerAlignmentReport,error:crate::OperationError,state:in_place,operation:"align_conformers_with_params_",signature:fn(&mut crate::Molecule,&crate::ConformerAlignmentParameters)->Result<crate::ConformerAlignmentReport,crate::OperationError>,},
+{semantic_id:"Molecule.align_conformers_with_params_",item:callable,owner:molecule,rust:crate::Molecule::align_conformers_with_params_,python:"align_conformers_with_params_",javascript:"alignConformersWithParams_",feature:"cap-alignment",kind:instance,receiver:owned,parameters:[{name:params,type:&crate::ConformerAlignmentParameters,default:required}],output:(crate::Molecule,crate::ConformerAlignmentReport),error:crate::OperationError,state:in_place,operation:"align_conformers_with_params_",signature:fn(crate::Molecule,&crate::ConformerAlignmentParameters)->Result<(crate::Molecule,crate::ConformerAlignmentReport),crate::OperationError>,},
 #[cfg(feature="cap-alignment")]
 {semantic_id:"AlignmentResult.rmsd", javascript_property: getter,item:callable,owner:type_,rust:crate::AlignmentResult::rmsd,python:"rmsd", python_property: getter,javascript:"rmsd",feature:"cap-alignment",status:experimental,kind:instance,parameters:[],output:f64,error:none,state:read_only,operation:none,signature:fn(&crate::AlignmentResult)->f64,},
 #[cfg(feature="cap-alignment")]
@@ -13410,37 +13410,37 @@ binding_contract! {
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_2d_coordinate_block_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_2d_coordinate_block_with_params,python:"with_2d_coordinate_block_with_params",javascript:"with2dCoordinateBlockWithParams",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<Vec<f64>>,default:required},{name:params,type:&'b crate::Coordinate2DInputParams,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_2d_coordinate_block_with_params",signature:for<'a,'b> fn(&'a crate::Molecule,Vec<Vec<f64>>, &'b crate::Coordinate2DInputParams)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.set_2d_coordinates_",item:callable,owner:molecule,rust:crate::Molecule::set_2d_coordinates_,python:"set_2d_coordinates_",javascript:"set2dCoordinates_",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<Vec<f64>>,default:required}],output:(),error:crate::OperationError,state:in_place,operation:"set_2d_coordinates_",signature:for<'a,'b> fn(&'a mut crate::Molecule,Vec<Vec<f64>>)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_2d_coordinates_",item:callable,owner:molecule,rust:crate::Molecule::set_2d_coordinates_,python:"set_2d_coordinates_",javascript:"set2dCoordinates_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:coordinates,type:Vec<Vec<f64>>,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"set_2d_coordinates_",signature:for<'a,'b> fn(crate::Molecule,Vec<Vec<f64>>)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.set_2d_coordinates_with_params_",item:callable,owner:molecule,rust:crate::Molecule::set_2d_coordinates_with_params_,python:"set_2d_coordinates_with_params_",javascript:"set2dCoordinatesWithParams_",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<Vec<f64>>,default:required},{name:params,type:&'b crate::Coordinate2DInputParams,default:required}],output:(),error:crate::OperationError,state:in_place,operation:"set_2d_coordinates_with_params_",signature:for<'a,'b> fn(&'a mut crate::Molecule,Vec<Vec<f64>>, &'b crate::Coordinate2DInputParams)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_2d_coordinates_with_params_",item:callable,owner:molecule,rust:crate::Molecule::set_2d_coordinates_with_params_,python:"set_2d_coordinates_with_params_",javascript:"set2dCoordinatesWithParams_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:coordinates,type:Vec<Vec<f64>>,default:required},{name:params,type:&'b crate::Coordinate2DInputParams,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"set_2d_coordinates_with_params_",signature:for<'a,'b> fn(crate::Molecule,Vec<Vec<f64>>, &'b crate::Coordinate2DInputParams)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_3d_coordinates",item:callable,owner:molecule,rust:crate::Molecule::with_3d_coordinates,python:"with_3d_coordinates",javascript:"with3dCoordinates",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_3d_coordinates",signature:for<'a,'b> fn(&'a crate::Molecule,Vec<[f64; 3]>)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_3d_coordinates_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_3d_coordinates_with_params,python:"with_3d_coordinates_with_params",javascript:"with3dCoordinatesWithParams",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required},{name:params,type:&'b crate::Replace3DCoordinatesParams,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_3d_coordinates_with_params",signature:for<'a,'b> fn(&'a crate::Molecule,Vec<[f64; 3]>, &'b crate::Replace3DCoordinatesParams)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.set_3d_coordinates_",item:callable,owner:molecule,rust:crate::Molecule::set_3d_coordinates_,python:"set_3d_coordinates_",javascript:"set3dCoordinates_",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required}],output:(),error:crate::OperationError,state:in_place,operation:"set_3d_coordinates_",signature:for<'a,'b> fn(&'a mut crate::Molecule,Vec<[f64; 3]>)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_3d_coordinates_",item:callable,owner:molecule,rust:crate::Molecule::set_3d_coordinates_,python:"set_3d_coordinates_",javascript:"set3dCoordinates_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"set_3d_coordinates_",signature:for<'a,'b> fn(crate::Molecule,Vec<[f64; 3]>)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.set_3d_coordinates_with_params_",item:callable,owner:molecule,rust:crate::Molecule::set_3d_coordinates_with_params_,python:"set_3d_coordinates_with_params_",javascript:"set3dCoordinatesWithParams_",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required},{name:params,type:&'b crate::Replace3DCoordinatesParams,default:required}],output:(),error:crate::OperationError,state:in_place,operation:"set_3d_coordinates_with_params_",signature:for<'a,'b> fn(&'a mut crate::Molecule,Vec<[f64; 3]>, &'b crate::Replace3DCoordinatesParams)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_3d_coordinates_with_params_",item:callable,owner:molecule,rust:crate::Molecule::set_3d_coordinates_with_params_,python:"set_3d_coordinates_with_params_",javascript:"set3dCoordinatesWithParams_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required},{name:params,type:&'b crate::Replace3DCoordinatesParams,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"set_3d_coordinates_with_params_",signature:for<'a,'b> fn(crate::Molecule,Vec<[f64; 3]>, &'b crate::Replace3DCoordinatesParams)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_added_3d_conformer",item:callable,owner:molecule,rust:crate::Molecule::with_added_3d_conformer,python:"with_added_3d_conformer",javascript:"withAdded3dConformer",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_added_3d_conformer",signature:for<'a,'b> fn(&'a crate::Molecule,Vec<[f64; 3]>)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_added_3d_conformer_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_added_3d_conformer_with_params,python:"with_added_3d_conformer_with_params",javascript:"withAdded3dConformerWithParams",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required},{name:params,type:&'b crate::Coordinate3DInputParams,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_added_3d_conformer_with_params",signature:for<'a,'b> fn(&'a crate::Molecule,Vec<[f64; 3]>, &'b crate::Coordinate3DInputParams)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.add_3d_conformer_",item:callable,owner:molecule,rust:crate::Molecule::add_3d_conformer_,python:"add_3d_conformer_",javascript:"add3dConformer_",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required}],output:usize,error:crate::OperationError,state:in_place,operation:"add_3d_conformer_",signature:for<'a,'b> fn(&'a mut crate::Molecule,Vec<[f64; 3]>)->Result<usize,crate::OperationError>,},
+        {semantic_id:"Molecule.add_3d_conformer_",item:callable,owner:molecule,rust:crate::Molecule::add_3d_conformer_,python:"add_3d_conformer_",javascript:"add3dConformer_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required}],output:(crate::Molecule,usize),error:crate::OperationError,state:in_place,operation:"add_3d_conformer_",signature:for<'a,'b> fn(crate::Molecule,Vec<[f64; 3]>)->Result<(crate::Molecule,usize),crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.add_3d_conformer_with_params_",item:callable,owner:molecule,rust:crate::Molecule::add_3d_conformer_with_params_,python:"add_3d_conformer_with_params_",javascript:"add3dConformerWithParams_",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required},{name:params,type:&'b crate::Coordinate3DInputParams,default:required}],output:usize,error:crate::OperationError,state:in_place,operation:"add_3d_conformer_with_params_",signature:for<'a,'b> fn(&'a mut crate::Molecule,Vec<[f64; 3]>, &'b crate::Coordinate3DInputParams)->Result<usize,crate::OperationError>,},
+        {semantic_id:"Molecule.add_3d_conformer_with_params_",item:callable,owner:molecule,rust:crate::Molecule::add_3d_conformer_with_params_,python:"add_3d_conformer_with_params_",javascript:"add3dConformerWithParams_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required},{name:params,type:&'b crate::Coordinate3DInputParams,default:required}],output:(crate::Molecule,usize),error:crate::OperationError,state:in_place,operation:"add_3d_conformer_with_params_",signature:for<'a,'b> fn(crate::Molecule,Vec<[f64; 3]>, &'b crate::Coordinate3DInputParams)->Result<(crate::Molecule,usize),crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_only_3d_conformer",item:callable,owner:molecule,rust:crate::Molecule::with_only_3d_conformer,python:"with_only_3d_conformer",javascript:"withOnly3dConformer",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_only_3d_conformer",signature:for<'a,'b> fn(&'a crate::Molecule,Vec<[f64; 3]>)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_only_3d_conformer_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_only_3d_conformer_with_params,python:"with_only_3d_conformer_with_params",javascript:"withOnly3dConformerWithParams",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required},{name:params,type:&'b crate::Coordinate3DInputParams,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_only_3d_conformer_with_params",signature:for<'a,'b> fn(&'a crate::Molecule,Vec<[f64; 3]>, &'b crate::Coordinate3DInputParams)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.set_only_3d_conformer_",item:callable,owner:molecule,rust:crate::Molecule::set_only_3d_conformer_,python:"set_only_3d_conformer_",javascript:"setOnly3dConformer_",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required}],output:usize,error:crate::OperationError,state:in_place,operation:"set_only_3d_conformer_",signature:for<'a,'b> fn(&'a mut crate::Molecule,Vec<[f64; 3]>)->Result<usize,crate::OperationError>,},
+        {semantic_id:"Molecule.set_only_3d_conformer_",item:callable,owner:molecule,rust:crate::Molecule::set_only_3d_conformer_,python:"set_only_3d_conformer_",javascript:"setOnly3dConformer_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required}],output:(crate::Molecule,usize),error:crate::OperationError,state:in_place,operation:"set_only_3d_conformer_",signature:for<'a,'b> fn(crate::Molecule,Vec<[f64; 3]>)->Result<(crate::Molecule,usize),crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.set_only_3d_conformer_with_params_",item:callable,owner:molecule,rust:crate::Molecule::set_only_3d_conformer_with_params_,python:"set_only_3d_conformer_with_params_",javascript:"setOnly3dConformerWithParams_",feature:"cap-transforms",kind:instance,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required},{name:params,type:&'b crate::Coordinate3DInputParams,default:required}],output:usize,error:crate::OperationError,state:in_place,operation:"set_only_3d_conformer_with_params_",signature:for<'a,'b> fn(&'a mut crate::Molecule,Vec<[f64; 3]>, &'b crate::Coordinate3DInputParams)->Result<usize,crate::OperationError>,},
+        {semantic_id:"Molecule.set_only_3d_conformer_with_params_",item:callable,owner:molecule,rust:crate::Molecule::set_only_3d_conformer_with_params_,python:"set_only_3d_conformer_with_params_",javascript:"setOnly3dConformerWithParams_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:coordinates,type:Vec<[f64; 3]>,default:required},{name:params,type:&'b crate::Coordinate3DInputParams,default:required}],output:(crate::Molecule,usize),error:crate::OperationError,state:in_place,operation:"set_only_3d_conformer_with_params_",signature:for<'a,'b> fn(crate::Molecule,Vec<[f64; 3]>, &'b crate::Coordinate3DInputParams)->Result<(crate::Molecule,usize),crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
         {semantic_id:"Molecule.with_cleared_3d_conformers",item:callable,owner:molecule,rust:crate::Molecule::with_cleared_3d_conformers,python:"with_cleared_3d_conformers",javascript:"withCleared3dConformers",feature:"cap-transforms",kind:instance,parameters:[],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_cleared_3d_conformers",signature:for<'a> fn(&'a crate::Molecule)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature="cap-transforms")]
-        {semantic_id:"Molecule.clear_3d_conformers_",item:callable,owner:molecule,rust:crate::Molecule::clear_3d_conformers_,python:"clear_3d_conformers_",javascript:"clear3dConformers_",feature:"cap-transforms",kind:instance,parameters:[],output:(),error:crate::OperationError,state:in_place,operation:"clear_3d_conformers_",signature:for<'a> fn(&'a mut crate::Molecule)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.clear_3d_conformers_",item:callable,owner:molecule,rust:crate::Molecule::clear_3d_conformers_,python:"clear_3d_conformers_",javascript:"clear3dConformers_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"clear_3d_conformers_",signature:fn(crate::Molecule)->Result<crate::Molecule,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
 {semantic_id:"types.EmbedMoleculeResult",item:type,owner:type_,rust:crate::EmbedMoleculeResult,python:"EmbedMoleculeResult",javascript:"EmbedMoleculeResult",feature:"cap-conformer",status:experimental,role:result,},
 #[cfg(feature="cap-conformer")]
@@ -13490,33 +13490,33 @@ binding_contract! {
 #[cfg(feature="cap-conformer")]
 {semantic_id:"Molecule.with_3d_conformer_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_3d_conformer_with_params,python:"with_3d_conformer_with_params",javascript:"with3dConformerWithParams",feature:"cap-conformer",kind:instance,parameters:[{name:params,type:&crate::EmbedParams,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_3d_conformer_with_params",signature:fn(&crate::Molecule,&crate::EmbedParams)->Result<crate::Molecule,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
-{semantic_id:"Molecule.embed_3d_conformer_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformer_,python:"embed_3d_conformer_",javascript:"embed3dConformer_",feature:"cap-conformer",kind:instance,parameters:[],output:(),error:crate::OperationError,state:in_place,operation:"embed_3d_conformer_",signature:fn(&mut crate::Molecule)->Result<(),crate::OperationError>,},
+{semantic_id:"Molecule.embed_3d_conformer_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformer_,python:"embed_3d_conformer_",javascript:"embed3dConformer_",feature:"cap-conformer",kind:instance, receiver:owned,parameters:[],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"embed_3d_conformer_",signature:fn(crate::Molecule)->Result<crate::Molecule,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
-{semantic_id:"Molecule.embed_3d_conformer_with_params_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformer_with_params_,python:"embed_3d_conformer_with_params_",javascript:"embed3dConformerWithParams_",feature:"cap-conformer",kind:instance,parameters:[{name:params,type:&crate::EmbedParams,default:required}],output:(),error:crate::OperationError,state:in_place,operation:"embed_3d_conformer_with_params_",signature:fn(&mut crate::Molecule,&crate::EmbedParams)->Result<(),crate::OperationError>,},
+{semantic_id:"Molecule.embed_3d_conformer_with_params_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformer_with_params_,python:"embed_3d_conformer_with_params_",javascript:"embed3dConformerWithParams_",feature:"cap-conformer",kind:instance, receiver:owned,parameters:[{name:params,type:&crate::EmbedParams,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"embed_3d_conformer_with_params_",signature:fn(crate::Molecule,&crate::EmbedParams)->Result<crate::Molecule,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
 {semantic_id:"Molecule.with_3d_conformer_result",item:callable,owner:molecule,rust:crate::Molecule::with_3d_conformer_result,python:"with_3d_conformer_result",javascript:"with3dConformerResult",feature:"cap-conformer",kind:instance,parameters:[],output:crate::EmbedMoleculeResult,error:crate::OperationError,state:value_returning,operation:"with_3d_conformer_result",signature:fn(&crate::Molecule)->Result<crate::EmbedMoleculeResult,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
 {semantic_id:"Molecule.with_3d_conformer_result_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_3d_conformer_result_with_params,python:"with_3d_conformer_result_with_params",javascript:"with3dConformerResultWithParams",feature:"cap-conformer",kind:instance,parameters:[{name:params,type:&crate::EmbedParams,default:required}],output:crate::EmbedMoleculeResult,error:crate::OperationError,state:value_returning,operation:"with_3d_conformer_result_with_params",signature:fn(&crate::Molecule,&crate::EmbedParams)->Result<crate::EmbedMoleculeResult,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
-{semantic_id:"Molecule.embed_3d_conformer_result_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformer_result_,python:"embed_3d_conformer_result_",javascript:"embed3dConformerResult_",feature:"cap-conformer",kind:instance,parameters:[],output:crate::EmbedMoleculeResult,error:crate::OperationError,state:in_place,operation:"embed_3d_conformer_result_",signature:fn(&mut crate::Molecule)->Result<crate::EmbedMoleculeResult,crate::OperationError>,},
+{semantic_id:"Molecule.embed_3d_conformer_result_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformer_result_,python:"embed_3d_conformer_result_",javascript:"embed3dConformerResult_",feature:"cap-conformer",kind:instance, receiver:owned,parameters:[],output:crate::EmbedMoleculeResult,error:crate::OperationError,state:in_place,operation:"embed_3d_conformer_result_",signature:fn(crate::Molecule)->Result<crate::EmbedMoleculeResult,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
-{semantic_id:"Molecule.embed_3d_conformer_result_with_params_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformer_result_with_params_,python:"embed_3d_conformer_result_with_params_",javascript:"embed3dConformerResultWithParams_",feature:"cap-conformer",kind:instance,parameters:[{name:params,type:&crate::EmbedParams,default:required}],output:crate::EmbedMoleculeResult,error:crate::OperationError,state:in_place,operation:"embed_3d_conformer_result_with_params_",signature:fn(&mut crate::Molecule,&crate::EmbedParams)->Result<crate::EmbedMoleculeResult,crate::OperationError>,},
+{semantic_id:"Molecule.embed_3d_conformer_result_with_params_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformer_result_with_params_,python:"embed_3d_conformer_result_with_params_",javascript:"embed3dConformerResultWithParams_",feature:"cap-conformer",kind:instance, receiver:owned,parameters:[{name:params,type:&crate::EmbedParams,default:required}],output:crate::EmbedMoleculeResult,error:crate::OperationError,state:in_place,operation:"embed_3d_conformer_result_with_params_",signature:fn(crate::Molecule,&crate::EmbedParams)->Result<crate::EmbedMoleculeResult,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
 {semantic_id:"Molecule.with_3d_conformers",item:callable,owner:molecule,rust:crate::Molecule::with_3d_conformers,python:"with_3d_conformers",javascript:"with3dConformers",feature:"cap-conformer",kind:instance,parameters:[{name:num_confs,type:u32,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_3d_conformers",signature:fn(&crate::Molecule,u32)->Result<crate::Molecule,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
 {semantic_id:"Molecule.with_3d_conformers_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_3d_conformers_with_params,python:"with_3d_conformers_with_params",javascript:"with3dConformersWithParams",feature:"cap-conformer",kind:instance,parameters:[{name:num_confs,type:u32,default:required},{name:params,type:&crate::EmbedParams,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:"with_3d_conformers_with_params",signature:fn(&crate::Molecule,u32,&crate::EmbedParams)->Result<crate::Molecule,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
-{semantic_id:"Molecule.embed_3d_conformers_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformers_,python:"embed_3d_conformers_",javascript:"embed3dConformers_",feature:"cap-conformer",kind:instance,parameters:[{name:num_confs,type:u32,default:required}],output:(),error:crate::OperationError,state:in_place,operation:"embed_3d_conformers_",signature:fn(&mut crate::Molecule,u32)->Result<(),crate::OperationError>,},
+{semantic_id:"Molecule.embed_3d_conformers_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformers_,python:"embed_3d_conformers_",javascript:"embed3dConformers_",feature:"cap-conformer",kind:instance, receiver:owned,parameters:[{name:num_confs,type:u32,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"embed_3d_conformers_",signature:fn(crate::Molecule,u32)->Result<crate::Molecule,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
-{semantic_id:"Molecule.embed_3d_conformers_with_params_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformers_with_params_,python:"embed_3d_conformers_with_params_",javascript:"embed3dConformersWithParams_",feature:"cap-conformer",kind:instance,parameters:[{name:num_confs,type:u32,default:required},{name:params,type:&crate::EmbedParams,default:required}],output:(),error:crate::OperationError,state:in_place,operation:"embed_3d_conformers_with_params_",signature:fn(&mut crate::Molecule,u32,&crate::EmbedParams)->Result<(),crate::OperationError>,},
+{semantic_id:"Molecule.embed_3d_conformers_with_params_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformers_with_params_,python:"embed_3d_conformers_with_params_",javascript:"embed3dConformersWithParams_",feature:"cap-conformer",kind:instance, receiver:owned,parameters:[{name:num_confs,type:u32,default:required},{name:params,type:&crate::EmbedParams,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:"embed_3d_conformers_with_params_",signature:fn(crate::Molecule,u32,&crate::EmbedParams)->Result<crate::Molecule,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
 {semantic_id:"Molecule.with_3d_conformers_result",item:callable,owner:molecule,rust:crate::Molecule::with_3d_conformers_result,python:"with_3d_conformers_result",javascript:"with3dConformersResult",feature:"cap-conformer",kind:instance,parameters:[{name:num_confs,type:u32,default:required}],output:crate::EmbedMultipleConfsResult,error:crate::OperationError,state:value_returning,operation:"with_3d_conformers_result",signature:fn(&crate::Molecule,u32)->Result<crate::EmbedMultipleConfsResult,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
 {semantic_id:"Molecule.with_3d_conformers_result_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_3d_conformers_result_with_params,python:"with_3d_conformers_result_with_params",javascript:"with3dConformersResultWithParams",feature:"cap-conformer",kind:instance,parameters:[{name:num_confs,type:u32,default:required},{name:params,type:&crate::EmbedParams,default:required}],output:crate::EmbedMultipleConfsResult,error:crate::OperationError,state:value_returning,operation:"with_3d_conformers_result_with_params",signature:fn(&crate::Molecule,u32,&crate::EmbedParams)->Result<crate::EmbedMultipleConfsResult,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
-{semantic_id:"Molecule.embed_3d_conformers_result_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformers_result_,python:"embed_3d_conformers_result_",javascript:"embed3dConformersResult_",feature:"cap-conformer",kind:instance,parameters:[{name:num_confs,type:u32,default:required}],output:crate::EmbedMultipleConfsResult,error:crate::OperationError,state:in_place,operation:"embed_3d_conformers_result_",signature:fn(&mut crate::Molecule,u32)->Result<crate::EmbedMultipleConfsResult,crate::OperationError>,},
+{semantic_id:"Molecule.embed_3d_conformers_result_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformers_result_,python:"embed_3d_conformers_result_",javascript:"embed3dConformersResult_",feature:"cap-conformer",kind:instance, receiver:owned,parameters:[{name:num_confs,type:u32,default:required}],output:crate::EmbedMultipleConfsResult,error:crate::OperationError,state:in_place,operation:"embed_3d_conformers_result_",signature:fn(crate::Molecule,u32)->Result<crate::EmbedMultipleConfsResult,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
-{semantic_id:"Molecule.embed_3d_conformers_result_with_params_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformers_result_with_params_,python:"embed_3d_conformers_result_with_params_",javascript:"embed3dConformersResultWithParams_",feature:"cap-conformer",kind:instance,parameters:[{name:num_confs,type:u32,default:required},{name:params,type:&crate::EmbedParams,default:required}],output:crate::EmbedMultipleConfsResult,error:crate::OperationError,state:in_place,operation:"embed_3d_conformers_result_with_params_",signature:fn(&mut crate::Molecule,u32,&crate::EmbedParams)->Result<crate::EmbedMultipleConfsResult,crate::OperationError>,},
+{semantic_id:"Molecule.embed_3d_conformers_result_with_params_",item:callable,owner:molecule,rust:crate::Molecule::embed_3d_conformers_result_with_params_,python:"embed_3d_conformers_result_with_params_",javascript:"embed3dConformersResultWithParams_",feature:"cap-conformer",kind:instance, receiver:owned,parameters:[{name:num_confs,type:u32,default:required},{name:params,type:&crate::EmbedParams,default:required}],output:crate::EmbedMultipleConfsResult,error:crate::OperationError,state:in_place,operation:"embed_3d_conformers_result_with_params_",signature:fn(crate::Molecule,u32,&crate::EmbedParams)->Result<crate::EmbedMultipleConfsResult,crate::OperationError>,},
 #[cfg(feature="cap-conformer")]
 {semantic_id:"types.EmbedParams",item:type,owner:type_,rust:crate::EmbedParams,python:"EmbedParams",javascript:"EmbedParams",feature:"cap-conformer",status:experimental,
             python_configuration: [
@@ -14496,9 +14496,9 @@ binding_contract! {
 #[cfg(feature="cap-reaction")]
 {semantic_id:"Molecule.apply_reaction_with_params",item:callable,owner:molecule,rust:crate::Molecule::apply_reaction_with_params,python:"apply_reaction_with_params",javascript:"applyReactionWithParams",feature:"cap-reaction",kind:instance,receiver:shared,parameters:[{name:reaction,type:&mut crate::Reaction,default:required},{name:params,type:&crate::ReactionApplyParams,default:required}],output:crate::ReactionApplyResult,error:crate::OperationError,state:value_returning,operation:"apply_reaction_with_params",signature:for<'a,'b> fn(&'a crate::Molecule,&'b mut crate::Reaction,&'b crate::ReactionApplyParams)->Result<crate::ReactionApplyResult,crate::OperationError>,},
 #[cfg(feature="cap-reaction")]
-{semantic_id:"Molecule.apply_reaction_",item:callable,owner:molecule,rust:crate::Molecule::apply_reaction_,python:"apply_reaction_",javascript:"applyReaction_",feature:"cap-reaction",kind:instance,receiver:mutable,parameters:[{name:reaction,type:&mut crate::Reaction,default:required}],output:bool,error:crate::OperationError,state:in_place,operation:"apply_reaction_",signature:for<'a,'b> fn(&'a mut crate::Molecule,&'b mut crate::Reaction)->Result<bool,crate::OperationError>,},
+{semantic_id:"Molecule.apply_reaction_",item:callable,owner:molecule,rust:crate::Molecule::apply_reaction_,python:"apply_reaction_",javascript:"applyReaction_",feature:"cap-reaction",kind:instance,receiver:owned,parameters:[{name:reaction,type:&mut crate::Reaction,default:required}],output:(crate::Molecule,bool),error:crate::OperationError,state:in_place,operation:"apply_reaction_",signature:for<'a,'b> fn(crate::Molecule,&'b mut crate::Reaction)->Result<(crate::Molecule,bool),crate::OperationError>,},
 #[cfg(feature="cap-reaction")]
-{semantic_id:"Molecule.apply_reaction_with_params_",item:callable,owner:molecule,rust:crate::Molecule::apply_reaction_with_params_,python:"apply_reaction_with_params_",javascript:"applyReactionWithParams_",feature:"cap-reaction",kind:instance,receiver:mutable,parameters:[{name:reaction,type:&mut crate::Reaction,default:required},{name:params,type:&crate::ReactionApplyParams,default:required}],output:bool,error:crate::OperationError,state:in_place,operation:"apply_reaction_with_params_",signature:for<'a,'b> fn(&'a mut crate::Molecule,&'b mut crate::Reaction,&'b crate::ReactionApplyParams)->Result<bool,crate::OperationError>,},
+{semantic_id:"Molecule.apply_reaction_with_params_",item:callable,owner:molecule,rust:crate::Molecule::apply_reaction_with_params_,python:"apply_reaction_with_params_",javascript:"applyReactionWithParams_",feature:"cap-reaction",kind:instance,receiver:owned,parameters:[{name:reaction,type:&mut crate::Reaction,default:required},{name:params,type:&crate::ReactionApplyParams,default:required}],output:(crate::Molecule,bool),error:crate::OperationError,state:in_place,operation:"apply_reaction_with_params_",signature:for<'a,'b> fn(crate::Molecule,&'b mut crate::Reaction,&'b crate::ReactionApplyParams)->Result<(crate::Molecule,bool),crate::OperationError>,},
         #[cfg(feature="cap-inchi")]
         {semantic_id:"InchiReadParams.new",item:callable,owner:type_,rust:crate::InchiReadParams::new,python:"__new__",javascript:"new",feature:"cap-inchi",status:experimental,kind:constructor,parameters:[{name:sanitize,type:bool,default:boolean(true)},{name:remove_hs,type:bool,default:boolean(true)}],output:crate::InchiReadParams,error:none,state:value_returning,operation:none,signature:fn(bool,bool)->crate::InchiReadParams,},
         #[cfg(feature="cap-inchi")]
@@ -14549,36 +14549,36 @@ binding_contract! {
         #[cfg(feature = "cap-transforms")]
         {semantic_id:"Molecule.with_atom_property_int",item:callable,owner:molecule,rust:crate::Molecule::with_atom_property_int,python:"with_atom_property_int",javascript:"withAtomPropertyInt",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:i32,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:none,status:native,signature:fn(&crate::Molecule,crate::AtomId,&str,i32)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature = "cap-transforms")]
-        {semantic_id:"Molecule.set_atom_property_int_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_int_,python:"set_atom_property_int_",javascript:"setAtomPropertyInt_",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:i32,default:required}],output:(),error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(&mut crate::Molecule,crate::AtomId,&str,i32)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_atom_property_int_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_int_,python:"set_atom_property_int_",javascript:"setAtomPropertyInt_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:i32,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(crate::Molecule,crate::AtomId,&str,i32)->Result<crate::Molecule,crate::OperationError>,},
         {semantic_id:"Molecule.atom_property_uint",item:callable,owner:molecule,rust:crate::Molecule::atom_property_uint,python:"atom_property_uint",javascript:"atomPropertyUint",feature:"runtime",status:native,kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required}],output:Option<u32>,error:crate::AtomPropertyReadError,state:read_only,operation:none,signature:fn(&crate::Molecule,crate::AtomId,&str)->Result<Option<u32>,crate::AtomPropertyReadError>,},
         #[cfg(feature = "cap-transforms")]
         {semantic_id:"Molecule.with_atom_property_uint",item:callable,owner:molecule,rust:crate::Molecule::with_atom_property_uint,python:"with_atom_property_uint",javascript:"withAtomPropertyUint",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:u32,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:none,status:native,signature:fn(&crate::Molecule,crate::AtomId,&str,u32)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature = "cap-transforms")]
-        {semantic_id:"Molecule.set_atom_property_uint_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_uint_,python:"set_atom_property_uint_",javascript:"setAtomPropertyUint_",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:u32,default:required}],output:(),error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(&mut crate::Molecule,crate::AtomId,&str,u32)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_atom_property_uint_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_uint_,python:"set_atom_property_uint_",javascript:"setAtomPropertyUint_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:u32,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(crate::Molecule,crate::AtomId,&str,u32)->Result<crate::Molecule,crate::OperationError>,},
         {semantic_id:"Molecule.atom_property_double",item:callable,owner:molecule,rust:crate::Molecule::atom_property_double,python:"atom_property_double",javascript:"atomPropertyDouble",feature:"runtime",status:native,kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required}],output:Option<f64>,error:crate::AtomPropertyReadError,state:read_only,operation:none,signature:fn(&crate::Molecule,crate::AtomId,&str)->Result<Option<f64>,crate::AtomPropertyReadError>,},
         #[cfg(feature = "cap-transforms")]
         {semantic_id:"Molecule.with_atom_property_double",item:callable,owner:molecule,rust:crate::Molecule::with_atom_property_double,python:"with_atom_property_double",javascript:"withAtomPropertyDouble",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:f64,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:none,status:native,signature:fn(&crate::Molecule,crate::AtomId,&str,f64)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature = "cap-transforms")]
-        {semantic_id:"Molecule.set_atom_property_double_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_double_,python:"set_atom_property_double_",javascript:"setAtomPropertyDouble_",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:f64,default:required}],output:(),error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(&mut crate::Molecule,crate::AtomId,&str,f64)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_atom_property_double_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_double_,python:"set_atom_property_double_",javascript:"setAtomPropertyDouble_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:f64,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(crate::Molecule,crate::AtomId,&str,f64)->Result<crate::Molecule,crate::OperationError>,},
         {semantic_id:"Molecule.atom_property_bool",item:callable,owner:molecule,rust:crate::Molecule::atom_property_bool,python:"atom_property_bool",javascript:"atomPropertyBool",feature:"runtime",status:native,kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required}],output:Option<bool>,error:crate::AtomPropertyReadError,state:read_only,operation:none,signature:fn(&crate::Molecule,crate::AtomId,&str)->Result<Option<bool>,crate::AtomPropertyReadError>,},
         #[cfg(feature = "cap-transforms")]
         {semantic_id:"Molecule.with_atom_property_bool",item:callable,owner:molecule,rust:crate::Molecule::with_atom_property_bool,python:"with_atom_property_bool",javascript:"withAtomPropertyBool",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:bool,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:none,status:native,signature:fn(&crate::Molecule,crate::AtomId,&str,bool)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature = "cap-transforms")]
-        {semantic_id:"Molecule.set_atom_property_bool_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_bool_,python:"set_atom_property_bool_",javascript:"setAtomPropertyBool_",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:bool,default:required}],output:(),error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(&mut crate::Molecule,crate::AtomId,&str,bool)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_atom_property_bool_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_bool_,python:"set_atom_property_bool_",javascript:"setAtomPropertyBool_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:bool,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(crate::Molecule,crate::AtomId,&str,bool)->Result<crate::Molecule,crate::OperationError>,},
         {semantic_id:"Molecule.atom_property_string",item:callable,owner:molecule,rust:crate::Molecule::atom_property_string,python:"atom_property_string",javascript:"atomPropertyString",feature:"runtime",status:native,kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required}],output:Option<String>,error:crate::AtomPropertyReadError,state:read_only,operation:none,signature:fn(&crate::Molecule,crate::AtomId,&str)->Result<Option<String>,crate::AtomPropertyReadError>,},
         #[cfg(feature = "cap-transforms")]
         {semantic_id:"Molecule.with_atom_property_string",item:callable,owner:molecule,rust:crate::Molecule::with_atom_property_string,python:"with_atom_property_string",javascript:"withAtomPropertyString",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:&str,default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:none,status:native,signature:fn(&crate::Molecule,crate::AtomId,&str,&str)->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature = "cap-transforms")]
-        {semantic_id:"Molecule.set_atom_property_string_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_string_,python:"set_atom_property_string_",javascript:"setAtomPropertyString_",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:&str,default:required}],output:(),error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(&mut crate::Molecule,crate::AtomId,&str,&str)->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_atom_property_string_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_string_,python:"set_atom_property_string_",javascript:"setAtomPropertyString_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:&str,default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(crate::Molecule,crate::AtomId,&str,&str)->Result<crate::Molecule,crate::OperationError>,},
         {semantic_id:"Molecule.atom_property_int_vector",item:callable,owner:molecule,rust:crate::Molecule::atom_property_int_vector,python:"atom_property_int_vector",javascript:"atomPropertyIntVector",feature:"runtime",status:native,kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required}],output:Option<Vec<i32>>,error:crate::AtomPropertyReadError,state:read_only,operation:none,signature:fn(&crate::Molecule,crate::AtomId,&str)->Result<Option<Vec<i32>>,crate::AtomPropertyReadError>,},
         #[cfg(feature = "cap-transforms")]
         {semantic_id:"Molecule.with_atom_property_int_vector",item:callable,owner:molecule,rust:crate::Molecule::with_atom_property_int_vector,python:"with_atom_property_int_vector",javascript:"withAtomPropertyIntVector",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:&[i32],default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:none,status:native,signature:fn(&crate::Molecule,crate::AtomId,&str,&[i32])->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature = "cap-transforms")]
-        {semantic_id:"Molecule.set_atom_property_int_vector_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_int_vector_,python:"set_atom_property_int_vector_",javascript:"setAtomPropertyIntVector_",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:&[i32],default:required}],output:(),error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(&mut crate::Molecule,crate::AtomId,&str,&[i32])->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_atom_property_int_vector_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_int_vector_,python:"set_atom_property_int_vector_",javascript:"setAtomPropertyIntVector_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:&[i32],default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(crate::Molecule,crate::AtomId,&str,&[i32])->Result<crate::Molecule,crate::OperationError>,},
         {semantic_id:"Molecule.atom_property_string_vector",item:callable,owner:molecule,rust:crate::Molecule::atom_property_string_vector,python:"atom_property_string_vector",javascript:"atomPropertyStringVector",feature:"runtime",status:native,kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required}],output:Option<Vec<String>>,error:crate::AtomPropertyReadError,state:read_only,operation:none,signature:fn(&crate::Molecule,crate::AtomId,&str)->Result<Option<Vec<String>>,crate::AtomPropertyReadError>,},
         #[cfg(feature = "cap-transforms")]
         {semantic_id:"Molecule.with_atom_property_string_vector",item:callable,owner:molecule,rust:crate::Molecule::with_atom_property_string_vector,python:"with_atom_property_string_vector",javascript:"withAtomPropertyStringVector",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:&[String],default:required}],output:crate::Molecule,error:crate::OperationError,state:value_returning,operation:none,status:native,signature:fn(&crate::Molecule,crate::AtomId,&str,&[String])->Result<crate::Molecule,crate::OperationError>,},
         #[cfg(feature = "cap-transforms")]
-        {semantic_id:"Molecule.set_atom_property_string_vector_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_string_vector_,python:"set_atom_property_string_vector_",javascript:"setAtomPropertyStringVector_",feature:"cap-transforms",kind:instance,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:&[String],default:required}],output:(),error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(&mut crate::Molecule,crate::AtomId,&str,&[String])->Result<(),crate::OperationError>,},
+        {semantic_id:"Molecule.set_atom_property_string_vector_",item:callable,owner:molecule,rust:crate::Molecule::set_atom_property_string_vector_,python:"set_atom_property_string_vector_",javascript:"setAtomPropertyStringVector_",feature:"cap-transforms",kind:instance, receiver:owned,parameters:[{name:atom,type:crate::AtomId,default:required},{name:key,type:&str,default:required},{name:value,type:&[String],default:required}],output:crate::Molecule,error:crate::OperationError,state:in_place,operation:none,status:native,signature:fn(crate::Molecule,crate::AtomId,&str,&[String])->Result<crate::Molecule,crate::OperationError>,},
     ];
 }

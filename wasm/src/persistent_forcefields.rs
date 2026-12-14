@@ -213,8 +213,10 @@ impl Molecule {
         &self,
         params: Option<MmffForceFieldParamsInput>,
     ) -> Result<MolecularForceField, JsValue> {
+        let native_mol = self.native()?;
+
         MmffForceFieldParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .mmff_force_field_with_params(p)
                 .map(MolecularForceField)
                 .map_err(MmffForceFieldError::from_rust)
@@ -225,8 +227,10 @@ impl Molecule {
         &self,
         params: Option<UffForceFieldParamsInput>,
     ) -> Result<MolecularForceField, JsValue> {
+        let native_mol = self.native()?;
+
         UffForceFieldParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .uff_force_field_with_params(p)
                 .map(MolecularForceField)
                 .map_err(UffForceFieldError::from_rust)

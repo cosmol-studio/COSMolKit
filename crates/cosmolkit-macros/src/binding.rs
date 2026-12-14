@@ -1256,10 +1256,11 @@ fn validate_callable(
     if let Some(receiver) = payload.receiver {
         let valid = match receiver {
             Receiver::Shared => payload.state != StateModel::InPlace,
-            Receiver::Mutable => payload.state == StateModel::InPlace,
+            Receiver::Mutable => owner != Owner::Molecule && payload.state == StateModel::InPlace,
             Receiver::Owned => {
-                payload.state == StateModel::ValueReturning
-                    && matches!(payload.operation, OperationLink::None)
+                (owner == Owner::Molecule && payload.state == StateModel::InPlace)
+                    || (payload.state == StateModel::ValueReturning
+                        && matches!(payload.operation, OperationLink::None))
             }
         };
         if !valid {

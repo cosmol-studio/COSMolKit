@@ -509,11 +509,11 @@ fn charge_policy_needs_no_public_parser_or_search_capability() {
     let chloride = builder
         .add_atom(AtomSpec::new(Element::from_atomic_number(17).unwrap()).with_formal_charge(-1));
     let mut molecule = builder.build().unwrap();
-    molecule.reionize_().unwrap();
+    molecule = molecule.reionize_().unwrap();
     assert_eq!(molecule.atom(sodium).unwrap().formal_charge(), 1);
     let balanced = molecule.with_uncharged_sites().unwrap();
     assert_eq!(balanced.atom(chloride).unwrap().formal_charge(), -1);
-    molecule
+    molecule = molecule
         .uncharge_with_params_(&UnchargerParams::new(true, true, true))
         .unwrap();
     assert_eq!(molecule.atom(chloride).unwrap().formal_charge(), 0);

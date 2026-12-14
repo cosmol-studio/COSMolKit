@@ -62,34 +62,44 @@ impl Molecule {
     /// ExactPolynomial uses exact integer coefficients and floating-point entropy.
     #[wasm_bindgen(js_name = ipcWithMethod)]
     pub fn ipc_with_method(&self, method: IpcMethodInput) -> Result<f64, JsValue> {
+        let native_mol = self.native()?;
+
         use crate::fields::Field;
         let method = ck::IpcMethod::input(method)?;
-        self.0.ipc_with_method(method).map_err(IpcError::from_rust)
+        native_mol
+            .ipc_with_method(method)
+            .map_err(IpcError::from_rust)
     }
 
     /// Average information content using an explicit polynomial algorithm.
     /// ExactPolynomial uses exact integer coefficients and floating-point entropy.
     #[wasm_bindgen(js_name = avgIpcWithMethod)]
     pub fn avg_ipc_with_method(&self, method: IpcMethodInput) -> Result<f64, JsValue> {
+        let native_mol = self.native()?;
+
         use crate::fields::Field;
         let method = ck::IpcMethod::input(method)?;
-        self.0
+        native_mol
             .avg_ipc_with_method(method)
             .map_err(IpcError::from_rust)
     }
 
     pub fn ipc(&self, matrix: Option<IpcMatrixInput>) -> Result<f64, JsValue> {
+        let native_mol = self.native()?;
+
         match matrix {
             Some(matrix) => self.ipc_with_distance_matrix(matrix),
-            None => self.0.ipc().map_err(IpcError::from_rust),
+            None => native_mol.ipc().map_err(IpcError::from_rust),
         }
     }
 
     /// Use unit entries in the lower triangle, including the diagonal, as adjacency.
     #[wasm_bindgen(js_name = ipcWithDistanceMatrix)]
     pub fn ipc_with_distance_matrix(&self, matrix: IpcMatrixInput) -> Result<f64, JsValue> {
+        let native_mol = self.native()?;
+
         matrix.with_matrix(|m| {
-            self.0
+            native_mol
                 .ipc_with_distance_matrix(m)
                 .map_err(IpcError::from_rust)
         })
@@ -97,17 +107,21 @@ impl Molecule {
 
     #[wasm_bindgen(js_name = avgIpc)]
     pub fn avg_ipc(&self, matrix: Option<IpcMatrixInput>) -> Result<f64, JsValue> {
+        let native_mol = self.native()?;
+
         match matrix {
             Some(matrix) => self.avg_ipc_with_distance_matrix(matrix),
-            None => self.0.avg_ipc().map_err(IpcError::from_rust),
+            None => native_mol.avg_ipc().map_err(IpcError::from_rust),
         }
     }
 
     /// Average information content using the lower triangle of a square matrix.
     #[wasm_bindgen(js_name = avgIpcWithDistanceMatrix)]
     pub fn avg_ipc_with_distance_matrix(&self, matrix: IpcMatrixInput) -> Result<f64, JsValue> {
+        let native_mol = self.native()?;
+
         matrix.with_matrix(|m| {
-            self.0
+            native_mol
                 .avg_ipc_with_distance_matrix(m)
                 .map_err(IpcError::from_rust)
         })

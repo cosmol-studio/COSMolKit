@@ -47,7 +47,9 @@ impl Molecule {
         size: tsify::Ts<input::IndexInput>,
         atom_codes: Option<<Vec<u32> as Field>::Input>,
     ) -> Result<u64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .topological_torsion_path_score(
                 &Vec::<ck::AtomId>::input(path)?,
                 input::read(size)?,

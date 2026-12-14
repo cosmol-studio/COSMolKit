@@ -111,19 +111,20 @@ impl UffOptimizationResult {
         }
     }
     #[new]
-    fn new(molecule: &Molecule, outcome: &OptimizationOutcome) -> Self {
-        Self {
+    fn new(molecule: &Molecule, outcome: &OptimizationOutcome) -> PyResult<Self> {
+        let molecule = molecule.native()?;
+        Ok(Self {
             inner: ck::UffOptimizationResult {
-                molecule: molecule.inner.clone(),
+                molecule: molecule.clone(),
                 outcome: outcome.inner,
             },
-        }
+        })
     }
     #[getter]
     /// Output molecule as a copy-on-write value; editing this value does not alter the result.
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule().clone(),
+            inner: Some(self.inner.molecule().clone()),
         }
     }
     #[getter]
@@ -202,19 +203,20 @@ crate::configuration::type_projection! {
 #[pymethods]
 impl UffConformerOptimizationResult {
     #[new]
-    fn new(molecule: &Molecule, conformers: Vec<UffConformerResult>) -> Self {
-        Self {
+    fn new(molecule: &Molecule, conformers: Vec<UffConformerResult>) -> PyResult<Self> {
+        let molecule = molecule.native()?;
+        Ok(Self {
             inner: ck::UffConformerOptimizationResult {
-                molecule: molecule.inner.clone(),
+                molecule: molecule.clone(),
                 conformers: conformers.into_iter().map(|value| value.inner).collect(),
             },
-        }
+        })
     }
     #[getter]
     /// Output molecule as a copy-on-write value; editing this value does not alter the result.
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule().clone(),
+            inner: Some(self.inner.molecule().clone()),
         }
     }
     #[getter]
@@ -252,19 +254,20 @@ impl MmffOptimizeMoleculeResult {
         }
     }
     #[new]
-    fn new(molecule: &Molecule, outcome: &OptimizationOutcome) -> Self {
-        Self {
+    fn new(molecule: &Molecule, outcome: &OptimizationOutcome) -> PyResult<Self> {
+        let molecule = molecule.native()?;
+        Ok(Self {
             inner: ck::MmffOptimizeMoleculeResult {
-                molecule: molecule.inner.clone(),
+                molecule: molecule.clone(),
                 outcome: outcome.inner,
             },
-        }
+        })
     }
     #[getter]
     /// Output molecule as a copy-on-write value; editing this value does not alter the result.
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule().clone(),
+            inner: Some(self.inner.molecule().clone()),
         }
     }
     #[getter]
@@ -332,22 +335,26 @@ crate::configuration::type_projection! {
 #[pymethods]
 impl MmffOptimizeMoleculeConfsResult {
     #[new]
-    fn new(molecule: &Molecule, conformer_results: Vec<MmffOptimizeMoleculeConfResult>) -> Self {
-        Self {
+    fn new(
+        molecule: &Molecule,
+        conformer_results: Vec<MmffOptimizeMoleculeConfResult>,
+    ) -> PyResult<Self> {
+        let molecule = molecule.native()?;
+        Ok(Self {
             inner: ck::MmffOptimizeMoleculeConfsResult {
-                molecule: molecule.inner.clone(),
+                molecule: molecule.clone(),
                 conformer_results: conformer_results
                     .into_iter()
                     .map(|value| value.inner)
                     .collect(),
             },
-        }
+        })
     }
     #[getter]
     /// Output molecule as a copy-on-write value; editing this value does not alter the result.
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule().clone(),
+            inner: Some(self.inner.molecule().clone()),
         }
     }
     #[getter]

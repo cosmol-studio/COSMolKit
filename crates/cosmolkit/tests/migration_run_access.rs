@@ -36,7 +36,8 @@ mod context;
 #[path = "../src/ops/multiple.rs"]
 mod multiple;
 pub(crate) use context::{
-    OpParts, PendingMolecule, PendingResult, PreservationProof, ResultFinalizer,
+    BlockWrite, OpParts, OperationBlocks, PendingMolecule, PendingResult, PreservationProof,
+    ResultFinalizer,
 };
 
 pub const SYNTHETIC_FEATURE: FeatureSpec = FeatureSpec {
@@ -49,8 +50,7 @@ pub const SYNTHETIC_FEATURE: FeatureSpec = FeatureSpec {
 #[mol_op_body(synthetic_access, parts)]
 fn synthetic_access_impl() -> Result<(), OperationError> {
     let _ = parts.topology()?;
-    let coordinates = parts.checkout_coordinates()?;
-    parts.install_coordinates(coordinates)?;
+    let _ = parts.blocks()?.coordinates.write();
     parts.apply_cip_policy()
 }
 
@@ -108,19 +108,24 @@ fn source_guards_enforce_private_fields_and_one_generated_capability_source() {
     let registry = include_str!("../src/ops/registry.rs");
     let hydrogens = include_str!("../src/ops/hydrogens.rs");
 
-    assert!(context.contains("pub(crate) struct OpParts<'a, Access>"));
+    // The generic output fields carry only the projected capabilities.
+    // Raw storage and the transaction must both stay private.
+    for owner in ["OpParts<'a, Access>", "BlockWrite<'a, T>"] {
+        let fields = context
+            .split_once(&format!("pub(crate) struct {owner} {{"))
+            .unwrap()
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0;
+        assert!(!fields.contains("pub"), "exposed storage in {owner}");
+    }
     for forbidden in [
         "pub struct OpParts",
         "pub(crate) spec:",
         "pub(crate) source:",
-        "pub(crate) topology:",
-        "pub(crate) coordinates:",
-        "pub(crate) properties:",
-        "pub(crate) derived_cache:",
-        "pub(crate) in_place_target:",
         "pub(crate) fn read_topology_runtime",
-        "pub(crate) fn checkout_topology_runtime",
-        "pub(crate) fn install_topology_runtime",
+        "pub(crate) fn blocks_runtime",
         "pub fn working",
         "pub(crate) fn working",
     ] {

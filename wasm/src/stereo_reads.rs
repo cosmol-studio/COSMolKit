@@ -150,8 +150,10 @@ impl Molecule {
         &self,
         include_unassigned: Option<Ts<input::BoolInput>>,
     ) -> Result<TetrahedralStereoArray, JsValue> {
+        let native_mol = self.native()?;
+
         Vec::<ck::TetrahedralStereo>::get(NativeField::owned(
-            self.0
+            native_mol
                 .tetrahedral_stereo(
                     include_unassigned
                         .map(input::read::<bool>)
@@ -163,7 +165,9 @@ impl Molecule {
     }
     #[wasm_bindgen(js_name=perceiveStereochemistry)]
     pub fn perceive_stereochemistry(&self) -> Result<(), JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .perceive_stereochemistry()
             .map_err(StereoReadError::from_rust)
     }
@@ -172,8 +176,10 @@ impl Molecule {
         &self,
         include_unassigned: Option<Ts<input::BoolInput>>,
     ) -> Result<Ts<ChiralCenters>, JsValue> {
+        let native_mol = self.native()?;
+
         ChiralCenters(
-            self.0
+            native_mol
                 .find_chiral_centers(
                     include_unassigned
                         .map(input::read::<bool>)

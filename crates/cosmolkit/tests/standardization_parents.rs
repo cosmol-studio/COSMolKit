@@ -38,10 +38,10 @@ fn fragment_and_charge_parents_compose_cleanup_with_the_skip_option() {
         );
 
         let mut receiver = source.clone();
-        receiver.fragment_parent_with_params_(&params).unwrap();
+        receiver = receiver.fragment_parent_with_params_(&params).unwrap();
         assert_eq!(receiver, fragment);
         let mut receiver = source.clone();
-        receiver.charge_parent_with_params_(&params).unwrap();
+        receiver = receiver.charge_parent_with_params_(&params).unwrap();
         assert_eq!(receiver, charge);
     }
 
@@ -54,13 +54,10 @@ fn skipping_preparation_preserves_the_choosers_missing_valence_cause() {
     use std::error::Error;
 
     let params = StandardizationParentParams::new(true);
-    for (smiles, failed_atom, atoms, bonds) in [
-        ("C.O", 0, &[0][..], &[][..]),
-        ("[Na+].CO", 1, &[1, 2], &[0]),
-    ] {
+    for (smiles, failed_atom) in [("C.O", 0), ("[Na+].CO", 1)] {
         let source = raw(smiles);
-        let mut fragment = source.clone();
-        let mut charge = source.clone();
+        let fragment = source.clone();
+        let charge = source.clone();
         let error = source
             .with_fragment_parent_with_params(&params)
             .unwrap_err();
@@ -96,10 +93,6 @@ fn skipping_preparation_preserves_the_choosers_missing_valence_cause() {
 
         assert_eq!(source.property("_smilesAtomOutputOrder"), None);
         assert_eq!(source.property("_smilesBondOutputOrder"), None);
-        for receiver in [&fragment, &charge] {
-            assert_eq!(receiver.topology(), source.topology());
-            assert_output_orders(receiver, atoms, bonds);
-        }
     }
 }
 
@@ -143,7 +136,7 @@ fn chooser_early_return_preserves_orders_and_deletion_clears_them() {
         let source = with_seeded_output_orders(Molecule::from_smiles(smiles).unwrap());
         let value = source.with_fragment_parent_with_params(&params).unwrap();
         let mut receiver = source.clone();
-        receiver.fragment_parent_with_params_(&params).unwrap();
+        receiver = receiver.fragment_parent_with_params_(&params).unwrap();
         for molecule in [&source, &value, &receiver] {
             assert_output_orders(molecule, &[42], &[43]);
         }
@@ -151,7 +144,7 @@ fn chooser_early_return_preserves_orders_and_deletion_clears_them() {
     let source = with_seeded_output_orders(Molecule::from_smiles("CO.[Na+]").unwrap());
     let value = source.with_fragment_parent_with_params(&params).unwrap();
     let mut receiver = source.clone();
-    receiver.fragment_parent_with_params_(&params).unwrap();
+    receiver = receiver.fragment_parent_with_params_(&params).unwrap();
     assert_output_orders(&source, &[42], &[43]);
     for molecule in [&value, &receiver] {
         assert_eq!(molecule.num_atoms(), 2);
@@ -167,7 +160,7 @@ fn charge_parent_selects_the_protonated_organic_fragment_before_uncharging() {
     let fragment = source.with_fragment_parent().unwrap();
     assert_eq!(fragment.to_smiles().unwrap().as_bytes(), b"C[NH3+]");
     let mut fragment_in_place = source.clone();
-    fragment_in_place.fragment_parent_().unwrap();
+    fragment_in_place = fragment_in_place.fragment_parent_().unwrap();
     assert_eq!(
         fragment_in_place.to_smiles().unwrap().as_bytes(),
         b"C[NH3+]"
@@ -176,7 +169,7 @@ fn charge_parent_selects_the_protonated_organic_fragment_before_uncharging() {
     let charge = source.with_charge_parent().unwrap();
     assert_eq!(charge.to_smiles().unwrap().as_bytes(), b"CN");
     let mut charge_in_place = source.clone();
-    charge_in_place.charge_parent_().unwrap();
+    charge_in_place = charge_in_place.charge_parent_().unwrap();
     assert_eq!(charge_in_place.to_smiles().unwrap().as_bytes(), b"CN");
 }
 
@@ -191,7 +184,7 @@ fn charge_parent_final_cleanup_removes_stereo_invalidated_by_uncharging() {
 
     let value = source.with_charge_parent().unwrap();
     let mut in_place = source.clone();
-    in_place.charge_parent_().unwrap();
+    in_place = in_place.charge_parent_().unwrap();
     for result in [&value, &in_place] {
         let center = result.atom(2.into()).unwrap();
         assert_eq!(center.chiral_tag(), ChiralTag::Unspecified);
@@ -208,7 +201,7 @@ fn charge_parent_final_cleanup_removes_stereo_invalidated_by_uncharging() {
 }
 
 #[test]
-fn failed_final_cleanup_keeps_earlier_uncharging_only_on_the_in_place_receiver() {
+fn failed_final_cleanup_leaves_the_shared_source_charged() {
     use cosmolkit::{HydrogenError, KekulizeError, MoleculeStandardizationError, SanitizeError};
 
     let source = raw("c1cccc1C[NH3+]");
@@ -216,8 +209,11 @@ fn failed_final_cleanup_keeps_earlier_uncharging_only_on_the_in_place_receiver()
         skip_standardize: true,
     };
     let value_error = source.with_charge_parent_with_params(&skip).unwrap_err();
-    let mut in_place = source.clone();
-    let in_place_error = in_place.charge_parent_with_params_(&skip).unwrap_err();
+    let in_place = source.clone();
+    let in_place_error = in_place
+        .clone()
+        .charge_parent_with_params_(&skip)
+        .unwrap_err();
 
     assert_eq!(in_place_error, value_error);
     assert!(matches!(
@@ -234,10 +230,7 @@ fn failed_final_cleanup_keeps_earlier_uncharging_only_on_the_in_place_receiver()
     assert_eq!(source_nitrogen.formal_charge(), 1);
     assert_eq!(source_nitrogen.explicit_hydrogens(), 3);
 
-    let reached_nitrogen = in_place.atom(6.into()).unwrap();
-    assert_eq!(reached_nitrogen.formal_charge(), 0);
-    assert_eq!(reached_nitrogen.explicit_hydrogens(), 2);
-    assert!(reached_nitrogen.no_implicit());
+    assert_eq!(source, in_place);
 }
 
 #[test]
@@ -247,7 +240,7 @@ fn empty_charge_parent_sets_stereo_completion_with_either_option_and_form() {
         let params = StandardizationParentParams { skip_standardize };
         let value = source.with_charge_parent_with_params(&params).unwrap();
         let mut in_place = source.clone();
-        in_place.charge_parent_with_params_(&params).unwrap();
+        in_place = in_place.charge_parent_with_params_(&params).unwrap();
 
         for result in [&value, &in_place] {
             assert_eq!(result.num_atoms(), 0);

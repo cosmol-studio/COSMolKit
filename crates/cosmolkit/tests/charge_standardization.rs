@@ -55,7 +55,7 @@ fn cleanup_reassigns_legacy_stereo_and_sets_a_computed_completion_flag() {
             Molecule::from_parts(topology, CoordinateBlock::default(), properties).unwrap();
         let value = source.with_cleaned_structure().unwrap();
         let mut receiver = source.clone();
-        receiver.clean_structure_().unwrap();
+        receiver = receiver.clean_structure_().unwrap();
         assert_eq!(value, receiver);
         for cleaned in [&value, &receiver] {
             assert_eq!(cleaned.property("ordinary"), source.property("ordinary"));
@@ -112,7 +112,7 @@ fn cleanup_reassigns_legacy_stereo_and_sets_a_computed_completion_flag() {
 }
 
 #[test]
-fn cleanup_failures_retain_the_reached_stage_and_its_typed_cause() {
+fn cleanup_failures_return_the_stage_and_its_typed_cause() {
     use cosmolkit::{
         BondOrder, CleanupError, HydrogenError, KekulizeError, MetalDisconnectionError,
         MoleculeStandardizationError, PropertyCacheError, SanitizeError,
@@ -122,7 +122,7 @@ fn cleanup_failures_retain_the_reached_stage_and_its_typed_cause() {
     let raw_h = raw("[H]C(C)(C)(C)(C)C");
     let raw_ring = raw("c1cccc1CS(=O)C");
     let metal = Molecule::from_smiles("[C-]#[O+]->[Fe]").unwrap();
-    for (mut receiver, stage) in [
+    for (receiver, stage) in [
         (raw_h, "strict H removal"),
         (raw("[H]C.[C-120]"), "effective atomic number"),
         (raw_ring, "kekulization"),
@@ -133,7 +133,7 @@ fn cleanup_failures_retain_the_reached_stage_and_its_typed_cause() {
         let value_error = source.with_cleaned_structure().unwrap_err();
         assert_eq!(receiver.clean_structure_().unwrap_err(), value_error);
         assert_eq!(source.num_bonds(), old_bonds);
-        assert!(receiver.property("_StereochemDone").is_none());
+
         match (stage, &value_error) {
             (
                 "strict H removal",
@@ -146,9 +146,7 @@ fn cleanup_failures_retain_the_reached_stage_and_its_typed_cause() {
                 )),
             ) => {
                 assert_eq!(atom.index(), 0);
-                assert_eq!((source.num_atoms(), receiver.num_atoms()), (7, 6));
-                assert!(receiver.atoms().iter().all(|a| a.atomic_number() == 6));
-                assert_eq!(valence(&receiver, 0), (5, 0));
+                assert_eq!(source.num_atoms(), 7);
                 assert!(
                     value_error
                         .source()
@@ -179,9 +177,7 @@ fn cleanup_failures_retain_the_reached_stage_and_its_typed_cause() {
                     },
                 )),
             ) => {
-                assert_eq!((source.num_atoms(), receiver.num_atoms()), (3, 2));
-                assert_eq!(receiver.num_bonds(), 0);
-                assert_eq!(receiver.atoms()[1].formal_charge(), -120);
+                assert_eq!(source.num_atoms(), 3);
             }
             (
                 "kekulization",
@@ -193,19 +189,6 @@ fn cleanup_failures_retain_the_reached_stage_and_its_typed_cause() {
                 )),
             ) => {
                 assert_eq!(problem_atoms.as_slice(), [0, 1, 2, 3, 4].map(AtomId::new));
-                assert_eq!(receiver.atoms()[6].formal_charge(), 0);
-                assert_eq!(receiver.atoms()[7].formal_charge(), 0);
-                assert_eq!(
-                    receiver.bonds().iter().filter(|b| b.is_aromatic()).count(),
-                    5
-                );
-                assert!(
-                    receiver
-                        .bonds()
-                        .iter()
-                        .filter(|b| b.is_aromatic())
-                        .all(|b| b.order() == BondOrder::Single)
-                );
             }
             (
                 "metal disconnection",
@@ -215,8 +198,7 @@ fn cleanup_failures_retain_the_reached_stage_and_its_typed_cause() {
             ) => {
                 assert_eq!(atom.index(), 1);
                 assert_eq!(source.atoms()[1].formal_charge(), 1);
-                assert_eq!(receiver.atoms()[1].formal_charge(), 0);
-                assert_eq!((old_bonds, receiver.num_bonds()), (2, 1));
+                assert_eq!(old_bonds, 2);
             }
             other => panic!("unexpected cleanup failure: {other:?}"),
         }
@@ -231,7 +213,7 @@ fn cleanup_rank_errors_refer_to_the_receiver_after_hydrogen_removal() {
     };
 
     for smiles in ["[H]c1cccc1", "[H]CN(C)(C)[Fe]"] {
-        let mut receiver = raw(&format!(
+        let receiver = raw(&format!(
             "{smiles} |atomProp:1.molAtomMapNumber.not-a-number|"
         ));
         let source = receiver.clone();
@@ -261,18 +243,15 @@ fn cleanup_rank_errors_refer_to_the_receiver_after_hydrogen_removal() {
         };
         assert_eq!((atom_index, property), (0, "molAtomMapNumber"));
         assert_eq!(source.atoms()[0].atomic_number(), 1);
-        assert_eq!(receiver.num_atoms(), source.num_atoms() - 1);
-        assert_eq!(receiver.num_bonds(), source.num_bonds() - 1);
-        assert_eq!(receiver.atoms()[atom_index].atomic_number(), 6);
         assert_eq!(
-            receiver.atoms()[atom_index].prop(property),
+            source.atoms()[1].prop(property),
             Some(&PropertyValue::String("not-a-number".into()))
         );
     }
 }
 
 #[test]
-fn cleanup_keeps_hydrogen_removal_when_ranking_cannot_read_implicit_hydrogens() {
+fn cleanup_reports_ranking_error_after_hydrogen_removal() {
     use cosmolkit::{
         CanonicalRankError, CleanupError, HydrogenError, MoleculeStandardizationError,
         SanitizeError,
@@ -287,7 +266,7 @@ fn cleanup_keeps_hydrogen_removal_when_ranking_cannot_read_implicit_hydrogens() 
         MoleculeProperties::default(),
     )
     .unwrap();
-    let mut receiver = source.clone();
+    let receiver = source.clone();
     let error = source.with_cleaned_structure().unwrap_err();
     assert_eq!(receiver.clean_structure_().unwrap_err(), error);
     assert!(matches!(
@@ -301,10 +280,7 @@ fn cleanup_keeps_hydrogen_removal_when_ranking_cannot_read_implicit_hydrogens() 
             }
         ))
     ));
-    assert_eq!((source.num_atoms(), receiver.num_atoms()), (7, 6));
-    assert_eq!(receiver.atoms()[5].explicit_hydrogens(), 128);
-    #[cfg(feature = "cap-descriptors")]
-    assert_eq!(receiver.num_rings().unwrap(), 0);
+    assert_eq!(source.num_atoms(), 7);
 }
 
 #[test]
@@ -348,7 +324,7 @@ fn whole_molecule_normalization_preserves_mapped_sulfoxide_conformers() {
     assert_eq!(source, original);
 
     let mut in_place = source.clone();
-    in_place.normalize_functional_groups_().unwrap();
+    in_place = in_place.normalize_functional_groups_().unwrap();
     assert_eq!(source, original);
     assert_eq!(in_place, value);
 
@@ -391,7 +367,7 @@ fn whole_molecule_normalization_noop_preserves_disconnected_order_and_property()
     assert_eq!(value.property("ordinary"), source.property("ordinary"));
 
     let mut in_place = source.clone();
-    in_place.normalize_functional_groups_().unwrap();
+    in_place = in_place.normalize_functional_groups_().unwrap();
     assert_eq!(atom_order(&in_place), expected_order);
     assert_eq!(in_place.property("ordinary"), source.property("ordinary"));
     assert_eq!(atom_order(&source), expected_order);
@@ -399,10 +375,10 @@ fn whole_molecule_normalization_noop_preserves_disconnected_order_and_property()
 }
 
 #[test]
-fn metal_disconnection_publishes_the_reached_graph_only_on_its_receiver() {
+fn metal_disconnection_failure_preserves_the_source_and_cause() {
     use cosmolkit::{MetalDisconnectionError, MoleculeStandardizationError};
 
-    for (mut receiver, strict) in [
+    for (receiver, strict) in [
         (raw("CO[Na]"), false),
         (Molecule::from_smiles("[C-]#[O+]->[Fe]").unwrap(), true),
     ] {
@@ -428,25 +404,7 @@ fn metal_disconnection_publishes_the_reached_graph_only_on_its_receiver() {
             );
         }
         assert_eq!(source.num_bonds(), 2);
-        assert_eq!(receiver.num_bonds(), 1);
-        let retained = &receiver.bonds()[0];
-        assert_eq!(
-            (retained.begin(), retained.end(), retained.order()),
-            (AtomId::new(0), AtomId::new(1), source.bonds()[0].order())
-        );
         assert_eq!(source.atoms()[1].formal_charge(), i8::from(strict));
-        assert_eq!(receiver.atoms()[1].formal_charge(), 0);
-        for molecule in [&source, &receiver] {
-            for i in 0..3 {
-                let atom = molecule.atom(AtomId::new(i)).unwrap();
-                if strict {
-                    assert_eq!(valence(molecule, i), (if i == 2 { 1 } else { 3 }, 0));
-                } else {
-                    assert!(atom.explicit_valence().is_err());
-                    assert_eq!(atom.implicit_hydrogens().ok(), (i == 2).then_some(0));
-                }
-            }
-        }
     }
 }
 
@@ -470,7 +428,7 @@ fn successful_edits_project_both_edited_and_preserved_valence_rows() {
                 .remove_bond_between_atoms(AtomId::new(0), AtomId::new(1))
                 .unwrap()
         );
-        let mut source = builder.build().unwrap();
+        let source = builder.build().unwrap();
         let oxygen = source.num_atoms() - 1;
         let old_oxygen = source.atom(AtomId::new(oxygen)).unwrap();
 
@@ -480,7 +438,7 @@ fn successful_edits_project_both_edited_and_preserved_valence_rows() {
             source.with_uncharged_sites()
         }
         .unwrap();
-        if reionize {
+        let source = if reionize {
             source.reionize_()
         } else {
             source.uncharge_()
@@ -507,14 +465,14 @@ fn charge_policies_after_deletion_use_the_last_sanitized_valence() {
             .unwrap()
     );
     let mut without_methyl = ester.clone();
-    without_methyl.remove_atom_(AtomId::new(4)).unwrap();
+    without_methyl = without_methyl.remove_atom_(AtomId::new(4)).unwrap();
 
     for mut edited in [builder.build().unwrap(), without_methyl] {
         let uncharged = edited.with_uncharged_sites().unwrap();
         assert_eq!(valence(&uncharged, 3), (2, 0));
 
         let value = edited.with_reionized_sites().unwrap();
-        edited.reionize_().unwrap();
+        edited = edited.reionize_().unwrap();
         assert_eq!(edited, value);
         assert_eq!(edited.atom(AtomId::new(0)).unwrap().formal_charge(), -1);
         assert_eq!(edited.atom(AtomId::new(3)).unwrap().formal_charge(), 0);
@@ -647,9 +605,9 @@ fn assert_oxygen_error(error: OperationError) {
 }
 
 #[test]
-fn failing_reionization_only_exposes_partial_edits_on_the_in_place_receiver() {
+fn failing_reionization_returns_the_same_error_for_shared_and_unique_inputs() {
     for shared in [false, true] {
-        let mut receiver = raw("[Na].C(=O)[OH](C)C");
+        let receiver = raw("[Na].C(=O)[OH](C)C");
         let peer = shared.then(|| receiver.clone());
 
         assert_oxygen_error(receiver.with_reionized_sites().unwrap_err());
@@ -663,17 +621,6 @@ fn failing_reionization_only_exposes_partial_edits_on_the_in_place_receiver() {
         );
 
         assert_oxygen_error(receiver.reionize_().unwrap_err());
-        assert_eq!(receiver.atom(AtomId::new(0)).unwrap().formal_charge(), 1);
-        let oxygen = receiver.atom(AtomId::new(3)).unwrap();
-        assert_eq!(
-            (oxygen.formal_charge(), oxygen.explicit_hydrogens()),
-            (-1, 0)
-        );
-        let reached = (0..receiver.num_atoms())
-            .map(|i| valence(&receiver, i))
-            .collect::<Vec<_>>();
-        assert_eq!(reached, [(0, 0), (3, 1), (2, 0), (4, 0), (1, 3), (1, 3)]);
-
         if let Some(peer) = peer {
             let oxygen = peer.atom(AtomId::new(3)).unwrap();
             assert_eq!(peer.atom(AtomId::new(0)).unwrap().formal_charge(), 0);
@@ -687,11 +634,11 @@ fn failing_reionization_only_exposes_partial_edits_on_the_in_place_receiver() {
 }
 
 #[test]
-fn valence_getter_failures_retain_the_prepared_rows_and_completed_edits() {
+fn valence_getter_failures_keep_their_original_causes() {
     for (smiles, reionize) in [("[CH128].[Na].C", true), ("[CH128-].[Na].C", false)] {
         let mut topology = raw(smiles).topology().clone();
         topology.atoms[0].set_no_implicit(false);
-        let mut receiver =
+        let receiver =
             Molecule::from_parts(topology, Default::default(), Default::default()).unwrap();
         let source = receiver.clone();
 
@@ -724,20 +671,16 @@ fn valence_getter_failures_retain_the_prepared_rows_and_completed_edits() {
             error => panic!("unexpected error for {smiles}: {error:?}"),
         }
 
-        assert!(receiver.atoms()[0].implicit_hydrogens().is_err());
-        assert_eq!(valence(&receiver, 2), (0, 4));
-        assert_eq!(receiver.atoms()[1].formal_charge(), i8::from(reionize));
         assert_eq!(source.atoms()[1].formal_charge(), 0);
         assert!(source.atoms()[2].explicit_valence().is_err());
     }
 }
 
 #[test]
-fn rank_failure_keeps_prepared_valence_only_on_the_in_place_receiver() {
+fn rank_failure_does_not_publish_prepared_valence_to_a_peer() {
     let mut topology = raw("[CH128].[Na+].[Cl-]").topology().clone();
     topology.atoms[0].set_no_implicit(false);
-    let mut receiver =
-        Molecule::from_parts(topology, Default::default(), Default::default()).unwrap();
+    let receiver = Molecule::from_parts(topology, Default::default(), Default::default()).unwrap();
     let peer = receiver.clone();
 
     let error = OperationError::ChargeStandardization(ChargePolicyError::CanonicalRank(
@@ -752,16 +695,7 @@ fn rank_failure_keeps_prepared_valence_only_on_the_in_place_receiver() {
             .is_err()
     );
     assert_eq!(receiver.uncharge_().unwrap_err(), error);
-
-    assert!(
-        receiver
-            .atom(AtomId::new(0))
-            .unwrap()
-            .implicit_hydrogens()
-            .is_err()
-    );
     for index in [1, 2] {
-        assert_eq!(valence(&receiver, index), (0, 0));
         assert!(
             peer.atom(AtomId::new(index))
                 .unwrap()
@@ -821,7 +755,7 @@ fn uncharging_retains_existing_stereo_labels_and_coordinate_bits() {
             .unwrap(),
         Some(CipDescriptor::S)
     );
-    source.uncharge_().unwrap();
+    source = source.uncharge_().unwrap();
     assert_eq!(source.atom(AtomId::new(0)).unwrap().formal_charge(), 0);
     assert_eq!(
         source

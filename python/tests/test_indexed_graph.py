@@ -40,11 +40,11 @@ def test_selection_errors_and_explicit_copy_insertion_leave_owned_results_usable
         m.paths_of_length(1, ck.PathEnumerationParams(), use_atom_indices=True)
 
     with pytest.raises(ck.OperationError) as invalid:
-        m.retain_subgraph_(ck.SubgraphSelection.atoms_and_bonds([0], [0]))
+        m.copy().retain_subgraph_(ck.SubgraphSelection.atoms_and_bonds([0], [0]))
     assert isinstance(invalid.value.__cause__, ck.IndexedGraphError)
     assert m.num_atoms == 3
     with pytest.raises(ck.OperationError):
-        m.renumber_atoms_([1, 1, 0])
+        m.copy().renumber_atoms_([1, 1, 0])
     assert m.num_bonds == 2
 
     clone = m.with_molecule_appended(m)
@@ -64,13 +64,13 @@ def test_sanitization_and_stereo_validation_precede_in_place_changes() -> None:
     assert m.extract_subgraph(selection).molecule.num_bonds == 5
     peer = m.copy()
     with pytest.raises(ck.OperationError):
-        m.retain_subgraph_(selection, sanitize=True)
+        m.copy().retain_subgraph_(selection, sanitize=True)
     assert peer.num_atoms == 7
     assert m.adjacency_matrix().dimension == m.num_atoms
 
     m = ck.Molecule.from_smiles("F/C=C/Cl")
     spec = ck.BondSpec.new(0, 1, ck.BondOrder.Double).with_stereo(ck.BondStereo.Trans)
     with pytest.raises(ck.OperationError):
-        m.replace_bond_(1, spec.with_stereo_atoms(3, 0))
+        m.copy().replace_bond_(1, spec.with_stereo_atoms(3, 0))
     m.replace_bond_(1, spec.with_stereo_atoms(0, 3).with_prop("label", ck.PropertyValue.Int(42)))
     assert m.to_smiles() == ck.Molecule.from_smiles("F/C=C/Cl").to_smiles()

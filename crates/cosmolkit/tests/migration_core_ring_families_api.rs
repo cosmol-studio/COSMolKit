@@ -82,8 +82,8 @@ fn canonical_public_signatures_and_source_defaults_are_exact() {
         Molecule::with_assigned_ring_families;
     let _: for<'a, 'b> fn(&'a Molecule, &'b RingSearchParams) -> Result<Molecule, OperationError> =
         Molecule::with_assigned_ring_families_with_params;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> = Molecule::assign_ring_families_;
-    let _: for<'a, 'b> fn(&'a mut Molecule, &'b RingSearchParams) -> Result<(), OperationError> =
+    let _: fn(Molecule) -> Result<Molecule, OperationError> = Molecule::assign_ring_families_;
+    let _: for<'a, 'b> fn(Molecule, &'b RingSearchParams) -> Result<Molecule, OperationError> =
         Molecule::assign_ring_families_with_params_;
     assert_eq!(RingSearchParams::default().include_dative_bonds, false);
     assert_eq!(RingSearchParams::default().include_hydrogen_bonds, false);
@@ -250,7 +250,7 @@ fn inplace_success_matches_value_semantics_and_keeps_observers_unchanged() {
     let expected = source.with_assigned_ring_families().unwrap();
     let mut target = source.clone();
     let observer = target.clone();
-    target.assign_ring_families_().unwrap();
+    target = target.assign_ring_families_().unwrap();
     assert_eq!(target, expected);
     assert_eq!(observer, source);
     assert!(std::ptr::eq(observer.topology(), source.topology()));
@@ -276,7 +276,7 @@ fn empty_ring_families_value_and_inplace_keep_empty_source_blocks() {
 
     let mut target = source.clone();
     let observer = target.clone();
-    target.assign_ring_families_().unwrap();
+    target = target.assign_ring_families_().unwrap();
     assert_eq!(target, value);
     assert!(std::ptr::eq(target.topology(), observer.topology()));
     coordinate_views::assert_shared_coordinates(&target, &observer);

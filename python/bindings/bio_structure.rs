@@ -251,7 +251,7 @@ let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 let params = pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
                 py.detach(|| match params { Some(params) => self.inner.to_molecule_with_params(&params), None => self.inner.to_molecule() })
-                    .map(|inner| crate::native::Molecule { inner }).map_err(crate::bio_molecule_conversion::BioMoleculeError::from_rust)
+                    .map(|inner| crate::native::Molecule { inner:Some(inner) }).map_err(crate::bio_molecule_conversion::BioMoleculeError::from_rust)
             }
             #[doc = r#"{"role":"overload","target":"BioStructure.to_molecule"}"#]
             #[pyo3(signature=(*, sanitize=None, remove_hs=None, flavor=None, proximity_bonding=None))]

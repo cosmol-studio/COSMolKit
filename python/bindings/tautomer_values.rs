@@ -180,7 +180,7 @@ impl TautomerEnumeration {
     /// Return the candidate at a zero-based index, or None when out of range; the returned molecule has COW value semantics.
     fn get(&self, index: usize) -> Option<Molecule> {
         self.inner.get(index).map(|inner| Molecule {
-            inner: inner.clone(),
+            inner: Some(inner.clone()),
         })
     }
     #[doc = r#"{"role":"return_type","imports":["collections.abc"],"type":"collections.abc.Iterator[Molecule]"}"#]
@@ -230,7 +230,7 @@ impl TautomerMoleculeIterator {
         let inner = self.owner.get(self.index)?;
         self.index += 1;
         Some(Molecule {
-            inner: inner.clone(),
+            inner: Some(inner.clone()),
         })
     }
 }
@@ -256,7 +256,7 @@ impl TautomerEntryIterator {
         Ok(Some((
             decode_source_text(py, key)?,
             Molecule {
-                inner: molecule.clone(),
+                inner: Some(molecule.clone()),
             },
         )))
     }
@@ -378,12 +378,26 @@ mod tests {
                         .extract::<(String, Py<Molecule>)>()?;
                 assert_eq!(&actual_key, key);
                 assert!(std::ptr::eq(
-                    actual.borrow(py).inner.topology(),
+                    actual.borrow(py).inner.as_ref().unwrap().topology(),
                     native.topology()
                 ));
-                assert_eq!(actual.borrow(py).inner.to_binary().unwrap(), *binary);
-                actual.borrow_mut(py).inner.add_hydrogens_().unwrap();
-                assert!(actual.borrow(py).inner.num_atoms() > native.num_atoms());
+                assert_eq!(
+                    actual
+                        .borrow(py)
+                        .inner
+                        .as_ref()
+                        .unwrap()
+                        .to_binary()
+                        .unwrap(),
+                    *binary
+                );
+                actual
+                    .borrow_mut(py)
+                    .edit()
+                    .unwrap()
+                    .run(|m| m.add_hydrogens_().map(|m| (m, ())))
+                    .unwrap();
+                assert!(actual.borrow(py).inner.as_ref().unwrap().num_atoms() > native.num_atoms());
                 assert_eq!(native.to_binary().unwrap(), *binary);
             }
             drop(enumeration);
@@ -451,7 +465,7 @@ mod tests {
             assert!(projected.get(expected_len).is_none());
             let candidate = projected.get(0).unwrap();
             assert!(std::ptr::eq(
-                candidate.inner.topology(),
+                candidate.inner.as_ref().unwrap().topology(),
                 projected.inner.get(0).unwrap().topology()
             ));
             let projected = Py::new(py, projected)?;
@@ -479,7 +493,7 @@ mod tests {
             let value = projected.bind(py).call_method1("get", (0,))?;
             assert_eq!(
                 value.getattr("num_atoms")?.extract::<usize>()?,
-                candidate.inner.num_atoms()
+                candidate.inner.as_ref().unwrap().num_atoms()
             );
             assert!(
                 projected
@@ -498,11 +512,14 @@ mod tests {
             assert!(iterator.call_method0("__iter__")?.is(&iterator));
             let native_owner = Arc::clone(&projected.borrow(py).inner);
             drop(projected);
-            assert_eq!(candidate.inner.num_atoms(), 4);
+            assert_eq!(candidate.inner.as_ref().unwrap().num_atoms(), 4);
             for expected in native_owner.iter() {
                 let next = iterator.call_method0("__next__")?;
                 let next = next.extract::<PyRef<'_, Molecule>>()?;
-                assert!(std::ptr::eq(next.inner.topology(), expected.topology()));
+                assert!(std::ptr::eq(
+                    next.inner.as_ref().unwrap().topology(),
+                    expected.topology()
+                ));
             }
             drop(native_owner);
             for _ in 0..2 {

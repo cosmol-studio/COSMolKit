@@ -175,13 +175,11 @@ mod tests {
             for input in ["CC(C)O", "C[C@H](F)Cl", "c1ccncc1"] {
                 let molecule = Py::new(
                     py,
-                    Molecule {
-                        inner: ck::Molecule::from_smiles(input).unwrap(),
-                    },
+                    Molecule {inner:Some(ck::Molecule::from_smiles(input).unwrap())},
                 )?;
-                let before = molecule.borrow(py).inner.to_binary().unwrap();
-                let count = molecule.borrow(py).inner.num_atoms();
-                let default = molecule.borrow(py).inner.to_smiles().unwrap();
+                let before = molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap();
+                let count = molecule.borrow(py).inner.as_ref().unwrap().num_atoms();
+                let default = molecule.borrow(py).inner.as_ref().unwrap().to_smiles().unwrap();
                 assert_eq!(
                     molecule
                         .bind(py)
@@ -203,7 +201,7 @@ mod tests {
                 let expected = decoded(
                     molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .to_smiles_with_params(&native_params)
                         .unwrap(),
                 );
@@ -250,7 +248,7 @@ mod tests {
                         .is_instance_of::<pyo3::exceptions::PyTypeError>(py)
                 );
 
-                let cx_default = decoded(molecule.borrow(py).inner.to_cx_smiles().unwrap());
+                let cx_default = decoded(molecule.borrow(py).inner.as_ref().unwrap().to_cx_smiles().unwrap());
                 assert_eq!(
                     molecule
                         .bind(py)
@@ -266,7 +264,7 @@ mod tests {
                 let expected = decoded(
                     molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .to_cx_smiles_with_params(&native_cx)
                         .unwrap(),
                 );
@@ -308,7 +306,7 @@ mod tests {
                 let expected = decoded(
                     molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .to_fragment_smiles(&atoms)
                         .unwrap(),
                 );
@@ -322,7 +320,7 @@ mod tests {
                 let expected = decoded(
                     molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .to_fragment_cx_smiles(&atoms)
                         .unwrap(),
                 );
@@ -344,7 +342,7 @@ mod tests {
                 let expected = decoded(
                     molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .to_fragment_smiles_with_params(&fragment)
                         .unwrap(),
                 );
@@ -396,7 +394,7 @@ mod tests {
                 let expected = decoded(
                     molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .to_fragment_cx_smiles_with_params(&fragment_cx)
                         .unwrap(),
                 );
@@ -443,7 +441,7 @@ mod tests {
 
                 let expected = molecule
                     .borrow(py)
-                    .inner
+                    .inner.as_ref().unwrap()
                     .to_random_smiles(16, 12345)
                     .unwrap()
                     .into_iter()
@@ -464,7 +462,7 @@ mod tests {
                 };
                 let expected = molecule
                     .borrow(py)
-                    .inner
+                    .inner.as_ref().unwrap()
                     .to_random_smiles_with_params(16, 12345, &random)
                     .unwrap()
                     .into_iter()
@@ -555,7 +553,7 @@ mod tests {
                         .extract::<FragmentWriteInputErrorKind>()?
                         == FragmentWriteInputErrorKind::NoAtomsProvided
                 );
-                assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
             }
             let bytes = ck::PropertyText::from_bytes(&[b'x', 0xff]);
             let error = text(py, Ok(bytes)).unwrap_err();

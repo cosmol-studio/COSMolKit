@@ -69,11 +69,11 @@ impl Molecule {
     /// Set a Int property through the existing COW operation.
     #[cfg(feature = "cap-transforms")]
     pub fn set_atom_property_int_(
-        &mut self,
+        self,
         atom: AtomId,
         key: &str,
         value: i32,
-    ) -> Result<(), OperationError> {
+    ) -> Result<Self, OperationError> {
         self.set_atom_property_(atom, key, &PropertyValue::Int(value))
     }
 
@@ -103,11 +103,11 @@ impl Molecule {
     /// Set a UInt property through the existing COW operation.
     #[cfg(feature = "cap-transforms")]
     pub fn set_atom_property_uint_(
-        &mut self,
+        self,
         atom: AtomId,
         key: &str,
         value: u32,
-    ) -> Result<(), OperationError> {
+    ) -> Result<Self, OperationError> {
         self.set_atom_property_(atom, key, &PropertyValue::UInt(value))
     }
 
@@ -137,11 +137,11 @@ impl Molecule {
     /// Set a Double property through the existing COW operation.
     #[cfg(feature = "cap-transforms")]
     pub fn set_atom_property_double_(
-        &mut self,
+        self,
         atom: AtomId,
         key: &str,
         value: f64,
-    ) -> Result<(), OperationError> {
+    ) -> Result<Self, OperationError> {
         self.set_atom_property_(atom, key, &PropertyValue::Double(value))
     }
 
@@ -171,11 +171,11 @@ impl Molecule {
     /// Set a Bool property through the existing COW operation.
     #[cfg(feature = "cap-transforms")]
     pub fn set_atom_property_bool_(
-        &mut self,
+        self,
         atom: AtomId,
         key: &str,
         value: bool,
-    ) -> Result<(), OperationError> {
+    ) -> Result<Self, OperationError> {
         self.set_atom_property_(atom, key, &PropertyValue::Bool(value))
     }
 
@@ -205,11 +205,11 @@ impl Molecule {
     /// Set a String property through the existing COW operation.
     #[cfg(feature = "cap-transforms")]
     pub fn set_atom_property_string_(
-        &mut self,
+        self,
         atom: AtomId,
         key: &str,
         value: &str,
-    ) -> Result<(), OperationError> {
+    ) -> Result<Self, OperationError> {
         self.set_atom_property_(atom, key, &PropertyValue::String(value.into()))
     }
 
@@ -239,11 +239,11 @@ impl Molecule {
     /// Set a IntVector property through the existing COW operation.
     #[cfg(feature = "cap-transforms")]
     pub fn set_atom_property_int_vector_(
-        &mut self,
+        self,
         atom: AtomId,
         key: &str,
         value: &[i32],
-    ) -> Result<(), OperationError> {
+    ) -> Result<Self, OperationError> {
         self.set_atom_property_(atom, key, &PropertyValue::IntVector(value.to_vec()))
     }
 
@@ -282,11 +282,11 @@ impl Molecule {
     /// Set a StringVector property through the existing COW operation.
     #[cfg(feature = "cap-transforms")]
     pub fn set_atom_property_string_vector_(
-        &mut self,
+        self,
         atom: AtomId,
         key: &str,
         value: &[String],
-    ) -> Result<(), OperationError> {
+    ) -> Result<Self, OperationError> {
         self.set_atom_property_(
             atom,
             key,

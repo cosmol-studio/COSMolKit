@@ -63,8 +63,7 @@ fields. The public object's storage and installation authority stay private.
 
 The value method clones the shared wrapper and calls the in-place method on
 that snapshot. The original is unchanged on success, error or unwind.
-In-place execution follows the [Molecule basic failure guarantee](operation_system_standard.md#in-place-execution-and-failure-semantics).
-It edits the receiver directly. A returned error or unwinding panic can leave
+BIO in-place execution edits the receiver directly. A returned error or unwinding panic can leave
 completed writes visible. The receiver must remain usable and other snapshots
 must remain isolated. Never retain a backup solely for rollback.
 

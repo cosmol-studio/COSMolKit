@@ -53,10 +53,11 @@ pub(crate) fn enumerate(
     molecule: &Molecule,
     params: Option<TautomerInvocation>,
 ) -> PyResult<TautomerEnumeration> {
+    let molecule = molecule.native()?;
     let inner = match params {
-        None => py.detach(|| molecule.inner.enumerate_tautomers()),
+        None => py.detach(|| molecule.enumerate_tautomers()),
         Some(params) => params.with_callbacks(py, |params| {
-            py.detach(|| molecule.inner.enumerate_tautomers_with_params(params))
+            py.detach(|| molecule.enumerate_tautomers_with_params(params))
         })?,
     }
     .map_err(OperationError::from_rust)?;
@@ -69,14 +70,15 @@ pub(crate) fn canonical(
     molecule: &Molecule,
     params: Option<TautomerInvocation>,
 ) -> PyResult<Molecule> {
+    let molecule = molecule.native()?;
     let inner = match params {
-        None => py.detach(|| molecule.inner.canonical_tautomer()),
+        None => py.detach(|| molecule.canonical_tautomer()),
         Some(params) => params.with_callbacks(py, |params| {
-            py.detach(|| molecule.inner.canonical_tautomer_with_params(params))
+            py.detach(|| molecule.canonical_tautomer_with_params(params))
         })?,
     }
     .map_err(OperationError::from_rust)?;
-    Ok(Molecule { inner })
+    Ok(Molecule { inner: Some(inner) })
 }
 pub(crate) fn canonical_enumeration(
     py: Python<'_>,
@@ -90,7 +92,7 @@ pub(crate) fn canonical_enumeration(
         })?,
     }
     .map_err(OperationError::from_rust)?;
-    Ok(Molecule { inner })
+    Ok(Molecule { inner: Some(inner) })
 }
 
 #[pyfunction]
@@ -109,7 +111,10 @@ pub fn canonical_tautomer_from_molecules(
         .map(|value| value.try_borrow(py))
         .collect::<Result<Vec<_>, _>>()
         .map_err(PyErr::from)?;
-    let native = guards.iter().map(|value| &value.inner).collect::<Vec<_>>();
+    let native = guards
+        .iter()
+        .map(|value| value.native())
+        .collect::<PyResult<Vec<_>>>()?;
     let invoke = |params: &ck::TautomerParams| {
         py.detach(|| {
             ck::canonical_tautomer_from_molecule_hosts_with_params(
@@ -124,7 +129,7 @@ pub fn canonical_tautomer_from_molecules(
         None => invoke(&ck::TautomerParams::default()),
     }
     .map_err(OperationError::from_rust)?;
-    Ok(Molecule { inner })
+    Ok(Molecule { inner: Some(inner) })
 }
 #[pyfunction]
 /// Select the canonical tautomer from supplied candidates using the explicit native scoring parameters.
@@ -151,7 +156,7 @@ mod tests {
             let before = native.to_binary().unwrap();
             let expected = native.enumerate_tautomers().unwrap();
             let expected_text = crate::property_values::decode_source_text(py, &expected.canonical_tautomer().unwrap().to_smiles().unwrap())?;
-            let molecule = Py::new(py, Molecule { inner: native })?;
+            let molecule = Py::new(py, Molecule {inner:Some(native)})?;
             let locals = PyDict::new(py);
             locals.set_item("molecule", molecule.bind(py))?;
             locals.set_item("expected_count", expected.len())?;
@@ -223,7 +228,7 @@ gc.collect()
 assert retained.canonical_tautomer().to_smiles() == expected_text
 assert chosen.to_smiles() == expected_text
 "#), Some(&locals), None)?;
-            assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
 
             let spec = ck::operation_specs()[0];
             let unsupported = OperationError::from_rust(ck::OperationError::UnsupportedFeature {

@@ -16,6 +16,9 @@ pub(crate) struct DerivedCacheBlock {
 }
 
 impl DerivedCacheBlock {
+    pub(crate) fn needs_valence_projection(&self, _: &TopologyBlock) -> bool {
+        false
+    }
     pub(crate) fn materialize_atom_valence(
         &self,
         _topology: &mut std::borrow::Cow<'_, TopologyBlock>,
@@ -102,34 +105,23 @@ impl Molecule {
         Ok(())
     }
 
-    pub(crate) fn with_operation_blocks_runtime<R>(
+    pub(crate) fn operation_blocks_runtime(
         &mut self,
         _permit: &crate::context::RuntimeWritePermit,
-        body: impl FnOnce(
-            &mut Arc<TopologyBlock>,
-            &mut Arc<CoordinateBlock>,
-            &mut Arc<MoleculeProperties>,
-        ) -> R,
-    ) -> R {
+    ) -> (
+        &mut Arc<TopologyBlock>,
+        &mut Arc<CoordinateBlock>,
+        &mut Arc<MoleculeProperties>,
+        &mut Arc<DerivedCacheBlock>,
+    ) {
+        // Detach the header first. Views may share it while block counts are one.
         let state = Arc::make_mut(&mut self.state);
-        body(
+        (
             &mut state.topology,
             &mut state.coordinates,
             &mut state.properties,
+            &mut state.derived_cache,
         )
-    }
-
-    pub(crate) fn clear_operation_cache_runtime(
-        &mut self,
-        _permit: &crate::context::RuntimeWritePermit,
-        states: DerivedState,
-    ) {
-        let state = Arc::make_mut(&mut self.state);
-        if let Some(cache) = Arc::get_mut(&mut state.derived_cache) {
-            cache.clear(states);
-        } else {
-            state.derived_cache = Arc::new(state.derived_cache.clone_clearing(states));
-        }
     }
 
     // This synthetic fixture models no descriptor memo. Actual copy/clear and

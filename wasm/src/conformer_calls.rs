@@ -128,30 +128,34 @@ fn options<R>(
 #[wasm_bindgen]
 impl Molecule {
     #[wasm_bindgen(getter,js_name=num3dConformers)]
-    pub fn num_3d_conformers(&self) -> usize {
-        self.0.num_3d_conformers()
+    pub fn num_3d_conformers(&self) -> Result<usize, JsValue> {
+        Ok(self.native()?.num_3d_conformers())
     }
     #[wasm_bindgen(js_name=dgBoundsMatrix)]
     pub fn dg_bounds_matrix(&self) -> Result<BoundsMatrixRows, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .dg_bounds_matrix()
             .map(matrix_rows)
             .map_err(ConformerRunError::from_rust)
     }
     #[wasm_bindgen(js_name=with3dConformer)]
     pub fn with_3d_conformer(&self, params: Option<EmbedParamsInput>) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         options(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .with_3d_conformer_with_params(p)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(crate::operation_errors::OperationError::from_rust)
         })
     }
     #[wasm_bindgen(js_name=embed3dConformer_)]
     pub fn embed_3d_conformer(&mut self, params: Option<EmbedParamsInput>) -> Result<(), JsValue> {
         options(params.as_ref(), |p| {
-            self.0
-                .embed_3d_conformer_with_params_(p)
+            self.edit()?
+                .apply(|m| m.embed_3d_conformer_with_params_(p))
                 .map_err(crate::operation_errors::OperationError::from_rust)
         })
     }
@@ -160,8 +164,10 @@ impl Molecule {
         &self,
         params: Option<EmbedParamsInput>,
     ) -> Result<EmbedMoleculeResult, JsValue> {
+        let native_mol = self.native()?;
+
         options(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .with_3d_conformer_result_with_params(p)
                 .map(EmbedMoleculeResult)
                 .map_err(crate::operation_errors::OperationError::from_rust)
@@ -173,8 +179,11 @@ impl Molecule {
         params: Option<EmbedParamsInput>,
     ) -> Result<EmbedMoleculeResult, JsValue> {
         options(params.as_ref(), |p| {
-            self.0
-                .embed_3d_conformer_result_with_params_(p)
+            self.edit()?
+                .run(|m| {
+                    m.embed_3d_conformer_result_with_params_(p)
+                        .map(|report| (report.molecule().clone(), report))
+                })
                 .map(EmbedMoleculeResult)
                 .map_err(crate::operation_errors::OperationError::from_rust)
         })
@@ -185,11 +194,13 @@ impl Molecule {
         count: Ts<input::U32Input>,
         params: Option<EmbedParamsInput>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         let count = input::read::<u32>(count)?;
         options(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .with_3d_conformers_with_params(count, p)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(crate::operation_errors::OperationError::from_rust)
         })
     }
@@ -201,8 +212,8 @@ impl Molecule {
     ) -> Result<(), JsValue> {
         let count = input::read::<u32>(count)?;
         options(params.as_ref(), |p| {
-            self.0
-                .embed_3d_conformers_with_params_(count, p)
+            self.edit()?
+                .apply(|m| m.embed_3d_conformers_with_params_(count, p))
                 .map_err(crate::operation_errors::OperationError::from_rust)
         })
     }
@@ -212,9 +223,11 @@ impl Molecule {
         count: Ts<input::U32Input>,
         params: Option<EmbedParamsInput>,
     ) -> Result<EmbedMultipleConfsResult, JsValue> {
+        let native_mol = self.native()?;
+
         let count = input::read::<u32>(count)?;
         options(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .with_3d_conformers_result_with_params(count, p)
                 .map(EmbedMultipleConfsResult)
                 .map_err(crate::operation_errors::OperationError::from_rust)
@@ -228,8 +241,11 @@ impl Molecule {
     ) -> Result<EmbedMultipleConfsResult, JsValue> {
         let count = input::read::<u32>(count)?;
         options(params.as_ref(), |p| {
-            self.0
-                .embed_3d_conformers_result_with_params_(count, p)
+            self.edit()?
+                .run(|m| {
+                    m.embed_3d_conformers_result_with_params_(count, p)
+                        .map(|report| (report.molecule().clone(), report))
+                })
                 .map(EmbedMultipleConfsResult)
                 .map_err(crate::operation_errors::OperationError::from_rust)
         })
@@ -305,7 +321,7 @@ macro_rules! result_fields {
         impl $ty {
             #[wasm_bindgen(getter)]
             pub fn molecule(&self) -> Molecule {
-                Molecule(self.0.molecule.clone())
+                Molecule::from(self.0.molecule.clone())
             }
             #[wasm_bindgen(getter)]
             pub fn params(&self) -> EmbedParams {

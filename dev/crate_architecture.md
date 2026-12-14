@@ -245,19 +245,16 @@ Every public molecule operation follows this shape:
 
 ```text
 Molecule
-  -> cosmolkit runtime extracts authorized owned blocks
+  -> cosmolkit runtime projects authorized block access
   -> cosmolkit-core (or a domain crate) runs the source-backed algorithm
   -> cosmolkit runtime validates mappings, effects, and invariants
   -> cosmolkit runtime commits the complete result
   -> Molecule
 ```
 
-An algorithm error must not install a partially transformed real molecule.
-Passing detached owned values preserves this property for the algorithm call;
-the existing in-place error and panic policy remains the responsibility of
-the `cosmolkit` runtime and must not be delegated to a child crate. Contract
-obligations and final invariants must be validated before the transformed state
-becomes the authoritative, externally observable `Molecule` state.
+The runtime returns a molecule only after validating the operation. A
+consuming call drops its working state on error. A value call leaves the
+original unchanged. Domain crates never decide how to publish a molecule.
 
 `cosmolkit` is the sole crate allowed to own or accept a live `Molecule`.
 `cosmolkit-core` and every other domain crate operate on detached

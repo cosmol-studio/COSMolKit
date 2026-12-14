@@ -30,7 +30,7 @@ impl Molecule {
     pub fn from_xyz_block(text: tsify::Ts<input::TextInput>) -> Result<Molecule, JsValue> {
         let text = input::read::<String>(text)?;
         ck::Molecule::from_xyz_block(&text)
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(MolecularIoError::from_rust)
     }
     #[wasm_bindgen(js_name=fromMol2)]
@@ -41,54 +41,66 @@ impl Molecule {
         let text = input::read::<String>(text)?;
         Mol2ReadParams::with_input(params.as_ref(), |params| {
             ck::Molecule::from_mol2_with_params(&text, params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(MolecularIoError::from_rust)
         })
     }
     #[wasm_bindgen(js_name=toMol)]
     pub fn to_mol(&self, params: Option<MolBlockWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         MolBlockWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_mol_with_params(p)
                 .map_err(MolecularIoError::from_rust)
         })
     }
     #[wasm_bindgen(js_name=toSdf)]
     pub fn to_sdf(&self, params: Option<MolBlockWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         MolBlockWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_sdf_with_params(p)
                 .map_err(MolecularIoError::from_rust)
         })
     }
     #[wasm_bindgen(js_name=toSdf2d)]
     pub fn to_sdf_2d(&self, params: Option<MolBlockWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         MolBlockWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_sdf_2d_with_params(p)
                 .map_err(MolecularIoError::from_rust)
         })
     }
     #[wasm_bindgen(js_name=toSdf3d)]
     pub fn to_sdf_3d(&self, params: Option<MolBlockWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         MolBlockWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_sdf_3d_with_params(p)
                 .map_err(MolecularIoError::from_rust)
         })
     }
     #[wasm_bindgen(js_name=toPdb)]
     pub fn to_pdb(&self, params: Option<PdbWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         PdbWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_pdb_with_params(p)
                 .map_err(MolecularIoError::from_rust)
         })
     }
     #[wasm_bindgen(js_name=toXyz)]
     pub fn to_xyz(&self, params: Option<XyzWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         XyzWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_xyz_with_params(p)
                 .map_err(MolecularIoError::from_rust)
         })
@@ -101,7 +113,7 @@ impl Molecule {
         let text = input::read::<String>(text)?;
         SdfReadParams::with_input(params.as_ref(), |params| {
             ck::Molecule::from_sdf_with_params(&text, params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(SdfError::from_rust)
         })
     }
@@ -114,7 +126,7 @@ impl Molecule {
         let text = input::read::<String>(text)?;
         SdfReadParams::with_input(params.as_ref(), |params| {
             ck::Molecule::from_mol_with_params(&text, params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(SdfError::from_rust)
         })
     }

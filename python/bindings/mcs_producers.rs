@@ -91,7 +91,10 @@ fn run_mcs(
         .iter()
         .map(|value| value.try_borrow(py))
         .collect::<Result<Vec<_>, _>>()?;
-    let native: Vec<_> = guards.iter().map(|value| &value.inner).collect();
+    let native: Vec<_> = guards
+        .iter()
+        .map(|value| value.native())
+        .collect::<PyResult<_>>()?;
     let result = match params {
         Some(params) => py.detach(|| ck::maximum_common_substructure_with_params(&native, params)),
         None => py.detach(|| ck::maximum_common_substructure(&native)),
@@ -178,23 +181,35 @@ mod tests {
             let first = Py::new(
                 py,
                 Molecule {
-                    inner: ck::Molecule::from_smiles("CCO").unwrap(),
+                    inner: Some(ck::Molecule::from_smiles("CCO").unwrap()),
                 },
             )?;
             let second = Py::new(
                 py,
                 Molecule {
-                    inner: ck::Molecule::from_smiles("CCN").unwrap(),
+                    inner: Some(ck::Molecule::from_smiles("CCN").unwrap()),
                 },
             )?;
             let before = [
-                first.borrow(py).inner.to_binary().unwrap(),
-                second.borrow(py).inner.to_binary().unwrap(),
+                first
+                    .borrow(py)
+                    .inner
+                    .as_ref()
+                    .unwrap()
+                    .to_binary()
+                    .unwrap(),
+                second
+                    .borrow(py)
+                    .inner
+                    .as_ref()
+                    .unwrap()
+                    .to_binary()
+                    .unwrap(),
             ];
             let inputs = PyList::new(py, [first.clone_ref(py), second.clone_ref(py)])?;
             let expected = ck::maximum_common_substructure(&[
-                &first.borrow(py).inner,
-                &second.borrow(py).inner,
+                &first.borrow(py).inner.as_ref().unwrap(),
+                second.borrow(py).native()?,
             ])
             .unwrap();
             let baseline = module
@@ -232,7 +247,10 @@ mod tests {
                 },
             ] {
                 let expected = ck::maximum_common_substructure_with_params(
-                    &[&first.borrow(py).inner, &second.borrow(py).inner],
+                    &[
+                        &first.borrow(py).inner.as_ref().unwrap(),
+                        second.borrow(py).native()?,
+                    ],
                     &native_params,
                 )
                 .unwrap();
@@ -346,7 +364,10 @@ mod tests {
             let invalid = PyDict::new(py);
             invalid.set_item("threshold", 1.1)?;
             let expected_error = ck::maximum_common_substructure_with_params(
-                &[&first.borrow(py).inner, &second.borrow(py).inner],
+                &[
+                    &first.borrow(py).inner.as_ref().unwrap(),
+                    second.borrow(py).native()?,
+                ],
                 &ck::McsParameters {
                     threshold: 1.1,
                     ..Default::default()
@@ -366,8 +387,26 @@ mod tests {
                 )
             );
             assert_eq!(error.value(py).str()?.to_str()?, expected_error.to_string());
-            assert_eq!(first.borrow(py).inner.to_binary().unwrap(), before[0]);
-            assert_eq!(second.borrow(py).inner.to_binary().unwrap(), before[1]);
+            assert_eq!(
+                first
+                    .borrow(py)
+                    .inner
+                    .as_ref()
+                    .unwrap()
+                    .to_binary()
+                    .unwrap(),
+                before[0]
+            );
+            assert_eq!(
+                second
+                    .borrow(py)
+                    .inner
+                    .as_ref()
+                    .unwrap()
+                    .to_binary()
+                    .unwrap(),
+                before[1]
+            );
             drop(inputs);
             drop(first);
             drop(second);

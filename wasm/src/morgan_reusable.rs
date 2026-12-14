@@ -241,7 +241,7 @@ macro_rules! call {
                         FingerprintAdditionalOutput::with_optional(
                             additional_output.as_ref(),
                             |output| {
-                                self.0
+                                self.native()?
                                     .$method(generator, Some(params), output)
                                     .map($output)
                                     .map_err(MorganReadError::from_rust)

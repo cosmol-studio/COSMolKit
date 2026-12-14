@@ -60,8 +60,10 @@ impl crate::native::Molecule {
         py: Python<'_>,
         selection: Option<&CoordGenTemplateSelection>,
     ) -> PyResult<CoordGenTemplate> {
+        let native_mol = self.native()?;
+
         let selection = selection.map(|s| s.inner).unwrap_or_default();
-        py.detach(|| self.inner.coordgen_template(selection))
+        py.detach(|| native_mol.coordgen_template(selection))
             .map(|inner| CoordGenTemplate { inner })
             .map_err(crate::coordinate_2d_errors::Coordinate2DError::from_rust)
     }

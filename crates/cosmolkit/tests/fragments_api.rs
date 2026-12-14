@@ -9,7 +9,7 @@ fn selected_bonds_cut_value_and_in_place_share_chemistry_and_isolate_peers() {
     let cuts = [BondCut::at_bond(BondId::new(1), Some(101), Some(202)).unwrap()];
     let value = source.with_bonds_cut(&cuts).unwrap();
     let mut target = source.clone();
-    target.cut_bonds_(&cuts).unwrap();
+    target = target.clone().cut_bonds_(&cuts).unwrap();
     assert_eq!(value, target);
     assert_eq!(value.to_smiles().unwrap().as_bytes(), b"[101*]CC.[202*]O");
     assert_eq!(source.to_smiles().unwrap().as_bytes(), b"CCO");
@@ -19,7 +19,7 @@ fn selected_bonds_cut_value_and_in_place_share_chemistry_and_isolate_peers() {
 #[test]
 fn invalid_later_selection_changes_neither_cut_receiver_nor_peer() {
     use cosmolkit::{BondCut, BondCutError, BondId};
-    let mut target = Molecule::from_smiles("CCO").unwrap();
+    let target = Molecule::from_smiles("CCO").unwrap();
     let untouched = target.clone();
     let cuts = [
         BondCut::at_bond(BondId::new(0), None, None).unwrap(),
@@ -30,7 +30,7 @@ fn invalid_later_selection_changes_neither_cut_receiver_nor_peer() {
         count: 2,
     });
     assert_eq!(target.with_bonds_cut(&cuts).unwrap_err(), expected);
-    assert_eq!(target.cut_bonds_(&cuts).unwrap_err(), expected);
+    assert_eq!(target.clone().cut_bonds_(&cuts).unwrap_err(), expected);
     assert_eq!(target, untouched);
     assert_eq!(target.to_smiles().unwrap().as_bytes(), b"CCO");
     assert_eq!(untouched.to_smiles().unwrap().as_bytes(), b"CCO");

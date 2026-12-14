@@ -88,25 +88,24 @@ const GRAPH_DERIVED: DerivedState = DerivedState::VALENCE
 
 #[mol_op_body(with_atoms_renumbered, parts)]
 pub(crate) fn with_atoms_renumbered_impl(order: &[crate::AtomId]) -> Result<(), OperationError> {
-    let old_to_new = parts
-        .transform_mapped_blocks(|t, c, _p| {
-            core::renumber_atoms(t, c, order).map_err(OperationError::IndexedGraph)
-        })?
-        .atoms
-        .old_to_new
-        .clone();
-    let (rings, families) = parts.with_mutable_candidate_blocks(|topology, _, _, cache| {
-        // The mapped topology is already installed: the scoped checkout moves it
-        // rather than copying it a second time. Bond order/indices are unchanged.
+    let mut blocks = parts.blocks()?;
+    let (topology, coordinates, properties, mapping) =
+        core::renumber_atoms(blocks.topology.read(), blocks.coordinates.read(), order)
+            .map_err(OperationError::IndexedGraph)?;
+    blocks.coordinates.replace(coordinates);
+    blocks.properties.replace(properties);
+    let (rings, families) = {
+        let cache = blocks.derived_cache.write();
+        let old_to_new = &mapping.atoms.old_to_new;
         let (rings, families) = cosmolkit_core::renumber_ring_state(
-            topology,
+            &topology,
             cache.valid_ring_info(),
             cache
                 .valid_states()
                 .contains(DerivedState::RING_FAMILIES)
                 .then(|| cache.ring_family_info())
                 .flatten(),
-            &old_to_new,
+            old_to_new,
         )
         .map_err(OperationError::Rings)?;
         let present = (rings.is_some(), families.is_some());
@@ -116,8 +115,10 @@ pub(crate) fn with_atoms_renumbered_impl(order: &[crate::AtomId]) -> Result<(), 
         if let Some(families) = families {
             cache.install_ring_family_info(families);
         }
-        Ok(present)
-    })?;
+        present
+    };
+    blocks.topology.replace(topology);
+    parts.record_topology_mapping(mapping)?;
     for (state, present) in [
         (DerivedState::RINGS, rings),
         (DerivedState::RING_FAMILIES, families),
@@ -141,9 +142,15 @@ pub(crate) fn with_atoms_renumbered_impl(order: &[crate::AtomId]) -> Result<(), 
 
 #[mol_op_body(without_atom, parts)]
 pub(crate) fn without_atom_impl(atom: crate::AtomId) -> Result<(), OperationError> {
-    parts.transform_mapped_blocks(|t, c, p| {
-        core::remove_atom(t, c, p, atom).map_err(OperationError::IndexedGraph)
-    })?;
+    let mut blocks = parts.blocks()?;
+    let mapping = core::remove_atom(
+        &mut blocks.topology,
+        &mut blocks.coordinates,
+        &mut blocks.properties,
+        atom,
+    )
+    .map_err(OperationError::IndexedGraph)?;
+    parts.record_topology_mapping(mapping)?;
     parts.clear_cache(GRAPH_DERIVED)?;
     parts.apply_cip_policy()
 }
@@ -154,16 +161,11 @@ pub(crate) fn with_atom_replaced_impl(
     replacement: &crate::AtomSpec,
     preserve_props: bool,
 ) -> Result<(), OperationError> {
-    parts.edit_topology(
-        |t| {
-            core::prepare_atom_replacement(t, atom, replacement, preserve_props)
-                .map_err(OperationError::IndexedGraph)
-        },
-        |t, replacement| {
-            core::replace_atom(t, replacement);
-            Ok(())
-        },
-    )?;
+    let mut blocks = parts.blocks()?;
+    let prepared =
+        core::prepare_atom_replacement(blocks.topology.read(), atom, replacement, preserve_props)
+            .map_err(OperationError::IndexedGraph)?;
+    core::replace_atom(blocks.topology.write(), prepared);
     parts.clear_cache(GRAPH_DERIVED)?;
     parts.apply_cip_policy()
 }
@@ -175,31 +177,38 @@ pub(crate) fn with_bond_replaced_impl(
     preserve_props: bool,
     keep_sgroups: bool,
 ) -> Result<(), OperationError> {
-    parts.edit_topology(
-        |t| {
-            core::prepare_bond_replacement(t, bond, replacement, preserve_props, keep_sgroups)
-                .map_err(OperationError::IndexedGraph)
-        },
-        |t, prepared| core::replace_bond(t, prepared).map_err(OperationError::IndexedGraph),
-    )?;
+    let mut blocks = parts.blocks()?;
+    let prepared = core::prepare_bond_replacement(
+        blocks.topology.read(),
+        bond,
+        replacement,
+        preserve_props,
+        keep_sgroups,
+    )
+    .map_err(OperationError::IndexedGraph)?;
+    core::replace_bond(blocks.topology.write(), prepared).map_err(OperationError::IndexedGraph)?;
     parts.clear_cache(GRAPH_DERIVED)?;
     parts.apply_cip_policy()
 }
 
 #[mol_op_body(with_molecule_appended, parts)]
 pub(crate) fn with_molecule_appended_impl(right: &crate::Molecule) -> Result<(), OperationError> {
-    parts.edit_mapped_blocks(
-        |t, c, _| {
-            core::prepare_molecule_append(
-                t,
-                c,
-                &right.detached_topology_arc(),
-                right.coordinate_block_runtime(),
-            )
-            .map_err(OperationError::IndexedGraph)
-        },
-        |t, c, p, prepared| Ok(core::append_molecule(t, c, p, prepared)),
-    )?;
+    let mut blocks = parts.blocks()?;
+    let right_topology = right.detached_topology_arc();
+    let prepared = core::prepare_molecule_append(
+        blocks.topology.read(),
+        blocks.coordinates.read(),
+        &right_topology,
+        right.coordinate_block_runtime(),
+    )
+    .map_err(OperationError::IndexedGraph)?;
+    let mapping = core::append_molecule(
+        &mut blocks.topology,
+        &mut blocks.coordinates,
+        &mut blocks.properties,
+        prepared,
+    );
+    parts.record_topology_mapping(mapping)?;
     parts.clear_cache(GRAPH_DERIVED)?;
     parts.apply_cip_policy()
 }
@@ -209,11 +218,19 @@ pub(crate) fn extract_subgraph_with_params_impl(
     selection: &crate::SubgraphSelection,
     params: &crate::SubgraphExtractionParams,
 ) -> Result<SubgraphMapping, OperationError> {
-    let mapping = parts.transform_mapped_blocks(|t, c, p| {
+    let mut blocks = parts.blocks()?;
+    let t = blocks.topology.read();
+    let c = blocks.coordinates.read();
+    let p = blocks.properties.read();
+    let (topology, coordinates, properties, mapping) = {
         cosmolkit_core::extract_indexed_subgraph(t, c, p, selection, params)
             .map_err(|e| OperationError::IndexedGraph(e.into()))
-    })?;
-    let report = SubgraphMapping::from_subset(mapping)?;
+    }?;
+    blocks.topology.replace(topology);
+    blocks.coordinates.replace(coordinates);
+    blocks.properties.replace(properties);
+    let report = SubgraphMapping::from_subset(&mapping)?;
+    parts.record_topology_mapping(mapping)?;
     parts.clear_cache(GRAPH_DERIVED)?;
     parts.apply_cip_policy()?;
     Ok(report)

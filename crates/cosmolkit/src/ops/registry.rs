@@ -306,10 +306,10 @@ molecule_ops! {
     }
 
     #[cfg(feature = "cap-standardization")]
-    op disconnect_metals_report {
-        method: disconnect_metals_report, method_visibility: pub(crate),
-        report_type: Result<(), crate::MetalDisconnectionError>,
-        docs: "Disconnect metals and retain the state reached during charge adjustment.",
+    op with_disconnected_metals {
+        method: with_disconnected_metals,
+        error_type: crate::MoleculeStandardizationError,
+        docs: "Cut the default metal–ligand bonds and adjust charges.",
         impl_fn: crate::ops::standardization::disconnect_metals_impl,
         domain: topology, kind: strong,
         access: { read: [coordinates], write: [topology, properties, derived_cache] },
@@ -318,14 +318,14 @@ molecule_ops! {
         feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
         parity: required_now, parity_profile: "metal_disconnection_rdkit",
         invariant_profile: "metal_disconnection_reached_bond_and_valence_rows",
-        inplace: true, inplace_method: disconnect_metals_report_,
+        inplace: true, inplace_method: disconnect_metals_,
     }
 
     #[cfg(feature = "cap-standardization")]
     op remove_cleanup_hydrogens_report {
         method: remove_cleanup_hydrogens_report, method_visibility: pub(crate),
-        report_type: Result<(), cosmolkit_core::HydrogenError>,
-        docs: "Run RemoveHs and report chemistry failures after committing the reached state.",
+        error_type: crate::MoleculeStandardizationError,
+        docs: "Remove hydrogens during cleanup, propagating the source error.",
         impl_fn: crate::ops::standardization::cleanup::remove_cleanup_hydrogens_impl,
         domain: topology, kind: strong,
         access: { read: [], write: [topology, coordinates, properties, derived_cache] },
@@ -354,8 +354,8 @@ molecule_ops! {
     }
 
     #[cfg(feature = "cap-standardization")]
-    op with_fragment_normalization_product {
-        method: with_fragment_normalization_product, method_visibility: pub(crate),
+    op with_functional_groups_normalized_by_fragment {
+        method: with_functional_groups_normalized_by_fragment,
         error_type: crate::MoleculeStandardizationError,
         docs: "Normalize fragments and recombine the selected products with their source mappings.",
         impl_fn: crate::ops::standardization::fragment_product::normalize_by_fragment_impl,
@@ -1524,27 +1524,6 @@ molecule_ops! {
         parity: not_applicable,
         io_roundtrip: false,
         invariant_profile: "cow-coordinate-write-test",
-    }
-
-    #[cfg(test)]
-    op ring_live_cow_checkout_conflict_for_test {
-        method: ring_live_cow_checkout_conflict_for_test,
-        impl_fn: crate::ops::cow_tests::ring_live_cow_checkout_conflict_for_test_impl,
-        domain: topology,
-        kind: weak,
-        access: { read: [], write: [derived_cache] },
-        derived_effects: {
-            recompute: [], preserve: [], invalidate: [ring_families], operation_defined: [],
-        },
-        cip_state: preserve,
-        semantic_preconditions: [],
-        requires_mapping: none,
-        feature: crate::ops::runtime::registry::COW_TEST_FEATURE,
-        parity: not_applicable,
-        io_roundtrip: false,
-        invariant_profile: "ring-live-cow-checkout-conflict-test",
-        inplace: true,
-        inplace_method: ring_live_cow_checkout_conflict_for_test_,
     }
 
     #[cfg(test)]

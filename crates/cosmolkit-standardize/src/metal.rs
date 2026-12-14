@@ -186,13 +186,13 @@ struct NonMetal {
 /// Ring information is consumed only by matching. Actual cuts set
 /// `rings_invalidated` and appear as removed rows in the returned mapping.
 pub fn disconnect_metals(
-    topology: &mut TopologyBlock,
+    topology: &mut impl cosmolkit_model::EditBlock<TopologyBlock>,
     coordinates: &CoordinateBlock,
     rings: Option<&RingInfo>,
     valence: &mut Option<ValenceAssignment>,
 ) -> MetalDisconnectionOutcome {
-    let atom_count = topology.atoms.len();
-    let bond_count = topology.bonds.len();
+    let atom_count = topology.read().atoms.len();
+    let bond_count = topology.read().bonds.len();
     let mut retained_bonds: Vec<_> = (0..bond_count).map(BondId::new).collect();
     let mut rings_invalidated = false;
     let result = disconnect_default_bonds(
@@ -211,7 +211,7 @@ pub fn disconnect_metals(
 }
 
 fn disconnect_default_bonds(
-    topology: &mut TopologyBlock,
+    topology: &mut impl cosmolkit_model::EditBlock<TopologyBlock>,
     coordinates: &CoordinateBlock,
     rings: Option<&RingInfo>,
     valence: &mut Option<ValenceAssignment>,
@@ -221,7 +221,7 @@ fn disconnect_default_bonds(
     // The live facade's valid cache is authoritative when supplied. Matchers
     // do not inspect valence for these rules, so only touched rows are mirrored
     // immediately before their source-ordered strict cache refresh.
-    validate_valence_assignment(valence.as_ref(), topology.atoms.len())?;
+    validate_valence_assignment(valence.as_ref(), topology.read().atoms.len())?;
 
     let rules = MetalRules::builtin()?;
     let mut current_rings = rings;
@@ -279,7 +279,12 @@ fn disconnect_default_bonds(
     // RDKit❗❌: }
     // END RDKIT CPP FUNCTION: third_party/rdkit/Code/GraphMol/MolStandardize/Metal.cpp :: MetalDisconnector::disconnect
     for rule in [&rules.metal_nof, &rules.metal_non] {
-        let matches = rule.mappings(topology, coordinates, current_rings, valence.as_ref())?;
+        let matches = rule.mappings(
+            topology.read(),
+            coordinates,
+            current_rings,
+            valence.as_ref(),
+        )?;
         for matched_atoms in matches {
             if matched_atoms.len() != 2 {
                 return Err(MetalDisconnectionError::InvalidMatch {
@@ -294,21 +299,21 @@ fn disconnect_default_bonds(
             let non_metal = AtomId::new(non_idx);
             metal_charge_excess.insert(metal_idx, 0);
 
-            let bond_id =
-                source_bond_between_atoms(topology.atoms.len(), metal, non_metal, || {
-                    topology.adjacency.neighbors_of(metal_idx)
-                })?
-                .ok_or(MetalDisconnectionError::MissingMatchedBond {
-                    metal,
-                    ligand: non_metal,
-                })?;
+            let graph = topology.read();
+            let bond_id = source_bond_between_atoms(graph.atoms.len(), metal, non_metal, || {
+                graph.adjacency.neighbors_of(metal_idx)
+            })?
+            .ok_or(MetalDisconnectionError::MissingMatchedBond {
+                metal,
+                ligand: non_metal,
+            })?;
             let bond =
-                topology
+                graph
                     .bonds
                     .get(bond_id.index())
                     .ok_or(TopologyEditError::BondOutOfRange {
                         bond: bond_id,
-                        bond_count: topology.bonds.len(),
+                        bond_count: topology.read().bonds.len(),
                     })?;
             let order = if matches!(
                 bond.order(),
@@ -328,7 +333,7 @@ fn disconnect_default_bonds(
                     .map_err(MetalDisconnectionError::PropertyValue)
             };
             let removed = remove_source_bond(
-                topology,
+                topology.write(),
                 metal,
                 non_metal,
                 || {
@@ -354,7 +359,16 @@ fn disconnect_default_bonds(
         }
     }
 
-    adjust_charges(topology, &mut non_metals, &mut metal_charge_excess, valence)
+    // Both charge loops are empty when neither query removed a bond.
+    if non_metals.is_empty() && metal_charge_excess.is_empty() {
+        return Ok(());
+    }
+    adjust_charges(
+        topology.write(),
+        &mut non_metals,
+        &mut metal_charge_excess,
+        valence,
+    )
 }
 
 fn validate_valence_assignment(

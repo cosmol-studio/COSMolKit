@@ -453,7 +453,7 @@ impl CcdMoleculeResult {
     #[getter]
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule().clone(),
+            inner: Some(self.inner.molecule().clone()),
         }
     }
     /// Decoded component metadata.

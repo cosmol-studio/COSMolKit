@@ -217,7 +217,7 @@ for name in ['with_3d_conformer', 'embed_3d_conformer_',
     except TypeError: pass
     else: raise AssertionError('mixed embedding configuration accepted')
 source = fresh()
-try: source.embed_3d_conformer_(coord_map={999: [0.0, 0.0, 0.0]})
+try: source.copy().embed_3d_conformer_(coord_map={999: [0.0, 0.0, 0.0]})
 except api.OperationError as error:
     assert error.conformer is not None
     assert error.cause is error.__cause__

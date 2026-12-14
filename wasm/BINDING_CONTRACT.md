@@ -101,6 +101,10 @@ the range that TypeScript's `number` cannot express.
 
 ## Errors
 
+Convert arguments before taking a molecule for a consuming edit. On success
+put the result back into the wrapper. On native failure propagate the original
+error and throw `ReferenceError` on later access, including as an argument.
+
 Domain failures are concrete `Error` subclasses owning the native Rust error.
 `name` identifies the error class; `message` and `toString()` preserve Rust
 Display; `variant` is the exhaustive enum discriminant when one exists.

@@ -12,11 +12,10 @@ pub(crate) fn with_2d_coordinate_block_impl(
     params: &Coordinate2DInputParams,
 ) -> Result<(), OperationError> {
     let atom_count = parts.topology()?.atoms.len();
-    let mut block = parts.checkout_coordinates()?;
-    let result =
-        cosmolkit_core::install_2d_coordinates(&mut block, atom_count, coordinates, params);
-    // Return the complete detached block before propagating a domain failure.
-    parts.install_coordinates(block)?;
+    let mut blocks = parts.blocks()?;
+    let block = blocks.coordinates.write();
+    let result = cosmolkit_core::install_2d_coordinates(block, atom_count, coordinates, params);
+    block.complete_coordinate_dimension();
     result.map_err(OperationError::CoordinateInput)?;
     parts.clear_cache(DerivedState::DRAWING)?;
     parts.prove_preserved(
@@ -36,10 +35,10 @@ pub(crate) fn with_3d_coordinates_impl(
     params: &Replace3DCoordinatesParams,
 ) -> Result<(), OperationError> {
     let atom_count = parts.topology()?.atoms.len();
-    let mut block = parts.checkout_coordinates()?;
-    let result =
-        cosmolkit_core::replace_3d_coordinates(&mut block, atom_count, coordinates, params);
-    parts.install_coordinates(block)?;
+    let mut blocks = parts.blocks()?;
+    let block = blocks.coordinates.write();
+    let result = cosmolkit_core::replace_3d_coordinates(block, atom_count, coordinates, params);
+    block.complete_coordinate_dimension();
     result.map_err(OperationError::CoordinateInput)?;
     parts.clear_cache(DerivedState::DRAWING)?;
     parts.prove_preserved(
@@ -59,9 +58,10 @@ pub(crate) fn with_added_3d_conformer_impl(
     params: &Coordinate3DInputParams,
 ) -> Result<usize, OperationError> {
     let atom_count = parts.topology()?.atoms.len();
-    let mut block = parts.checkout_coordinates()?;
-    let result = cosmolkit_core::append_3d_conformer(&mut block, atom_count, coordinates, params);
-    parts.install_coordinates(block)?;
+    let mut blocks = parts.blocks()?;
+    let block = blocks.coordinates.write();
+    let result = cosmolkit_core::append_3d_conformer(block, atom_count, coordinates, params);
+    block.complete_coordinate_dimension();
     let position = result.map_err(OperationError::CoordinateInput)?;
     parts.clear_cache(DerivedState::DRAWING)?;
     parts.prove_preserved(
@@ -82,10 +82,10 @@ pub(crate) fn with_only_3d_conformer_impl(
     params: &Coordinate3DInputParams,
 ) -> Result<usize, OperationError> {
     let atom_count = parts.topology()?.atoms.len();
-    let mut block = parts.checkout_coordinates()?;
-    let result =
-        cosmolkit_core::install_only_3d_conformer(&mut block, atom_count, coordinates, params);
-    parts.install_coordinates(block)?;
+    let mut blocks = parts.blocks()?;
+    let block = blocks.coordinates.write();
+    let result = cosmolkit_core::install_only_3d_conformer(block, atom_count, coordinates, params);
+    block.complete_coordinate_dimension();
     let position = result.map_err(OperationError::CoordinateInput)?;
     parts.clear_cache(DerivedState::DRAWING)?;
     parts.prove_preserved(
@@ -102,9 +102,10 @@ pub(crate) fn with_only_3d_conformer_impl(
 }
 #[mol_op_body(with_cleared_3d_conformers, parts)]
 pub(crate) fn with_cleared_3d_conformers_impl() -> Result<(), OperationError> {
-    let mut block = parts.checkout_coordinates()?;
-    cosmolkit_core::clear_3d_conformers(&mut block);
-    parts.install_coordinates(block)?;
+    let mut blocks = parts.blocks()?;
+    let block = blocks.coordinates.write();
+    cosmolkit_core::clear_3d_conformers(block);
+    block.complete_coordinate_dimension();
     parts.clear_cache(DerivedState::DRAWING)?;
     parts.prove_preserved(
         DerivedState::RINGS

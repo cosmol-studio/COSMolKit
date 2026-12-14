@@ -83,11 +83,13 @@ impl Molecule {
         py: Python<'_>,
         params: Option<&AtomRankParams>,
     ) -> PyResult<Vec<usize>> {
+        let native_mol = self.native()?;
+
         let p = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        self.inner
+        native_mol
             .canonical_atom_ranks_with_params(&p)
             .map_err(CanonicalRankError::from_rust)
     }
@@ -102,6 +104,8 @@ impl Molecule {
         include_atom_maps: Option<bool>,
         include_chiral_presence: Option<bool>,
     ) -> PyResult<Vec<usize>> {
+        let native_mol = self.native()?;
+
         let defaults = ck::AtomRankParams::default();
         let p = ck::AtomRankParams {
             break_ties: break_ties.unwrap_or(defaults.break_ties),
@@ -111,7 +115,7 @@ impl Molecule {
             include_chiral_presence: include_chiral_presence
                 .unwrap_or(defaults.include_chiral_presence),
         };
-        self.inner
+        native_mol
             .canonical_atom_ranks_with_params(&p)
             .map_err(CanonicalRankError::from_rust)
     }
@@ -179,11 +183,13 @@ impl Molecule {
         atom_symbols: Option<Vec<String>>,
         params: Option<&AtomRankParams>,
     ) -> PyResult<Vec<i64>> {
+        let native_mol = self.native()?;
+
         let p = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        self.inner
+        native_mol
             .canonical_atom_ranks_in_fragment_with_params(
                 &atoms.into_iter().map(ck::AtomId::new).collect::<Vec<_>>(),
                 &bonds
@@ -210,6 +216,8 @@ impl Molecule {
         include_atom_maps: Option<bool>,
         include_chiral_presence: Option<bool>,
     ) -> PyResult<Vec<i64>> {
+        let native_mol = self.native()?;
+
         let defaults = ck::AtomRankParams::default();
         let p = ck::AtomRankParams {
             break_ties: break_ties.unwrap_or(defaults.break_ties),
@@ -219,7 +227,7 @@ impl Molecule {
             include_chiral_presence: include_chiral_presence
                 .unwrap_or(defaults.include_chiral_presence),
         };
-        self.inner
+        native_mol
             .canonical_atom_ranks_in_fragment_with_params(
                 &atoms.into_iter().map(ck::AtomId::new).collect::<Vec<_>>(),
                 &bonds
@@ -290,11 +298,13 @@ impl Molecule {
         length: usize,
         params: Option<&PathEnumerationParams>,
     ) -> PyResult<Vec<Vec<usize>>> {
+        let native_mol = self.native()?;
+
         let p = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        self.inner
+        native_mol
             .paths_of_length_with_params(length, &p)
             .map_err(PathError::from_rust)
             .map(|v| v.into_iter().map(path_indices).collect())
@@ -314,6 +324,8 @@ impl Molecule {
         >,
         only_shortest_paths: Option<bool>,
     ) -> PyResult<Vec<Vec<usize>>> {
+        let native_mol = self.native()?;
+
         let defaults = ck::PathEnumerationParams::default();
         let p = ck::PathEnumerationParams {
             use_atom_indices: use_atom_indices.unwrap_or(defaults.use_atom_indices),
@@ -321,7 +333,7 @@ impl Molecule {
             rooted_at_atom: rooted_at_atom.map(|value| value.0),
             only_shortest_paths: only_shortest_paths.unwrap_or(defaults.only_shortest_paths),
         };
-        self.inner
+        native_mol
             .paths_of_length_with_params(length, &p)
             .map_err(PathError::from_rust)
             .map(|v| v.into_iter().map(path_indices).collect())
@@ -371,11 +383,13 @@ impl Molecule {
         length: usize,
         params: Option<&SubgraphEnumerationParams>,
     ) -> PyResult<Vec<Vec<usize>>> {
+        let native_mol = self.native()?;
+
         let p = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        self.inner
+        native_mol
             .subgraphs_of_length_with_params(length, &p)
             .map_err(PathError::from_rust)
             .map(|v| v.into_iter().map(bond_indices).collect())
@@ -393,12 +407,14 @@ impl Molecule {
             >,
         >,
     ) -> PyResult<Vec<Vec<usize>>> {
+        let native_mol = self.native()?;
+
         let defaults = ck::SubgraphEnumerationParams::default();
         let p = ck::SubgraphEnumerationParams {
             use_hydrogens: use_hydrogens.unwrap_or(defaults.use_hydrogens),
             rooted_at_atom: rooted_at_atom.map(|value| value.0),
         };
-        self.inner
+        native_mol
             .subgraphs_of_length_with_params(length, &p)
             .map_err(PathError::from_rust)
             .map(|v| v.into_iter().map(bond_indices).collect())
@@ -450,11 +466,13 @@ impl Molecule {
         max: usize,
         params: Option<&SubgraphEnumerationParams>,
     ) -> PyResult<Vec<Vec<Vec<usize>>>> {
+        let native_mol = self.native()?;
+
         let p = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        self.inner
+        native_mol
             .subgraphs_in_range_with_params(min, max, &p)
             .map_err(PathError::from_rust)
             .map(|v| {
@@ -477,12 +495,14 @@ impl Molecule {
             >,
         >,
     ) -> PyResult<Vec<Vec<Vec<usize>>>> {
+        let native_mol = self.native()?;
+
         let defaults = ck::SubgraphEnumerationParams::default();
         let p = ck::SubgraphEnumerationParams {
             use_hydrogens: use_hydrogens.unwrap_or(defaults.use_hydrogens),
             rooted_at_atom: rooted_at_atom.map(|value| value.0),
         };
-        self.inner
+        native_mol
             .subgraphs_in_range_with_params(min, max, &p)
             .map_err(PathError::from_rust)
             .map(|v| {
@@ -545,11 +565,13 @@ impl Molecule {
         length: usize,
         params: Option<&UniqueSubgraphSearchParams>,
     ) -> PyResult<Vec<Vec<usize>>> {
+        let native_mol = self.native()?;
+
         let p = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        self.inner
+        native_mol
             .unique_subgraphs_of_length_with_params(length, &p)
             .map_err(PathError::from_rust)
             .map(|v| v.into_iter().map(bond_indices).collect())
@@ -568,13 +590,15 @@ impl Molecule {
         >,
         use_bond_orders: Option<bool>,
     ) -> PyResult<Vec<Vec<usize>>> {
+        let native_mol = self.native()?;
+
         let defaults = ck::UniqueSubgraphSearchParams::default();
         let p = ck::UniqueSubgraphSearchParams {
             use_hydrogens: use_hydrogens.unwrap_or(defaults.use_hydrogens),
             rooted_at_atom: rooted_at_atom.map(|value| value.0),
             use_bond_orders: use_bond_orders.unwrap_or(defaults.use_bond_orders),
         };
-        self.inner
+        native_mol
             .unique_subgraphs_of_length_with_params(length, &p)
             .map_err(PathError::from_rust)
             .map(|v| v.into_iter().map(bond_indices).collect())
@@ -620,11 +644,13 @@ impl Molecule {
         root: usize,
         params: Option<&AtomEnvironmentParams>,
     ) -> PyResult<AtomEnvironment> {
+        let native_mol = self.native()?;
+
         let p = params
             .map(|p| p.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        self.inner
+        native_mol
             .atom_environment_with_params(radius, ck::AtomId::new(root), &p)
             .map_err(PathError::from_rust)
             .map(|v| AtomEnvironment { inner: v })
@@ -639,12 +665,14 @@ impl Molecule {
         use_hydrogens: Option<bool>,
         enforce_radius: Option<bool>,
     ) -> PyResult<AtomEnvironment> {
+        let native_mol = self.native()?;
+
         let defaults = ck::AtomEnvironmentParams::default();
         let p = ck::AtomEnvironmentParams {
             use_hydrogens: use_hydrogens.unwrap_or(defaults.use_hydrogens),
             enforce_radius: enforce_radius.unwrap_or(defaults.enforce_radius),
         };
-        self.inner
+        native_mol
             .atom_environment_with_params(radius, ck::AtomId::new(root), &p)
             .map_err(PathError::from_rust)
             .map(|v| AtomEnvironment { inner: v })
@@ -665,7 +693,9 @@ impl Molecule {
     /// Return the bond index, or None for two valid atoms without a bond.
     #[pyo3(signature = (begin,end))]
     fn bond_between_atoms(&self, begin: usize, end: usize) -> PyResult<Option<usize>> {
-        self.inner
+        let native_mol = self.native()?;
+
+        native_mol
             .bond_between_atoms(ck::AtomId::new(begin), ck::AtomId::new(end))
             .map_err(PathError::from_rust)
             .map(|v| v.map(|i| i.index()))
@@ -674,7 +704,9 @@ impl Molecule {
     /// Return a shortest path as atom indices; disconnected atoms give an empty path.
     #[pyo3(signature = (begin,end))]
     fn shortest_path(&self, begin: usize, end: usize) -> PyResult<Vec<usize>> {
-        self.inner
+        let native_mol = self.native()?;
+
+        native_mol
             .shortest_path(ck::AtomId::new(begin), ck::AtomId::new(end))
             .map_err(PathError::from_rust)
             .map(|v| v.into_iter().map(|i| i.index()).collect())
@@ -683,7 +715,9 @@ impl Molecule {
     /// Return adjacency in atom order, optionally weighted by each bond's valence contribution to the row atom.
     #[pyo3(signature = (use_bond_order=false))]
     fn adjacency_matrix(&self, use_bond_order: bool) -> PyResult<DenseMatrix> {
-        self.inner
+        let native_mol = self.native()?;
+
+        native_mol
             .adjacency_matrix(use_bond_order)
             .map_err(MatrixError::from_rust)
             .map(|v| DenseMatrix { inner: v })

@@ -156,7 +156,7 @@ fn product_groups_initialize_same_reaction_and_keep_sources() {
 #[test]
 #[cfg(all(feature = "cap-valence", feature = "cap-standardization"))]
 fn applying_a_deletion_retains_the_surviving_atoms_last_assigned_valence() {
-    let mut ethane = Molecule::from_smiles_with_params(
+    let ethane = Molecule::from_smiles_with_params(
         "CC",
         &SmilesParseParams {
             sanitize: false,
@@ -168,7 +168,8 @@ fn applying_a_deletion_retains_the_surviving_atoms_last_assigned_valence() {
     .with_assigned_valence()
     .unwrap();
     let mut deletion = Reaction::from_smirks("[C:1]-[C]>>[C:1]").unwrap();
-    assert!(ethane.apply_reaction_(&mut deletion).unwrap());
+    let (ethane, changed) = ethane.apply_reaction_(&mut deletion).unwrap();
+    assert!(changed);
 
     let uncharged = ethane.with_uncharged_sites().unwrap();
     assert_eq!(uncharged.num_atoms(), 1);
@@ -179,20 +180,21 @@ fn applying_a_deletion_retains_the_surviving_atoms_last_assigned_valence() {
 
 #[test]
 fn apply_value_and_inplace_preserve_atomicity_and_source_bool() {
-    let mut source = Molecule::from_smiles("C").unwrap();
+    let source = Molecule::from_smiles("C").unwrap();
     let peer = source.clone();
     let mut rxn = Reaction::from_smirks("[C:1]>>[N:1]").unwrap();
     let result = source.apply_reaction(&mut rxn).unwrap();
     assert!(result.changed());
     assert_eq!(result.molecule().topology().atoms[0].element(), Element::N);
     assert_eq!(source.topology(), peer.topology());
-    assert!(source.apply_reaction_(&mut rxn).unwrap());
+    let (source, changed) = source.apply_reaction_(&mut rxn).unwrap();
+    assert!(changed);
     assert_eq!(source.topology().atoms[0].element(), Element::N);
     assert_eq!(peer.topology().atoms[0].element(), Element::C);
     let before = source.clone();
     let mut growth = Reaction::from_smirks("[N:1]>>[N:1]C").unwrap();
     assert!(matches!(
-        source.apply_reaction_(&mut growth),
+        source.clone().apply_reaction_(&mut growth),
         Err(OperationError::ReactionApply(
             ReactionApplyError::AddsProductAtom { .. }
         ))

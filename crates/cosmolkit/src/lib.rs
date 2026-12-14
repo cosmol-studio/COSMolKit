@@ -568,9 +568,9 @@ pub(crate) use ops::WithKekulizedBondsAccess;
 #[cfg(feature = "cap-standardization")]
 pub(crate) use ops::{
     AssignCleanupStereochemistryReportAccess, ChooseFragmentReportAccess,
-    DisconnectMetalsReportAccess, NormalizeFunctionalGroupsReportAccess,
-    PrepareNormalizationReportAccess, RemoveCleanupHydrogensReportAccess,
-    WithFragmentNormalizationProductAccess, WithReionizedSitesAccess,
+    NormalizeFunctionalGroupsReportAccess, PrepareNormalizationReportAccess,
+    RemoveCleanupHydrogensReportAccess, WithDisconnectedMetalsAccess,
+    WithFunctionalGroupsNormalizedByFragmentAccess, WithReionizedSitesAccess,
     WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
 };
 #[doc(hidden)]
@@ -582,10 +582,11 @@ pub use ops::{
     operation_invariant_matrix, operation_parity, operation_spec, operation_specs, parity_matrix,
     support_matrix,
 };
+pub(crate) use ops::{BlockWrite, MultiOutputOpParts, OpParts, OperationBlocks, PreservationProof};
 #[cfg(test)]
 pub(crate) use ops::{
     CowCoordinatesFailureForTestAccess, CowCoordinatesForTestAccess,
-    ReactionApplyReportForTestAccess, RingLiveCowCheckoutConflictForTestAccess,
+    ReactionApplyReportForTestAccess,
 };
 #[cfg(feature = "cap-transforms")]
 pub(crate) use ops::{
@@ -605,7 +606,6 @@ pub(crate) use ops::{
 };
 #[cfg(feature = "cap-transforms")]
 pub use ops::{MappedSubgraph, SubgraphMapping};
-pub(crate) use ops::{MultiOutputOpParts, OpParts, PreservationProof};
 #[doc(inline)]
 pub use ops::{OperationError, UnsupportedFeatureError};
 #[cfg(feature = "cap-stereo")]

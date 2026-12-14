@@ -47,7 +47,7 @@ mod tests {
         Python::attach(|py|->PyResult<()>{
             let source=ck::Molecule::from_smiles("CCCO").unwrap();
             let before=source.to_binary().unwrap();
-            let molecule=Py::new(py,Molecule{inner:source.clone()})?;
+            let molecule=Py::new(py,Molecule{inner:Some(source.clone())})?;
             let options=ck::LegacyTopologicalTorsionParams::new(
                 3,true,256,2,Some(vec![0.into(),3.into()]),Some(vec![]),Some(vec![11,12,13,14]));
             let params=Py::new(py,LegacyTopologicalTorsionParams::from_rust(py, options.clone())?)?;
@@ -92,7 +92,7 @@ mod tests {
                 assert_eq!(molecule.bind(py).call_method1("topological_torsion_ids_with_params",(size,))?.extract::<Vec<u64>>()?,expected);
             }
             assert_eq!(params.borrow(py).to_rust(py)?,options);
-            assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(),before);
+            assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(),before);
             Ok(())
         }).unwrap();
     }

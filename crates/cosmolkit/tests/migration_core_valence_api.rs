@@ -92,8 +92,8 @@ fn canonical_public_signatures_and_defaults_compile() {
     let _: fn(&Molecule) -> Result<Molecule, OperationError> = Molecule::with_assigned_valence;
     let _: for<'a, 'b> fn(&'a Molecule, &'b ValenceParams) -> Result<Molecule, OperationError> =
         Molecule::with_assigned_valence_with_params;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> = Molecule::assign_valence_;
-    let _: for<'a, 'b> fn(&'a mut Molecule, &'b ValenceParams) -> Result<(), OperationError> =
+    let _: fn(Molecule) -> Result<Molecule, OperationError> = Molecule::assign_valence_;
+    let _: for<'a, 'b> fn(Molecule, &'b ValenceParams) -> Result<Molecule, OperationError> =
         Molecule::assign_valence_with_params_;
     let _: fn(&Molecule, AtomId) -> Result<bool, ValenceError> = Molecule::has_valence_violation;
     assert_eq!(
@@ -255,11 +255,11 @@ fn short_and_parameterized_forms_agree_and_recompute_idempotently() {
 #[test]
 fn inplace_forms_commit_only_after_success() {
     let mut short = molecule();
-    short.assign_valence_().unwrap();
+    short = short.assign_valence_().unwrap();
     assert!(format!("{short:?}").contains("derived_cache_is_empty: false"));
 
     let mut explicit = molecule();
-    explicit
+    explicit = explicit
         .assign_valence_with_params_(&ValenceParams::default())
         .unwrap();
     assert_eq!(explicit, short);
@@ -269,9 +269,9 @@ fn inplace_forms_commit_only_after_success() {
 #[test]
 fn typed_failure_is_atomic_and_read_only_predicate_keeps_exact_errors() {
     let source = invalid_pentavalent_carbon();
-    let mut target = source.clone();
-    let observer = target.clone();
-    let error = target.assign_valence_().unwrap_err();
+    let target = source.clone();
+
+    let error = target.clone().assign_valence_().unwrap_err();
     assert!(matches!(
         &error,
         OperationError::Valence(ValenceError::InvalidValence {
@@ -282,9 +282,9 @@ fn typed_failure_is_atomic_and_read_only_predicate_keeps_exact_errors() {
     ));
     assert!(error.source().is_some());
     assert_eq!(target, source);
-    assert!(std::ptr::eq(target.topology(), observer.topology()));
-    coordinate_views::assert_shared_coordinates(&target, &observer);
-    assert!(std::ptr::eq(target.properties(), observer.properties()));
+    assert!(std::ptr::eq(target.topology(), source.topology()));
+    coordinate_views::assert_shared_coordinates(&target, &source);
+    assert!(std::ptr::eq(target.properties(), source.properties()));
     assert!(format!("{target:?}").contains("derived_cache_is_empty: true"));
 
     assert_eq!(source.has_valence_violation(AtomId::new(0)), Ok(true));

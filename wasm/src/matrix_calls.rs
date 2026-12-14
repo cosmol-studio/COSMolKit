@@ -66,8 +66,10 @@ impl Molecule {
         &self,
         params: Option<DistanceMatrixParamsInput>,
     ) -> Result<DenseMatrix, JsValue> {
+        let native_mol = self.native()?;
+
         DistanceMatrixParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .distance_matrix_with_params(p)
                 .map(DenseMatrix)
                 .map_err(MatrixError::from_rust)
@@ -79,8 +81,10 @@ impl Molecule {
         &self,
         params: Option<DistanceMatrix3dParamsInput>,
     ) -> Result<DenseMatrix, JsValue> {
+        let native_mol = self.native()?;
+
         DistanceMatrix3dParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .distance_matrix_3d_with_params(p)
                 .map(DenseMatrix)
                 .map_err(MatrixError::from_rust)
@@ -117,8 +121,9 @@ impl Molecule {
         &self,
         use_bond_order: Option<Ts<input::BoolInput>>,
     ) -> Result<DenseMatrix, JsValue> {
-        let v = self
-            .0
+        let native_mol = self.native()?;
+
+        let v = native_mol
             .adjacency_matrix(
                 use_bond_order
                     .map(input::read)

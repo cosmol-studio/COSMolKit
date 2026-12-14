@@ -42,10 +42,11 @@ pub(crate) fn with_2d_coordinates_impl(params: &Coordinate2DParams) -> Result<()
         && !params.force_rdkit
         && params.coordgen.template.is_some()
     {
-        let cache = parts.checkout_derived_cache()?;
+        let blocks = parts.blocks()?;
+        let cache = blocks.derived_cache.read();
         let result = (|| {
-            let topology = parts.topology()?;
-            let properties = parts.properties()?;
+            let topology = blocks.topology;
+            let properties = blocks.properties;
             #[cfg(any(
                 feature = "cap-inchi",
                 feature = "cap-transforms",
@@ -145,7 +146,7 @@ pub(crate) fn with_2d_coordinates_impl(params: &Coordinate2DParams) -> Result<()
         })();
         // Return the unchanged, write-owned source facts before propagating
         // the algorithm or input-borrow failure. No new cache preparation.
-        parts.install_derived_cache(cache)?;
+
         result?
     } else {
         cosmolkit_depict::compute_2d_coordinates(parts.topology()?, parts.properties()?, params)
@@ -166,18 +167,19 @@ pub(crate) fn with_2d_coordinates_impl(params: &Coordinate2DParams) -> Result<()
     // is reproduced by `next_2d_conformer_id` at the runtime-owned install edge.
     // Complexity review: installation materializes only the declared coordinate
     // block; identifier selection is the separate linear scan reviewed above.
-    let mut coordinates = parts.checkout_coordinates()?;
+    let mut blocks = parts.blocks()?;
+    let coordinates = blocks.coordinates.write();
     let id = if params.clear_existing_2d {
         coordinates.clear_2d_conformers();
         0
     } else {
-        next_2d_conformer_id(&coordinates).map_err(OperationError::Coordinate2D)?
+        next_2d_conformer_id(coordinates).map_err(OperationError::Coordinate2D)?
     };
     coordinates
         .record_source_conformer_append(crate::CoordinateDimension::TwoD)
         .map_err(OperationError::InvalidCoordinates)?;
     coordinates.conformers_2d.push(conformer.with_id(id));
-    parts.install_coordinates(coordinates)?;
+    coordinates.complete_coordinate_dimension();
     parts.clear_cache(DerivedState::STEREO.union(DerivedState::DRAWING))?;
     parts.prove_preserved(
         DerivedState::RINGS

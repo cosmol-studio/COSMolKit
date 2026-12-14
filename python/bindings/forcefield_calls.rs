@@ -217,9 +217,7 @@ mod tests {
             let before = source.to_binary().unwrap();
             let projected = Py::new(
                 py,
-                Molecule {
-                    inner: source.clone(),
-                },
+                Molecule {inner:Some(source.clone())},
             )?;
             assert_eq!(
                 projected
@@ -270,7 +268,7 @@ mod tests {
                             .map(|v| v.to_bits())
                             .collect::<Vec<_>>()
                     );
-                    assert_eq!(projected.borrow(py).inner.to_binary().unwrap(), before);
+                    assert_eq!(projected.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 }
                 let mixed = projected
                     .bind(py)
@@ -326,7 +324,7 @@ mod tests {
                         (None, None) => {}
                         _ => panic!("native optional MMFF result diverged"),
                     }
-                    assert_eq!(projected.borrow(py).inner.to_binary().unwrap(), before);
+                    assert_eq!(projected.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 }
                 let mixed = projected
                     .bind(py)
@@ -368,7 +366,7 @@ mod tests {
                         want.molecule().to_binary().unwrap()
                     );
                     assert_eq!(actual.inner.energy().unwrap().to_bits(), want.energy().unwrap().to_bits());
-                    assert_eq!(projected.borrow(py).inner.to_binary().unwrap(), before);
+                    assert_eq!(projected.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 }
                 let mixed = projected
                     .bind(py)
@@ -430,7 +428,7 @@ mod tests {
                             .map(|v| v.energy().unwrap().to_bits())
                             .collect::<Vec<_>>()
                     );
-                    assert_eq!(projected.borrow(py).inner.to_binary().unwrap(), before);
+                    assert_eq!(projected.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 }
                 let mixed = projected
                     .bind(py)
@@ -483,7 +481,7 @@ mod tests {
                     assert_eq!(actual.inner.molecule().topology(), want.molecule().topology());
                     assert_eq!(actual.inner.molecule().properties(), want.molecule().properties());
                     check_archive(actual.inner.molecule(), want.molecule(), "with_mmff_optimized", form, &mut archive_failures);
-                    assert_eq!(projected.borrow(py).inner.to_binary().unwrap(), before);
+                    assert_eq!(projected.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 }
                 let mixed = projected
                     .bind(py)
@@ -542,7 +540,7 @@ mod tests {
                             .map(|v| v.energy().unwrap().to_bits())
                             .collect::<Vec<_>>()
                     );
-                    assert_eq!(projected.borrow(py).inner.to_binary().unwrap(), before);
+                    assert_eq!(projected.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 }
                 let mixed = projected
                     .bind(py)
@@ -554,9 +552,7 @@ mod tests {
             let empty = ck::Molecule::new();
             let actual = Py::new(
                 py,
-                Molecule {
-                    inner: empty.clone(),
-                },
+                Molecule {inner:Some(empty.clone())},
             )?;
             assert_eq!(
                 actual
@@ -572,7 +568,7 @@ mod tests {
             )
             .unwrap();
             let expected = detached.uff_has_all_molecule_params().unwrap_err();
-            let actual = Py::new(py, Molecule { inner: detached })?;
+            let actual = Py::new(py, Molecule {inner:Some(detached)})?;
             let error = actual
                 .bind(py)
                 .call_method0("uff_has_all_molecule_params")
@@ -606,7 +602,7 @@ mod tests {
                 .unwrap_err();
             assert!(error.is_instance(py, <crate::operation_errors::OperationError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any()));
             assert_eq!(error.value(py).str()?.to_str()?, expected.to_string());
-            assert_eq!(projected.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(projected.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
             assert!(archive_failures.is_empty(), "strict successful-archive assertion remains failed: {archive_failures:?}");
             Ok(())
         })

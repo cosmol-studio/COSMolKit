@@ -180,6 +180,26 @@ fn expand_molecule_operation(
         }
     };
 
+    // Reports that already own the molecule take it directly. A scalar
+    // report travels alongside the edited molecule, without a snapshot.
+    let (owned_type, owned_result) = match detached_result {
+        None => (quote!(Self), quote!(molecule)),
+        Some(result) => {
+            if let Some(output) = &fields.inplace_result_type {
+                (
+                    quote!((Self, #output)),
+                    quote!((molecule, <#output as ::core::convert::From<#result>>::from(result))),
+                )
+            } else if let Some(output) = &fields.report_result_type {
+                (
+                    quote!(#output),
+                    quote!(<#output as ::core::convert::From<(Self, #result)>>::from((molecule, result))),
+                )
+            } else {
+                (quote!((Self, #result)), quote!((molecule, result)))
+            }
+        }
+    };
     let inplace = if fields.inplace {
         let inplace_method = fields.inplace_method.as_ref().ok_or_else(|| {
             syn::Error::new_spanned(name, "validated in-place method name is missing")
@@ -188,63 +208,15 @@ fn expand_molecule_operation(
             .inplace_docs
             .as_ref()
             .map(|text| quote!(#[doc = #text]));
-        if let Some(result) = detached_result {
-            let return_type = fields
-                .inplace_result_type
-                .as_ref()
-                .or(fields.report_result_type.as_ref())
-                .unwrap_or(result);
-            let committed_return = if let Some(inplace_result) = fields.inplace_result_type.as_ref()
-            {
-                // D2: named value report and scalar in-place report share the
-                // same body and checked finish. No snapshot is required for
-                // this projection; From is checked by the Rust type system.
-                quote! {
-                    parts.finish_in_place()?;
-                    Ok(<#inplace_result as ::core::convert::From<#result>>::from(result))
-                }
-            } else if let Some(public_result) = fields.report_result_type.as_ref() {
-                // Borrowing the transaction ends at finish_in_place. Snapshot only
-                // the finalized live value, whose blocks remain Arc-shared.
-                quote! {
-                    parts.finish_in_place()?;
-                    Ok(<#public_result as ::core::convert::From<(crate::Molecule, #result)>>::from((self.clone(), result)))
-                }
-            } else {
-                quote! {
-                    parts.finish_in_place()?;
-                    Ok(result)
-                }
-            };
-            quote! {
-                #(#cfg)*
-                #inplace_docs
-                #visibility fn #inplace_method(&mut self, #(#params),*) -> Result<#return_type, #error_type> {
-
-                    let mut parts = crate::OpParts::new_in_place(self, &#spec)?;
-                    let result = match #impl_fn(&mut parts, #(#call_args),*) {
-                        Ok(result) => result,
-                        Err(error) => {
-                            parts.abort_in_place();
-                            return Err(<#error_type as ::core::convert::From<crate::ops::OperationError>>::from(error));
-                        }
-                    };
-                    #committed_return
-                }
-            }
-        } else {
-            quote! {
-                #(#cfg)*
-                #inplace_docs
-                #visibility fn #inplace_method(&mut self, #(#params),*) -> Result<(), #error_type> {
-
-                    let mut parts = crate::OpParts::new_in_place(self, &#spec)?;
-                    if let Err(error) = #impl_fn(&mut parts, #(#call_args),*) {
-                        parts.abort_in_place();
-                        return Err(<#error_type as ::core::convert::From<crate::ops::OperationError>>::from(error));
-                    }
-                    parts.finish_in_place().map_err(<#error_type as ::core::convert::From<crate::ops::OperationError>>::from)
-                }
+        let binding = detached_result.map_or_else(|| quote!(_), |_| quote!(result));
+        quote! {
+            #(#cfg)*
+            #inplace_docs
+            #visibility fn #inplace_method(self, #(#params),*) -> Result<#owned_type, #error_type> {
+                let mut parts = crate::OpParts::from_owned(self, &#spec)?;
+                let #binding = #impl_fn(&mut parts, #(#call_args),*)?;
+                let molecule = parts.finish()?;
+                Ok(#owned_result)
             }
         }
     } else {
@@ -286,15 +258,9 @@ fn expand_molecule_operation(
             } else {
                 quote!(, #(#forwarded_params),*)
             };
-            let return_type = fields
-                .inplace_result_type
-                .as_ref()
-                .or(fields.report_result_type.as_ref())
-                .or(detached_result)
-                .map_or_else(|| quote!(()), |result| quote!(#result));
             quote! {
                 #(#cfg)*
-                #visibility fn #default_method(&mut self #forwarded_signature) -> Result<#return_type, #error_type> {
+                #visibility fn #default_method(self #forwarded_signature) -> Result<#owned_type, #error_type> {
                     self.#inplace_method(#(#forwarded_args,)* #(#default_args),*)
                 }
             }

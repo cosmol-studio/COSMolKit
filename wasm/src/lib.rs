@@ -880,14 +880,63 @@ ck::__ck_configuration_FragmentSmilesWriteParams!(
 );
 
 #[wasm_bindgen]
-pub struct Molecule(ck::Molecule);
-crate::fields::value_field!(ck::Molecule, Molecule, MoleculeInput, "Molecule");
+pub struct Molecule(Option<ck::Molecule>);
+
+impl From<ck::Molecule> for Molecule {
+    fn from(value: ck::Molecule) -> Self {
+        Self(Some(value))
+    }
+}
+struct MoleculeEdit<'a> {
+    slot: &'a mut Option<ck::Molecule>,
+    value: ck::Molecule,
+}
+impl MoleculeEdit<'_> {
+    fn apply<E>(self, call: impl FnOnce(ck::Molecule) -> Result<ck::Molecule, E>) -> Result<(), E> {
+        self.run(|mol| call(mol).map(|next| (next, ())))
+    }
+    fn run<T, E>(
+        self,
+        call: impl FnOnce(ck::Molecule) -> Result<(ck::Molecule, T), E>,
+    ) -> Result<T, E> {
+        let (value, result) = call(self.value)?;
+        *self.slot = Some(value);
+        Ok(result)
+    }
+}
+impl Molecule {
+    fn unavailable() -> JsValue {
+        js_sys::ReferenceError::new(
+            "Molecule is no longer available after a failed in-place operation",
+        )
+        .into()
+    }
+    fn native(&self) -> Result<&ck::Molecule, JsValue> {
+        self.0.as_ref().ok_or_else(Self::unavailable)
+    }
+    fn edit(&mut self) -> Result<MoleculeEdit<'_>, JsValue> {
+        let value = self.0.take().ok_or_else(Self::unavailable)?;
+        Ok(MoleculeEdit {
+            slot: &mut self.0,
+            value,
+        })
+    }
+}
+crate::fields::value_field!(
+    ck::Molecule,
+    Molecule,
+    MoleculeInput,
+    "Molecule",
+    Molecule::from,
+    |value| value.native()?
+);
 crate::fields::value_array!(ck::Molecule, Molecules, "ReadonlyArray<Molecule>");
 crate::fields::optional_value_array!(
     ck::Molecule,
     Molecule,
     MoleculeArray,
-    "ReadonlyArray<Molecule | null | undefined>"
+    "ReadonlyArray<Molecule | null | undefined>",
+    Molecule::from
 );
 
 #[cfg(feature = "cap-smiles")]
@@ -904,7 +953,7 @@ impl Molecule {
     #[cfg(not(feature = "cap-smiles"))]
     #[wasm_bindgen(constructor)]
     pub fn new() -> Molecule {
-        Self(ck::Molecule::new())
+        Self::from(ck::Molecule::new())
     }
 
     #[cfg(feature = "cap-smiles")]
@@ -912,12 +961,12 @@ impl Molecule {
     pub fn new(smiles: Ts<input::TextInput>) -> Result<Molecule, JsValue> {
         let smiles = input::read::<String>(smiles)?;
         ck::Molecule::from_smiles(&smiles)
-            .map(Self)
+            .map(Self::from)
             .map_err(smiles_errors::SmilesError::from_rust)
     }
 
-    pub fn copy(&self) -> Molecule {
-        Self(self.0.copy())
+    pub fn copy(&self) -> Result<Molecule, JsValue> {
+        Ok(Self::from(self.native()?.copy()))
     }
 
     #[cfg(feature = "cap-smiles")]
@@ -929,7 +978,7 @@ impl Molecule {
         let smiles = input::read::<String>(smiles)?;
         SmilesParseParams::with_input(params.as_ref(), |params| {
             ck::Molecule::from_smiles_with_params(&smiles, params)
-                .map(Self)
+                .map(Self::from)
                 .map_err(smiles_errors::SmilesError::from_rust)
         })
     }
@@ -937,8 +986,10 @@ impl Molecule {
     #[cfg(feature = "cap-smiles")]
     #[wasm_bindgen(js_name = toSmiles)]
     pub fn to_smiles(&self, params: Option<SmilesWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         SmilesWriteParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .to_smiles_with_params(params)
                 .map_err(smiles_errors::SmilesWriteError::from_rust)
                 .and_then(|text| property_errors::text(&text))
@@ -951,8 +1002,10 @@ impl Molecule {
         &self,
         params: FragmentSmilesWriteParamsInput,
     ) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         FragmentSmilesWriteParams::with_input(Some(&params), |params| {
-            self.0
+            native_mol
                 .to_fragment_smiles_with_params(params)
                 .map_err(smiles_errors::SmilesWriteError::from_rust)
                 .and_then(|text| property_errors::text(&text))
@@ -960,51 +1013,63 @@ impl Molecule {
     }
 
     #[wasm_bindgen(getter, js_name = numAtoms)]
-    pub fn num_atoms(&self) -> usize {
-        self.0.num_atoms()
+    pub fn num_atoms(&self) -> Result<usize, JsValue> {
+        Ok(self.native()?.num_atoms())
     }
 
     #[wasm_bindgen(getter, js_name = numBonds)]
-    pub fn num_bonds(&self) -> usize {
-        self.0.num_bonds()
+    pub fn num_bonds(&self) -> Result<usize, JsValue> {
+        Ok(self.native()?.num_bonds())
     }
 
     pub fn atom(
         &self,
         index: Ts<input::IndexInput>,
     ) -> Result<Option<atoms::MoleculeAtom>, JsValue> {
+        let native_mol = self.native()?;
+
         let index = input::read::<usize>(index)?;
-        Ok(self.0.atom(ck::AtomId::new(index)).map(atoms::MoleculeAtom))
+        Ok(native_mol
+            .atom(ck::AtomId::new(index))
+            .map(atoms::MoleculeAtom))
     }
 
     /// Return an independent Uint8Array of atomic numbers in atom-index order.
     /// No atom handles are created; dummy atoms are zero. No free() is needed.
     #[wasm_bindgen(js_name = atomicNumbers)]
-    pub fn atomic_numbers(&self) -> Vec<u8> {
-        self.0.atomic_numbers()
+    pub fn atomic_numbers(&self) -> Result<Vec<u8>, JsValue> {
+        Ok(self.native()?.atomic_numbers())
     }
 
     #[wasm_bindgen(getter)]
-    pub fn atoms(&self) -> Vec<atoms::MoleculeAtom> {
-        self.0
+    pub fn atoms(&self) -> Result<Vec<atoms::MoleculeAtom>, JsValue> {
+        Ok(self
+            .native()?
             .atoms()
             .into_iter()
             .map(atoms::MoleculeAtom)
-            .collect()
+            .collect())
     }
 
     pub fn bond(&self, index: Ts<input::IndexInput>) -> Result<Option<atoms::Bond>, JsValue> {
+        let native_mol = self.native()?;
+
         let index = input::read::<usize>(index)?;
-        Ok(self
-            .0
+        Ok(native_mol
             .bond(ck::BondId::new(index))
             .cloned()
             .map(atoms::Bond))
     }
 
     #[wasm_bindgen(getter)]
-    pub fn bonds(&self) -> Vec<atoms::Bond> {
-        self.0.bonds().iter().cloned().map(atoms::Bond).collect()
+    pub fn bonds(&self) -> Result<Vec<atoms::Bond>, JsValue> {
+        Ok(self
+            .native()?
+            .bonds()
+            .iter()
+            .cloned()
+            .map(atoms::Bond)
+            .collect())
     }
 
     #[cfg(feature = "cap-smiles")]
@@ -1015,10 +1080,12 @@ impl Molecule {
         seed: Ts<input::U32Input>,
         params: Option<RandomSmilesWriteParamsInput>,
     ) -> Result<Vec<String>, JsValue> {
+        let native_mol = self.native()?;
+
         let count = input::read::<u32>(count)?;
         let seed = input::read::<u32>(seed)?;
         RandomSmilesWriteParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .to_random_smiles_with_params(count, seed, params)
                 .map_err(smiles_errors::SmilesWriteError::from_rust)?
                 .iter()
@@ -1033,8 +1100,10 @@ impl Molecule {
         &self,
         params: Option<notation::CxSmilesWriteParamsInput>,
     ) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         notation::CxSmilesWriteParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .to_cx_smiles_with_params(params)
                 .map_err(smiles_errors::SmilesWriteError::from_rust)
                 .and_then(|text| property_errors::text(&text))
@@ -1047,8 +1116,10 @@ impl Molecule {
         &self,
         params: notation::FragmentCxSmilesWriteParamsInput,
     ) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         notation::FragmentCxSmilesWriteParams::with_input(Some(&params), |params| {
-            self.0
+            native_mol
                 .to_fragment_cx_smiles_with_params(params)
                 .map_err(smiles_errors::SmilesWriteError::from_rust)
                 .and_then(|text| property_errors::text(&text))
@@ -1058,7 +1129,9 @@ impl Molecule {
     #[cfg(feature = "cap-descriptors")]
     #[wasm_bindgen(js_name = numRings)]
     pub fn num_rings(&self) -> Result<u32, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .num_rings()
             .map_err(descriptor_errors::DescriptorReadError::from_rust)
     }
@@ -1066,7 +1139,7 @@ impl Molecule {
     /// Protocol probe: deliver an independently owned COW snapshot, not a borrow.
     #[cfg(feature = "protocol-tests")]
     pub fn inspect(&self, callback: &InspectCallback) -> Result<bool, JsValue> {
-        let value = callback.call1(&JsValue::UNDEFINED, &JsValue::from(self.copy()))?;
+        let value = callback.call1(&JsValue::UNDEFINED, &JsValue::from(self.copy()?))?;
         input::read::<bool>(Ts::new_unchecked(value))
     }
 }

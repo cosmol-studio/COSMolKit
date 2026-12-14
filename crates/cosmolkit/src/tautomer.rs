@@ -859,7 +859,7 @@ impl Molecule {
             .is_some_and(cosmolkit_core::RingInfo::is_symm_sssr)
         {
             let mut working = self.clone();
-            working.assign_symm_sssr_()?;
+            working = working.assign_symm_sssr_()?;
             return cosmolkit_tautomer::score_tautomer_from_retained_cache(
                 record_view(&working),
                 params.terms.as_deref(),
@@ -884,7 +884,7 @@ mod tests {
     #[test]
     #[cfg(feature = "cap-depict")]
     fn tautomer_products_drop_source_coordinates_and_canonical_restores() {
-        let mut source = Molecule::from_smiles("CC(C)=O")
+        let source = Molecule::from_smiles("CC(C)=O")
             .unwrap()
             .with_2d_coordinates()
             .unwrap();
@@ -955,7 +955,7 @@ mod canonical_selection_tests {
                 TautomerRunError::NoCanonicalTautomer
             ))
         ));
-        let mut result = fixture(vec![
+        let result = fixture(vec![
             ("C", Molecule::from_smiles("C").unwrap()),
             ("CC", Molecule::from_smiles("CC").unwrap()),
         ]);
@@ -971,13 +971,13 @@ mod canonical_selection_tests {
         let parsed = Molecule::from_smiles("F[C@H](Cl)Br").unwrap();
         let mut properties = parsed.properties().clone();
         properties.clear_prop("_StereochemDone");
-        let mut source = parsed
+        let source = parsed
             .to_builder()
             .with_properties(properties)
             .build()
             .unwrap();
         let before = source.clone();
-        let mut result = fixture(vec![("retained-without-rewrite", source.clone())]);
+        let result = fixture(vec![("retained-without-rewrite", source.clone())]);
         let calls = Arc::new(AtomicUsize::new(0));
         let seen = calls.clone();
         let selected = result
@@ -1013,7 +1013,7 @@ mod canonical_selection_tests {
     }
     #[test]
     fn canonical_selection_uses_signed_maximum_and_retained_result_keys() {
-        let mut result = fixture(vec![
+        let result = fixture(vec![
             ("z-retained", Molecule::from_smiles("C").unwrap()),
             ("a-retained", Molecule::from_smiles("CC").unwrap()),
             ("m-retained", Molecule::from_smiles("CCC").unwrap()),
@@ -1047,9 +1047,9 @@ mod canonical_selection_tests {
     }
     #[test]
     fn canonical_selection_default_and_custom_scorers_share_finalization() {
-        let mut source = Molecule::from_smiles("CC(C)=O").unwrap();
+        let source = Molecule::from_smiles("CC(C)=O").unwrap();
         let before = source.clone();
-        let mut result = source.enumerate_tautomers().unwrap();
+        let result = source.enumerate_tautomers().unwrap();
         let a = result.canonical_tautomer().unwrap();
         let b = result
             .canonical_tautomer_with_params(&configured(|mut m| Ok(m.tautomer_score()?.total())))
@@ -1074,8 +1074,8 @@ mod canonical_selection_tests {
                 panic!("pickCanonical does not enumerate")
             }
         }
-        let mut source = Molecule::from_smiles("CC(C)=O").unwrap();
-        let mut result = source.enumerate_tautomers().unwrap();
+        let source = Molecule::from_smiles("CC(C)=O").unwrap();
+        let result = source.enumerate_tautomers().unwrap();
         let mut params = TautomerParams::default();
         params.set_callback(Some(Arc::new(NeverEnumerate)));
         assert_eq!(
@@ -1097,7 +1097,7 @@ mod canonical_selection_tests {
             fn should_continue(
                 &self,
                 m: TautomerMoleculeView<'_>,
-                mut p: TautomerProgress<'_>,
+                p: TautomerProgress<'_>,
             ) -> Result<bool, TautomerRunError> {
                 *self.0.lock().unwrap() = Some((m.to_owned(), p.to_owned()));
                 Ok(false)
@@ -1106,8 +1106,8 @@ mod canonical_selection_tests {
         let capture = Arc::new(Capture(std::sync::Mutex::new(None)));
         let mut params = TautomerParams::default();
         params.set_callback(Some(capture.clone()));
-        let mut source = Molecule::from_smiles("CC(C)=O").unwrap();
-        let mut result = source.enumerate_tautomers_with_params(&params).unwrap();
+        let source = Molecule::from_smiles("CC(C)=O").unwrap();
+        let result = source.enumerate_tautomers_with_params(&params).unwrap();
         assert_eq!(result.status(), TautomerEnumerationStatus::Canceled);
         drop(result);
         drop(source);
@@ -1415,7 +1415,7 @@ fn score_live_candidate(
             .valid_ring_info()
             .is_some_and(cosmolkit_core::RingInfo::is_symm_sssr)
         {
-            molecule.assign_symm_sssr_()?;
+            *molecule = std::mem::replace(molecule, Molecule::new()).assign_symm_sssr_()?;
         }
         return cosmolkit_tautomer::score_tautomer_from_retained_cache(
             record_view(molecule),
@@ -1439,7 +1439,8 @@ fn score_live_candidate(
     ));
     // This happens even when the custom scorer returns a later typed error.
     if !was_symm && rings.is_symm_sssr() {
-        molecule.install_tautomer_score_cache_(&rings)?;
+        *molecule =
+            std::mem::replace(molecule, Molecule::new()).install_tautomer_score_cache_(&rings)?;
     }
     result.map_err(OperationError::Tautomer)
 }
@@ -1583,7 +1584,7 @@ mod recovery_search06_full_tests {
                 Ok(false)
             }
         }
-        let mut source = cold_source();
+        let source = cold_source();
         let mut params = TautomerParams::default();
         params.set_callback(Some(Arc::new(Cancel)));
         source.enumerate_tautomers_with_params(&params).unwrap();
@@ -1615,7 +1616,7 @@ mod recovery_search06_full_tests {
     fn recovery_search06_working_cache_rejects_invalid_ring_transport() {
         for uninitialized in [false, true] {
             let source = cold_source();
-            let mut working = source.clone();
+            let working = source.clone();
             let cache = source.derived_cache_arc_runtime();
             let mut invalid = cosmolkit_core::RingInfo::new(
                 cosmolkit_core::RingFindType::OtherOrUnknown,
@@ -1654,7 +1655,7 @@ mod recovery_search06_full_tests {
     #[test]
     fn recovery_search06_warm_live_score_keeps_cache_arc() {
         for (text, expected) in [("c1ccccc1", 250), ("CC", 0)] {
-            let mut source = Molecule::from_smiles(text).unwrap();
+            let source = Molecule::from_smiles(text).unwrap();
             let cache = source.derived_cache_arc_runtime();
             assert!(
                 source

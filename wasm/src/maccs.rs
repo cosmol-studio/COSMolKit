@@ -54,8 +54,10 @@ impl Molecule {
         &self,
         params: Option<MaccsFingerprintParamsInput>,
     ) -> Result<Fingerprint, JsValue> {
+        let native_mol = self.native()?;
+
         MaccsFingerprintParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .fingerprint_maccs_with_params(params)
                 .map(Fingerprint)
                 .map_err(MaccsFingerprintError::from_rust)
@@ -63,7 +65,9 @@ impl Molecule {
     }
     #[wasm_bindgen(js_name=fingerprintMaccsRaw)]
     pub fn fingerprint_maccs_raw(&self) -> Result<Fingerprint, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .fingerprint_maccs_raw()
             .map(Fingerprint)
             .map_err(MaccsFingerprintError::from_rust)

@@ -174,7 +174,9 @@ impl Molecule {
     /// Calculate QED components after removing hydrogens on a copy.
     #[wasm_bindgen(js_name = qedProperties)]
     pub fn qed_properties(&self) -> Result<QedProperties, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .qed_properties()
             .map(QedProperties)
             .map_err(DescriptorReadError::from_rust)
@@ -183,13 +185,17 @@ impl Molecule {
     /// Count hydrogen-bond acceptors with QED's SMARTS.
     #[wasm_bindgen(js_name = qedHba)]
     pub fn qed_hba(&self) -> Result<u32, JsValue> {
-        self.0.qed_hba().map_err(DescriptorReadError::from_rust)
+        let native_mol = self.native()?;
+
+        native_mol.qed_hba().map_err(DescriptorReadError::from_rust)
     }
 
     /// Count SSSR rings after applying QED's aliphatic-ring deletion rule.
     #[wasm_bindgen(js_name = qedAromaticRingCount)]
     pub fn qed_aromatic_ring_count(&self) -> Result<u32, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .qed_aromatic_ring_count()
             .map_err(DescriptorReadError::from_rust)
     }
@@ -197,7 +203,9 @@ impl Molecule {
     /// Count distinct matching QED structural-alert rules.
     #[wasm_bindgen(js_name = qedStructuralAlertCount)]
     pub fn qed_structural_alert_count(&self) -> Result<u32, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .qed_structural_alert_count()
             .map_err(DescriptorReadError::from_rust)
     }

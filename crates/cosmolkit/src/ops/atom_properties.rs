@@ -39,35 +39,30 @@ pub(crate) fn with_atom_property_impl(
             key: key.to_owned(),
         });
     }
-    parts.edit_topology(
-        |topology| {
-            let row =
-                topology
-                    .atoms
-                    .get(atom.index())
-                    .ok_or(OperationError::AtomPropertyIndex {
-                        atom,
-                        atom_count: topology.atoms.len(),
-                    })?;
-            if row
-                .is_prop_computed(key)
-                .map_err(cosmolkit_model::AtomPropertyError::ComputedListKind)
-                .map_err(OperationError::AtomProperty)?
-            {
-                return Err(OperationError::ReservedAtomPropertyKey {
-                    key: key.to_owned(),
-                });
-            }
-            let mut row = row.clone();
-            row.set_prop(key, value)
-                .map_err(OperationError::AtomProperty)?;
-            Ok(row)
-        },
-        |topology, row| {
-            topology.to_mut().atoms[atom.index()] = row;
-            Ok(())
-        },
-    )?;
+    let mut blocks = parts.blocks()?;
+    let topology = blocks.topology.read();
+    {
+        let row = topology
+            .atoms
+            .get(atom.index())
+            .ok_or(OperationError::AtomPropertyIndex {
+                atom,
+                atom_count: topology.atoms.len(),
+            })?;
+        if row
+            .is_prop_computed(key)
+            .map_err(cosmolkit_model::AtomPropertyError::ComputedListKind)
+            .map_err(OperationError::AtomProperty)?
+        {
+            return Err(OperationError::ReservedAtomPropertyKey {
+                key: key.to_owned(),
+            });
+        }
+        let mut row = row.clone();
+        row.set_prop(key, value)
+            .map_err(OperationError::AtomProperty)?;
+        blocks.topology.write().atoms[atom.index()] = row;
+    }
     parts.clear_cache(DerivedState::DRAWING.union(DerivedState::FINGERPRINT))?;
     parts.prove_preserved(
         DerivedState::RINGS
@@ -114,7 +109,7 @@ mod tests {
             assert!(source.atom_property(atom, "tracking_id").unwrap().is_none());
             assert!(peer.atom_property(atom, "tracking_id").unwrap().is_none());
             let copied = tagged.clone();
-            tagged
+            tagged = tagged
                 .set_atom_property_(atom, "tracking_id", &PropertyValue::Int(7))
                 .unwrap();
             assert_eq!(
@@ -129,7 +124,7 @@ mod tests {
     }
     #[test]
     fn typed_atom_property_failures_preserve_receiver_and_peer() {
-        let mut mol = Molecule::from_smiles("CCO").unwrap();
+        let mol = Molecule::from_smiles("CCO").unwrap();
         let peer = mol.clone();
         for key in [
             "",
@@ -139,12 +134,14 @@ mod tests {
             "react_idx",
         ] {
             assert!(matches!(
-                mol.set_atom_property_(AtomId::new(0), key, &42.into()),
+                mol.clone()
+                    .set_atom_property_(AtomId::new(0), key, &42.into()),
                 Err(OperationError::ReservedAtomPropertyKey { .. })
             ));
         }
         assert!(matches!(
-            mol.set_atom_property_(AtomId::new(99), "tracking_id", &42.into()),
+            mol.clone()
+                .set_atom_property_(AtomId::new(99), "tracking_id", &42.into()),
             Err(OperationError::AtomPropertyIndex { .. })
         ));
         assert!(matches!(
@@ -189,11 +186,12 @@ mod tests {
                 .with_computed_prop("derived_score", 7)
                 .unwrap(),
         );
-        let mut mol = builder.build().unwrap();
+        let mol = builder.build().unwrap();
         let peer = mol.clone();
         let atom = AtomId::new(0);
         assert!(matches!(
-            mol.set_atom_property_(atom, "derived_score", &42.into()),
+            mol.clone()
+                .set_atom_property_(atom, "derived_score", &42.into()),
             Err(OperationError::ReservedAtomPropertyKey { .. })
         ));
         assert_eq!(mol.topology(), peer.topology());

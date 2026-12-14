@@ -39,7 +39,7 @@ fn remover(smarts: &str, prepare_ring_info: bool) -> FragmentRemover {
 
 fn assert_choice_sources(mut source: Molecule, chooser: &LargestFragmentChooser, expected: &[i32]) {
     for index in 0..source.num_atoms() {
-        source
+        source = source
             .set_atom_property_int_(AtomId::new(index), "source", index as i32)
             .unwrap();
     }
@@ -57,7 +57,7 @@ fn assert_choice_sources(mut source: Molecule, chooser: &LargestFragmentChooser,
     assert_eq!(source_rows(&chosen), expected);
     assert_eq!(source_rows(&source), before);
 
-    source.choose_largest_fragment_(chooser).unwrap();
+    source = source.choose_largest_fragment_(chooser).unwrap();
     assert_eq!(source_rows(&source), expected);
 }
 
@@ -65,27 +65,15 @@ fn assert_choice_sources(mut source: Molecule, chooser: &LargestFragmentChooser,
 fn chooser_ranks_source_hydrogens_without_a_runtime_assignment() {
     let chooser = LargestFragmentChooser::default();
     let mut arom = Molecule::from_smiles("CC.C").unwrap();
-    arom.assign_aromaticity_().unwrap();
+    arom = arom.assign_aromaticity_().unwrap();
     assert_choice_sources(arom, &chooser, &[0, 1]);
     assert_choice_sources(raw("C.C |(0,0,1;2,0,0)|"), &chooser, &[1]);
 }
 
 #[test]
 fn uninitialized_source_hydrogens_remain_a_selection_error() {
-    let mut source = raw("C.C");
+    let source = raw("C.C");
     let before = source.clone();
-    let reached_props = before
-        .properties()
-        .clone()
-        .with_computed_prop("_smilesAtomOutputOrder", vec![0_u32])
-        .unwrap()
-        .with_computed_prop("_smilesBondOutputOrder", Vec::<u32>::new())
-        .unwrap();
-    let reached = before
-        .to_builder()
-        .with_properties(reached_props)
-        .build()
-        .unwrap();
     for use_atom_count in [true, false] {
         let chooser = LargestFragmentChooser {
             use_atom_count,
@@ -100,8 +88,11 @@ fn uninitialized_source_hydrogens_remain_a_selection_error() {
             before.with_largest_fragment_chosen(&chooser),
             Err(expected.clone())
         );
-        assert_eq!(source.choose_largest_fragment_(&chooser), Err(expected));
-        assert_eq!(source, reached);
+        assert_eq!(
+            source.clone().choose_largest_fragment_(&chooser),
+            Err(expected)
+        );
+        assert_eq!(source, before);
     }
 
     // The fragment writer may prepare its own copy even when the source has
@@ -114,7 +105,7 @@ fn uninitialized_source_hydrogens_remain_a_selection_error() {
 }
 
 #[test]
-fn failed_first_order_write_leaves_the_chooser_receiver_untouched() {
+fn failed_first_order_write_preserves_the_chooser_peer() {
     use cosmolkit::{FragmentWriteInputError, SmilesParseError};
 
     let source = raw("C.O");
@@ -128,8 +119,9 @@ fn failed_first_order_write_leaves_the_chooser_receiver_untouched() {
         .with_properties(properties)
         .build()
         .unwrap();
-    let mut receiver = source.clone();
+    let receiver = source.clone();
     let error = receiver
+        .clone()
         .choose_largest_fragment_(&LargestFragmentChooser::default())
         .unwrap_err();
     assert!(
@@ -226,12 +218,12 @@ fn fragment_edits_remap_sgroup_bond_roles_for_subsequent_hydrogen_removal() {
             let mut input = source.clone();
             let retained = match (choose, in_place) {
                 (true, true) => {
-                    input.choose_largest_fragment_(&chooser).unwrap();
+                    input = input.choose_largest_fragment_(&chooser).unwrap();
                     input
                 }
                 (true, false) => input.with_largest_fragment_chosen(&chooser).unwrap(),
                 (false, true) => {
-                    input.remove_matched_fragments_(&remover).unwrap();
+                    input = input.remove_matched_fragments_(&remover).unwrap();
                     input
                 }
                 (false, false) => input.without_matched_fragments(&remover).unwrap(),
@@ -257,7 +249,7 @@ fn fragment_edits_remap_sgroup_bond_roles_for_subsequent_hydrogen_removal() {
             }
 
             let mut after_hydrogen_removal = retained;
-            after_hydrogen_removal.remove_hydrogens_().unwrap();
+            after_hydrogen_removal = after_hydrogen_removal.remove_hydrogens_().unwrap();
             assert_eq!(after_hydrogen_removal.num_atoms(), 3);
         }
     }
@@ -286,7 +278,7 @@ fn fragment_edits_remap_typed_sgroup_crossing_references_for_v3000_output() {
     for in_place in [true, false] {
         let mut input = source.clone();
         let retained = if in_place {
-            input.choose_largest_fragment_(&chooser).unwrap();
+            input = input.choose_largest_fragment_(&chooser).unwrap();
             input
         } else {
             input.with_largest_fragment_chosen(&chooser).unwrap()
@@ -349,7 +341,7 @@ fn only_value_choice_runs_final_sanitization() {
     assert_eq!(charges(&charged), [0, 1, -1, 0]);
     assert_eq!(charges(&source), [0; 5]);
 
-    source.choose_largest_fragment_(&chooser).unwrap();
+    source = source.choose_largest_fragment_(&chooser).unwrap();
     assert_eq!(charges(&source), [0; 4]);
     // An already-connected graph must still pass through the value-form sanitizer.
     let mut invalid = raw("C(F)(F)(F)(F)F");
@@ -360,7 +352,7 @@ fn only_value_choice_runs_final_sanitization() {
             OperationError::Sanitize(_)
         ))
     ));
-    invalid.choose_largest_fragment_(&chooser).unwrap();
+    invalid = invalid.choose_largest_fragment_(&chooser).unwrap();
     assert_eq!(invalid, before);
 }
 
@@ -385,11 +377,11 @@ fn tied_components_retain_the_expected_source_rows() {
     )
     .unwrap();
     for i in 0..4 {
-        original
+        original = original
             .set_atom_property_int_(AtomId::new(i), "source", i as i32)
             .unwrap();
     }
-    original.assign_valence_().unwrap();
+    original = original.assign_valence_().unwrap();
 
     let result = original
         .with_largest_fragment_chosen(&LargestFragmentChooser::default())
@@ -418,14 +410,14 @@ fn removal_can_keep_several_components_or_none() {
     assert_eq!(all_ions.num_atoms(), 2);
 
     let mut copied = source.clone();
-    copied.remove_matched_fragments_(&chloride).unwrap();
+    copied = copied.remove_matched_fragments_(&chloride).unwrap();
     let kept = source.without_matched_fragments(&chloride).unwrap();
     assert_eq!(copied, kept);
     assert_eq!(kept.to_smiles().unwrap(), "CC.CO".into());
     assert_eq!(source.num_atoms(), 6);
 
     let mut ions = Molecule::from_smiles("[Cl-].[Cl-]").unwrap();
-    ions.remove_matched_fragments_(&chloride).unwrap();
+    ions = ions.remove_matched_fragments_(&chloride).unwrap();
     assert_eq!(ions.num_atoms(), 0);
     assert_eq!(
         ions.with_largest_fragment_chosen(&Default::default())
@@ -448,7 +440,7 @@ fn removal_retains_only_existing_valence_on_survivors() {
         };
         let pure = source.without_matched_fragments(&chloride).unwrap();
         let mut edited = source.clone();
-        edited.remove_matched_fragments_(&chloride).unwrap();
+        edited = edited.remove_matched_fragments_(&chloride).unwrap();
 
         for output in [pure, edited] {
             let choice = output.with_largest_fragment_chosen(&Default::default());
@@ -480,9 +472,9 @@ fn removal_retains_only_existing_valence_on_survivors() {
 #[test]
 fn keeping_every_atom_preserves_ring_information_for_later_matching() {
     let mut ring = Molecule::from_smiles("C1CCCCC1").unwrap();
-    ring.choose_largest_fragment_(&Default::default()).unwrap();
+    ring = ring.choose_largest_fragment_(&Default::default()).unwrap();
     let chloride = remover("[Cl-]", false);
-    ring.remove_matched_fragments_(&chloride).unwrap();
+    ring = ring.remove_matched_fragments_(&chloride).unwrap();
     let kept = ring.without_matched_fragments(&chloride).unwrap();
 
     let ring_match = remover("[r6]1~*~*~*~*~*~1", false);
@@ -507,7 +499,7 @@ fn ring_preparation_only_changes_matching_not_the_survivor() {
     let prepared = remover(pattern, true);
     let kept = source.without_matched_fragments(&prepared).unwrap();
     let mut edited = source.clone();
-    edited.remove_matched_fragments_(&prepared).unwrap();
+    edited = edited.remove_matched_fragments_(&prepared).unwrap();
     assert_eq!(kept, edited);
     assert_eq!(kept.num_atoms(), 4);
     assert!(kept.topology().atoms.iter().all(|a| a.formal_charge() == 0));

@@ -54,7 +54,7 @@ impl MoleculeBuilder {
         self.0
             .clone()
             .build()
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(OperationError::from_rust)
     }
     #[wasm_bindgen(js_name=addAtom)]
@@ -244,7 +244,7 @@ impl MoleculeBuilder {
 #[wasm_bindgen]
 impl Molecule {
     #[wasm_bindgen(js_name=toBuilder)]
-    pub fn to_builder(&self) -> MoleculeBuilder {
-        MoleculeBuilder(self.0.to_builder())
+    pub fn to_builder(&self) -> Result<MoleculeBuilder, JsValue> {
+        Ok(MoleculeBuilder(self.native()?.to_builder()))
     }
 }

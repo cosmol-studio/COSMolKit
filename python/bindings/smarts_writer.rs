@@ -600,7 +600,7 @@ mod tests {
             let query = QueryGraph::from_rust(native_query.clone());
             let native_mol = ck::Molecule::from_smiles("CO").unwrap();
             let before = native_mol.to_binary().unwrap();
-            let mol = Py::new(py, crate::native::Molecule { inner: native_mol })?;
+            let mol = Py::new(py, crate::native::Molecule {inner:Some(native_mol)})?;
             for flags in 0..8 {
                 for root in [None, Some(1)] {
                     let params = keywords(
@@ -648,7 +648,7 @@ mod tests {
                             "to_smarts_with_params",
                             String::from_utf8(
                                 mol.borrow(py)
-                                    .inner
+                                    .inner.as_ref().unwrap()
                                     .to_smarts_with_params(&owned_params.borrow(py).to_rust(py)?)
                                     .unwrap()
                                     .into_bytes(),
@@ -660,7 +660,7 @@ mod tests {
                             "to_cx_smarts_with_params",
                             String::from_utf8(
                                 mol.borrow(py)
-                                    .inner
+                                    .inner.as_ref().unwrap()
                                     .to_cx_smarts_with_params(&owned_params.borrow(py).to_rust(py)?)
                                     .unwrap()
                                     .into_bytes(),
@@ -695,7 +695,7 @@ mod tests {
                     }
                 }
             }
-            assert_eq!(mol.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(mol.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
             let params = keywords(None, None, None, Some(crate::parameters::ContainerInput(ck::AtomId::new(999))));
             let native = ck::write_smarts(&native_query, &params.to_rust(py)?).unwrap_err();
             let error = _write_smarts_params(&query, Some(&params)).unwrap_err();

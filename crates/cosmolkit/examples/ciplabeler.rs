@@ -9,7 +9,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let mut selected = Molecule::from_smiles("C[C@H](F)Cl")?;
-    selected.assign_cip_labels_with_options_(
+    selected = selected.assign_cip_labels_with_options_(
         &CipLabelOptions::default().with_atoms([1].into_iter().map(cosmolkit::AtomId::new)),
     )?;
     println!(
@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let mut double_bond = Molecule::from_smiles("F/C=C/F")?;
-    double_bond.assign_cip_labels_()?;
+    double_bond = double_bond.assign_cip_labels_()?;
     println!(
         "double-bond descriptor: {:?}",
         double_bond.bonds()[1].cip_descriptor()?

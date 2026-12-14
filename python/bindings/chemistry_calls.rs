@@ -97,7 +97,7 @@ scaffolds.append(("largest_fragment",native.largest_fragment().unwrap().to_binar
  let expected_score=native.tautomer_score().unwrap();
  let empty_score=native.tautomer_score_with_params(&ck::TautomerScoreParams{terms:Some(vec![])}).unwrap();
  let sources=PyList::empty(py);
- for _ in 0..100{sources.append(Py::new(py,Molecule{inner:native.clone()})?)?;}
+ for _ in 0..100{sources.append(Py::new(py,Molecule{inner:Some(native.clone())})?)?;}
  let module=PyModule::new(py,"chemistry_state_test")?;
  module.add("OperationError", <OperationError as crate::error_framework::ExceptionPayload>::exception_type(py)?)?;
  module.add_class::<crate::params::KekulizeParams>()?;
@@ -161,7 +161,7 @@ assert parts(source.tautomer_score(api.TautomerScoreParams(terms=[]))) == empty_
 assert parts(source.tautomer_score(terms=[])) == empty_score
 assert parts(source.tautomer_score_with_params(api.TautomerScoreParams(terms=[]))) == empty_score
 assert bytes(source.to_binary()) == bytes(before)
-try: source.add_hydrogens_(only_on_atoms=[2**63])
+try: source.copy().add_hydrogens_(only_on_atoms=[2**63])
 except api.OperationError as error:
     assert error.hydrogen is not None
     assert error.cause is error.__cause__

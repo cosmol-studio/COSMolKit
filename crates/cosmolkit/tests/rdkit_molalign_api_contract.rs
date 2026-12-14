@@ -54,9 +54,10 @@ fn operation_output_signatures_preserve_existing_operations_and_type_alignment_r
     ) -> Result<(Molecule, ConformerAlignmentReport), OperationError> =
         Molecule::with_aligned_conformers_with_params;
     let _: fn(
-        &mut Molecule,
+        Molecule,
         &ConformerAlignmentParameters,
-    ) -> Result<ConformerAlignmentReport, OperationError> = Molecule::align_conformers_with_params_;
+    ) -> Result<(Molecule, ConformerAlignmentReport), OperationError> =
+        Molecule::align_conformers_with_params_;
     let _: fn(
         &Molecule,
         &Molecule,
@@ -64,10 +65,11 @@ fn operation_output_signatures_preserve_existing_operations_and_type_alignment_r
     ) -> Result<(Molecule, cosmolkit::AlignmentResult), OperationError> =
         Molecule::with_alignment_to_with_params;
     let _: fn(
-        &mut Molecule,
+        Molecule,
         &Molecule,
         &AlignmentParameters,
-    ) -> Result<cosmolkit::AlignmentResult, OperationError> = Molecule::align_to_with_params_;
+    ) -> Result<(Molecule, cosmolkit::AlignmentResult), OperationError> =
+        Molecule::align_to_with_params_;
 }
 
 #[test]
@@ -99,8 +101,8 @@ fn explicit_alignment_mutation_is_registered_value_style_and_in_place() {
         reference.conformers_3d()[0].coordinates(),
     );
 
-    let mut in_place = probe;
-    let result = in_place
+    let in_place = probe;
+    let (in_place, result) = in_place
         .align_to_with_params_(&reference, &params)
         .expect("registered in-place alignment");
     assert_close(result.rmsd, 0.0);
@@ -792,8 +794,8 @@ fn conformer_alignment_mutation_is_explicit_and_value_style_preserves_source() {
         }
     }
 
-    let mut inplace = molecule.clone();
-    let report = inplace
+    let inplace = molecule.clone();
+    let (inplace, report) = inplace
         .align_conformers_with_params_(&ConformerAlignmentParameters::default())
         .expect("explicit in-place conformer alignment");
     assert_eq!(report.rmsds.len(), 1);
@@ -909,8 +911,9 @@ fn conformer_alignment_errors_return_no_report_and_keep_complete_state() {
     ));
     assert_eq!(molecule.conformers_3d()[0].coordinates(), before);
 
-    let mut inplace = molecule;
+    let inplace = molecule;
     let error = inplace
+        .clone()
         .align_conformers_with_params_(&params)
         .expect_err("in-place missing conformer must not return a report");
     assert!(matches!(

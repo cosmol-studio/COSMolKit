@@ -9,6 +9,18 @@ const ck = await import(packageUrl.href);
 assert.equal((await import(packageUrl.href)).Molecule, ck.Molecule);
 assert.equal('default' in ck, false); // The public entry needs no init call.
 
+// Only a native edit consumes the receiver. Input conversion runs first.
+const edited = ck.Molecule.fromSmiles('CCO');
+const peer = edited.copy();
+assert.throws(() => edited.removeAtom_(1.5), TypeError);
+assert.equal(edited.numAtoms, 3);
+assert.throws(() => edited.removeAtom_(8), ck.OperationError);
+assert.throws(() => edited.toSmiles(), ReferenceError);
+assert.throws(() => peer.insertMolecule_(edited), ReferenceError);
+assert.equal(peer.numAtoms, 3);
+edited.free();
+peer.free();
+
 // One sample of the borrowed native matrix / numeric rows input union.
 const matrixMolecule = ck.Molecule.fromSmiles('CC');
 const matrixInput = matrixMolecule.distanceMatrix();

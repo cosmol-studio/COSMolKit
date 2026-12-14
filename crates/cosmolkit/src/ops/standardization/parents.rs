@@ -35,21 +35,19 @@ impl Molecule {
         // RDKit✔️✔️:   fragmentParentInPlace(*res, params, skip_standardize);
         // RDKit✔️✔️:   return res.release();
         // RDKit✔️✔️: }
-        let mut molecule = self.clone();
-        molecule.fragment_parent_with_params_(params)?;
-        Ok(molecule)
+        self.clone().fragment_parent_with_params_(params)
     }
 
     /// Clean this molecule and retain its representative fragment.
-    pub fn fragment_parent_(&mut self) -> Result<(), MoleculeStandardizationError> {
+    pub fn fragment_parent_(self) -> Result<Self, MoleculeStandardizationError> {
         self.fragment_parent_with_params_(&StandardizationParentParams::default())
     }
 
     /// Retain the representative fragment, optionally skipping preliminary cleanup.
     pub fn fragment_parent_with_params_(
-        &mut self,
+        self,
         params: &StandardizationParentParams,
-    ) -> Result<(), MoleculeStandardizationError> {
+    ) -> Result<Self, MoleculeStandardizationError> {
         // RDKit✔️✔️: void fragmentParentInPlace(RWMol &mol, const CleanupParameters &params,
         // RDKit✔️✔️:                            bool skip_standardize) {
         // RDKit✔️✔️:   if (!skip_standardize) {
@@ -58,10 +56,12 @@ impl Molecule {
         // RDKit✔️✔️:   LargestFragmentChooser lfragchooser(params.preferOrganic);
         // RDKit✔️❌:   lfragchooser.chooseInPlace(mol);
         // RDKit✔️✔️: }
-        if !params.skip_standardize {
-            self.clean_structure_()?;
-        }
-        self.choose_largest_fragment_(&LargestFragmentChooser::default())
+        let mol = if params.skip_standardize {
+            self
+        } else {
+            self.clean_structure_()?
+        };
+        mol.choose_largest_fragment_(&LargestFragmentChooser::default())
             .map_err(|error| match error {
                 FragmentStandardizationError::Operation(runtime)
                     if !matches!(runtime, OperationError::FragmentRetention(_)) =>
@@ -90,21 +90,19 @@ impl Molecule {
         // RDKit✔️✔️:   chargeParentInPlace(*res, params, skip_standardize);
         // RDKit✔️✔️:   return res.release();
         // RDKit✔️✔️: }
-        let mut molecule = self.clone();
-        molecule.charge_parent_with_params_(params)?;
-        Ok(molecule)
+        self.clone().charge_parent_with_params_(params)
     }
 
     /// Select the fragment parent, uncharge eligible sites and run final cleanup.
-    pub fn charge_parent_(&mut self) -> Result<(), MoleculeStandardizationError> {
+    pub fn charge_parent_(self) -> Result<Self, MoleculeStandardizationError> {
         self.charge_parent_with_params_(&StandardizationParentParams::default())
     }
 
     /// Uncharge and clean the selected parent. Only preliminary cleanup can be skipped.
     pub fn charge_parent_with_params_(
-        &mut self,
+        self,
         params: &StandardizationParentParams,
-    ) -> Result<(), MoleculeStandardizationError> {
+    ) -> Result<Self, MoleculeStandardizationError> {
         // RDKit✔️✔️: void chargeParentInPlace(RWMol &mol, const CleanupParameters &params,
         // RDKit✔️✔️:                          bool skip_standardize) {
         // RDKit✔️❌:   fragmentParentInPlace(mol, params, skip_standardize);
@@ -112,10 +110,10 @@ impl Molecule {
         // RDKit✔️❌:   uncharger.unchargeInPlace(mol);
         // RDKit✔️❌:   cleanupInPlace(mol, params);
         // RDKit✔️✔️: }
-        self.fragment_parent_with_params_(params)?;
-        self.uncharge_report_(&UnchargerParams::default())?
-            .map_err(MoleculeStandardizationError::Uncharging)?;
-        self.clean_structure_()
+        let mol = self.fragment_parent_with_params_(params)?;
+        let (mol, outcome) = mol.uncharge_report_(&UnchargerParams::default())?;
+        outcome.map_err(MoleculeStandardizationError::Uncharging)?;
+        mol.clean_structure_()
     }
 }
 

@@ -22,13 +22,10 @@ macro_rules! molecule_call {
         ) -> PyResult<$result> {
             let params = params.map(|value| value.to_rust(py)).transpose()?;
             let additional_output = additional_output.map(|value| &mut value.inner);
-            py.detach(|| {
-                molecule
-                    .inner
-                    .$name(&generator.inner, params.as_ref(), additional_output)
-            })
-            .map(|inner| $result { inner })
-            .map_err(MorganReadError::from_rust)
+            let target = molecule.native()?;
+            py.detach(|| target.$name(&generator.inner, params.as_ref(), additional_output))
+                .map(|inner| $result { inner })
+                .map_err(MorganReadError::from_rust)
         }
     };
 }
@@ -152,8 +149,8 @@ impl MorganFingerprintGenerator {
             .collect::<Result<Vec<_>, _>>()?;
         let inputs = guards
             .iter()
-            .map(|value| value.as_ref().map(|value| &value.inner))
-            .collect::<Vec<_>>();
+            .map(|value| value.as_ref().map(|value| value.native()).transpose())
+            .collect::<PyResult<Vec<_>>>()?;
         py.detach(|| self.inner.fingerprints(&inputs, num_threads))
             .map(crate::sequence::Output)
             .map_err(MorganReadError::from_rust)
@@ -172,8 +169,8 @@ impl MorganFingerprintGenerator {
             .collect::<Result<Vec<_>, _>>()?;
         let inputs = guards
             .iter()
-            .map(|value| value.as_ref().map(|value| &value.inner))
-            .collect::<Vec<_>>();
+            .map(|value| value.as_ref().map(|value| value.native()).transpose())
+            .collect::<PyResult<Vec<_>>>()?;
         py.detach(|| self.inner.counts(&inputs, num_threads))
             .map(|values| {
                 values
@@ -197,8 +194,8 @@ impl MorganFingerprintGenerator {
             .collect::<Result<Vec<_>, _>>()?;
         let inputs = guards
             .iter()
-            .map(|value| value.as_ref().map(|value| &value.inner))
-            .collect::<Vec<_>>();
+            .map(|value| value.as_ref().map(|value| value.native()).transpose())
+            .collect::<PyResult<Vec<_>>>()?;
         py.detach(|| self.inner.sparse_fingerprints(&inputs, num_threads))
             .map(|values| {
                 values
@@ -222,8 +219,8 @@ impl MorganFingerprintGenerator {
             .collect::<Result<Vec<_>, _>>()?;
         let inputs = guards
             .iter()
-            .map(|value| value.as_ref().map(|value| &value.inner))
-            .collect::<Vec<_>>();
+            .map(|value| value.as_ref().map(|value| value.native()).transpose())
+            .collect::<PyResult<Vec<_>>>()?;
         py.detach(|| self.inner.sparse_counts(&inputs, num_threads))
             .map(|values| {
                 values
@@ -307,9 +304,7 @@ mod tests {
             let before = source.to_binary().unwrap();
             let molecule = Py::new(
                 py,
-                Molecule {
-                    inner: source.clone(),
-                },
+                Molecule {inner:Some(source.clone())},
             )?;
             let mut native_params = ck::MorganGeneratorParams::default();
             native_params.fp_size = 128;
@@ -516,7 +511,7 @@ mod tests {
                 output.bind(py).getattr("atom_counts")?.len()?,
                 source.num_atoms()
             );
-            assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
             drop(generator);
             settings.call_method1("set_radius", (4,))?;
             assert_eq!(settings.getattr("radius")?.extract::<u32>()?, 4);

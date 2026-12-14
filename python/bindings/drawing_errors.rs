@@ -11,9 +11,7 @@ mod tests {
             let before = source.to_binary().unwrap();
             let mol = Py::new(
                 py,
-                Molecule {
-                    inner: source.clone(),
-                },
+                Molecule {inner:Some(source.clone())},
             )?;
             assert_eq!(
                 mol.bind(py)
@@ -93,7 +91,7 @@ mod tests {
             assert_eq!(payload.getattr("actual")?.extract::<String>()?, "actual");
             assert!(payload.setattr("expected", "no").is_err());
             assert!(payload.getattr("position")?.setattr("row", 9).is_err());
-            assert_eq!(mol.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(mol.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
             Ok(())
         })
         .unwrap();

@@ -1,16 +1,13 @@
 //! Source-indexed transformations of detached molecule blocks.
-use std::{
-    borrow::Cow,
-    collections::{BTreeMap, BTreeSet},
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{property_value_to_string, property_value_to_uint};
 use cosmolkit_model::{
     Atom, AtomId, AtomMapping, AtomSpec, Bond, BondId, BondMapping, BondSpec, Conformer2D,
     Conformer3D, CoordinateBlock, CoordinateDimension,
-    CoordinateSourceConformer as SourceConformer, CoordinateValidationError, MoleculeProperties,
-    PropertyValue, SubstanceGroupId, TopologyBlock, TopologyEditError, TopologyMapping,
-    TopologyValidationError,
+    CoordinateSourceConformer as SourceConformer, CoordinateValidationError, EditBlock,
+    MoleculeProperties, PropertyValue, SubstanceGroupId, TopologyBlock, TopologyEditError,
+    TopologyMapping, TopologyValidationError,
 };
 
 pub type IndexedEdit = (
@@ -245,11 +242,12 @@ fn compact_rows<I: Copy>(
 }
 
 pub fn remove_atom(
-    t: &TopologyBlock,
-    c: &CoordinateBlock,
-    p: &MoleculeProperties,
+    topology: &mut impl EditBlock<TopologyBlock>,
+    coordinates: &mut impl EditBlock<CoordinateBlock>,
+    properties: &mut impl EditBlock<MoleculeProperties>,
     atom: AtomId,
-) -> Result<IndexedEdit, IndexedGraphError> {
+) -> Result<TopologyMapping, IndexedGraphError> {
+    let t = topology.read();
     if atom.index() >= t.atoms.len() {
         return Err(TopologyEditError::AtomOutOfRange {
             atom,
@@ -274,17 +272,17 @@ pub fn remove_atom(
             new_to_old,
         },
     };
-    let (mut t, mut c, mut p) = (t.clone(), c.clone(), p.clone());
+    let properties = properties.write();
     cosmolkit_model::remove_indexed_atom::<IndexedGraphError>(
-        &mut t,
+        topology.write(),
         atom,
-        &mut c,
-        &mut p,
+        coordinates.write(),
+        properties,
         |v| Ok(property_value_to_uint(v)?),
         |v| Ok(property_value_to_string(v)?),
     )?;
-    p.remap_topology(&map.atoms.new_to_old, &map.bonds.new_to_old);
-    Ok((t, c, p, map))
+    properties.remap_topology(&map.atoms.new_to_old, &map.bonds.new_to_old);
+    Ok(map)
 }
 
 pub fn prepare_atom_replacement(
@@ -323,12 +321,12 @@ pub fn prepare_atom_replacement(
     Ok(atom)
 }
 
-pub fn replace_atom(topology: &mut Cow<'_, TopologyBlock>, atom: Atom) {
+pub fn replace_atom(topology: &mut TopologyBlock, atom: Atom) {
     // RDKit❗✔️:   d_graph[vd] = atom_p;
     // Row identity and endpoints are unchanged; no coordinate/property mapping
     // or clone of an unrelated block is required.
     let index = atom.id().index();
-    topology.to_mut().atoms[index] = atom;
+    topology.atoms[index] = atom;
 }
 
 pub fn prepare_bond_replacement(
@@ -419,10 +417,9 @@ pub struct PreparedBondReplacement {
 }
 
 pub fn replace_bond(
-    topology: &mut Cow<'_, TopologyBlock>,
+    topology: &mut TopologyBlock,
     prepared: PreparedBondReplacement,
 ) -> Result<(), IndexedGraphError> {
-    let topology = topology.to_mut();
     // The same model kernel owns bond replacement. Group conversion and bond
     // order reads have succeeded before mutation; no second group pass is needed.
     cosmolkit_model::replace_source_bond::<IndexedGraphError>(
@@ -981,9 +978,9 @@ fn prepare_molecule_append_with_coordinates<'a>(
 }
 
 pub fn append_molecule(
-    topology: &mut Cow<'_, TopologyBlock>,
-    coordinates: &mut Cow<'_, CoordinateBlock>,
-    properties: &mut Cow<'_, MoleculeProperties>,
+    topology: &mut impl EditBlock<TopologyBlock>,
+    coordinates: &mut impl EditBlock<CoordinateBlock>,
+    properties: &mut impl EditBlock<MoleculeProperties>,
     prepared: PreparedAppend<'_>,
 ) -> TopologyMapping {
     // RDKit❗❌:     addAtom(newAt, updateLabel, takeOwnership);
@@ -996,7 +993,7 @@ pub fn append_molecule(
         || !prepared.groups.is_empty()
         || prepared.stereo.is_some()
     {
-        let topology = topology.to_mut();
+        let topology = topology.write();
         topology.atoms.extend(prepared.atoms);
         topology.bonds.extend(prepared.bonds);
         topology.substance_groups.extend(prepared.groups);
@@ -1008,9 +1005,9 @@ pub fn append_molecule(
     }
     match prepared.coordinates {
         AppendedCoordinates::Unchanged => {}
-        AppendedCoordinates::Replace(right) => *coordinates = Cow::Owned(right.clone()),
+        AppendedCoordinates::Replace(right) => coordinates.replace(right.clone()),
         AppendedCoordinates::Extend { two_d, three_d } => {
-            let left = coordinates.to_mut();
+            let left = coordinates.write();
             for (a, b) in left.conformers_2d.iter_mut().zip(two_d) {
                 a.append_atom_positions(b.coordinates());
             }
@@ -1018,10 +1015,10 @@ pub fn append_molecule(
                 a.append_atom_positions(b.coordinates());
             }
         }
-        AppendedCoordinates::Prepared(prepared) => *coordinates = Cow::Owned(prepared),
+        AppendedCoordinates::Prepared(prepared) => coordinates.replace(prepared),
     }
-    if !properties.sdf_property_lists().is_empty() {
-        properties.to_mut().remap_topology(
+    if !properties.read().sdf_property_lists().is_empty() {
+        properties.write().remap_topology(
             &prepared.mapping.atoms.new_to_old,
             &prepared.mapping.bonds.new_to_old,
         );

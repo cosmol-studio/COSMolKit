@@ -1,7 +1,5 @@
 //! Private generated reaction transport; the detached owner owns chemistry.
 
-use std::borrow::Cow;
-
 use crate::{
     DerivedState, Molecule, OperationError, Reaction, ReactionApplyParams, ReactionRunParams,
     ReactionSingleRunParams,
@@ -67,27 +65,15 @@ pub(crate) fn apply_reaction_impl(
     };
     let has_candidate = changes.change.is_some();
     if let Some((topology, mapping)) = changes.change {
-        // The owner already materialized source valence on this graph. Stage
-        // it before the scoped side-state edit so that edit does not clone and
-        // materialize the old topology only to replace it with this owned value.
-        parts.stage_topology_properties_cow(|_, original, _| {
-            Ok((
-                (),
-                Some((
-                    Cow::Owned(topology),
-                    changes.properties.map(Cow::Owned).unwrap_or(original),
-                )),
-            ))
-        })?;
-        parts.edit_mapped_blocks(
-            |_, _, _| Ok((mapping, changes.coordinates)),
-            |_, coordinates, _, (mapping, coords)| {
-                if let Some(value) = coords {
-                    *coordinates = Cow::Owned(value);
-                }
-                Ok(mapping)
-            },
-        )?;
+        let mut blocks = parts.blocks()?;
+        blocks.topology.replace(topology);
+        if let Some(value) = changes.properties {
+            blocks.properties.replace(value);
+        }
+        if let Some(value) = changes.coordinates {
+            blocks.coordinates.replace(value);
+        }
+        parts.record_topology_mapping(mapping)?;
     } else {
         parts
             .record_topology_mapping(cosmolkit_model::TopologyMapping::identity(rows.0, rows.1))?;
@@ -286,7 +272,7 @@ mod tests {
             implicit_hydrogens: vec![2],
         });
         cache.mark_valid(DerivedState::VALENCE);
-        let mut source = Molecule::from_runtime_parts(
+        let source = Molecule::from_runtime_parts(
             source.topology_arc_runtime(),
             source.coordinates_arc_runtime(),
             source.properties_arc_runtime(),
@@ -298,7 +284,7 @@ mod tests {
         let result = source.apply_reaction(&mut reaction).unwrap();
         assert!(!result.changed);
         assert_shared(&result.molecule, &observer);
-        let changed: bool = source.apply_reaction_(&mut reaction).unwrap();
+        let (source, changed) = source.apply_reaction_(&mut reaction).unwrap();
         assert!(!changed);
         assert_shared(&source, &observer);
     }
@@ -323,7 +309,7 @@ mod tests {
             ]),
             ..Default::default()
         };
-        let mut source = Molecule::from_parts(
+        let source = Molecule::from_parts(
             source.topology().clone(),
             coordinates,
             MoleculeProperties::default()
@@ -360,7 +346,8 @@ mod tests {
             &[[1.0, 2.0, 3.0]]
         );
         assert_shared(&source, &observer);
-        assert!(source.apply_reaction_(&mut reaction).unwrap());
+        let (source, changed) = source.apply_reaction_(&mut reaction).unwrap();
+        assert!(changed);
         assert_eq!(source, result.molecule);
     }
 
@@ -414,7 +401,7 @@ mod tests {
                 .set_computed_prop("other_computed", 9_u32)
                 .unwrap();
             properties.set_prop("ordinary", "molecule").unwrap();
-            let mut source =
+            let source =
                 Molecule::from_parts(topology, CoordinateBlock::default(), properties).unwrap();
             let observer = source.clone();
             let mut reaction = crate::parse_smirks(smirks).unwrap();
@@ -456,10 +443,8 @@ mod tests {
                 observer.properties().prop("ordinary")
             );
             assert_shared(&source, &observer);
-            assert_eq!(
-                source.apply_reaction_(&mut reaction).unwrap(),
-                result.changed
-            );
+            let (source, changed) = source.apply_reaction_(&mut reaction).unwrap();
+            assert_eq!(changed, result.changed);
             assert_eq!(source, result.molecule, "{smirks}");
         }
     }

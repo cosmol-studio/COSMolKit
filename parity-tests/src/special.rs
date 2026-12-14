@@ -60,7 +60,7 @@ pub fn profiles(task: &str) -> Vec<Json> {
     } else if task == "ccd_cases" {
         crate::bio::ccd_profile(task)
     } else if task == "charge_policy_cases" {
-        json!({"result":"indexed_charge_outcome_v3"})
+        json!({"result":"indexed_charge_outcome_v4"})
     } else {
         json!({"result":"complete_fixed_case_v1"})
     }]
@@ -351,7 +351,8 @@ fn fragment_policy_case(row: &Json) -> Result<Vec<u8>> {
         })?;
     }
     for index in 0..mol.num_atoms() {
-        mol.set_atom_property_int_(AtomId::new(index), SOURCE_INDEX, i32::try_from(index)?)?;
+        mol =
+            mol.set_atom_property_int_(AtomId::new(index), SOURCE_INDEX, i32::try_from(index)?)?;
     }
     let in_place = row["in_place"].as_bool().ok_or("missing in_place")?;
     match serde_json::from_value(row["policy"].clone())? {
@@ -366,7 +367,7 @@ fn fragment_policy_case(row: &Json) -> Result<Vec<u8>> {
                 count_heavy_atoms_only,
             };
             if in_place {
-                mol.choose_largest_fragment_(&chooser)?;
+                mol = mol.choose_largest_fragment_(&chooser)?;
             } else {
                 mol = mol.with_largest_fragment_chosen(&chooser)?;
             }
@@ -383,7 +384,7 @@ fn fragment_policy_case(row: &Json) -> Result<Vec<u8>> {
                 None => FragmentRemover::new(leave_last, skip_if_all_match)?,
             };
             if in_place {
-                mol.remove_matched_fragments_(&remover)?;
+                mol = mol.remove_matched_fragments_(&remover)?;
             } else {
                 mol = mol.without_matched_fragments(&remover)?;
             }
@@ -404,15 +405,15 @@ fn fragment_policy_case(row: &Json) -> Result<Vec<u8>> {
 }
 
 fn charge_policy_case(row: &Json) -> Result<Vec<u8>> {
-    let mut mol = match molecule(row) {
+    let mol = match molecule(row) {
         Ok(mol) => mol,
         Err(error) => return policy_input_failure(error),
     };
     let before = crate::chemistry::state(&mol);
     let in_place = row["in_place"].as_bool().ok_or("missing in_place")?;
     let result = match row["method"].as_str() {
-        Some("reionize") if in_place => mol.reionize_().map(|_| None),
-        Some("reionize") => mol.with_reionized_sites().map(Some),
+        Some("reionize") if in_place => mol.clone().reionize_(),
+        Some("reionize") => mol.with_reionized_sites(),
         Some("uncharge") => {
             let params = cosmolkit::UnchargerParams {
                 canonical_order: row["canonical_order"]
@@ -424,9 +425,9 @@ fn charge_policy_case(row: &Json) -> Result<Vec<u8>> {
                     .ok_or("missing protonation_only")?,
             };
             if in_place {
-                mol.uncharge_with_params_(&params).map(|_| None)
+                mol.clone().uncharge_with_params_(&params)
             } else {
-                mol.with_uncharged_sites_with_params(&params).map(Some)
+                mol.with_uncharged_sites_with_params(&params)
             }
         }
         _ => return Err("unknown charge policy".into()),
@@ -434,8 +435,8 @@ fn charge_policy_case(row: &Json) -> Result<Vec<u8>> {
     match result {
         Ok(product) => Ok(tasks::success(Value::List(vec![
             before,
-            crate::chemistry::state(&mol),
-            crate::chemistry::charge_state(product.as_ref().unwrap_or(&mol))?,
+            crate::chemistry::state(if in_place { &product } else { &mol }),
+            crate::chemistry::charge_state(&product)?,
         ]))),
         Err(OperationError::ChargeStandardization(ChargePolicyError::PartialValence(
             ValenceError::InvalidValence { message, .. },
@@ -566,7 +567,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn strict_charge_failures_distinguish_the_two_receivers() {
+    fn strict_charge_failures_preserve_the_source_and_typed_error() {
         let observation = |in_place: bool| {
             charge_policy_case(&json!({
                 "method": "reionize", "format": "smiles", "text": "[Na].C(=O)[OH](C)C",
@@ -575,11 +576,11 @@ mod tests {
             .unwrap()
         };
         let unchanged = observation(false);
-        let partially_reionized = observation(true);
+        let consumed = observation(true);
 
         assert_eq!(unchanged[0], 1);
-        assert_eq!(partially_reionized[0], 1);
-        assert_ne!(unchanged, partially_reionized);
+        assert_eq!(consumed[0], 1);
+        assert_eq!(unchanged, consumed);
     }
 
     #[test]

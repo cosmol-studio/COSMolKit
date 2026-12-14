@@ -1043,7 +1043,46 @@ pub mod native {
     /// in an underscore modify this value in place. copy() initially shares
     /// molecular storage, with changes isolated by copy-on-write.
     pub struct Molecule {
-        pub(crate) inner: ck::Molecule,
+        pub(crate) inner: Option<ck::Molecule>,
+    }
+
+    pub(crate) struct MoleculeEdit<'a> {
+        slot: &'a mut Option<ck::Molecule>,
+        value: ck::Molecule,
+    }
+
+    impl MoleculeEdit<'_> {
+        pub(crate) fn apply<E>(
+            self,
+            call: impl FnOnce(ck::Molecule) -> Result<ck::Molecule, E>,
+        ) -> Result<(), E> {
+            self.run(|mol| call(mol).map(|next| (next, ())))
+        }
+        pub(crate) fn run<T, E>(
+            self,
+            call: impl FnOnce(ck::Molecule) -> Result<(ck::Molecule, T), E>,
+        ) -> Result<T, E> {
+            let (value, result) = call(self.value)?;
+            *self.slot = Some(value);
+            Ok(result)
+        }
+    }
+    impl Molecule {
+        fn unavailable() -> PyErr {
+            pyo3::exceptions::PyReferenceError::new_err(
+                "Molecule is no longer available after a failed in-place operation",
+            )
+        }
+        pub(crate) fn native(&self) -> PyResult<&ck::Molecule> {
+            self.inner.as_ref().ok_or_else(Self::unavailable)
+        }
+        pub(crate) fn edit(&mut self) -> PyResult<MoleculeEdit<'_>> {
+            let value = self.inner.take().ok_or_else(Self::unavailable)?;
+            Ok(MoleculeEdit {
+                slot: &mut self.inner,
+                value,
+            })
+        }
     }
 
     impl Molecule {
@@ -1055,7 +1094,7 @@ pub mod native {
             let py = slf.py();
             let target = slf.clone().unbind();
             let holder = slf.borrow();
-            let native = &holder.inner;
+            let native = holder.native()?;
             let query = query.inner();
             let result = match params {
                 Some(params) => params.with_callbacks(py, &target, |params| {
@@ -1075,7 +1114,7 @@ pub mod native {
             let py = slf.py();
             let target = slf.clone().unbind();
             let holder = slf.borrow();
-            let native = &holder.inner;
+            let native = holder.native()?;
             let query = query.inner();
             let result = match params {
                 Some(params) => params.with_callbacks(py, &target, |params| {
@@ -1100,7 +1139,7 @@ pub mod native {
             let py = slf.py();
             let target = slf.clone().unbind();
             let holder = slf.borrow();
-            let native = &holder.inner;
+            let native = holder.native()?;
             let query = query.inner();
             let result = match params {
                 Some(params) => params.with_callbacks(py, &target, |params| {
@@ -1117,9 +1156,11 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::TautomerScoreParams>,
         ) -> PyResult<super::tautomer_values::TautomerScore> {
+            let native_mol = self.native()?;
+
             match params {
-                Some(value) => py.detach(|| self.inner.tautomer_score_with_params(&value)),
-                None => py.detach(|| self.inner.tautomer_score()),
+                Some(value) => py.detach(|| native_mol.tautomer_score_with_params(&value)),
+                None => py.detach(|| native_mol.tautomer_score()),
             }
             .map(|inner| super::tautomer_values::TautomerScore { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -1129,11 +1170,13 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::EmbedParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             match params {
-                Some(params) => py.detach(|| self.inner.with_3d_conformer_with_params(&params)),
-                None => py.detach(|| self.inner.with_3d_conformer()),
+                Some(params) => py.detach(|| native_mol.with_3d_conformer_with_params(&params)),
+                None => py.detach(|| native_mol.with_3d_conformer()),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
 
@@ -1142,9 +1185,12 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::EmbedParams>,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             match params {
-                Some(params) => py.detach(|| self.inner.embed_3d_conformer_with_params_(&params)),
-                None => py.detach(|| self.inner.embed_3d_conformer_()),
+                Some(params) => {
+                    py.detach(|| edit.apply(|m| m.embed_3d_conformer_with_params_(&params)))
+                }
+                None => py.detach(|| edit.apply(|m| m.embed_3d_conformer_())),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -1154,11 +1200,13 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::EmbedParams>,
         ) -> PyResult<super::embedding_values::EmbedMoleculeResult> {
+            let native_mol = self.native()?;
+
             match params {
                 Some(params) => {
-                    py.detach(|| self.inner.with_3d_conformer_result_with_params(&params))
+                    py.detach(|| native_mol.with_3d_conformer_result_with_params(&params))
                 }
-                None => py.detach(|| self.inner.with_3d_conformer_result()),
+                None => py.detach(|| native_mol.with_3d_conformer_result()),
             }
             .map(|inner| super::embedding_values::EmbedMoleculeResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -1169,11 +1217,20 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::EmbedParams>,
         ) -> PyResult<super::embedding_values::EmbedMoleculeResult> {
+            let edit = self.edit()?;
             match params {
-                Some(params) => {
-                    py.detach(|| self.inner.embed_3d_conformer_result_with_params_(&params))
-                }
-                None => py.detach(|| self.inner.embed_3d_conformer_result_()),
+                Some(params) => py.detach(|| {
+                    edit.run(|m| {
+                        m.embed_3d_conformer_result_with_params_(&params)
+                            .map(|report| (report.molecule().clone(), report))
+                    })
+                }),
+                None => py.detach(|| {
+                    edit.run(|m| {
+                        m.embed_3d_conformer_result_()
+                            .map(|report| (report.molecule().clone(), report))
+                    })
+                }),
             }
             .map(|inner| super::embedding_values::EmbedMoleculeResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -1185,14 +1242,15 @@ pub mod native {
             num_confs: u32,
             params: Option<&ck::EmbedParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             match params {
-                Some(params) => py.detach(|| {
-                    self.inner
-                        .with_3d_conformers_with_params(num_confs, &params)
-                }),
-                None => py.detach(|| self.inner.with_3d_conformers(num_confs)),
+                Some(params) => {
+                    py.detach(|| native_mol.with_3d_conformers_with_params(num_confs, &params))
+                }
+                None => py.detach(|| native_mol.with_3d_conformers(num_confs)),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
 
@@ -1202,12 +1260,12 @@ pub mod native {
             num_confs: u32,
             params: Option<&ck::EmbedParams>,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             match params {
                 Some(params) => py.detach(|| {
-                    self.inner
-                        .embed_3d_conformers_with_params_(num_confs, &params)
+                    edit.apply(|m| m.embed_3d_conformers_with_params_(num_confs, &params))
                 }),
-                None => py.detach(|| self.inner.embed_3d_conformers_(num_confs)),
+                None => py.detach(|| edit.apply(|m| m.embed_3d_conformers_(num_confs))),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -1218,12 +1276,13 @@ pub mod native {
             num_confs: u32,
             params: Option<&ck::EmbedParams>,
         ) -> PyResult<super::embedding_values::EmbedMultipleConfsResult> {
+            let native_mol = self.native()?;
+
             match params {
                 Some(params) => py.detach(|| {
-                    self.inner
-                        .with_3d_conformers_result_with_params(num_confs, &params)
+                    native_mol.with_3d_conformers_result_with_params(num_confs, &params)
                 }),
-                None => py.detach(|| self.inner.with_3d_conformers_result(num_confs)),
+                None => py.detach(|| native_mol.with_3d_conformers_result(num_confs)),
             }
             .map(|inner| super::embedding_values::EmbedMultipleConfsResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -1235,12 +1294,20 @@ pub mod native {
             num_confs: u32,
             params: Option<&ck::EmbedParams>,
         ) -> PyResult<super::embedding_values::EmbedMultipleConfsResult> {
+            let edit = self.edit()?;
             match params {
                 Some(params) => py.detach(|| {
-                    self.inner
-                        .embed_3d_conformers_result_with_params_(num_confs, &params)
+                    edit.run(|m| {
+                        m.embed_3d_conformers_result_with_params_(num_confs, &params)
+                            .map(|report| (report.molecule().clone(), report))
+                    })
                 }),
-                None => py.detach(|| self.inner.embed_3d_conformers_result_(num_confs)),
+                None => py.detach(|| {
+                    edit.run(|m| {
+                        m.embed_3d_conformers_result_(num_confs)
+                            .map(|report| (report.molecule().clone(), report))
+                    })
+                }),
             }
             .map(|inner| super::embedding_values::EmbedMultipleConfsResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -1250,11 +1317,13 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::LegacyTopologicalTorsionParams>,
         ) -> PyResult<Fingerprint> {
+            let native_mol = self.native()?;
+
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .fingerprint_topological_torsion_legacy_with_params(&params),
-                None => self.inner.fingerprint_topological_torsion_legacy(),
+                Some(params) => {
+                    native_mol.fingerprint_topological_torsion_legacy_with_params(&params)
+                }
+                None => native_mol.fingerprint_topological_torsion_legacy(),
             })
             .map(|inner| Fingerprint { inner })
             .map_err(crate::morgan_errors::TopologicalTorsionReadError::from_rust)
@@ -1265,11 +1334,13 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::LegacyTopologicalTorsionParams>,
         ) -> PyResult<SparseCountFingerprint> {
+            let native_mol = self.native()?;
+
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .fingerprint_topological_torsion_count_legacy_with_params(&params),
-                None => self.inner.fingerprint_topological_torsion_count_legacy(),
+                Some(params) => {
+                    native_mol.fingerprint_topological_torsion_count_legacy_with_params(&params)
+                }
+                None => native_mol.fingerprint_topological_torsion_count_legacy(),
             })
             .map(|inner| SparseCountFingerprint { inner })
             .map_err(crate::morgan_errors::TopologicalTorsionReadError::from_rust)
@@ -1280,13 +1351,12 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::LegacyTopologicalTorsionParams>,
         ) -> PyResult<SparseCountFingerprint> {
+            let native_mol = self.native()?;
+
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
+                Some(params) => native_mol
                     .fingerprint_topological_torsion_sparse_count_legacy_with_params(&params),
-                None => self
-                    .inner
-                    .fingerprint_topological_torsion_sparse_count_legacy(),
+                None => native_mol.fingerprint_topological_torsion_sparse_count_legacy(),
             })
             .map(|inner| SparseCountFingerprint { inner })
             .map_err(crate::morgan_errors::TopologicalTorsionReadError::from_rust)
@@ -1298,11 +1368,12 @@ pub mod native {
             reference: &Molecule,
             params: Option<&ck::AlignmentParameters>,
         ) -> PyResult<AlignmentResult> {
+            let reference = reference.native()?;
+            let native_mol = self.native()?;
+
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .alignment_transform_to_with_params(&reference.inner, &params),
-                None => self.inner.alignment_transform_to(&reference.inner),
+                Some(params) => native_mol.alignment_transform_to_with_params(reference, &params),
+                None => native_mol.alignment_transform_to(reference),
             })
             .map(|inner| AlignmentResult { inner })
             .map_err(crate::alignment_errors::AlignmentError::from_rust)
@@ -1314,11 +1385,12 @@ pub mod native {
             reference: &Molecule,
             params: Option<&ck::BestAlignmentParameters>,
         ) -> PyResult<AlignmentResult> {
+            let reference = reference.native()?;
+            let native_mol = self.native()?;
+
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .best_alignment_to_with_params(&reference.inner, &params),
-                None => self.inner.best_alignment_to(&reference.inner),
+                Some(params) => native_mol.best_alignment_to_with_params(reference, &params),
+                None => native_mol.best_alignment_to(reference),
             })
             .map(|inner| AlignmentResult { inner })
             .map_err(crate::alignment_errors::AlignmentError::from_rust)
@@ -1330,11 +1402,12 @@ pub mod native {
             reference: &Molecule,
             params: Option<&ck::BestAlignmentParameters>,
         ) -> PyResult<f64> {
+            let reference = reference.native()?;
+            let native_mol = self.native()?;
+
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .best_rmsd_to_with_params(&reference.inner, &params),
-                None => self.inner.best_rmsd_to(&reference.inner),
+                Some(params) => native_mol.best_rmsd_to_with_params(reference, &params),
+                None => native_mol.best_rmsd_to(reference),
             })
             .map_err(crate::alignment_errors::AlignmentError::from_rust)
         }
@@ -1345,11 +1418,12 @@ pub mod native {
             reference: &Molecule,
             params: Option<&ck::CoordinateRmsdParameters>,
         ) -> PyResult<f64> {
+            let reference = reference.native()?;
+            let native_mol = self.native()?;
+
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .coordinate_rmsd_to_with_params(&reference.inner, &params),
-                None => self.inner.coordinate_rmsd_to(&reference.inner),
+                Some(params) => native_mol.coordinate_rmsd_to_with_params(reference, &params),
+                None => native_mol.coordinate_rmsd_to(reference),
             })
             .map_err(crate::alignment_errors::AlignmentError::from_rust)
         }
@@ -1359,9 +1433,11 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::AllConformerRmsdParameters>,
         ) -> PyResult<Vec<ConformerRmsd>> {
+            let native_mol = self.native()?;
+
             py.detach(|| match params {
-                Some(params) => self.inner.all_conformer_best_rmsds_with_params(&params),
-                None => self.inner.all_conformer_best_rmsds(),
+                Some(params) => native_mol.all_conformer_best_rmsds_with_params(&params),
+                None => native_mol.all_conformer_best_rmsds(),
             })
             .map(|values| {
                 values
@@ -1377,9 +1453,11 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::TopologicalFingerprintParams>,
         ) -> PyResult<Fingerprint> {
+            let native_mol = self.native()?;
+
             match params {
-                Some(params) => self.inner.fingerprint_topological_with_params(&params),
-                None => self.inner.fingerprint_topological(),
+                Some(params) => native_mol.fingerprint_topological_with_params(&params),
+                None => native_mol.fingerprint_topological(),
             }
             .map(|inner| Fingerprint { inner })
             .map_err(TopologicalFingerprintError::from_rust)
@@ -1391,20 +1469,20 @@ pub mod native {
             params: Option<&ck::TopologicalFingerprintParams>,
             request: Option<ck::TopologicalFingerprintOutputRequest>,
         ) -> PyResult<TopologicalFingerprintResult> {
+            let native_mol = self.native()?;
+
             match (params, request) {
-                (None, None) => self.inner.fingerprint_topological_with_output(),
-                (Some(params), request) => {
-                    self.inner.fingerprint_topological_with_output_with_params(
+                (None, None) => native_mol.fingerprint_topological_with_output(),
+                (Some(params), request) => native_mol
+                    .fingerprint_topological_with_output_with_params(
                         &params,
                         request.unwrap_or_default(),
-                    )
-                }
-                (None, Some(request)) => {
-                    self.inner.fingerprint_topological_with_output_with_params(
+                    ),
+                (None, Some(request)) => native_mol
+                    .fingerprint_topological_with_output_with_params(
                         &ck::TopologicalFingerprintParams::default(),
                         request,
-                    )
-                }
+                    ),
             }
             .map(TopologicalFingerprintResult::from_rust)
             .map_err(TopologicalFingerprintError::from_rust)
@@ -1415,9 +1493,11 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::LayeredFingerprintParams>,
         ) -> PyResult<Fingerprint> {
+            let native_mol = self.native()?;
+
             match params {
-                Some(params) => self.inner.fingerprint_layered_with_params(&params),
-                None => self.inner.fingerprint_layered(),
+                Some(params) => native_mol.fingerprint_layered_with_params(&params),
+                None => native_mol.fingerprint_layered(),
             }
             .map(|inner| Fingerprint { inner })
             .map_err(LayeredFingerprintError::from_rust)
@@ -1428,11 +1508,11 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::LayeredFingerprintParams>,
         ) -> PyResult<LayeredFingerprintResult> {
+            let native_mol = self.native()?;
+
             match params {
-                Some(params) => self
-                    .inner
-                    .fingerprint_layered_with_output_with_params(&params),
-                None => self.inner.fingerprint_layered_with_output(),
+                Some(params) => native_mol.fingerprint_layered_with_output_with_params(&params),
+                None => native_mol.fingerprint_layered_with_output(),
             }
             .map(|inner| LayeredFingerprintResult { inner })
             .map_err(LayeredFingerprintError::from_rust)
@@ -1443,11 +1523,13 @@ pub mod native {
             py: Python<'_>,
             options: Option<&ck::CipLabelOptions>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             match options {
-                Some(value) => py.detach(|| self.inner.with_cip_labels_with_options(&value)),
-                None => py.detach(|| self.inner.with_cip_labels()),
+                Some(value) => py.detach(|| native_mol.with_cip_labels_with_options(&value)),
+                None => py.detach(|| native_mol.with_cip_labels()),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
 
@@ -1456,9 +1538,12 @@ pub mod native {
             py: Python<'_>,
             options: Option<&ck::CipLabelOptions>,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             match options {
-                Some(value) => py.detach(|| self.inner.assign_cip_labels_with_options_(&value)),
-                None => py.detach(|| self.inner.assign_cip_labels_()),
+                Some(value) => {
+                    py.detach(|| edit.apply(|m| m.assign_cip_labels_with_options_(&value)))
+                }
+                None => py.detach(|| edit.apply(|m| m.assign_cip_labels_())),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -1468,11 +1553,13 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::AddHsParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             match params {
-                Some(value) => py.detach(|| self.inner.with_hydrogens_with_params(&value)),
-                None => py.detach(|| self.inner.with_hydrogens()),
+                Some(value) => py.detach(|| native_mol.with_hydrogens_with_params(&value)),
+                None => py.detach(|| native_mol.with_hydrogens()),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
 
@@ -1481,9 +1568,10 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::AddHsParams>,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             match params {
-                Some(value) => py.detach(|| self.inner.add_hydrogens_with_params_(&value)),
-                None => py.detach(|| self.inner.add_hydrogens_()),
+                Some(value) => py.detach(|| edit.apply(|m| m.add_hydrogens_with_params_(&value))),
+                None => py.detach(|| edit.apply(|m| m.add_hydrogens_())),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -1494,16 +1582,18 @@ pub mod native {
             reference: &Self,
             params: Option<&ck::AlignmentParameters>,
         ) -> PyResult<(Self, super::alignment_values::AlignmentResult)> {
+            let reference = reference.native()?;
+            let native_mol = self.native()?;
+
             match params {
-                Some(params) => py.detach(|| {
-                    self.inner
-                        .with_alignment_to_with_params(&reference.inner, &params)
-                }),
-                None => py.detach(|| self.inner.with_alignment_to(&reference.inner)),
+                Some(params) => {
+                    py.detach(|| native_mol.with_alignment_to_with_params(reference, &params))
+                }
+                None => py.detach(|| native_mol.with_alignment_to(reference)),
             }
             .map(|(inner, report)| {
                 (
-                    Self { inner },
+                    Self { inner: Some(inner) },
                     super::alignment_values::AlignmentResult { inner: report },
                 )
             })
@@ -1516,11 +1606,13 @@ pub mod native {
             reference: &Self,
             params: Option<&ck::AlignmentParameters>,
         ) -> PyResult<super::alignment_values::AlignmentResult> {
+            let reference = reference.native()?;
+            let edit = self.edit()?;
             match params {
                 Some(params) => {
-                    py.detach(|| self.inner.align_to_with_params_(&reference.inner, &params))
+                    py.detach(|| edit.run(|m| m.align_to_with_params_(reference, &params)))
                 }
-                None => py.detach(|| self.inner.align_to_(&reference.inner)),
+                None => py.detach(|| edit.run(|m| m.align_to_(reference))),
             }
             .map(|inner| super::alignment_values::AlignmentResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -1531,15 +1623,17 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::ConformerAlignmentParameters>,
         ) -> PyResult<(Self, super::alignment_values::ConformerAlignmentReport)> {
+            let native_mol = self.native()?;
+
             match params {
                 Some(params) => {
-                    py.detach(|| self.inner.with_aligned_conformers_with_params(&params))
+                    py.detach(|| native_mol.with_aligned_conformers_with_params(&params))
                 }
-                None => py.detach(|| self.inner.with_aligned_conformers()),
+                None => py.detach(|| native_mol.with_aligned_conformers()),
             }
             .map(|(inner, report)| {
                 (
-                    Self { inner },
+                    Self { inner: Some(inner) },
                     super::alignment_values::ConformerAlignmentReport { inner: report },
                 )
             })
@@ -1551,9 +1645,12 @@ pub mod native {
             py: Python<'_>,
             params: Option<&ck::ConformerAlignmentParameters>,
         ) -> PyResult<super::alignment_values::ConformerAlignmentReport> {
+            let edit = self.edit()?;
             match params {
-                Some(params) => py.detach(|| self.inner.align_conformers_with_params_(&params)),
-                None => py.detach(|| self.inner.align_conformers_()),
+                Some(params) => {
+                    py.detach(|| edit.run(|m| m.align_conformers_with_params_(&params)))
+                }
+                None => py.detach(|| edit.run(|m| m.align_conformers_())),
             }
             .map(|inner| super::alignment_values::ConformerAlignmentReport { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -1565,30 +1662,38 @@ pub mod native {
         /// Return a new molecule with wedge/dash directions from the selected existing 2D conformer ID. Omit the ID only when exactly one 2D conformer exists. Does not generate coordinates.
         #[pyo3(signature=(*, conformer_id=None))]
         fn with_wedged_bonds(&self, py: Python<'_>, conformer_id: Option<usize>) -> PyResult<Self> {
-            py.detach(|| self.inner.with_wedged_bonds(conformer_id))
-                .map(|inner| Self { inner })
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.with_wedged_bonds(conformer_id))
+                .map(|inner| Self { inner: Some(inner) })
                 .map_err(OperationError::from_rust)
         }
 
         /// Summarize the molecular graph and stored conformers without running chemistry.
-        fn __repr__(&self) -> String {
-            format!(
-                "Molecule(num_atoms={}, num_bonds={}, num_3d_conformers={})",
-                self.inner.num_atoms(),
-                self.inner.num_bonds(),
-                self.inner.num_3d_conformers(),
-            )
+        fn __repr__(&self) -> PyResult<String> {
+            let native_mol = self.native()?;
+            Ok({
+                format!(
+                    "Molecule(num_atoms={}, num_bonds={}, num_3d_conformers={})",
+                    native_mol.num_atoms(),
+                    native_mol.num_bonds(),
+                    native_mol.num_3d_conformers(),
+                )
+            })
         }
 
         /// Return an independent molecule value using copy-on-write.
         /// Molecular storage is initially shared, not eagerly deep-copied.
         /// Subsequent modifications to either molecule do not affect the other.
-        fn copy(&self) -> Self {
-            Self {
-                inner: self.inner.copy(),
-            }
+        fn copy(&self) -> PyResult<Self> {
+            let native_mol = self.native()?;
+            Ok({
+                Self {
+                    inner: Some(native_mol.copy()),
+                }
+            })
         }
-        fn __copy__(&self) -> Self {
+        fn __copy__(&self) -> PyResult<Self> {
             self.copy()
         }
         #[pyo3(signature=(reaction,reactant_template,params=crate::arguments::Argument::Missing,*,coordinate_selection=crate::arguments::Argument::Missing))]
@@ -1632,7 +1737,7 @@ pub mod native {
 
             let py = slf.py();
             let owner = slf.borrow();
-            let native = &owner.inner;
+            let native = owner.native()?;
             reaction
                 .invoke(py, &[native], |reaction| match params {
                     Some(params) => {
@@ -1779,7 +1884,7 @@ pub mod native {
 
             let py = slf.py();
             let owner = slf.borrow();
-            let native = &owner.inner;
+            let native = owner.native()?;
             reaction
                 .invoke(py, &[native], |reaction| match params {
                     Some(params) => native.apply_reaction_with_params(reaction, &params),
@@ -1845,16 +1950,16 @@ pub mod native {
             // Only callbacks requesting a target need a retained input value.
             // This is callback ownership, not a rollback snapshot or writeback.
             let snapshot = if reaction.needs_callback_target(py) {
-                Some(slf.try_borrow()?.inner.clone())
+                Some(slf.try_borrow()?.native()?.clone())
             } else {
                 None
             };
             let targets: Vec<_> = snapshot.iter().collect();
             let mut receiver = slf.try_borrow_mut()?;
-            let native = &mut receiver.inner;
+            let edit = receiver.edit()?;
             reaction.invoke(py, &targets, |reaction| match params {
-                Some(params) => native.apply_reaction_with_params_(reaction, &params),
-                None => native.apply_reaction_(reaction),
+                Some(params) => edit.run(|m| m.apply_reaction_with_params_(reaction, &params)),
+                None => edit.run(|m| m.apply_reaction_(reaction)),
             })
         }
         #[doc = r#"{"role":"overload","target":"Molecule.apply_reaction_"}"#]
@@ -1895,7 +2000,9 @@ pub mod native {
         /// Read the atom's signed 32-bit integer property. A missing key returns None;
         /// an incompatible stored type or invalid atom index raises a structured error.
         fn atom_property_int(&self, atom: usize, key: &str) -> PyResult<Option<i32>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .atom_property_int(ck::AtomId::new(atom), key)
                 .map_err(super::property_values::AtomPropertyReadError::from_rust)
         }
@@ -1908,12 +2015,11 @@ pub mod native {
             key: &str,
             value: i32,
         ) -> PyResult<Self> {
-            py.detach(|| {
-                self.inner
-                    .with_atom_property_int(ck::AtomId::new(atom), key, value)
-            })
-            .map(|inner| Self { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.with_atom_property_int(ck::AtomId::new(atom), key, value))
+                .map(|inner| Self { inner: Some(inner) })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Set the atom's signed 32-bit integer property in place. atom is a zero-based
         /// index; COW isolates other molecular values sharing the original storage.
@@ -1924,16 +2030,18 @@ pub mod native {
             key: &str,
             value: i32,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             py.detach(|| {
-                self.inner
-                    .set_atom_property_int_(ck::AtomId::new(atom), key, value)
+                edit.apply(|m| m.set_atom_property_int_(ck::AtomId::new(atom), key, value))
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Read the atom's unsigned 32-bit integer property. A missing key returns None;
         /// an incompatible stored type or invalid atom index raises a structured error.
         fn atom_property_uint(&self, atom: usize, key: &str) -> PyResult<Option<u32>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .atom_property_uint(ck::AtomId::new(atom), key)
                 .map_err(super::property_values::AtomPropertyReadError::from_rust)
         }
@@ -1946,12 +2054,11 @@ pub mod native {
             key: &str,
             value: u32,
         ) -> PyResult<Self> {
-            py.detach(|| {
-                self.inner
-                    .with_atom_property_uint(ck::AtomId::new(atom), key, value)
-            })
-            .map(|inner| Self { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.with_atom_property_uint(ck::AtomId::new(atom), key, value))
+                .map(|inner| Self { inner: Some(inner) })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Set the atom's unsigned 32-bit integer property in place. atom is a zero-based
         /// index; COW isolates other molecular values sharing the original storage.
@@ -1962,16 +2069,18 @@ pub mod native {
             key: &str,
             value: u32,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             py.detach(|| {
-                self.inner
-                    .set_atom_property_uint_(ck::AtomId::new(atom), key, value)
+                edit.apply(|m| m.set_atom_property_uint_(ck::AtomId::new(atom), key, value))
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Read the atom's 64-bit floating-point property. A missing key returns None;
         /// an incompatible stored type or invalid atom index raises a structured error.
         fn atom_property_double(&self, atom: usize, key: &str) -> PyResult<Option<f64>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .atom_property_double(ck::AtomId::new(atom), key)
                 .map_err(super::property_values::AtomPropertyReadError::from_rust)
         }
@@ -1984,12 +2093,11 @@ pub mod native {
             key: &str,
             value: f64,
         ) -> PyResult<Self> {
-            py.detach(|| {
-                self.inner
-                    .with_atom_property_double(ck::AtomId::new(atom), key, value)
-            })
-            .map(|inner| Self { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.with_atom_property_double(ck::AtomId::new(atom), key, value))
+                .map(|inner| Self { inner: Some(inner) })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Set the atom's 64-bit floating-point property in place. atom is a zero-based
         /// index; COW isolates other molecular values sharing the original storage.
@@ -2000,16 +2108,18 @@ pub mod native {
             key: &str,
             value: f64,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             py.detach(|| {
-                self.inner
-                    .set_atom_property_double_(ck::AtomId::new(atom), key, value)
+                edit.apply(|m| m.set_atom_property_double_(ck::AtomId::new(atom), key, value))
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Read the atom's boolean property. A missing key returns None;
         /// an incompatible stored type or invalid atom index raises a structured error.
         fn atom_property_bool(&self, atom: usize, key: &str) -> PyResult<Option<bool>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .atom_property_bool(ck::AtomId::new(atom), key)
                 .map_err(super::property_values::AtomPropertyReadError::from_rust)
         }
@@ -2022,12 +2132,11 @@ pub mod native {
             key: &str,
             value: bool,
         ) -> PyResult<Self> {
-            py.detach(|| {
-                self.inner
-                    .with_atom_property_bool(ck::AtomId::new(atom), key, value)
-            })
-            .map(|inner| Self { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.with_atom_property_bool(ck::AtomId::new(atom), key, value))
+                .map(|inner| Self { inner: Some(inner) })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Set the atom's boolean property in place. atom is a zero-based
         /// index; COW isolates other molecular values sharing the original storage.
@@ -2038,16 +2147,18 @@ pub mod native {
             key: &str,
             value: bool,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             py.detach(|| {
-                self.inner
-                    .set_atom_property_bool_(ck::AtomId::new(atom), key, value)
+                edit.apply(|m| m.set_atom_property_bool_(ck::AtomId::new(atom), key, value))
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Read the atom's text property. A missing key returns None;
         /// an incompatible stored type or invalid atom index raises a structured error.
         fn atom_property_string(&self, atom: usize, key: &str) -> PyResult<Option<String>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .atom_property_string(ck::AtomId::new(atom), key)
                 .map_err(super::property_values::AtomPropertyReadError::from_rust)
         }
@@ -2060,12 +2171,11 @@ pub mod native {
             key: &str,
             value: &str,
         ) -> PyResult<Self> {
-            py.detach(|| {
-                self.inner
-                    .with_atom_property_string(ck::AtomId::new(atom), key, value)
-            })
-            .map(|inner| Self { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.with_atom_property_string(ck::AtomId::new(atom), key, value))
+                .map(|inner| Self { inner: Some(inner) })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Set the atom's text property in place. atom is a zero-based
         /// index; COW isolates other molecular values sharing the original storage.
@@ -2076,16 +2186,18 @@ pub mod native {
             key: &str,
             value: &str,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             py.detach(|| {
-                self.inner
-                    .set_atom_property_string_(ck::AtomId::new(atom), key, value)
+                edit.apply(|m| m.set_atom_property_string_(ck::AtomId::new(atom), key, value))
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Read the atom's signed-integer vector property. A missing key returns None;
         /// an incompatible stored type or invalid atom index raises a structured error.
         fn atom_property_int_vector(&self, atom: usize, key: &str) -> PyResult<Option<Vec<i32>>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .atom_property_int_vector(ck::AtomId::new(atom), key)
                 .map_err(super::property_values::AtomPropertyReadError::from_rust)
         }
@@ -2098,11 +2210,12 @@ pub mod native {
             key: &str,
             value: Vec<i32>,
         ) -> PyResult<Self> {
+            let native_mol = self.native()?;
+
             py.detach(|| {
-                self.inner
-                    .with_atom_property_int_vector(ck::AtomId::new(atom), key, &value)
+                native_mol.with_atom_property_int_vector(ck::AtomId::new(atom), key, &value)
             })
-            .map(|inner| Self { inner })
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Set the atom's signed-integer vector property in place. atom is a zero-based
@@ -2114,9 +2227,9 @@ pub mod native {
             key: &str,
             value: Vec<i32>,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             py.detach(|| {
-                self.inner
-                    .set_atom_property_int_vector_(ck::AtomId::new(atom), key, &value)
+                edit.apply(|m| m.set_atom_property_int_vector_(ck::AtomId::new(atom), key, &value))
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -2127,7 +2240,9 @@ pub mod native {
             atom: usize,
             key: &str,
         ) -> PyResult<Option<Vec<String>>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .atom_property_string_vector(ck::AtomId::new(atom), key)
                 .map_err(super::property_values::AtomPropertyReadError::from_rust)
         }
@@ -2140,11 +2255,12 @@ pub mod native {
             key: &str,
             value: Vec<String>,
         ) -> PyResult<Self> {
+            let native_mol = self.native()?;
+
             py.detach(|| {
-                self.inner
-                    .with_atom_property_string_vector(ck::AtomId::new(atom), key, &value)
+                native_mol.with_atom_property_string_vector(ck::AtomId::new(atom), key, &value)
             })
-            .map(|inner| Self { inner })
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Set the atom's text-vector property in place. atom is a zero-based
@@ -2156,9 +2272,11 @@ pub mod native {
             key: &str,
             value: Vec<String>,
         ) -> PyResult<()> {
+            let edit = self.edit()?;
             py.detach(|| {
-                self.inner
-                    .set_atom_property_string_vector_(ck::AtomId::new(atom), key, &value)
+                edit.apply(|m| {
+                    m.set_atom_property_string_vector_(ck::AtomId::new(atom), key, &value)
+                })
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -2172,8 +2290,10 @@ pub mod native {
             include_chirality: bool,
             use_legacy_stereo_perception: bool,
         ) -> PyResult<super::ordered_results::AtomPairAtomCodeResult> {
+            let native_mol = self.native()?;
+
             py.detach(|| {
-                self.inner.with_atom_pair_atom_code(
+                native_mol.with_atom_pair_atom_code(
                     ck::AtomId::new(atom_id),
                     branch_subtract,
                     include_chirality,
@@ -2375,20 +2495,20 @@ pub mod native {
             position: [f64; 3],
             params: Option<&AtomPositionParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             py.detach(|| match params {
-                Some(params) => self.inner.with_atom_position_with_params(
+                Some(params) => native_mol.with_atom_position_with_params(
                     ck::AtomId::new(atom),
                     position,
                     &params,
                 ),
-                None => self
-                    .inner
-                    .with_atom_position(ck::AtomId::new(atom), position),
+                None => native_mol.with_atom_position(ck::AtomId::new(atom), position),
             })
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_atom_position"}"#]
@@ -2415,13 +2535,14 @@ pub mod native {
             position: [f64; 3],
             params: &AtomPositionParams,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
             py.detach(|| {
-                self.inner
-                    .with_atom_position_with_params(ck::AtomId::new(atom), position, &params)
+                native_mol.with_atom_position_with_params(ck::AtomId::new(atom), position, &params)
             })
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
 
@@ -2456,15 +2577,12 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
+            let edit = self.edit()?;
             py.detach(|| match params {
-                Some(params) => self.inner.set_atom_position_with_params_(
-                    ck::AtomId::new(atom),
-                    position,
-                    &params,
-                ),
-                None => self
-                    .inner
-                    .set_atom_position_(ck::AtomId::new(atom), position),
+                Some(params) => edit.apply(|m| {
+                    m.set_atom_position_with_params_(ck::AtomId::new(atom), position, &params)
+                }),
+                None => edit.apply(|m| m.set_atom_position_(ck::AtomId::new(atom), position)),
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -2494,9 +2612,11 @@ pub mod native {
         ) -> PyResult<()> {
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
+            let edit = self.edit()?;
             py.detach(|| {
-                self.inner
-                    .set_atom_position_with_params_(ck::AtomId::new(atom), position, &params)
+                edit.apply(|m| {
+                    m.set_atom_position_with_params_(ck::AtomId::new(atom), position, &params)
+                })
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -2743,16 +2863,18 @@ pub mod native {
             coordinates: Vec<Vec<f64>>,
             params: Option<&Coordinate2DInputParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .with_2d_coordinate_block_with_params(coordinates, &params),
-                None => self.inner.with_2d_coordinate_block(coordinates),
+                Some(params) => {
+                    native_mol.with_2d_coordinate_block_with_params(coordinates, &params)
+                }
+                None => native_mol.with_2d_coordinate_block(coordinates),
             })
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_2d_coordinate_block"}"#]
@@ -2773,14 +2895,13 @@ pub mod native {
             coordinates: Vec<Vec<f64>>,
             params: &Coordinate2DInputParams,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            py.detach(|| {
-                self.inner
-                    .with_2d_coordinate_block_with_params(coordinates, &params)
-            })
-            .map(|inner| Molecule { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            py.detach(|| native_mol.with_2d_coordinate_block_with_params(coordinates, &params))
+                .map(|inner| Molecule { inner: Some(inner) })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
 
         #[pyo3(signature=(coordinates, params=crate::arguments::Argument::Missing, *, z_policy=crate::arguments::Argument::Missing))]
@@ -2812,11 +2933,12 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
+            let edit = self.edit()?;
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .set_2d_coordinates_with_params_(coordinates, &params),
-                None => self.inner.set_2d_coordinates_(coordinates),
+                Some(params) => {
+                    edit.apply(|m| m.set_2d_coordinates_with_params_(coordinates, &params))
+                }
+                None => edit.apply(|m| m.set_2d_coordinates_(coordinates)),
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -2840,11 +2962,9 @@ pub mod native {
         ) -> PyResult<()> {
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            py.detach(|| {
-                self.inner
-                    .set_2d_coordinates_with_params_(coordinates, &params)
-            })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            let edit = self.edit()?;
+            py.detach(|| edit.apply(|m| m.set_2d_coordinates_with_params_(coordinates, &params)))
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
 
         #[pyo3(signature=(coordinates, params=crate::arguments::Argument::Missing, *, conformer_id=crate::arguments::Argument::Missing))]
@@ -2873,18 +2993,18 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: Option<&Replace3DCoordinatesParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .with_3d_coordinates_with_params(coordinates, &params),
-                None => self.inner.with_3d_coordinates(coordinates),
+                Some(params) => native_mol.with_3d_coordinates_with_params(coordinates, &params),
+                None => native_mol.with_3d_coordinates(coordinates),
             })
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_3d_coordinates"}"#]
@@ -2910,16 +3030,15 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: &Replace3DCoordinatesParams,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
-            py.detach(|| {
-                self.inner
-                    .with_3d_coordinates_with_params(coordinates, &params)
-            })
-            .map(|inner| Molecule { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            py.detach(|| native_mol.with_3d_coordinates_with_params(coordinates, &params))
+                .map(|inner| Molecule { inner: Some(inner) })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
 
         #[pyo3(signature=(coordinates, params=crate::arguments::Argument::Missing, *, conformer_id=crate::arguments::Argument::Missing))]
@@ -2948,16 +3067,19 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: Option<&Replace3DCoordinatesParams>,
         ) -> PyResult<()> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
+            let edit = self.edit()?;
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .set_3d_coordinates_with_params_(coordinates, &params),
-                None => self.inner.set_3d_coordinates_(coordinates),
+                Some(params) => {
+                    edit.apply(|m| m.set_3d_coordinates_with_params_(coordinates, &params))
+                }
+                None => edit.apply(|m| m.set_3d_coordinates_(coordinates)),
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -2984,15 +3106,15 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: &Replace3DCoordinatesParams,
         ) -> PyResult<()> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
-            py.detach(|| {
-                self.inner
-                    .set_3d_coordinates_with_params_(coordinates, &params)
-            })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            let edit = self.edit()?;
+            py.detach(|| edit.apply(|m| m.set_3d_coordinates_with_params_(coordinates, &params)))
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
 
         #[pyo3(signature=(coordinates, params=crate::arguments::Argument::Missing, *, is_3d=crate::arguments::Argument::Missing))]
@@ -3021,18 +3143,20 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: Option<&Coordinate3DInputParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .with_added_3d_conformer_with_params(coordinates, &params),
-                None => self.inner.with_added_3d_conformer(coordinates),
+                Some(params) => {
+                    native_mol.with_added_3d_conformer_with_params(coordinates, &params)
+                }
+                None => native_mol.with_added_3d_conformer(coordinates),
             })
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_added_3d_conformer"}"#]
@@ -3057,16 +3181,15 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: &Coordinate3DInputParams,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
-            py.detach(|| {
-                self.inner
-                    .with_added_3d_conformer_with_params(coordinates, &params)
-            })
-            .map(|inner| Molecule { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            py.detach(|| native_mol.with_added_3d_conformer_with_params(coordinates, &params))
+                .map(|inner| Molecule { inner: Some(inner) })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
 
         #[pyo3(signature=(coordinates, params=crate::arguments::Argument::Missing, *, is_3d=crate::arguments::Argument::Missing))]
@@ -3095,16 +3218,17 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: Option<&Coordinate3DInputParams>,
         ) -> PyResult<usize> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
+            let edit = self.edit()?;
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .add_3d_conformer_with_params_(coordinates, &params),
-                None => self.inner.add_3d_conformer_(coordinates),
+                Some(params) => edit.run(|m| m.add_3d_conformer_with_params_(coordinates, &params)),
+                None => edit.run(|m| m.add_3d_conformer_(coordinates)),
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -3130,15 +3254,15 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: &Coordinate3DInputParams,
         ) -> PyResult<usize> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
-            py.detach(|| {
-                self.inner
-                    .add_3d_conformer_with_params_(coordinates, &params)
-            })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            let edit = self.edit()?;
+            py.detach(|| edit.run(|m| m.add_3d_conformer_with_params_(coordinates, &params)))
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
 
         #[pyo3(signature=(coordinates, params=crate::arguments::Argument::Missing, *, is_3d=crate::arguments::Argument::Missing))]
@@ -3167,18 +3291,18 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: Option<&Coordinate3DInputParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .with_only_3d_conformer_with_params(coordinates, &params),
-                None => self.inner.with_only_3d_conformer(coordinates),
+                Some(params) => native_mol.with_only_3d_conformer_with_params(coordinates, &params),
+                None => native_mol.with_only_3d_conformer(coordinates),
             })
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_only_3d_conformer"}"#]
@@ -3203,16 +3327,15 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: &Coordinate3DInputParams,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
-            py.detach(|| {
-                self.inner
-                    .with_only_3d_conformer_with_params(coordinates, &params)
-            })
-            .map(|inner| Molecule { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            py.detach(|| native_mol.with_only_3d_conformer_with_params(coordinates, &params))
+                .map(|inner| Molecule { inner: Some(inner) })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
 
         #[pyo3(signature=(coordinates, params=crate::arguments::Argument::Missing, *, is_3d=crate::arguments::Argument::Missing))]
@@ -3241,16 +3364,19 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: Option<&Coordinate3DInputParams>,
         ) -> PyResult<usize> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
+            let edit = self.edit()?;
             py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .set_only_3d_conformer_with_params_(coordinates, &params),
-                None => self.inner.set_only_3d_conformer_(coordinates),
+                Some(params) => {
+                    edit.run(|m| m.set_only_3d_conformer_with_params_(coordinates, &params))
+                }
+                None => edit.run(|m| m.set_only_3d_conformer_(coordinates)),
             })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -3276,25 +3402,28 @@ pub mod native {
             coordinates: crate::coordinate_input::Coordinates3D<'_>,
             params: &Coordinate3DInputParams,
         ) -> PyResult<usize> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            let coordinates = coordinates.into_rows(self.inner.num_atoms())?;
+            let coordinates = coordinates.into_rows(native_mol.num_atoms())?;
 
-            py.detach(|| {
-                self.inner
-                    .set_only_3d_conformer_with_params_(coordinates, &params)
-            })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            let edit = self.edit()?;
+            py.detach(|| edit.run(|m| m.set_only_3d_conformer_with_params_(coordinates, &params)))
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Return a new molecule with all 3D conformers removed. The source molecule and its 2D coordinate block are unchanged.
         fn with_cleared_3d_conformers(&self, py: Python<'_>) -> PyResult<Molecule> {
-            py.detach(|| self.inner.with_cleared_3d_conformers())
-                .map(|inner| Molecule { inner })
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.with_cleared_3d_conformers())
+                .map(|inner| Molecule { inner: Some(inner) })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Remove all 3D conformers in place. The 2D coordinate block is unchanged; returns None.
         fn clear_3d_conformers_(&mut self, py: Python<'_>) -> PyResult<()> {
-            py.detach(|| self.inner.clear_3d_conformers_())
+            let edit = self.edit()?;
+            py.detach(|| edit.apply(|m| m.clear_3d_conformers_()))
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
 
@@ -3721,9 +3850,11 @@ pub mod native {
             py: Python<'_>,
             torsion_atom_count: Option<u32>,
         ) -> PyResult<Vec<u64>> {
+            let native_mol = self.native()?;
+
             py.detach(|| match torsion_atom_count {
-                Some(count) => self.inner.topological_torsion_ids_with_params(count),
-                None => self.inner.topological_torsion_ids(),
+                Some(count) => native_mol.topological_torsion_ids_with_params(count),
+                None => native_mol.topological_torsion_ids(),
             })
             .map_err(crate::morgan_errors::TopologicalTorsionReadError::from_rust)
         }
@@ -3733,11 +3864,10 @@ pub mod native {
             py: Python<'_>,
             torsion_atom_count: u32,
         ) -> PyResult<Vec<u64>> {
-            py.detach(|| {
-                self.inner
-                    .topological_torsion_ids_with_params(torsion_atom_count)
-            })
-            .map_err(crate::morgan_errors::TopologicalTorsionReadError::from_rust)
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.topological_torsion_ids_with_params(torsion_atom_count))
+                .map_err(crate::morgan_errors::TopologicalTorsionReadError::from_rust)
         }
         #[pyo3(signature=(generator,params=crate::arguments::Argument::Missing,additional_output=None,*,from_atoms=crate::arguments::Argument::Missing,ignore_atoms=crate::arguments::Argument::Missing,custom_atom_invariants=crate::arguments::Argument::Missing,custom_bond_invariants=crate::arguments::Argument::Missing,use_legacy_stereo_perception=crate::arguments::Argument::Missing))]
         /// Calculate a fixed-width bit fingerprint from topological torsion paths with a reusable generator.
@@ -6239,10 +6369,12 @@ pub mod native {
         #[doc = r#"{"role":"overload","target":"Molecule.to_smarts"}"#]
         #[pyo3(signature=(params=None))]
         fn _to_smarts_params(&self, params: Option<&SmartsWriteParams>) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
             let defaults = ck::SmartsWriteParams::default();
-            self.inner
+            native_mol
                 .to_smarts_with_params(params.as_ref().unwrap_or(&defaults))
                 .map_err(SmartsWriteError::from_rust)
                 .and_then(crate::smarts_writer::text)
@@ -6308,10 +6440,12 @@ pub mod native {
         #[doc = r#"{"role":"overload","target":"Molecule.to_cx_smarts"}"#]
         #[pyo3(signature=(params=None))]
         fn _to_cx_smarts_params(&self, params: Option<&SmartsWriteParams>) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
             let defaults = ck::SmartsWriteParams::default();
-            self.inner
+            native_mol
                 .to_cx_smarts_with_params(params.as_ref().unwrap_or(&defaults))
                 .map_err(SmartsWriteError::from_rust)
                 .and_then(crate::smarts_writer::text)
@@ -6903,8 +7037,10 @@ pub mod native {
             py: Python<'_>,
             params: &TopologicalFingerprintParams,
         ) -> PyResult<Fingerprint> {
+            let native_mol = self.native()?;
+
             let params = params.to_rust(py)?;
-            self.inner
+            native_mol
                 .fingerprint_topological_with_params(&params)
                 .map(|inner| Fingerprint { inner })
                 .map_err(TopologicalFingerprintError::from_rust)
@@ -7137,10 +7273,12 @@ pub mod native {
             params: &TopologicalFingerprintParams,
             request: &TopologicalFingerprintOutputRequest,
         ) -> PyResult<TopologicalFingerprintResult> {
+            let native_mol = self.native()?;
+
             let request = pyo3::Python::attach(|py| request.to_rust(py))?;
 
             let params = params.to_rust(py)?;
-            self.inner
+            native_mol
                 .fingerprint_topological_with_output_with_params(&params, request)
                 .map(TopologicalFingerprintResult::from_rust)
                 .map_err(TopologicalFingerprintError::from_rust)
@@ -7239,8 +7377,10 @@ pub mod native {
             py: Python<'_>,
             params: &LayeredFingerprintParams,
         ) -> PyResult<Fingerprint> {
+            let native_mol = self.native()?;
+
             let params = params.to_rust(py)?;
-            self.inner
+            native_mol
                 .fingerprint_layered_with_params(&params)
                 .map(|inner| Fingerprint { inner })
                 .map_err(LayeredFingerprintError::from_rust)
@@ -7339,8 +7479,10 @@ pub mod native {
             py: Python<'_>,
             params: &LayeredFingerprintParams,
         ) -> PyResult<LayeredFingerprintResult> {
+            let native_mol = self.native()?;
+
             let params = params.to_rust(py)?;
-            self.inner
+            native_mol
                 .fingerprint_layered_with_output_with_params(&params)
                 .map(|inner| LayeredFingerprintResult { inner })
                 .map_err(LayeredFingerprintError::from_rust)
@@ -7368,12 +7510,14 @@ pub mod native {
             &self,
             params: Option<&PatternFingerprintParams>,
         ) -> PyResult<Fingerprint> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(params) => self.inner.fingerprint_pattern_with_params(&params),
-                None => self.inner.fingerprint_pattern(),
+                Some(params) => native_mol.fingerprint_pattern_with_params(&params),
+                None => native_mol.fingerprint_pattern(),
             }
             .map(|inner| Fingerprint { inner })
             .map_err(PatternFingerprintError::from_rust)
@@ -7393,9 +7537,11 @@ pub mod native {
             &self,
             params: &PatternFingerprintParams,
         ) -> PyResult<Fingerprint> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            self.inner
+            native_mol
                 .fingerprint_pattern_with_params(&params)
                 .map(|inner| Fingerprint { inner })
                 .map_err(PatternFingerprintError::from_rust)
@@ -7424,12 +7570,14 @@ pub mod native {
             &self,
             params: Option<&SanitizeParams>,
         ) -> PyResult<ChemistryProblemReport> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(params) => self.inner.detect_chemistry_problems_with_params(&params),
-                None => self.inner.detect_chemistry_problems(),
+                Some(params) => native_mol.detect_chemistry_problems_with_params(&params),
+                None => native_mol.detect_chemistry_problems(),
             }
             .map(|inner| ChemistryProblemReport { inner })
             .map_err(SanitizeError::from_rust)
@@ -7455,9 +7603,11 @@ pub mod native {
             &self,
             params: &SanitizeParams,
         ) -> PyResult<ChemistryProblemReport> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            self.inner
+            native_mol
                 .detect_chemistry_problems_with_params(&params)
                 .map(|inner| ChemistryProblemReport { inner })
                 .map_err(SanitizeError::from_rust)
@@ -7472,87 +7622,117 @@ pub mod native {
             size: usize,
             atom_codes: Option<Vec<u32>>,
         ) -> PyResult<u64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .topological_torsion_path_score(&path.0, size, atom_codes.as_deref())
                 .map_err(TopologicalTorsionPathScoreError::from_rust)
         }
         /// Count atoms other than hydrogen.
         fn num_heavy_atoms(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_heavy_atoms()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count atoms including explicit and implicit hydrogens, rather than only stored atom rows.
         fn total_atom_count(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .total_atom_count()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the Lipinski nitrogen/oxygen acceptor count, not the SMARTS-based num_hba definition.
         fn lipinski_hba(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .lipinski_hba()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the Lipinski donor-hydrogen count, not the SMARTS-based donor-atom count num_hbd.
         fn lipinski_hbd(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .lipinski_hbd()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count atoms other than carbon and hydrogen using the canonical heteroatom query.
         fn num_heteroatoms(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_heteroatoms()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count hydrogen-bond acceptor atoms using the canonical SMARTS definitions. Requires prepared valence and ring information.
         fn num_hba(&self) -> PyResult<u32> {
-            self.inner.num_hba().map_err(DescriptorReadError::from_rust)
+            let native_mol = self.native()?;
+
+            native_mol.num_hba().map_err(DescriptorReadError::from_rust)
         }
         /// Count hydrogen-bond donor atoms using the canonical SMARTS definitions. Requires prepared valence information.
         fn num_hbd(&self) -> PyResult<u32> {
-            self.inner.num_hbd().map_err(DescriptorReadError::from_rust)
+            let native_mol = self.native()?;
+
+            native_mol.num_hbd().map_err(DescriptorReadError::from_rust)
         }
         /// Count amide bonds using the canonical amide pattern.
         fn num_amide_bonds(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_amide_bonds()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count assigned and unassigned atom stereocenters recognized by the canonical stereo analysis.
         fn num_atom_stereo_centers(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_atom_stereo_centers()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count recognized atom stereocenters without a specified stereochemical assignment.
         fn num_unspecified_atom_stereo_centers(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_unspecified_atom_stereo_centers()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count spiro atoms from the molecule's ring information.
         fn num_spiro_atoms(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_spiro_atoms()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count bridgehead atoms from the molecule's ring information.
         fn num_bridgehead_atoms(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_bridgehead_atoms()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the fraction of carbon atoms with sp3 hybridization.
         fn fraction_csp3(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .fraction_csp3()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the quantitative estimate of drug-likeness with the canonical default weights.
         fn qed(&self) -> PyResult<f64> {
-            self.inner.qed().map_err(DescriptorReadError::from_rust)
+            let native_mol = self.native()?;
+
+            native_mol.qed().map_err(DescriptorReadError::from_rust)
         }
         /// Calculate BCUT2D on a hydrogen-removed, sanitized copy.
         ///
@@ -7566,350 +7746,464 @@ pub mod native {
         /// DescriptorReadError
         ///     If the working graph cannot be prepared, weighted or diagonalized.
         fn bcut2d(&self) -> PyResult<Vec<f64>> {
-            self.inner.bcut2d().map_err(DescriptorReadError::from_rust)
+            let native_mol = self.native()?;
+
+            native_mol.bcut2d().map_err(DescriptorReadError::from_rust)
         }
         /// Return atom-ordered electrotopological state indices.
         fn estate_indices(&self) -> PyResult<Vec<f64>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_indices()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the largest signed atom EState index.
         fn max_estate_index(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .max_estate_index()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the smallest signed atom EState index.
         fn min_estate_index(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .min_estate_index()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the largest absolute atom EState index.
         fn max_abs_estate_index(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .max_abs_estate_index()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the smallest absolute atom EState index.
         fn min_abs_estate_index(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .min_abs_estate_index()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return Labute atom areas summed in eleven bins of EState.
         fn estate_vsa(&self) -> PyResult<Vec<f64>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return atom EState indices summed in ten bins of Labute area.
         fn vsa_estate(&self) -> PyResult<Vec<f64>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 1 of atom area by EState.
         fn estate_vsa_1(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_1()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 2 of atom area by EState.
         fn estate_vsa_2(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_2()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 3 of atom area by EState.
         fn estate_vsa_3(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_3()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 4 of atom area by EState.
         fn estate_vsa_4(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_4()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 5 of atom area by EState.
         fn estate_vsa_5(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_5()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 6 of atom area by EState.
         fn estate_vsa_6(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_6()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 7 of atom area by EState.
         fn estate_vsa_7(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_7()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 8 of atom area by EState.
         fn estate_vsa_8(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_8()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 9 of atom area by EState.
         fn estate_vsa_9(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_9()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 10 of atom area by EState.
         fn estate_vsa_10(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_10()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 11 of atom area by EState.
         fn estate_vsa_11(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .estate_vsa_11()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 1 of EState by atom area.
         fn vsa_estate_1(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate_1()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 2 of EState by atom area.
         fn vsa_estate_2(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate_2()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 3 of EState by atom area.
         fn vsa_estate_3(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate_3()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 4 of EState by atom area.
         fn vsa_estate_4(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate_4()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 5 of EState by atom area.
         fn vsa_estate_5(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate_5()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 6 of EState by atom area.
         fn vsa_estate_6(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate_6()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 7 of EState by atom area.
         fn vsa_estate_7(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate_7()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 8 of EState by atom area.
         fn vsa_estate_8(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate_8()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 9 of EState by atom area.
         fn vsa_estate_9(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate_9()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 10 of EState by atom area.
         fn vsa_estate_10(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .vsa_estate_10()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 1 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_1(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_1()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 2 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_2(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_2()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 3 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_3(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_3()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 4 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_4(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_4()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 5 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_5(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_5()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 6 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_6(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_6()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 7 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_7(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_7()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 8 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_8(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_8()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 9 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_9(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_9()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 10 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_10(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_10()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 11 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_11(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_11()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 12 of the default surface-area descriptor classified by atomic Crippen logP.
         fn slogp_vsa_12(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_12()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 1 of the default surface-area descriptor classified by atomic Crippen molar refractivity.
         fn smr_vsa_1(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_1()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 2 of the default surface-area descriptor classified by atomic Crippen molar refractivity.
         fn smr_vsa_2(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_2()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 3 of the default surface-area descriptor classified by atomic Crippen molar refractivity.
         fn smr_vsa_3(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_3()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 4 of the default surface-area descriptor classified by atomic Crippen molar refractivity.
         fn smr_vsa_4(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_4()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 5 of the default surface-area descriptor classified by atomic Crippen molar refractivity.
         fn smr_vsa_5(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_5()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 6 of the default surface-area descriptor classified by atomic Crippen molar refractivity.
         fn smr_vsa_6(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_6()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 7 of the default surface-area descriptor classified by atomic Crippen molar refractivity.
         fn smr_vsa_7(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_7()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 8 of the default surface-area descriptor classified by atomic Crippen molar refractivity.
         fn smr_vsa_8(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_8()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 9 of the default surface-area descriptor classified by atomic Crippen molar refractivity.
         fn smr_vsa_9(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_9()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return bin 10 of the default surface-area descriptor classified by atomic Crippen molar refractivity.
         fn smr_vsa_10(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_10()
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (params=None))]
         /// Count rotatable bonds under the selected strictness definition; None uses the native default.
         fn num_rotatable_bonds(&self, params: Option<RotatableBondsOptions>) -> PyResult<u32> {
+            let native_mol = self.native()?;
+
             match params {
-                Some(params) => self.inner.num_rotatable_bonds_with_params(&params.into()),
-                None => self.inner.num_rotatable_bonds(),
+                Some(params) => native_mol.num_rotatable_bonds_with_params(&params.into()),
+                None => native_mol.num_rotatable_bonds(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Count rotatable bonds under the explicitly selected strictness definition.
         fn num_rotatable_bonds_with_params(&self, params: RotatableBondsOptions) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_rotatable_bonds_with_params(&params.into())
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, only_heavy=None))]
         /// Calculate molecular weight using average atomic masses. only_heavy excludes hydrogens.
         fn molecular_weight(&self, only_heavy: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match only_heavy {
-                Some(only_heavy) => self.inner.molecular_weight_with_params(only_heavy),
-                None => self.inner.molecular_weight(),
+                Some(only_heavy) => native_mol.molecular_weight_with_params(only_heavy),
+                None => native_mol.molecular_weight(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate molecular weight using average atomic masses. only_heavy excludes hydrogens. This entry accepts the explicit native parameter form.
         fn molecular_weight_with_params(&self, only_heavy: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .molecular_weight_with_params(only_heavy)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, only_heavy=None))]
         /// Calculate exact molecular weight using isotopic masses. only_heavy excludes hydrogens.
         fn exact_molecular_weight(&self, only_heavy: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match only_heavy {
-                Some(only_heavy) => self.inner.exact_molecular_weight_with_params(only_heavy),
-                None => self.inner.exact_molecular_weight(),
+                Some(only_heavy) => native_mol.exact_molecular_weight_with_params(only_heavy),
+                None => native_mol.exact_molecular_weight(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate exact molecular weight using isotopic masses. only_heavy excludes hydrogens. This entry accepts the explicit native parameter form.
         fn exact_molecular_weight_with_params(&self, only_heavy: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .exact_molecular_weight_with_params(only_heavy)
                 .map_err(DescriptorReadError::from_rust)
         }
@@ -7920,9 +8214,11 @@ pub mod native {
             separate_isotopes: Option<bool>,
             abbreviate_h_isotopes: Option<bool>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             match (separate_isotopes, abbreviate_h_isotopes) {
-                (None, None) => self.inner.molecular_formula(),
-                (separate, abbreviate) => self.inner.molecular_formula_with_params(
+                (None, None) => native_mol.molecular_formula(),
+                (separate, abbreviate) => native_mol.molecular_formula_with_params(
                     separate.unwrap_or(false),
                     abbreviate.unwrap_or(false),
                 ),
@@ -7935,7 +8231,9 @@ pub mod native {
             separate_isotopes: bool,
             abbreviate_h_isotopes: bool,
         ) -> PyResult<String> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .molecular_formula_with_params(separate_isotopes, abbreviate_h_isotopes)
                 .map_err(DescriptorReadError::from_rust)
         }
@@ -7946,9 +8244,11 @@ pub mod native {
             include_hydrogens: Option<bool>,
             force: Option<bool>,
         ) -> PyResult<CrippenTotals> {
+            let native_mol = self.native()?;
+
             match (include_hydrogens, force) {
-                (None, None) => self.inner.crippen_descriptors(),
-                (option, force) => self.inner.crippen_descriptors_with_params(
+                (None, None) => native_mol.crippen_descriptors(),
+                (option, force) => native_mol.crippen_descriptors_with_params(
                     option.unwrap_or(true),
                     force.unwrap_or(false),
                 ),
@@ -7962,7 +8262,9 @@ pub mod native {
             include_hydrogens: bool,
             force: bool,
         ) -> PyResult<CrippenTotals> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .crippen_descriptors_with_params(include_hydrogens, force)
                 .map(|inner| CrippenTotals { inner })
                 .map_err(DescriptorReadError::from_rust)
@@ -7974,17 +8276,20 @@ pub mod native {
             include_hydrogens: Option<bool>,
             force: Option<bool>,
         ) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match (include_hydrogens, force) {
-                (None, None) => self.inner.labute_asa(),
-                (option, force) => self
-                    .inner
+                (None, None) => native_mol.labute_asa(),
+                (option, force) => native_mol
                     .labute_asa_with_params(option.unwrap_or(true), force.unwrap_or(false)),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate Labute's approximate molecular surface area. include_hydrogens controls hydrogen contributions; force requests recalculation. This entry accepts the explicit native parameter form.
         fn labute_asa_with_params(&self, include_hydrogens: bool, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .labute_asa_with_params(include_hydrogens, force)
                 .map_err(DescriptorReadError::from_rust)
         }
@@ -7995,9 +8300,11 @@ pub mod native {
             include_hydrogens: Option<bool>,
             force: Option<bool>,
         ) -> PyResult<LabuteAsaContributions> {
+            let native_mol = self.native()?;
+
             match (include_hydrogens, force) {
-                (None, None) => self.inner.labute_asa_contributions(),
-                (option, force) => self.inner.labute_asa_contributions_with_params(
+                (None, None) => native_mol.labute_asa_contributions(),
+                (option, force) => native_mol.labute_asa_contributions_with_params(
                     option.unwrap_or(true),
                     force.unwrap_or(false),
                 ),
@@ -8011,7 +8318,9 @@ pub mod native {
             include_hydrogens: bool,
             force: bool,
         ) -> PyResult<LabuteAsaContributions> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .labute_asa_contributions_with_params(include_hydrogens, force)
                 .map(|inner| LabuteAsaContributions { inner })
                 .map_err(DescriptorReadError::from_rust)
@@ -8054,8 +8363,10 @@ pub mod native {
             &self,
             params: Option<&GasteigerChargeParams>,
         ) -> PyResult<Vec<GasteigerCharge>> {
+            let native_mol = self.native()?;
+
             let params = params.map(|p| p.inner).unwrap_or_default();
-            self.inner
+            native_mol
                 .gasteiger_charges_with_params(&params)
                 .map(|rows| {
                     rows.into_iter()
@@ -8073,115 +8384,153 @@ pub mod native {
         }
         /// Return the maximum graph-atom Gasteiger charge.
         fn max_partial_charge(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .max_partial_charge()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the minimum graph-atom Gasteiger charge.
         fn min_partial_charge(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .min_partial_charge()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the larger absolute value of the two signed Gasteiger extrema.
         fn max_abs_partial_charge(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .max_abs_partial_charge()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the smaller absolute value of the two signed Gasteiger extrema.
         fn min_abs_partial_charge(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .min_abs_partial_charge()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return the 14 default PEOE-VSA surface-area bins.
         fn peoe_vsa(&self) -> PyResult<Vec<f64>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 1 from the default PEOE-VSA vector.
         fn peoe_vsa_1(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_1()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 2 from the default PEOE-VSA vector.
         fn peoe_vsa_2(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_2()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 3 from the default PEOE-VSA vector.
         fn peoe_vsa_3(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_3()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 4 from the default PEOE-VSA vector.
         fn peoe_vsa_4(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_4()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 5 from the default PEOE-VSA vector.
         fn peoe_vsa_5(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_5()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 6 from the default PEOE-VSA vector.
         fn peoe_vsa_6(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_6()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 7 from the default PEOE-VSA vector.
         fn peoe_vsa_7(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_7()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 8 from the default PEOE-VSA vector.
         fn peoe_vsa_8(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_8()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 9 from the default PEOE-VSA vector.
         fn peoe_vsa_9(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_9()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 10 from the default PEOE-VSA vector.
         fn peoe_vsa_10(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_10()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 11 from the default PEOE-VSA vector.
         fn peoe_vsa_11(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_11()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 12 from the default PEOE-VSA vector.
         fn peoe_vsa_12(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_12()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 13 from the default PEOE-VSA vector.
         fn peoe_vsa_13(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_13()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return output 14 from the default PEOE-VSA vector.
         fn peoe_vsa_14(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .peoe_vsa_14()
                 .map_err(DescriptorReadError::from_rust)
         }
@@ -8192,351 +8541,451 @@ pub mod native {
             include_sulfur_phosphorus: Option<bool>,
             force: Option<bool>,
         ) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match (include_sulfur_phosphorus, force) {
-                (None, None) => self.inner.tpsa(),
-                (option, force) => self
-                    .inner
-                    .tpsa_with_params(option.unwrap_or(false), force.unwrap_or(false)),
+                (None, None) => native_mol.tpsa(),
+                (option, force) => {
+                    native_mol.tpsa_with_params(option.unwrap_or(false), force.unwrap_or(false))
+                }
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate topological polar surface area. include_sulfur_phosphorus includes sulfur and phosphorus fragments; force requests recalculation. This entry accepts the explicit native parameter form.
         fn tpsa_with_params(&self, include_sulfur_phosphorus: bool, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .tpsa_with_params(include_sulfur_phosphorus, force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, bins=None, force=None))]
         /// Return surface-area bins classified by atomic Crippen logP contributions. bins supplies ordered cut points; None uses native default bins.
         fn slogp_vsa(&self, bins: Option<Vec<f64>>, force: Option<bool>) -> PyResult<Vec<f64>> {
+            let native_mol = self.native()?;
+
             match (bins, force) {
-                (None, None) => self.inner.slogp_vsa(),
-                (bins, force) => self
-                    .inner
-                    .slogp_vsa_with_params(bins.as_deref(), force.unwrap_or(false)),
+                (None, None) => native_mol.slogp_vsa(),
+                (bins, force) => {
+                    native_mol.slogp_vsa_with_params(bins.as_deref(), force.unwrap_or(false))
+                }
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Return surface-area bins classified by atomic Crippen logP contributions. bins supplies ordered cut points; None uses native default bins. This entry accepts the explicit native parameter form.
         fn slogp_vsa_with_params(&self, bins: Option<Vec<f64>>, force: bool) -> PyResult<Vec<f64>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .slogp_vsa_with_params(bins.as_deref(), force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, bins=None, force=None))]
         /// Return surface-area bins classified by atomic Crippen molar-refractivity contributions. bins supplies ordered cut points; None uses native defaults.
         fn smr_vsa(&self, bins: Option<Vec<f64>>, force: Option<bool>) -> PyResult<Vec<f64>> {
+            let native_mol = self.native()?;
+
             match (bins, force) {
-                (None, None) => self.inner.smr_vsa(),
-                (bins, force) => self
-                    .inner
-                    .smr_vsa_with_params(bins.as_deref(), force.unwrap_or(false)),
+                (None, None) => native_mol.smr_vsa(),
+                (bins, force) => {
+                    native_mol.smr_vsa_with_params(bins.as_deref(), force.unwrap_or(false))
+                }
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Return surface-area bins classified by atomic Crippen molar-refractivity contributions. bins supplies ordered cut points; None uses native defaults. This entry accepts the explicit native parameter form.
         fn smr_vsa_with_params(&self, bins: Option<Vec<f64>>, force: bool) -> PyResult<Vec<f64>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .smr_vsa_with_params(bins.as_deref(), force)
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the Hall-Kier alpha correction used by molecular shape descriptors.
         fn hall_kier_alpha(&self) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .hall_kier_alpha()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Return Hall-Kier alpha and its per-atom contributions in atom-index order.
         fn hall_kier_alpha_with_contributions(&self) -> PyResult<(f64, Vec<f64>)> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .hall_kier_alpha_with_contributions()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the first-order Kier kappa molecular shape index.
         fn kappa_1(&self) -> PyResult<f64> {
-            self.inner.kappa_1().map_err(DescriptorReadError::from_rust)
+            let native_mol = self.native()?;
+
+            native_mol.kappa_1().map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the second-order Kier kappa molecular shape index.
         fn kappa_2(&self) -> PyResult<f64> {
-            self.inner.kappa_2().map_err(DescriptorReadError::from_rust)
+            let native_mol = self.native()?;
+
+            native_mol.kappa_2().map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the third-order Kier kappa molecular shape index.
         fn kappa_3(&self) -> PyResult<f64> {
-            self.inner.kappa_3().map_err(DescriptorReadError::from_rust)
+            let native_mol = self.native()?;
+
+            native_mol.kappa_3().map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the molecular flexibility index from the canonical kappa descriptors.
         fn phi(&self) -> PyResult<f64> {
-            self.inner.phi().map_err(DescriptorReadError::from_rust)
+            let native_mol = self.native()?;
+
+            native_mol.phi().map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (force=false))]
         /// Return the 42 molecular quantum numbers in their canonical feature order. force requests recalculation.
         fn mqns(&self, force: bool) -> PyResult<Vec<u32>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .mqns(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the zeroth-order connectivity index from atomic degrees.
         fn chi_0(&self) -> PyResult<f64> {
-            self.inner.chi_0().map_err(DescriptorReadError::from_rust)
+            let native_mol = self.native()?;
+
+            native_mol.chi_0().map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the first-order connectivity index from bonded atomic degrees.
         fn chi_1(&self) -> PyResult<f64> {
-            self.inner.chi_1().map_err(DescriptorReadError::from_rust)
+            let native_mol = self.native()?;
+
+            native_mol.chi_1().map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, force=None))]
         /// Calculate the order-0 valence connectivity index. force requests recalculation.
         fn chi_0_v(&self, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_0_v_with_params(force),
-                None => self.inner.chi_0_v(),
+                Some(force) => native_mol.chi_0_v_with_params(force),
+                None => native_mol.chi_0_v(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the order-0 valence connectivity index. force requests recalculation.
         fn chi_0_v_with_params(&self, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_0_v_with_params(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, force=None))]
         /// Calculate the order-1 valence connectivity index. force requests recalculation.
         fn chi_1_v(&self, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_1_v_with_params(force),
-                None => self.inner.chi_1_v(),
+                Some(force) => native_mol.chi_1_v_with_params(force),
+                None => native_mol.chi_1_v(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the order-1 valence connectivity index. force requests recalculation.
         fn chi_1_v_with_params(&self, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_1_v_with_params(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, force=None))]
         /// Calculate the order-2 valence connectivity index. force requests recalculation.
         fn chi_2_v(&self, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_2_v_with_params(force),
-                None => self.inner.chi_2_v(),
+                Some(force) => native_mol.chi_2_v_with_params(force),
+                None => native_mol.chi_2_v(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the order-2 valence connectivity index. force requests recalculation.
         fn chi_2_v_with_params(&self, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_2_v_with_params(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, force=None))]
         /// Calculate the order-3 valence connectivity index. force requests recalculation.
         fn chi_3_v(&self, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_3_v_with_params(force),
-                None => self.inner.chi_3_v(),
+                Some(force) => native_mol.chi_3_v_with_params(force),
+                None => native_mol.chi_3_v(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the order-3 valence connectivity index. force requests recalculation.
         fn chi_3_v_with_params(&self, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_3_v_with_params(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, force=None))]
         /// Calculate the order-4 valence connectivity index. force requests recalculation.
         fn chi_4_v(&self, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_4_v_with_params(force),
-                None => self.inner.chi_4_v(),
+                Some(force) => native_mol.chi_4_v_with_params(force),
+                None => native_mol.chi_4_v(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the order-4 valence connectivity index. force requests recalculation.
         fn chi_4_v_with_params(&self, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_4_v_with_params(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, force=None))]
         /// Calculate the order-0 normalized connectivity index. force requests recalculation.
         fn chi_0_n(&self, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_0_n_with_params(force),
-                None => self.inner.chi_0_n(),
+                Some(force) => native_mol.chi_0_n_with_params(force),
+                None => native_mol.chi_0_n(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the order-0 normalized connectivity index. force requests recalculation.
         fn chi_0_n_with_params(&self, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_0_n_with_params(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, force=None))]
         /// Calculate the order-1 normalized connectivity index. force requests recalculation.
         fn chi_1_n(&self, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_1_n_with_params(force),
-                None => self.inner.chi_1_n(),
+                Some(force) => native_mol.chi_1_n_with_params(force),
+                None => native_mol.chi_1_n(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the order-1 normalized connectivity index. force requests recalculation.
         fn chi_1_n_with_params(&self, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_1_n_with_params(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, force=None))]
         /// Calculate the order-2 normalized connectivity index. force requests recalculation.
         fn chi_2_n(&self, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_2_n_with_params(force),
-                None => self.inner.chi_2_n(),
+                Some(force) => native_mol.chi_2_n_with_params(force),
+                None => native_mol.chi_2_n(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the order-2 normalized connectivity index. force requests recalculation.
         fn chi_2_n_with_params(&self, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_2_n_with_params(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, force=None))]
         /// Calculate the order-3 normalized connectivity index. force requests recalculation.
         fn chi_3_n(&self, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_3_n_with_params(force),
-                None => self.inner.chi_3_n(),
+                Some(force) => native_mol.chi_3_n_with_params(force),
+                None => native_mol.chi_3_n(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the order-3 normalized connectivity index. force requests recalculation.
         fn chi_3_n_with_params(&self, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_3_n_with_params(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (*, force=None))]
         /// Calculate the order-4 normalized connectivity index. force requests recalculation.
         fn chi_4_n(&self, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_4_n_with_params(force),
-                None => self.inner.chi_4_n(),
+                Some(force) => native_mol.chi_4_n_with_params(force),
+                None => native_mol.chi_4_n(),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the order-4 normalized connectivity index. force requests recalculation.
         fn chi_4_n_with_params(&self, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_4_n_with_params(force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (order, *, force=None))]
         /// Calculate the valence connectivity index at the requested path order. force requests recalculation.
         fn chi_n_v(&self, order: u32, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_n_v_with_params(order, force),
-                None => self.inner.chi_n_v(order),
+                Some(force) => native_mol.chi_n_v_with_params(order, force),
+                None => native_mol.chi_n_v(order),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the valence connectivity index at the requested path order. force requests recalculation. Uses the explicitly supplied parameter form.
         fn chi_n_v_with_params(&self, order: u32, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_n_v_with_params(order, force)
                 .map_err(DescriptorReadError::from_rust)
         }
         #[pyo3(signature = (order, *, force=None))]
         /// Calculate the normalized connectivity index at the requested path order. force requests recalculation.
         fn chi_n_n(&self, order: u32, force: Option<bool>) -> PyResult<f64> {
+            let native_mol = self.native()?;
+
             match force {
-                Some(force) => self.inner.chi_n_n_with_params(order, force),
-                None => self.inner.chi_n_n(order),
+                Some(force) => native_mol.chi_n_n_with_params(order, force),
+                None => native_mol.chi_n_n(order),
             }
             .map_err(DescriptorReadError::from_rust)
         }
         /// Calculate the normalized connectivity index at the requested path order. force requests recalculation. Uses the explicitly supplied parameter form.
         fn chi_n_n_with_params(&self, order: u32, force: bool) -> PyResult<f64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .chi_n_n_with_params(order, force)
                 .map_err(DescriptorReadError::from_rust)
         }
 
         /// Read the initialized ring count. Does not calculate rings; missing initialized ring information raises DescriptorReadError.
         fn num_rings(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_rings()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count rings containing a non-carbon atom in the stored ring information.
         /// Does not calculate rings; an empty or absent ring assignment yields zero.
         fn num_heterocycles(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_heterocycles()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count aromatic rings in the stored ring information.
         /// Does not calculate rings; an empty or absent ring assignment yields zero.
         fn num_aromatic_rings(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_aromatic_rings()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count saturated rings in the stored ring information.
         /// Does not calculate rings; an empty or absent ring assignment yields zero.
         fn num_saturated_rings(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_saturated_rings()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count non-aromatic rings in the stored ring information.
         /// Does not calculate rings; an empty or absent ring assignment yields zero.
         fn num_aliphatic_rings(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_aliphatic_rings()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count aromatic rings containing a non-carbon atom in the stored ring information.
         /// Does not calculate rings; an empty or absent ring assignment yields zero.
         fn num_aromatic_heterocycles(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_aromatic_heterocycles()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count aromatic all-carbon rings in the stored ring information.
         /// Does not calculate rings; an empty or absent ring assignment yields zero.
         fn num_aromatic_carbocycles(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_aromatic_carbocycles()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count non-aromatic rings containing a non-carbon atom in the stored ring information.
         /// Does not calculate rings; an empty or absent ring assignment yields zero.
         fn num_aliphatic_heterocycles(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_aliphatic_heterocycles()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count non-aromatic all-carbon rings in the stored ring information.
         /// Does not calculate rings; an empty or absent ring assignment yields zero.
         fn num_aliphatic_carbocycles(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_aliphatic_carbocycles()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count saturated rings containing a non-carbon atom in the stored ring information.
         /// Does not calculate rings; an empty or absent ring assignment yields zero.
         fn num_saturated_heterocycles(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_saturated_heterocycles()
                 .map_err(DescriptorReadError::from_rust)
         }
         /// Count saturated all-carbon rings in the stored ring information.
         /// Does not calculate rings; an empty or absent ring assignment yields zero.
         fn num_saturated_carbocycles(&self) -> PyResult<u32> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .num_saturated_carbocycles()
                 .map_err(DescriptorReadError::from_rust)
         }
@@ -8547,7 +8996,9 @@ pub mod native {
             &self,
             include_unassigned: bool,
         ) -> PyResult<Vec<(usize, Option<Vec<Option<usize>>>)>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .tetrahedral_stereo(include_unassigned)
                 .map(|values| {
                     values
@@ -8573,14 +9024,18 @@ pub mod native {
         }
         /// Run the native stereochemistry perception query and propagate any error.
         fn perceive_stereochemistry(&self) -> PyResult<()> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .perceive_stereochemistry()
                 .map_err(StereoReadError::from_rust)
         }
         #[pyo3(signature = (include_unassigned=false))]
         /// Return pairs of atom indices and chiral labels; include_unassigned controls inclusion of unassigned centers.
         fn find_chiral_centers(&self, include_unassigned: bool) -> PyResult<Vec<(usize, String)>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .find_chiral_centers(include_unassigned)
                 .map_err(StereoReadError::from_rust)
         }
@@ -9073,7 +9528,9 @@ pub mod native {
             py: Python<'_>,
             query: &CompiledQuery,
         ) -> PyResult<Vec<MatchResult>> {
-            let native = &self.inner;
+            let native_mol = self.native()?;
+
+            let native = native_mol;
             let query = query.inner();
             py.detach(|| native.substruct_matches_compiled(query))
                 .map(|values| {
@@ -9089,7 +9546,7 @@ pub mod native {
         /// Decode a COSMolKit molecular archive, preserving the serialized molecular state. Malformed or unsupported data raises its native archive error.
         pub(crate) fn from_binary(data: &[u8]) -> PyResult<Self> {
             ck::Molecule::from_binary(data)
-                .map(|inner| Self { inner })
+                .map(|inner| Self { inner: Some(inner) })
                 .map_err(PickleError::from_rust)
         }
         #[pyo3(signature=(params=crate::arguments::Argument::Missing,*,format=crate::arguments::Argument::Missing,force_2d=crate::arguments::Argument::Missing,include_stereo=crate::arguments::Argument::Missing,kekulize=crate::arguments::Argument::Missing,precision=crate::arguments::Argument::Missing,coordinate_selection=crate::arguments::Argument::Missing,include_coordinates=crate::arguments::Argument::Missing))]
@@ -9141,12 +9598,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&crate::io_batch_params::MolBlockWriteParams>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             py.detach(|| match params {
-                Some(params) => self.inner.to_mol_with_params(&params),
-                None => self.inner.to_mol(),
+                Some(params) => native_mol.to_mol_with_params(&params),
+                None => native_mol.to_mol(),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9231,12 +9690,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&crate::io_batch_params::MolBlockWriteParams>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             py.detach(|| match params {
-                Some(params) => self.inner.to_sdf_with_params(&params),
-                None => self.inner.to_sdf(),
+                Some(params) => native_mol.to_sdf_with_params(&params),
+                None => native_mol.to_sdf(),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9321,12 +9782,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&crate::io_batch_params::MolBlockWriteParams>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             py.detach(|| match params {
-                Some(params) => self.inner.to_sdf_2d_with_params(&params),
-                None => self.inner.to_sdf_2d(),
+                Some(params) => native_mol.to_sdf_2d_with_params(&params),
+                None => native_mol.to_sdf_2d(),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9411,12 +9874,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&crate::io_batch_params::MolBlockWriteParams>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             py.detach(|| match params {
-                Some(params) => self.inner.to_sdf_3d_with_params(&params),
-                None => self.inner.to_sdf_3d(),
+                Some(params) => native_mol.to_sdf_3d_with_params(&params),
+                None => native_mol.to_sdf_3d(),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9504,13 +9969,15 @@ pub mod native {
             path: std::path::PathBuf,
             params: Option<&crate::io_batch_params::MolBlockWriteParams>,
         ) -> PyResult<()> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             let native_path = path.as_path();
             py.detach(|| match params {
-                Some(params) => self.inner.write_mol_with_params(native_path, &params),
-                None => self.inner.write_mol(native_path),
+                Some(params) => native_mol.write_mol_with_params(native_path, &params),
+                None => native_mol.write_mol(native_path),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9600,13 +10067,15 @@ pub mod native {
             path: std::path::PathBuf,
             params: Option<&crate::io_batch_params::MolBlockWriteParams>,
         ) -> PyResult<()> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             let native_path = path.as_path();
             py.detach(|| match params {
-                Some(params) => self.inner.write_sdf_with_params(native_path, &params),
-                None => self.inner.write_sdf(native_path),
+                Some(params) => native_mol.write_sdf_with_params(native_path, &params),
+                None => native_mol.write_sdf(native_path),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9699,19 +10168,19 @@ pub mod native {
             file_name: Option<std::path::PathBuf>,
             params: Option<&crate::io_batch_params::MolBlockWriteParams>,
         ) -> PyResult<std::path::PathBuf> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             let native_path = directory.as_path();
             py.detach(|| match params {
-                Some(params) => self.inner.write_sdf_files_with_params(
+                Some(params) => native_mol.write_sdf_files_with_params(
                     native_path,
                     file_name.as_deref(),
                     &params,
                 ),
-                None => self
-                    .inner
-                    .write_sdf_files(native_path, file_name.as_deref()),
+                None => native_mol.write_sdf_files(native_path, file_name.as_deref()),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9783,12 +10252,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&crate::io_batch_params::PdbWriteParams>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             py.detach(|| match params {
-                Some(params) => self.inner.to_pdb_with_params(&params),
-                None => self.inner.to_pdb(),
+                Some(params) => native_mol.to_pdb_with_params(&params),
+                None => native_mol.to_pdb(),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9841,12 +10312,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&crate::params::XyzWriteParams>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             py.detach(|| match params {
-                Some(params) => self.inner.to_xyz_with_params(&params),
-                None => self.inner.to_xyz(),
+                Some(params) => native_mol.to_xyz_with_params(&params),
+                None => native_mol.to_xyz(),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9896,13 +10369,15 @@ pub mod native {
             path: std::path::PathBuf,
             params: Option<&crate::params::XyzWriteParams>,
         ) -> PyResult<()> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             let native_path = path.as_path();
             py.detach(|| match params {
-                Some(params) => self.inner.write_xyz_with_params(native_path, &params),
-                None => self.inner.write_xyz(native_path),
+                Some(params) => native_mol.write_xyz_with_params(native_path, &params),
+                None => native_mol.write_xyz(native_path),
             })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
@@ -9973,7 +10448,7 @@ pub mod native {
                 Some(params) => ck::Molecule::from_pdb_with_params(text, &params),
                 None => ck::Molecule::from_pdb(text),
             })
-            .map(|inner| Self { inner })
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
         #[staticmethod]
@@ -10050,7 +10525,7 @@ pub mod native {
                 Some(params) => ck::Molecule::from_mmcif_with_params(text, &params),
                 None => ck::Molecule::from_mmcif(text),
             })
-            .map(|inner| Self { inner })
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
         #[staticmethod]
@@ -10129,7 +10604,7 @@ pub mod native {
                 Some(params) => ck::Molecule::from_mol2_with_params(text, &params),
                 None => ck::Molecule::from_mol2(text),
             })
-            .map(|inner| Self { inner })
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
         #[staticmethod]
@@ -10209,7 +10684,7 @@ pub mod native {
                 Some(params) => ck::Molecule::read_mol2_with_params(native_path, &params),
                 None => ck::Molecule::read_mol2(native_path),
             })
-            .map(|inner| Self { inner })
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
         #[staticmethod]
@@ -10295,7 +10770,7 @@ pub mod native {
                 Some(params) => ck::Molecule::read_mol_with_params(native_path, &params),
                 None => ck::Molecule::read_mol(native_path),
             })
-            .map(|inner| Self { inner })
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
         #[staticmethod]
@@ -10385,7 +10860,7 @@ pub mod native {
                 Some(params) => ck::Molecule::read_sdf_with_params(native_path, &params),
                 None => ck::Molecule::read_sdf(native_path),
             })
-            .map(|inner| Self { inner })
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
         #[staticmethod]
@@ -10449,12 +10924,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&crate::numerical_params::AvalonFingerprintParams>,
         ) -> PyResult<crate::native::Fingerprint> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             py.detach(|| match params {
-                Some(params) => self.inner.fingerprint_avalon_with_params(&params),
-                None => self.inner.fingerprint_avalon(),
+                Some(params) => native_mol.fingerprint_avalon_with_params(&params),
+                None => native_mol.fingerprint_avalon(),
             })
             .map(|inner| crate::native::Fingerprint { inner })
             .map_err(crate::molecular_io_errors::AvalonFingerprintError::from_rust)
@@ -10483,7 +10960,7 @@ pub mod native {
         /// Parse XYZ text into a new molecule using the canonical reader and selected input policy. This accepts content, not a filesystem path.
         pub(crate) fn from_xyz_block(py: Python<'_>, text: &str) -> PyResult<Self> {
             py.detach(|| ck::Molecule::from_xyz_block(text))
-                .map(|inner| Self { inner })
+                .map(|inner| Self { inner: Some(inner) })
                 .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
         #[staticmethod]
@@ -10491,14 +10968,16 @@ pub mod native {
         pub(crate) fn read_xyz(py: Python<'_>, path: std::path::PathBuf) -> PyResult<Self> {
             let value = path.as_path();
             py.detach(|| ck::Molecule::read_xyz(value))
-                .map(|inner| Self { inner })
+                .map(|inner| Self { inner: Some(inner) })
                 .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         }
 
         #[pyo3(signature = (width=300, height=300))]
         /// Render SVG XML text. Width and height default to 300 pixels each.
         fn to_svg(&self, py: Python<'_>, width: u32, height: u32) -> PyResult<String> {
-            py.detach(|| self.inner.to_svg(width, height))
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.to_svg(width, height))
                 .map_err(crate::drawing_errors::DrawingError::from_rust)
         }
         #[pyo3(signature = (width=300, height=300))]
@@ -10509,8 +10988,10 @@ pub mod native {
             width: u32,
             height: u32,
         ) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
+            let native_mol = self.native()?;
+
             let bytes = py
-                .detach(|| self.inner.to_png(width, height))
+                .detach(|| native_mol.to_png(width, height))
                 .map_err(crate::drawing_errors::DrawingError::from_rust)?;
             Ok(pyo3::types::PyBytes::new(py, &bytes))
         }
@@ -10523,7 +11004,9 @@ pub mod native {
             width: u32,
             height: u32,
         ) -> PyResult<()> {
-            py.detach(|| self.inner.write_svg(&path, width, height))
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.write_svg(&path, width, height))
                 .map_err(crate::drawing_errors::DrawingWriteError::from_rust)
         }
         #[pyo3(signature = (path, width=300, height=300))]
@@ -10535,13 +11018,17 @@ pub mod native {
             width: u32,
             height: u32,
         ) -> PyResult<()> {
-            py.detach(|| self.inner.write_png(&path, width, height))
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.write_png(&path, width, height))
                 .map_err(crate::drawing_errors::DrawingWriteError::from_rust)
         }
 
         /// Serialize the molecular value to COSMolKit archive bytes for later from_binary or pickle reconstruction.
         fn to_binary<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .to_binary()
                 .map(|data| pyo3::types::PyBytes::new(py, &data))
                 .map_err(PickleError::from_rust)
@@ -10574,76 +11061,100 @@ pub mod native {
         }
         #[getter]
         /// Atoms in index order, each retaining this molecular version for contextual reads.
-        fn atoms(&self) -> Vec<MoleculeAtom> {
-            self.inner
-                .atoms()
-                .into_iter()
-                .map(|inner| MoleculeAtom { inner })
-                .collect()
+        fn atoms(&self) -> PyResult<Vec<MoleculeAtom>> {
+            let native_mol = self.native()?;
+            Ok({
+                native_mol
+                    .atoms()
+                    .into_iter()
+                    .map(|inner| MoleculeAtom { inner })
+                    .collect()
+            })
         }
         /// Return an independent list of atomic numbers in atom-index order, without creating atom handles. Dummy atoms are zero.
-        fn atomic_numbers(&self) -> Vec<u16> {
-            // PyO3 projects Vec<u8> as bytes; widen only at the language
-            // boundary to expose the promised list[int], not binary data.
-            self.inner
-                .atomic_numbers()
-                .into_iter()
-                .map(u16::from)
-                .collect()
+        fn atomic_numbers(&self) -> PyResult<Vec<u16>> {
+            Ok(
+                // PyO3 projects Vec<u8> as bytes; widen only at the language
+                // boundary to expose the promised list[int], not binary data.
+                self.native()?
+                    .atomic_numbers()
+                    .into_iter()
+                    .map(u16::from)
+                    .collect(),
+            )
         }
         #[getter]
         /// Detached bond values in bond-index order.
-        fn bonds(&self) -> Vec<Bond> {
-            self.inner
-                .bonds()
-                .iter()
-                .cloned()
-                .map(|inner| Bond { inner })
-                .collect()
+        fn bonds(&self) -> PyResult<Vec<Bond>> {
+            let native_mol = self.native()?;
+            Ok({
+                native_mol
+                    .bonds()
+                    .iter()
+                    .cloned()
+                    .map(|inner| Bond { inner })
+                    .collect()
+            })
         }
         /// Return the atom at a zero-based index, or None when the index is absent.
         /// The returned atom retains this molecular version; later edits to the
         /// source molecule do not change its topology or contextual properties.
-        fn atom(&self, atom_id: usize) -> Option<MoleculeAtom> {
-            self.inner
-                .atom(ck::AtomId::new(atom_id))
-                .map(|inner| MoleculeAtom { inner })
+        fn atom(&self, atom_id: usize) -> PyResult<Option<MoleculeAtom>> {
+            let native_mol = self.native()?;
+            Ok({
+                native_mol
+                    .atom(ck::AtomId::new(atom_id))
+                    .map(|inner| MoleculeAtom { inner })
+            })
         }
         /// Return a detached bond value at a zero-based index, or None when the index is absent.
-        fn bond(&self, bond_id: usize) -> Option<Bond> {
-            self.inner
-                .bond(ck::BondId::new(bond_id))
-                .cloned()
-                .map(|inner| Bond { inner })
+        fn bond(&self, bond_id: usize) -> PyResult<Option<Bond>> {
+            let native_mol = self.native()?;
+            Ok({
+                native_mol
+                    .bond(ck::BondId::new(bond_id))
+                    .cloned()
+                    .map(|inner| Bond { inner })
+            })
         }
         #[getter]
         /// Whether a complete molecular CIP assignment is recorded. A partial assignment does not imply this flag.
         fn cip_computed(&self) -> PyResult<bool> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .cip_computed()
                 .map_err(super::property_values::PropertyValueError::from_rust)
         }
         #[getter]
         /// Return the molecule-level property value collection.
-        fn properties(&self) -> MoleculeProperties {
-            MoleculeProperties {
-                inner: self.inner.properties().clone(),
-            }
+        fn properties(&self) -> PyResult<MoleculeProperties> {
+            let native_mol = self.native()?;
+            Ok({
+                MoleculeProperties {
+                    inner: native_mol.properties().clone(),
+                }
+            })
         }
         #[getter]
         /// Return the detached topology value; modifying another molecule cannot invalidate this read.
-        fn topology(&self) -> TopologyBlock {
-            TopologyBlock::from_molecule(&self.inner)
+        fn topology(&self) -> PyResult<TopologyBlock> {
+            Ok(TopologyBlock::from_molecule(self.native()?))
         }
         /// Create a molecule builder initialized from this molecular value.
-        fn to_builder(&self) -> MoleculeBuilder {
-            MoleculeBuilder {
-                inner: self.inner.to_builder(),
-            }
+        fn to_builder(&self) -> PyResult<MoleculeBuilder> {
+            let native_mol = self.native()?;
+            Ok({
+                MoleculeBuilder {
+                    inner: native_mol.to_builder(),
+                }
+            })
         }
         /// Return whether MMFF parameters are available for every required atom in the molecule.
         fn mmff_has_all_molecule_params(&self) -> PyResult<bool> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .mmff_has_all_molecule_params()
                 .map_err(super::mmff_properties::MmffMolPropertiesError::from_rust)
         }
@@ -10669,12 +11180,14 @@ pub mod native {
             &self,
             params: Option<&MmffPropertiesParams>,
         ) -> PyResult<super::mmff_properties::MmffProperties> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             let result = match params {
-                Some(params) => self.inner.mmff_properties_with_params(&params),
-                None => self.inner.mmff_properties(),
+                Some(params) => native_mol.mmff_properties_with_params(&params),
+                None => native_mol.mmff_properties(),
             };
             result
                 .map(|inner| super::mmff_properties::MmffProperties { inner })
@@ -10706,7 +11219,9 @@ pub mod native {
         #[pyo3(signature = (recalculate=true))]
         /// Return per-atom degree, valence and hydrogen information in atom-index order. recalculate explicitly requests rebuilding the required information.
         fn atom_metadata(&self, recalculate: bool) -> PyResult<Vec<AtomMetadata>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .atom_metadata(recalculate)
                 .map(|rows| {
                     rows.into_iter()
@@ -10717,7 +11232,9 @@ pub mod native {
         }
         /// Check whether the selected atom violates the canonical valence rules.
         fn has_valence_violation(&self, atom_id: usize) -> PyResult<bool> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .has_valence_violation(ck::AtomId::new(atom_id))
                 .map_err(ValenceError::from_rust)
         }
@@ -10745,6 +11262,8 @@ pub mod native {
             &self,
             params: Option<&DistanceMatrixParams>,
         ) -> PyResult<DenseMatrix> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
@@ -10755,7 +11274,7 @@ pub mod native {
                 defaults = ck::DistanceMatrixParams::default();
                 &defaults
             };
-            self.inner
+            native_mol
                 .distance_matrix_with_params(params)
                 .map(|inner| DenseMatrix { inner })
                 .map_err(MatrixError::from_rust)
@@ -10807,6 +11326,8 @@ pub mod native {
             &self,
             params: Option<&DistanceMatrix3dParams>,
         ) -> PyResult<DenseMatrix> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
@@ -10817,7 +11338,7 @@ pub mod native {
                 defaults = ck::DistanceMatrix3dParams::default();
                 &defaults
             };
-            self.inner
+            native_mol
                 .distance_matrix_3d_with_params(params)
                 .map(|inner| DenseMatrix { inner })
                 .map_err(MatrixError::from_rust)
@@ -10846,11 +11367,14 @@ pub mod native {
             self._distance_matrix_3d_params(Some(params))
         }
         /// Read a molecule-level property as a typed PropertyValue, or None when the key is absent.
-        fn property(&self, key: &str) -> Option<super::property_values::PropertyValue> {
-            self.inner
-                .property(key)
-                .cloned()
-                .map(|inner| super::property_values::PropertyValue { inner })
+        fn property(&self, key: &str) -> PyResult<Option<super::property_values::PropertyValue>> {
+            let native_mol = self.native()?;
+            Ok({
+                native_mol
+                    .property(key)
+                    .cloned()
+                    .map(|inner| super::property_values::PropertyValue { inner })
+            })
         }
 
         #[pyo3(signature=(params=crate::arguments::Argument::Missing,*,max_tautomers=crate::arguments::Argument::Missing,max_transforms=crate::arguments::Argument::Missing,remove_sp3_stereo=crate::arguments::Argument::Missing,remove_bond_stereo=crate::arguments::Argument::Missing,remove_isotopic_hydrogens=crate::arguments::Argument::Missing,reassign_stereo=crate::arguments::Argument::Missing,callback=crate::arguments::Argument::Missing,scorer=crate::arguments::Argument::Missing,score_params=crate::arguments::Argument::Missing))]
@@ -13199,14 +13723,16 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::sanitize_values::SanitizeParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| self.inner.sanitize_with_params(&value)),
-                None => py.detach(|| self.inner.sanitize()),
+                Some(value) => py.detach(|| native_mol.sanitize_with_params(&value)),
+                None => py.detach(|| native_mol.sanitize()),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.sanitize"}"#]
@@ -13262,9 +13788,10 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
+            let edit = self.edit()?;
             match params {
-                Some(value) => py.detach(|| self.inner.sanitize_with_params_(&value)),
-                None => py.detach(|| self.inner.sanitize_()),
+                Some(value) => py.detach(|| edit.apply(|m| m.sanitize_with_params_(&value))),
+                None => py.detach(|| edit.apply(|m| m.sanitize_())),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -13323,14 +13850,16 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::KekulizeParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| self.inner.with_kekulized_bonds_with_params(&value)),
-                None => py.detach(|| self.inner.with_kekulized_bonds()),
+                Some(value) => py.detach(|| native_mol.with_kekulized_bonds_with_params(&value)),
+                None => py.detach(|| native_mol.with_kekulized_bonds()),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_kekulized_bonds"}"#]
@@ -13389,9 +13918,10 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
+            let edit = self.edit()?;
             match params {
-                Some(value) => py.detach(|| self.inner.kekulize_bonds_with_params_(&value)),
-                None => py.detach(|| self.inner.kekulize_bonds_()),
+                Some(value) => py.detach(|| edit.apply(|m| m.kekulize_bonds_with_params_(&value))),
+                None => py.detach(|| edit.apply(|m| m.kekulize_bonds_())),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -13446,16 +13976,18 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::selectors::AromaticityParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
                 Some(value) => {
-                    py.detach(|| self.inner.with_assigned_aromaticity_with_params(&value))
+                    py.detach(|| native_mol.with_assigned_aromaticity_with_params(&value))
                 }
-                None => py.detach(|| self.inner.with_assigned_aromaticity()),
+                None => py.detach(|| native_mol.with_assigned_aromaticity()),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_assigned_aromaticity"}"#]
@@ -13509,9 +14041,12 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
+            let edit = self.edit()?;
             match params {
-                Some(value) => py.detach(|| self.inner.assign_aromaticity_with_params_(&value)),
-                None => py.detach(|| self.inner.assign_aromaticity_()),
+                Some(value) => {
+                    py.detach(|| edit.apply(|m| m.assign_aromaticity_with_params_(&value)))
+                }
+                None => py.detach(|| edit.apply(|m| m.assign_aromaticity_())),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -13562,14 +14097,16 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::selectors::ValenceParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| self.inner.with_assigned_valence_with_params(&value)),
-                None => py.detach(|| self.inner.with_assigned_valence()),
+                Some(value) => py.detach(|| native_mol.with_assigned_valence_with_params(&value)),
+                None => py.detach(|| native_mol.with_assigned_valence()),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_assigned_valence"}"#]
@@ -13623,9 +14160,10 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
+            let edit = self.edit()?;
             match params {
-                Some(value) => py.detach(|| self.inner.assign_valence_with_params_(&value)),
-                None => py.detach(|| self.inner.assign_valence_()),
+                Some(value) => py.detach(|| edit.apply(|m| m.assign_valence_with_params_(&value))),
+                None => py.detach(|| edit.apply(|m| m.assign_valence_())),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -13682,16 +14220,18 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::RingSearchParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
                 Some(value) => {
-                    py.detach(|| self.inner.with_assigned_ring_families_with_params(&value))
+                    py.detach(|| native_mol.with_assigned_ring_families_with_params(&value))
                 }
-                None => py.detach(|| self.inner.with_assigned_ring_families()),
+                None => py.detach(|| native_mol.with_assigned_ring_families()),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_assigned_ring_families"}"#]
@@ -13751,9 +14291,12 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
+            let edit = self.edit()?;
             match params {
-                Some(value) => py.detach(|| self.inner.assign_ring_families_with_params_(&value)),
-                None => py.detach(|| self.inner.assign_ring_families_()),
+                Some(value) => {
+                    py.detach(|| edit.apply(|m| m.assign_ring_families_with_params_(&value)))
+                }
+                None => py.detach(|| edit.apply(|m| m.assign_ring_families_())),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -13812,17 +14355,18 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::StructureTagParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| {
-                    self.inner
-                        .with_chiral_tags_from_structure_with_params(&value)
-                }),
-                None => py.detach(|| self.inner.with_chiral_tags_from_structure()),
+                Some(value) => {
+                    py.detach(|| native_mol.with_chiral_tags_from_structure_with_params(&value))
+                }
+                None => py.detach(|| native_mol.with_chiral_tags_from_structure()),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_chiral_tags_from_structure"}"#]
@@ -13882,12 +14426,12 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
+            let edit = self.edit()?;
             match params {
                 Some(value) => py.detach(|| {
-                    self.inner
-                        .assign_chiral_tags_from_structure_with_params_(&value)
+                    edit.apply(|m| m.assign_chiral_tags_from_structure_with_params_(&value))
                 }),
-                None => py.detach(|| self.inner.assign_chiral_tags_from_structure_()),
+                None => py.detach(|| edit.apply(|m| m.assign_chiral_tags_from_structure_())),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -13944,12 +14488,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::PotentialStereoParams>,
         ) -> PyResult<super::stereo_values::PotentialStereoResult> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| self.inner.potential_stereo_with_params(&value)),
-                None => py.detach(|| self.inner.potential_stereo()),
+                Some(value) => py.detach(|| native_mol.potential_stereo_with_params(&value)),
+                None => py.detach(|| native_mol.potential_stereo()),
             }
             .map(|inner| super::stereo_values::PotentialStereoResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -14335,14 +14881,16 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::RemoveHsParams>,
         ) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| self.inner.without_hydrogens_with_params(&value)),
-                None => py.detach(|| self.inner.without_hydrogens()),
+                Some(value) => py.detach(|| native_mol.without_hydrogens_with_params(&value)),
+                None => py.detach(|| native_mol.without_hydrogens()),
             }
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.without_hydrogens"}"#]
@@ -14496,9 +15044,12 @@ pub mod native {
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
+            let edit = self.edit()?;
             match params {
-                Some(value) => py.detach(|| self.inner.remove_hydrogens_with_params_(&value)),
-                None => py.detach(|| self.inner.remove_hydrogens_()),
+                Some(value) => {
+                    py.detach(|| edit.apply(|m| m.remove_hydrogens_with_params_(&value)))
+                }
+                None => py.detach(|| edit.apply(|m| m.remove_hydrogens_())),
             }
             .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -14629,13 +15180,16 @@ pub mod native {
         }
         /// Return a new molecule with radical-electron counts assigned by the native radical assignment.
         fn with_assigned_radicals(&self, py: Python<'_>) -> PyResult<Molecule> {
-            py.detach(|| self.inner.with_assigned_radicals())
-                .map(|inner| Molecule { inner })
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.with_assigned_radicals())
+                .map(|inner| Molecule { inner: Some(inner) })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Assign radical-electron counts in place using the native radical assignment.
         fn assign_radicals_(&mut self, py: Python<'_>) -> PyResult<()> {
-            py.detach(|| self.inner.assign_radicals_())
+            let edit = self.edit()?;
+            py.detach(|| edit.apply(|m| m.assign_radicals_()))
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[pyo3(signature=(params=crate::arguments::Argument::Missing,*,include_dative_bonds=crate::arguments::Argument::Missing,include_hydrogen_bonds=crate::arguments::Argument::Missing))]
@@ -14668,12 +15222,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::RingSearchParams>,
         ) -> PyResult<RingSearchResult> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| self.inner.symmetrized_sssr_with_params(&value)),
-                None => py.detach(|| self.inner.symmetrized_sssr()),
+                Some(value) => py.detach(|| native_mol.symmetrized_sssr_with_params(&value)),
+                None => py.detach(|| native_mol.symmetrized_sssr()),
             }
             .map(|inner| RingSearchResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -14703,36 +15259,47 @@ pub mod native {
         }
         /// Return a new molecule with ordinary ring information assigned.
         fn with_assigned_rings(&self, py: Python<'_>) -> PyResult<Molecule> {
-            py.detach(|| self.inner.with_assigned_rings())
-                .map(|inner| Molecule { inner })
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.with_assigned_rings())
+                .map(|inner| Molecule { inner: Some(inner) })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Calculate and install ordinary ring information in place.
         fn assign_rings_(&mut self, py: Python<'_>) -> PyResult<()> {
-            py.detach(|| self.inner.assign_rings_())
+            let edit = self.edit()?;
+            py.detach(|| edit.apply(|m| m.assign_rings_()))
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Return the Bemis-Murcko ring-and-linker scaffold as a new molecule.
         fn murcko_scaffold(&self, py: Python<'_>) -> PyResult<Molecule> {
-            py.detach(|| self.inner.murcko_scaffold())
-                .map(|inner| Molecule { inner })
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.murcko_scaffold())
+                .map(|inner| Molecule { inner: Some(inner) })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Return the native net scaffold as a new molecule, leaving the source unchanged.
         fn net_scaffold(&self, py: Python<'_>) -> PyResult<Molecule> {
-            py.detach(|| self.inner.net_scaffold())
-                .map(|inner| Molecule { inner })
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.net_scaffold())
+                .map(|inner| Molecule { inner: Some(inner) })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Return the native Murcko decomposition as a new molecular value.
         fn murcko_decompose(&self, py: Python<'_>) -> PyResult<Molecule> {
-            py.detach(|| self.inner.murcko_decompose())
-                .map(|inner| Molecule { inner })
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.murcko_decompose())
+                .map(|inner| Molecule { inner: Some(inner) })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Decompose this molecule into a RECAP hierarchy of canonical product SMILES.
         fn decompose_recap(&self, py: Python<'_>) -> PyResult<RecapDecomposition> {
-            py.detach(|| self.inner.decompose_recap())
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.decompose_recap())
                 .map(|inner| RecapDecomposition { inner })
                 .map_err(RecapDecompositionError::from_rust)
         }
@@ -14740,7 +15307,9 @@ pub mod native {
         /// Return unique terminal canonical SMILES in unspecified order.
         /// If no BRICS reaction applies, return the molecule's canonical SMILES.
         fn decompose_brics(&self, py: Python<'_>) -> PyResult<Vec<String>> {
-            py.detach(|| self.inner.decompose_brics())
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.decompose_brics())
                 .map_err(BricsDecompositionError::from_rust)
         }
 
@@ -14748,7 +15317,9 @@ pub mod native {
         /// Convert the desired matches with `site.to_bond_cut()` before calling either cut method.
         /// Matches refer to this topology. Call `sanitize_()` on the cut molecule before searching it again.
         fn find_brics_bonds(&self, py: Python<'_>) -> PyResult<Vec<BricsBondMatch>> {
-            py.detach(|| self.inner.find_brics_bonds())
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.find_brics_bonds())
                 .map(|hits| {
                     hits.into_iter()
                         .map(|inner| BricsBondMatch { inner })
@@ -14760,7 +15331,9 @@ pub mod native {
         /// Return unique terminal canonical SMILES from regular r-BRICS in unspecified order.
         /// If no BRICS reaction applies, return the molecule's canonical SMILES.
         fn decompose_r_brics(&self, py: Python<'_>) -> PyResult<Vec<String>> {
-            py.detach(|| self.inner.decompose_r_brics())
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.decompose_r_brics())
                 .map_err(BricsDecompositionError::from_rust)
         }
 
@@ -14768,7 +15341,9 @@ pub mod native {
         /// Convert the desired matches with `site.to_bond_cut()` before calling either cut method.
         /// Matches refer to this topology. Call `sanitize_()` on the cut molecule before searching it again.
         fn find_r_brics_bonds(&self, py: Python<'_>) -> PyResult<Vec<RBricsBondMatch>> {
-            py.detach(|| self.inner.find_r_brics_bonds())
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.find_r_brics_bonds())
                 .map(|hits| {
                     hits.into_iter()
                         .map(|inner| RBricsBondMatch { inner })
@@ -14781,29 +15356,41 @@ pub mod native {
         /// For example, `mol.with_bonds_cut([BondCut.at_bond(1, 101, 202)])` leaves
         /// the source unchanged and labels the dummies on bond 1's begin and end sides.
         fn with_bonds_cut(&self, py: Python<'_>, cuts: Vec<BondCut>) -> PyResult<Molecule> {
+            let native_mol = self.native()?;
+
             let cuts: Vec<_> = cuts.into_iter().map(|cut| cut.inner).collect();
-            py.detach(|| self.inner.with_bonds_cut(&cuts))
-                .map(|inner| Molecule { inner })
+            py.detach(|| native_mol.with_bonds_cut(&cuts))
+                .map(|inner| Molecule { inner: Some(inner) })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
 
         /// Apply the same cuts to this molecule and return None. Selection errors leave it unchanged.
         fn cut_bonds_(&mut self, py: Python<'_>, cuts: Vec<BondCut>) -> PyResult<()> {
             let cuts: Vec<_> = cuts.into_iter().map(|cut| cut.inner).collect();
-            py.detach(|| self.inner.cut_bonds_(&cuts))
+            let edit = self.edit()?;
+            py.detach(|| edit.apply(|m| m.cut_bonds_(&cuts)))
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
 
         /// Return the fragment selected by the native largest-fragment policy; the source is unchanged.
         fn largest_fragment(&self, py: Python<'_>) -> PyResult<Molecule> {
-            py.detach(|| self.inner.largest_fragment())
-                .map(|inner| Molecule { inner })
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.largest_fragment())
+                .map(|inner| Molecule { inner: Some(inner) })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Split disconnected components into new molecular values in native component order.
         fn fragments(&self, py: Python<'_>) -> PyResult<Vec<Molecule>> {
-            py.detach(|| self.inner.fragments())
-                .map(|values| values.into_iter().map(|inner| Molecule { inner }).collect())
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.fragments())
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .map(|inner| Molecule { inner: Some(inner) })
+                        .collect()
+                })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
 
@@ -14819,12 +15406,14 @@ pub mod native {
                 coordinates.inner.clone(),
                 properties.inner.clone(),
             )
-            .map(|inner| Self { inner })
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(super::operation_errors::OperationError::from_rust)
         }
         /// Return whether UFF parameters are available for every required atom in the molecule.
         fn uff_has_all_molecule_params(&self, py: Python<'_>) -> PyResult<bool> {
-            py.detach(|| self.inner.uff_has_all_molecule_params())
+            let native_mol = self.native()?;
+
+            py.detach(|| native_mol.uff_has_all_molecule_params())
                 .map_err(super::forcefield_calls::UffParameterQueryError::from_rust)
         }
 
@@ -14862,9 +15451,11 @@ pub mod native {
             py: Python<'_>,
             params: &super::params::UffEvaluationParams,
         ) -> PyResult<super::numerical_results::UffEnergyGradient> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            py.detach(|| self.inner.uff_energy_gradient_with_params(&params))
+            py.detach(|| native_mol.uff_energy_gradient_with_params(&params))
                 .map(|inner| super::numerical_results::UffEnergyGradient { inner })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -14875,12 +15466,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::UffEvaluationParams>,
         ) -> PyResult<super::numerical_results::UffEnergyGradient> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| self.inner.uff_energy_gradient_with_params(&value)),
-                None => py.detach(|| self.inner.uff_energy_gradient()),
+                Some(value) => py.detach(|| native_mol.uff_energy_gradient_with_params(&value)),
+                None => py.detach(|| native_mol.uff_energy_gradient()),
             }
             .map(|inner| super::numerical_results::UffEnergyGradient { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -14939,9 +15532,11 @@ pub mod native {
             py: Python<'_>,
             params: &super::params::MmffEvaluationParams,
         ) -> PyResult<Option<super::numerical_results::MmffEnergyGradient>> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            py.detach(|| self.inner.mmff_energy_gradient_with_params(&params))
+            py.detach(|| native_mol.mmff_energy_gradient_with_params(&params))
                 .map(|value| {
                     value.map(|inner| super::numerical_results::MmffEnergyGradient { inner })
                 })
@@ -14954,12 +15549,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::MmffEvaluationParams>,
         ) -> PyResult<Option<super::numerical_results::MmffEnergyGradient>> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| self.inner.mmff_energy_gradient_with_params(&value)),
-                None => py.detach(|| self.inner.mmff_energy_gradient()),
+                Some(value) => py.detach(|| native_mol.mmff_energy_gradient_with_params(&value)),
+                None => py.detach(|| native_mol.mmff_energy_gradient()),
             }
             .map(|value| value.map(|inner| super::numerical_results::MmffEnergyGradient { inner }))
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -15020,9 +15617,11 @@ pub mod native {
             py: Python<'_>,
             params: &super::params::UffOptimizationParams,
         ) -> PyResult<super::numerical_results::UffOptimizationResult> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            py.detach(|| self.inner.with_uff_optimized_with_params(&params))
+            py.detach(|| native_mol.with_uff_optimized_with_params(&params))
                 .map(|inner| super::numerical_results::UffOptimizationResult { inner })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -15033,12 +15632,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::UffOptimizationParams>,
         ) -> PyResult<super::numerical_results::UffOptimizationResult> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| self.inner.with_uff_optimized_with_params(&value)),
-                None => py.detach(|| self.inner.with_uff_optimized()),
+                Some(value) => py.detach(|| native_mol.with_uff_optimized_with_params(&value)),
+                None => py.detach(|| native_mol.with_uff_optimized()),
             }
             .map(|inner| super::numerical_results::UffOptimizationResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -15099,14 +15700,13 @@ pub mod native {
             py: Python<'_>,
             params: &super::params::UffConformerOptimizationParams,
         ) -> PyResult<super::numerical_results::UffConformerOptimizationResult> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            py.detach(|| {
-                self.inner
-                    .with_uff_optimized_conformers_with_params(&params)
-            })
-            .map(|inner| super::numerical_results::UffConformerOptimizationResult { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            py.detach(|| native_mol.with_uff_optimized_conformers_with_params(&params))
+                .map(|inner| super::numerical_results::UffConformerOptimizationResult { inner })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_uff_optimized_conformers"}"#]
         #[pyo3(signature=(params=None))]
@@ -15115,14 +15715,16 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::UffConformerOptimizationParams>,
         ) -> PyResult<super::numerical_results::UffConformerOptimizationResult> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
                 Some(value) => {
-                    py.detach(|| self.inner.with_uff_optimized_conformers_with_params(&value))
+                    py.detach(|| native_mol.with_uff_optimized_conformers_with_params(&value))
                 }
-                None => py.detach(|| self.inner.with_uff_optimized_conformers()),
+                None => py.detach(|| native_mol.with_uff_optimized_conformers()),
             }
             .map(|inner| super::numerical_results::UffConformerOptimizationResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -15186,9 +15788,11 @@ pub mod native {
             py: Python<'_>,
             params: &super::params::MmffOptimizationParams,
         ) -> PyResult<super::numerical_results::MmffOptimizeMoleculeResult> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            py.detach(|| self.inner.with_mmff_optimized_with_params(&params))
+            py.detach(|| native_mol.with_mmff_optimized_with_params(&params))
                 .map(|inner| super::numerical_results::MmffOptimizeMoleculeResult { inner })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -15199,12 +15803,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::MmffOptimizationParams>,
         ) -> PyResult<super::numerical_results::MmffOptimizeMoleculeResult> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| self.inner.with_mmff_optimized_with_params(&value)),
-                None => py.detach(|| self.inner.with_mmff_optimized()),
+                Some(value) => py.detach(|| native_mol.with_mmff_optimized_with_params(&value)),
+                None => py.detach(|| native_mol.with_mmff_optimized()),
             }
             .map(|inner| super::numerical_results::MmffOptimizeMoleculeResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -15270,14 +15876,13 @@ pub mod native {
             py: Python<'_>,
             params: &super::params::MmffConformerOptimizationParams,
         ) -> PyResult<super::numerical_results::MmffOptimizeMoleculeConfsResult> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            py.detach(|| {
-                self.inner
-                    .with_mmff_optimized_conformers_with_params(&params)
-            })
-            .map(|inner| super::numerical_results::MmffOptimizeMoleculeConfsResult { inner })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            py.detach(|| native_mol.with_mmff_optimized_conformers_with_params(&params))
+                .map(|inner| super::numerical_results::MmffOptimizeMoleculeConfsResult { inner })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_mmff_optimized_conformers"}"#]
         #[pyo3(signature=(params=None))]
@@ -15286,15 +15891,16 @@ pub mod native {
             py: Python<'_>,
             params: Option<&super::params::MmffConformerOptimizationParams>,
         ) -> PyResult<super::numerical_results::MmffOptimizeMoleculeConfsResult> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             match params {
-                Some(value) => py.detach(|| {
-                    self.inner
-                        .with_mmff_optimized_conformers_with_params(&value)
-                }),
-                None => py.detach(|| self.inner.with_mmff_optimized_conformers()),
+                Some(value) => {
+                    py.detach(|| native_mol.with_mmff_optimized_conformers_with_params(&value))
+                }
+                None => py.detach(|| native_mol.with_mmff_optimized_conformers()),
             }
             .map(|inner| super::numerical_results::MmffOptimizeMoleculeConfsResult { inner })
             .map_err(super::operation_errors::OperationError::from_rust)
@@ -15367,18 +15973,18 @@ pub mod native {
             reference: &Self,
             params: &super::collection_params::AlignmentParameters,
         ) -> PyResult<(Self, super::alignment_values::AlignmentResult)> {
+            let reference = reference.native()?;
+            let native_mol = self.native()?;
+
             let params = params.to_rust(py)?;
-            py.detach(|| {
-                self.inner
-                    .with_alignment_to_with_params(&reference.inner, &params)
-            })
-            .map(|(inner, report)| {
-                (
-                    Self { inner },
-                    super::alignment_values::AlignmentResult { inner: report },
-                )
-            })
-            .map_err(super::operation_errors::OperationError::from_rust)
+            py.detach(|| native_mol.with_alignment_to_with_params(reference, &params))
+                .map(|(inner, report)| {
+                    (
+                        Self { inner: Some(inner) },
+                        super::alignment_values::AlignmentResult { inner: report },
+                    )
+                })
+                .map_err(super::operation_errors::OperationError::from_rust)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.with_alignment_to"}"#]
         #[pyo3(signature=(reference,params=None))]
@@ -15463,8 +16069,10 @@ pub mod native {
             reference: &Self,
             params: &super::collection_params::AlignmentParameters,
         ) -> PyResult<super::alignment_values::AlignmentResult> {
+            let reference = reference.native()?;
             let params = params.to_rust(py)?;
-            py.detach(|| self.inner.align_to_with_params_(&reference.inner, &params))
+            let edit = self.edit()?;
+            py.detach(|| edit.run(|m| m.align_to_with_params_(reference, &params)))
                 .map(|inner| super::alignment_values::AlignmentResult { inner })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -15549,11 +16157,13 @@ pub mod native {
             py: Python<'_>,
             params: &super::numerical_params::ConformerAlignmentParameters,
         ) -> PyResult<(Self, super::alignment_values::ConformerAlignmentReport)> {
+            let native_mol = self.native()?;
+
             let params = params.to_rust(py)?;
-            py.detach(|| self.inner.with_aligned_conformers_with_params(&params))
+            py.detach(|| native_mol.with_aligned_conformers_with_params(&params))
                 .map(|(inner, report)| {
                     (
-                        Self { inner },
+                        Self { inner: Some(inner) },
                         super::alignment_values::ConformerAlignmentReport { inner: report },
                     )
                 })
@@ -15641,7 +16251,8 @@ pub mod native {
             params: &super::numerical_params::ConformerAlignmentParameters,
         ) -> PyResult<super::alignment_values::ConformerAlignmentReport> {
             let params = params.to_rust(py)?;
-            py.detach(|| self.inner.align_conformers_with_params_(&params))
+            let edit = self.edit()?;
+            py.detach(|| edit.run(|m| m.align_conformers_with_params_(&params)))
                 .map(|inner| super::alignment_values::ConformerAlignmentReport { inner })
                 .map_err(super::operation_errors::OperationError::from_rust)
         }
@@ -15681,8 +16292,8 @@ pub mod native {
         }
         #[getter]
         /// Number of stored 3D conformers, not the count of attempted embeddings.
-        fn num_3d_conformers(&self) -> usize {
-            self.inner.num_3d_conformers()
+        fn num_3d_conformers(&self) -> PyResult<usize> {
+            Ok(self.native()?.num_3d_conformers())
         }
         #[doc = r#"{"role":"return_type","imports":["numpy"],"type":"numpy.ndarray[tuple[int, int], numpy.dtype[numpy.float64]]"}"#]
         /// Return an independent NumPy distance-geometry bounds matrix in atom-index order.
@@ -15779,7 +16390,7 @@ pub mod native {
         /// Construct an empty molecular value.
         fn new() -> Self {
             Self {
-                inner: ck::Molecule::new(),
+                inner: Some(ck::Molecule::new()),
             }
         }
         #[staticmethod]
@@ -15888,7 +16499,7 @@ pub mod native {
 
             let defaults = ck::InchiReadParams::default();
             ck::Molecule::from_inchi_with_params(text, params.as_ref().unwrap_or(&defaults))
-                .map(|inner| Self { inner })
+                .map(|inner| Self { inner: Some(inner) })
                 .map_err(super::inchi_values::InchiError::from_rust)
         }
         #[staticmethod]
@@ -15917,7 +16528,7 @@ pub mod native {
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
             ck::Molecule::from_inchi_with_params(text, &params)
-                .map(|inner| Self { inner })
+                .map(|inner| Self { inner: Some(inner) })
                 .map_err(super::inchi_values::InchiError::from_rust)
         }
         #[pyo3(signature = (params=crate::arguments::Argument::Missing, *, options=crate::arguments::Argument::Missing))]
@@ -15942,11 +16553,13 @@ pub mod native {
             &self,
             params: Option<&super::params::InchiWriteParams>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             let defaults = ck::InchiWriteParams::default();
-            self.inner
+            native_mol
                 .to_inchi_with_params(params.as_ref().unwrap_or(&defaults))
                 .map_err(super::inchi_values::InchiError::from_rust)
         }
@@ -15982,11 +16595,13 @@ pub mod native {
             &self,
             params: Option<&super::params::InchiWriteParams>,
         ) -> PyResult<super::inchi_values::InchiResult> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             let defaults = ck::InchiWriteParams::default();
-            self.inner
+            native_mol
                 .to_inchi_result_with_params(params.as_ref().unwrap_or(&defaults))
                 .map(|inner| super::inchi_values::InchiResult { inner })
                 .map_err(super::inchi_values::InchiError::from_rust)
@@ -16009,9 +16624,11 @@ pub mod native {
             &self,
             params: &super::params::InchiWriteParams,
         ) -> PyResult<super::inchi_values::InchiResult> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            self.inner
+            native_mol
                 .to_inchi_result_with_params(&params)
                 .map(|inner| super::inchi_values::InchiResult { inner })
                 .map_err(super::inchi_values::InchiError::from_rust)
@@ -16021,9 +16638,11 @@ pub mod native {
             &self,
             params: &super::params::InchiWriteParams,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            self.inner
+            native_mol
                 .to_inchi_with_params(&params)
                 .map_err(super::inchi_values::InchiError::from_rust)
         }
@@ -16049,11 +16668,13 @@ pub mod native {
             &self,
             params: Option<&super::params::InchiWriteParams>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             let defaults = ck::InchiWriteParams::default();
-            self.inner
+            native_mol
                 .to_inchi_key_with_params(params.as_ref().unwrap_or(&defaults))
                 .map_err(super::inchi_values::InchiError::from_rust)
         }
@@ -16072,47 +16693,57 @@ pub mod native {
             &self,
             params: &super::params::InchiWriteParams,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params = pyo3::Python::attach(|py| params.to_rust(py))?;
 
-            self.inner
+            native_mol
                 .to_inchi_key_with_params(&params)
                 .map_err(super::inchi_values::InchiError::from_rust)
         }
         #[getter]
         /// Number of stored atom rows. Implicit hydrogens are not separate rows.
-        fn num_atoms(&self) -> usize {
-            self.inner.num_atoms()
+        fn num_atoms(&self) -> PyResult<usize> {
+            Ok(self.native()?.num_atoms())
         }
         #[getter]
         /// Number of stored bond rows.
-        fn num_bonds(&self) -> usize {
-            self.inner.num_bonds()
+        fn num_bonds(&self) -> PyResult<usize> {
+            Ok(self.native()?.num_bonds())
         }
         /// Calculate the canonical molecular graph hash.
         fn molecular_hash(&self) -> PyResult<u64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .molecular_hash()
                 .map_err(MoleculeHashError::from_rust)
         }
         /// Calculate the molecular graph hash using the supplied per-atom ranks.
         fn molecular_hash_with_ranks(&self, ranks: Vec<u32>) -> PyResult<u64> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .molecular_hash_with_ranks(&ranks)
                 .map_err(MoleculeHashError::from_rust)
         }
         #[getter]
         /// Whether a 2D coordinate block is stored; does not generate coordinates.
-        fn has_2d_coordinates(&self) -> bool {
-            self.inner.has_2d_coordinates()
+        fn has_2d_coordinates(&self) -> PyResult<bool> {
+            Ok(self.native()?.has_2d_coordinates())
         }
         #[doc = r#"{"role": "return_type", "imports": ["numpy"], "type": "numpy.ndarray[tuple[int, int], numpy.dtype[numpy.float64]] | None"}"#]
         /// Independent float64 array of shape (num_atoms, 2), in atom-index order,
         /// or None when no 2D coordinate block is stored. Does not generate a layout.
         #[getter]
-        fn coordinates_2d<'py>(&self, py: Python<'py>) -> Option<Bound<'py, numpy::PyArray2<f64>>> {
-            self.inner
+        fn coordinates_2d<'py>(
+            &self,
+            py: Python<'py>,
+        ) -> PyResult<Option<Bound<'py, numpy::PyArray2<f64>>>> {
+            Ok(self
+                .native()?
                 .coordinates_2d()
-                .map(|rows| coordinates::array(py, rows))
+                .map(|rows| coordinates::array(py, rows)))
         }
         #[doc = r#"{"role": "return_type", "imports": ["numpy"], "type": "numpy.ndarray[tuple[int, int], numpy.dtype[numpy.float64]]"}"#]
         #[pyo3(signature = (conformer_id=0))]
@@ -16122,27 +16753,35 @@ pub mod native {
             py: Python<'py>,
             conformer_id: usize,
         ) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .coordinates_3d(conformer_id)
                 .map(|rows| coordinates::array(py, rows))
                 .map_err(errors::Coordinate3DReadError::from_rust)
         }
         #[getter]
         /// Return stored 3D conformer values in native storage order.
-        fn conformers_3d(&self) -> Vec<Conformer3D> {
-            self.inner
-                .conformers_3d()
-                .iter()
-                .cloned()
-                .map(|inner| Conformer3D { inner })
-                .collect()
+        fn conformers_3d(&self) -> PyResult<Vec<Conformer3D>> {
+            let native_mol = self.native()?;
+            Ok({
+                native_mol
+                    .conformers_3d()
+                    .iter()
+                    .cloned()
+                    .map(|inner| Conformer3D { inner })
+                    .collect()
+            })
         }
         /// Return an existing 2D conformer by ID without generating coordinates.
-        fn conformer_2d(&self, id: usize) -> Option<Conformer2D> {
-            self.inner
-                .conformer_2d(id)
-                .cloned()
-                .map(|inner| Conformer2D { inner })
+        fn conformer_2d(&self, id: usize) -> PyResult<Option<Conformer2D>> {
+            let native_mol = self.native()?;
+            Ok({
+                native_mol
+                    .conformer_2d(id)
+                    .cloned()
+                    .map(|inner| Conformer2D { inner })
+            })
         }
         #[pyo3(signature = (params=Argument::Missing, *, n_bits=Argument::Missing))]
         /// Calculate MACCS keys using MaccsFingerprintParams or the n_bits keyword, not both.
@@ -16168,11 +16807,13 @@ pub mod native {
             py: Python<'_>,
             params: Option<&MaccsFingerprintParams>,
         ) -> PyResult<Fingerprint> {
+            let native_mol = self.native()?;
+
             let effective = params
                 .map(|params| params.to_rust(py))
                 .transpose()?
                 .unwrap_or_default();
-            self.inner
+            native_mol
                 .fingerprint_maccs_with_params(&effective)
                 .map(|inner| Fingerprint { inner })
                 .map_err(errors::MaccsFingerprintError::from_rust)
@@ -16181,10 +16822,12 @@ pub mod native {
         #[doc = r#"{"role": "overload", "target": "Molecule.fingerprint_maccs"}"#]
         #[pyo3(signature = (*, n_bits=None))]
         fn _fingerprint_maccs_keywords(&self, n_bits: Option<usize>) -> PyResult<Fingerprint> {
+            let native_mol = self.native()?;
+
             let params = ck::MaccsFingerprintParams {
                 n_bits: n_bits.unwrap_or_else(|| ck::MaccsFingerprintParams::default().n_bits),
             };
-            self.inner
+            native_mol
                 .fingerprint_maccs_with_params(&params)
                 .map(|inner| Fingerprint { inner })
                 .map_err(errors::MaccsFingerprintError::from_rust)
@@ -16195,7 +16838,9 @@ pub mod native {
             py: Python<'_>,
             params: &MaccsFingerprintParams,
         ) -> PyResult<Fingerprint> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .fingerprint_maccs_with_params(&params.to_rust(py)?)
                 .map(|inner| Fingerprint { inner })
                 .map_err(errors::MaccsFingerprintError::from_rust)
@@ -16203,7 +16848,9 @@ pub mod native {
         /// Return the raw 167-bit MACCS fingerprint with bit zero unused.
         /// The ordinary fingerprint_maccs entry projects keys 1..166 to 166 bits.
         fn fingerprint_maccs_raw(&self) -> PyResult<Fingerprint> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .fingerprint_maccs_raw()
                 .map(|inner| Fingerprint { inner })
                 .map_err(errors::MaccsFingerprintError::from_rust)
@@ -16265,12 +16912,14 @@ pub mod native {
             py: Python<'_>,
             params: Option<&SmilesWriteParams>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             let value = py.detach(|| match params {
-                Some(params) => self.inner.to_smiles_with_params(&params),
-                None => self.inner.to_smiles(),
+                Some(params) => native_mol.to_smiles_with_params(&params),
+                None => native_mol.to_smiles(),
             });
             super::smiles_writer::text(py, value)
         }
@@ -16344,10 +16993,12 @@ pub mod native {
             py: Python<'_>,
             params: Option<&CxSmilesWriteParams>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params = params.map(|value| value.to_rust(py)).transpose()?;
             let value = py.detach(|| match params {
-                Some(ref params) => self.inner.to_cx_smiles_with_params(params),
-                None => self.inner.to_cx_smiles(),
+                Some(ref params) => native_mol.to_cx_smiles_with_params(params),
+                None => native_mol.to_cx_smiles(),
             });
             super::smiles_writer::text(py, value)
         }
@@ -16360,6 +17011,8 @@ pub mod native {
             fields: Option<super::notation_params::CxSmilesFieldsInput>,
             coordinate_selection: Option<super::notation_params::CxCoordinateSelectionInput>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let smiles =
                 pyo3::Python::attach(|py| smiles.map(|value| value.to_rust(py)).transpose())?;
 
@@ -16377,7 +17030,7 @@ pub mod native {
             };
             super::smiles_writer::text(
                 py,
-                py.detach(|| self.inner.to_cx_smiles_with_params(&params)),
+                py.detach(|| native_mol.to_cx_smiles_with_params(&params)),
             )
         }
         /// Serialize SMILES with the selected CX extensions. Supply CxSmilesWriteParams or keyword options, not both. Uses the explicitly supplied parameter form.
@@ -16450,10 +17103,12 @@ pub mod native {
             py: Python<'_>,
             params: &FragmentSmilesWriteParams,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params = params.to_rust(py)?;
             super::smiles_writer::text(
                 py,
-                py.detach(|| self.inner.to_fragment_smiles_with_params(&params)),
+                py.detach(|| native_mol.to_fragment_smiles_with_params(&params)),
             )
         }
         #[doc = r#"{"role":"overload","target":"Molecule.to_fragment_smiles"}"#]
@@ -16467,6 +17122,8 @@ pub mod native {
             atom_symbols: Option<Vec<String>>,
             bond_symbols: Option<Vec<String>>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let smiles =
                 pyo3::Python::attach(|py| smiles.map(|value| value.to_rust(py)).transpose())?;
 
@@ -16478,7 +17135,7 @@ pub mod native {
             {
                 return super::smiles_writer::text(
                     py,
-                    py.detach(|| self.inner.to_fragment_smiles(&atoms)),
+                    py.detach(|| native_mol.to_fragment_smiles(&atoms)),
                 );
             }
             let params = ck::FragmentSmilesWriteParams {
@@ -16490,7 +17147,7 @@ pub mod native {
             };
             super::smiles_writer::text(
                 py,
-                py.detach(|| self.inner.to_fragment_smiles_with_params(&params)),
+                py.detach(|| native_mol.to_fragment_smiles_with_params(&params)),
             )
         }
         /// Serialize only the selected atoms and bonds as fragment SMILES, without changing the molecule. Uses the explicitly supplied parameter form.
@@ -16563,10 +17220,12 @@ pub mod native {
             py: Python<'_>,
             params: &FragmentCxSmilesWriteParams,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let params = params.to_rust(py)?;
             super::smiles_writer::text(
                 py,
-                py.detach(|| self.inner.to_fragment_cx_smiles_with_params(&params)),
+                py.detach(|| native_mol.to_fragment_cx_smiles_with_params(&params)),
             )
         }
         #[doc = r#"{"role":"overload","target":"Molecule.to_fragment_cx_smiles"}"#]
@@ -16580,11 +17239,13 @@ pub mod native {
             atom_symbols: Option<Vec<String>>,
             bond_symbols: Option<Vec<String>>,
         ) -> PyResult<String> {
+            let native_mol = self.native()?;
+
             let atoms = atoms.into_iter().map(ck::AtomId::new).collect::<Vec<_>>();
             if cx.is_none() && bonds.is_none() && atom_symbols.is_none() && bond_symbols.is_none() {
                 return super::smiles_writer::text(
                     py,
-                    py.detach(|| self.inner.to_fragment_cx_smiles(&atoms)),
+                    py.detach(|| native_mol.to_fragment_cx_smiles(&atoms)),
                 );
             }
             let params = ck::FragmentCxSmilesWriteParams {
@@ -16599,7 +17260,7 @@ pub mod native {
             };
             super::smiles_writer::text(
                 py,
-                py.detach(|| self.inner.to_fragment_cx_smiles_with_params(&params)),
+                py.detach(|| native_mol.to_fragment_cx_smiles_with_params(&params)),
             )
         }
         /// Serialize selected atoms and bonds as fragment CXSMILES with the requested extensions. Uses the explicitly supplied parameter form.
@@ -16653,14 +17314,14 @@ pub mod native {
             seed: u32,
             params: Option<&RandomSmilesWriteParams>,
         ) -> PyResult<Vec<String>> {
+            let native_mol = self.native()?;
+
             let params =
                 pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
             let value = py.detach(|| match params {
-                Some(params) => self
-                    .inner
-                    .to_random_smiles_with_params(count, seed, &params),
-                None => self.inner.to_random_smiles(count, seed),
+                Some(params) => native_mol.to_random_smiles_with_params(count, seed, &params),
+                None => native_mol.to_random_smiles(count, seed),
             });
             super::smiles_writer::texts(py, value)
         }
@@ -16706,7 +17367,9 @@ pub mod native {
             id: usize,
             key: &str,
         ) -> PyResult<Option<String>> {
-            self.inner
+            let native_mol = self.native()?;
+
+            native_mol
                 .bond_property_string(ck::BondId::new(id), key)
                 .map_err(crate::canonical_errors::PropertyStringError::from_rust)?
                 .map(|text| crate::property_values::decode_source_text(py, &text))

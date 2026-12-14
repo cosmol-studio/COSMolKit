@@ -37,7 +37,7 @@ fn regular_r_brics_keeps_rule_orientation_and_recursive_products_distinct_from_c
     let cuts: Vec<_> = sites.iter().map(|s| s.to_bond_cut()).collect();
     let product = decane.with_bonds_cut(&cuts).unwrap();
     let mut inplace = decane.copy();
-    inplace.cut_bonds_(&cuts).unwrap();
+    inplace = inplace.cut_bonds_(&cuts).unwrap();
     assert_eq!(inplace.to_smiles().unwrap(), product.to_smiles().unwrap());
     let parts: Vec<_> = product
         .fragments()
@@ -119,7 +119,7 @@ fn ether_matches_retain_order_labels_and_both_propyl_occurrences() {
     let cuts: Vec<_> = sites.iter().map(|m| m.to_bond_cut()).collect();
     let cut = input.with_bonds_cut(&cuts).unwrap();
     let mut target = input.clone();
-    target.cut_bonds_(&cuts).unwrap();
+    target = target.cut_bonds_(&cuts).unwrap();
     assert_eq!(target, cut);
     let components: Vec<_> = cut
         .fragments()

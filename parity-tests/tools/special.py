@@ -467,6 +467,7 @@ def _charge_policy_case(row: _ChargePolicyInput) -> list[JsonValue] | None:
         return None
 
     before = state(mol)
+    original = Chem.Mol(mol)
     method = row["method"]
     in_place = row["in_place"]
     if method == "reionize":
@@ -478,7 +479,7 @@ def _charge_policy_case(row: _ChargePolicyInput) -> list[JsonValue] | None:
             else:
                 product = operation.reionize(mol)
         except Chem.AtomValenceException as error:
-            raise ChargeValenceFailure(error, before, mol) from error
+            raise ChargeValenceFailure(error, before, original) from error
     elif method == "uncharge":
         operation = standardize.Uncharger(
             row["canonical_order"], row["force"], row["protonation_only"]

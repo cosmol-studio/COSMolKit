@@ -146,8 +146,8 @@ fn canonical_public_signatures_and_defaults_compile() {
     let _: fn(&Molecule) -> Result<Molecule, OperationError> = Molecule::with_hydrogens;
     let _: for<'a, 'b> fn(&'a Molecule, &'b AddHsParams) -> Result<Molecule, OperationError> =
         Molecule::with_hydrogens_with_params;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> = Molecule::add_hydrogens_;
-    let _: for<'a, 'b> fn(&'a mut Molecule, &'b AddHsParams) -> Result<(), OperationError> =
+    let _: fn(Molecule) -> Result<Molecule, OperationError> = Molecule::add_hydrogens_;
+    let _: for<'a, 'b> fn(Molecule, &'b AddHsParams) -> Result<Molecule, OperationError> =
         Molecule::add_hydrogens_with_params_;
     assert_eq!(
         AddHsParams::default(),
@@ -360,10 +360,10 @@ fn default_parameterized_and_inplace_forms_have_identical_single_output_order() 
         .with_hydrogens_with_params(&explicit_params())
         .unwrap();
     let mut short = source.clone();
-    short.add_hydrogens_().unwrap();
+    short = short.add_hydrogens_().unwrap();
     assert_eq!(short, default_output);
     let mut explicit = source.clone();
-    explicit
+    explicit = explicit
         .add_hydrogens_with_params_(&explicit_params())
         .unwrap();
     assert_eq!(explicit, expected);
@@ -378,7 +378,7 @@ fn default_parameterized_and_inplace_forms_have_identical_single_output_order() 
 }
 
 #[test]
-fn structured_parameter_failure_is_atomic_for_value_and_inplace_wrappers() {
+fn structured_parameter_failure_preserves_other_owners_for_both_call_forms() {
     let source = stateful_source();
     let observer = source.clone();
     let params = AddHsParams {
@@ -399,18 +399,18 @@ fn structured_parameter_failure_is_atomic_for_value_and_inplace_wrappers() {
     coordinate_views::assert_shared_coordinates(&source, &observer);
     assert!(std::ptr::eq(source.properties(), observer.properties()));
 
-    let mut target = source.clone();
-    let target_observer = target.clone();
-    let error = target.add_hydrogens_with_params_(&params).unwrap_err();
+    let target = source.clone();
+
+    let error = target
+        .clone()
+        .add_hydrogens_with_params_(&params)
+        .unwrap_err();
     assert!(matches!(
         error,
         OperationError::Hydrogen(HydrogenError::OnlyOnAtomOutOfRange { .. })
     ));
     assert_eq!(target, source);
-    assert!(std::ptr::eq(target.topology(), target_observer.topology()));
-    coordinate_views::assert_shared_coordinates(&target, &target_observer);
-    assert!(std::ptr::eq(
-        target.properties(),
-        target_observer.properties()
-    ));
+    assert!(std::ptr::eq(target.topology(), source.topology()));
+    coordinate_views::assert_shared_coordinates(&target, &source);
+    assert!(std::ptr::eq(target.properties(), source.properties()));
 }

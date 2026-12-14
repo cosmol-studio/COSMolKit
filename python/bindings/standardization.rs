@@ -237,12 +237,14 @@ impl Molecule {
         py: Python<'_>,
         chooser: Option<&LargestFragmentChooser>,
     ) -> PyResult<Self> {
+        let native_mol = self.native()?;
+
         let chooser = chooser
             .map(|c| c.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        py.detach(|| self.inner.with_largest_fragment_chosen(&chooser))
-            .map(|inner| Self { inner })
+        py.detach(|| native_mol.with_largest_fragment_chosen(&chooser))
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(FragmentStandardizationError::from_rust)
     }
 
@@ -278,9 +280,11 @@ impl Molecule {
         use_atom_count: Option<bool>,
         count_heavy_atoms_only: Option<bool>,
     ) -> PyResult<Self> {
+        let native_mol = self.native()?;
+
         let chooser = chooser_keywords(prefer_organic, use_atom_count, count_heavy_atoms_only);
-        py.detach(|| self.inner.with_largest_fragment_chosen(&chooser))
-            .map(|inner| Self { inner })
+        py.detach(|| native_mol.with_largest_fragment_chosen(&chooser))
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(FragmentStandardizationError::from_rust)
     }
 
@@ -369,7 +373,8 @@ impl Molecule {
             .map(|c| c.to_rust(py))
             .transpose()?
             .unwrap_or_default();
-        py.detach(|| self.inner.choose_largest_fragment_(&chooser))
+        let edit = self.edit()?;
+        py.detach(|| edit.apply(|m| m.choose_largest_fragment_(&chooser)))
             .map_err(FragmentStandardizationError::from_rust)
     }
 
@@ -406,7 +411,8 @@ impl Molecule {
         count_heavy_atoms_only: Option<bool>,
     ) -> PyResult<()> {
         let chooser = chooser_keywords(prefer_organic, use_atom_count, count_heavy_atoms_only);
-        py.detach(|| self.inner.choose_largest_fragment_(&chooser))
+        let edit = self.edit()?;
+        py.detach(|| edit.apply(|m| m.choose_largest_fragment_(&chooser)))
             .map_err(FragmentStandardizationError::from_rust)
     }
 
@@ -432,9 +438,11 @@ impl Molecule {
         py: Python<'_>,
         remover: Option<&FragmentRemover>,
     ) -> PyResult<Self> {
+        let native_mol = self.native()?;
+
         let remover = FragmentRemover::native_or_default(remover)?;
-        py.detach(|| self.inner.without_matched_fragments(&remover))
-            .map(|inner| Self { inner })
+        py.detach(|| native_mol.without_matched_fragments(&remover))
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(FragmentStandardizationError::from_rust)
     }
 
@@ -456,7 +464,8 @@ impl Molecule {
         remover: Option<&FragmentRemover>,
     ) -> PyResult<()> {
         let remover = FragmentRemover::native_or_default(remover)?;
-        py.detach(|| self.inner.remove_matched_fragments_(&remover))
+        let edit = self.edit()?;
+        py.detach(|| edit.apply(|m| m.remove_matched_fragments_(&remover)))
             .map_err(FragmentStandardizationError::from_rust)
     }
 
@@ -469,22 +478,24 @@ impl Molecule {
     /// OperationError
     ///     If charge standardization fails.
     fn with_reionized_sites(&self, py: Python<'_>) -> PyResult<Self> {
-        py.detach(|| self.inner.with_reionized_sites())
-            .map(|inner| Self { inner })
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.with_reionized_sites())
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(OperationError::from_rust)
     }
 
     /// Reionize charge sites on this molecule in place.
     ///
-    /// If a proton transfer fails strict valence assignment, edits reached
-    /// before the error remain visible on this receiver.
+    /// A failed native edit invalidates this molecule.
     ///
     /// Raises
     /// ------
     /// OperationError
     ///     If charge standardization fails.
     fn reionize_(&mut self, py: Python<'_>) -> PyResult<()> {
-        py.detach(|| self.inner.reionize_())
+        let edit = self.edit()?;
+        py.detach(|| edit.apply(|m| m.reionize_()))
             .map_err(OperationError::from_rust)
     }
 
@@ -636,13 +647,16 @@ impl Molecule {
         py: Python<'_>,
         params: ck::UnchargerParams,
     ) -> PyResult<Self> {
-        py.detach(|| self.inner.with_uncharged_sites_with_params(&params))
-            .map(|inner| Self { inner })
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.with_uncharged_sites_with_params(&params))
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(OperationError::from_rust)
     }
 
     fn uncharge_configured(&mut self, py: Python<'_>, params: ck::UnchargerParams) -> PyResult<()> {
-        py.detach(|| self.inner.uncharge_with_params_(&params))
+        let edit = self.edit()?;
+        py.detach(|| edit.apply(|m| m.uncharge_with_params_(&params)))
             .map_err(OperationError::from_rust)
     }
 }
@@ -662,14 +676,16 @@ impl Molecule {
     ///     If metal disconnection or a runtime stage fails. Inspect `variant` and
     ///     `__cause__` for the failing stage and typed native cause.
     fn with_disconnected_metals(&self, py: Python<'_>) -> PyResult<Self> {
-        py.detach(|| self.inner.with_disconnected_metals())
-            .map(|inner| Self { inner })
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.with_disconnected_metals())
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
     /// Disconnect default metal–ligand bonds on this molecule in place.
     ///
-    /// Any indexed edits reached before a chemistry error remain on the receiver.
+    /// A failed native edit invalidates this molecule.
     ///
     /// Raises
     /// ------
@@ -677,7 +693,8 @@ impl Molecule {
     ///     If metal disconnection or a runtime stage fails. Inspect `variant` and
     ///     `__cause__` for the failing stage and typed native cause.
     fn disconnect_metals_(&mut self, py: Python<'_>) -> PyResult<()> {
-        py.detach(|| self.inner.disconnect_metals_())
+        let edit = self.edit()?;
+        py.detach(|| edit.apply(|m| m.disconnect_metals_()))
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
@@ -694,14 +711,16 @@ impl Molecule {
     ///     If normalization fails. Inspect `variant` and `__cause__` for the
     ///     failing stage and typed native cause.
     fn with_normalized_functional_groups(&self, py: Python<'_>) -> PyResult<Self> {
-        py.detach(|| self.inner.with_normalized_functional_groups())
-            .map(|inner| Self { inner })
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.with_normalized_functional_groups())
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
     /// Normalize functional groups on this molecule without splitting fragments.
     ///
-    /// Edits reached before a chemistry error remain on the receiver.
+    /// A failed native edit invalidates this molecule.
     ///
     /// Raises
     /// ------
@@ -709,7 +728,8 @@ impl Molecule {
     ///     If normalization fails. Inspect `variant` and `__cause__` for the
     ///     failing stage and typed native cause.
     fn normalize_functional_groups_(&mut self, py: Python<'_>) -> PyResult<()> {
-        py.detach(|| self.inner.normalize_functional_groups_())
+        let edit = self.edit()?;
+        py.detach(|| edit.apply(|m| m.normalize_functional_groups_()))
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
@@ -728,8 +748,10 @@ impl Molecule {
     /// MoleculeStandardizationError
     ///     If fragment preparation, normalization, recombination or a runtime stage fails.
     fn with_functional_groups_normalized_by_fragment(&self, py: Python<'_>) -> PyResult<Self> {
-        py.detach(|| self.inner.with_functional_groups_normalized_by_fragment())
-            .map(|inner| Self { inner })
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.with_functional_groups_normalized_by_fragment())
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
@@ -747,14 +769,16 @@ impl Molecule {
     ///     If a cleanup stage fails. Inspect `variant` and `__cause__` for the
     ///     failing stage and typed native cause.
     fn with_cleaned_structure(&self, py: Python<'_>) -> PyResult<Self> {
-        py.detach(|| self.inner.with_cleaned_structure())
-            .map(|inner| Self { inner })
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.with_cleaned_structure())
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
     /// Clean this molecule in place using the default standardization stages.
     ///
-    /// Completed edits reached before a chemistry error remain on the receiver.
+    /// A failed native edit invalidates this molecule.
     ///
     /// Raises
     /// ------
@@ -762,7 +786,8 @@ impl Molecule {
     ///     If a cleanup stage fails. Inspect `variant` and `__cause__` for the
     ///     failing stage and typed native cause.
     fn clean_structure_(&mut self, py: Python<'_>) -> PyResult<()> {
-        py.detach(|| self.inner.clean_structure_())
+        let edit = self.edit()?;
+        py.detach(|| edit.apply(|m| m.clean_structure_()))
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
@@ -811,12 +836,14 @@ impl Molecule {
         py: Python<'_>,
         params: Option<&StandardizationParentParams>,
     ) -> PyResult<Self> {
+        let native_mol = self.native()?;
+
         let params = params.map(|value| value.to_rust(py)).transpose()?;
         py.detach(|| match params.as_ref() {
-            Some(params) => self.inner.with_fragment_parent_with_params(params),
-            None => self.inner.with_fragment_parent(),
+            Some(params) => native_mol.with_fragment_parent_with_params(params),
+            None => native_mol.with_fragment_parent(),
         })
-        .map(|inner| Self { inner })
+        .map(|inner| Self { inner: Some(inner) })
         .map_err(MoleculeStandardizationError::from_rust)
     }
 
@@ -827,9 +854,11 @@ impl Molecule {
         py: Python<'_>,
         skip_standardize: Option<bool>,
     ) -> PyResult<Self> {
+        let native_mol = self.native()?;
+
         let params = parent_keywords(skip_standardize);
-        py.detach(|| self.inner.with_fragment_parent_with_params(&params))
-            .map(|inner| Self { inner })
+        py.detach(|| native_mol.with_fragment_parent_with_params(&params))
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
@@ -874,9 +903,10 @@ impl Molecule {
         params: Option<&StandardizationParentParams>,
     ) -> PyResult<()> {
         let params = params.map(|value| value.to_rust(py)).transpose()?;
+        let edit = self.edit()?;
         py.detach(|| match params.as_ref() {
-            Some(params) => self.inner.fragment_parent_with_params_(params),
-            None => self.inner.fragment_parent_(),
+            Some(params) => edit.apply(|m| m.fragment_parent_with_params_(params)),
+            None => edit.apply(|m| m.fragment_parent_()),
         })
         .map_err(MoleculeStandardizationError::from_rust)
     }
@@ -889,7 +919,8 @@ impl Molecule {
         skip_standardize: Option<bool>,
     ) -> PyResult<()> {
         let params = parent_keywords(skip_standardize);
-        py.detach(|| self.inner.fragment_parent_with_params_(&params))
+        let edit = self.edit()?;
+        py.detach(|| edit.apply(|m| m.fragment_parent_with_params_(&params)))
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
@@ -938,12 +969,14 @@ impl Molecule {
         py: Python<'_>,
         params: Option<&StandardizationParentParams>,
     ) -> PyResult<Self> {
+        let native_mol = self.native()?;
+
         let params = params.map(|value| value.to_rust(py)).transpose()?;
         py.detach(|| match params.as_ref() {
-            Some(params) => self.inner.with_charge_parent_with_params(params),
-            None => self.inner.with_charge_parent(),
+            Some(params) => native_mol.with_charge_parent_with_params(params),
+            None => native_mol.with_charge_parent(),
         })
-        .map(|inner| Self { inner })
+        .map(|inner| Self { inner: Some(inner) })
         .map_err(MoleculeStandardizationError::from_rust)
     }
 
@@ -954,9 +987,11 @@ impl Molecule {
         py: Python<'_>,
         skip_standardize: Option<bool>,
     ) -> PyResult<Self> {
+        let native_mol = self.native()?;
+
         let params = parent_keywords(skip_standardize);
-        py.detach(|| self.inner.with_charge_parent_with_params(&params))
-            .map(|inner| Self { inner })
+        py.detach(|| native_mol.with_charge_parent_with_params(&params))
+            .map(|inner| Self { inner: Some(inner) })
             .map_err(MoleculeStandardizationError::from_rust)
     }
 
@@ -1002,9 +1037,10 @@ impl Molecule {
         params: Option<&StandardizationParentParams>,
     ) -> PyResult<()> {
         let params = params.map(|value| value.to_rust(py)).transpose()?;
+        let edit = self.edit()?;
         py.detach(|| match params.as_ref() {
-            Some(params) => self.inner.charge_parent_with_params_(params),
-            None => self.inner.charge_parent_(),
+            Some(params) => edit.apply(|m| m.charge_parent_with_params_(params)),
+            None => edit.apply(|m| m.charge_parent_()),
         })
         .map_err(MoleculeStandardizationError::from_rust)
     }
@@ -1017,7 +1053,8 @@ impl Molecule {
         skip_standardize: Option<bool>,
     ) -> PyResult<()> {
         let params = parent_keywords(skip_standardize);
-        py.detach(|| self.inner.charge_parent_with_params_(&params))
+        let edit = self.edit()?;
+        py.detach(|| edit.apply(|m| m.charge_parent_with_params_(&params)))
             .map_err(MoleculeStandardizationError::from_rust)
     }
 }

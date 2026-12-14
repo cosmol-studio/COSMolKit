@@ -16,26 +16,32 @@ impl Molecule {
     /// Existing 2D conformer by ID without coordinate generation.
     #[wasm_bindgen(js_name=conformer2d)]
     pub fn conformer_2d(&self, id: Ts<input::IndexInput>) -> Result<Option<Conformer2D>, JsValue> {
-        Ok(self
-            .0
+        let native_mol = self.native()?;
+
+        Ok(native_mol
             .conformer_2d(input::read(id)?)
             .cloned()
             .map(Conformer2D))
     }
     #[wasm_bindgen(getter, js_name = conformers3d)]
     pub fn conformers_3d(&self) -> Result<Conformers3D, JsValue> {
-        Vec::<ck::Conformer3D>::get(NativeField::owned(self.0.conformers_3d().to_vec()))
+        let native_mol = self.native()?;
+
+        Vec::<ck::Conformer3D>::get(NativeField::owned(native_mol.conformers_3d().to_vec()))
     }
     #[wasm_bindgen(getter)]
-    pub fn properties(&self) -> crate::metadata_values::MoleculeProperties {
-        crate::metadata_values::MoleculeProperties(self.0.properties().clone())
+    pub fn properties(&self) -> Result<crate::metadata_values::MoleculeProperties, JsValue> {
+        Ok(crate::metadata_values::MoleculeProperties(
+            self.native()?.properties().clone(),
+        ))
     }
     pub fn property(
         &self,
         key: Ts<input::TextInput>,
     ) -> Result<Option<crate::property_values::PropertyValue>, JsValue> {
-        Ok(self
-            .0
+        let native_mol = self.native()?;
+
+        Ok(native_mol
             .property(&input::read::<String>(key)?)
             .cloned()
             .map(crate::property_values::PropertyValue))
