@@ -279,17 +279,28 @@ mod ring_live_tests {
 pub(crate) fn remove_hydrogens_impl(
     params: &cosmolkit_core::RemoveHsParams,
 ) -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
-    let coordinates = parts.checkout_coordinates()?;
-    let properties = parts.checkout_properties()?;
-    let result =
-        cosmolkit_core::remove_hydrogens_with_params(topology, coordinates, properties, params)
-            .map_err(OperationError::Hydrogen)?;
-
-    parts.install_topology(result.topology)?;
-    parts.install_coordinates(result.coordinates)?;
-    parts.install_properties(result.properties)?;
-    parts.record_topology_mapping(result.mapping)?;
+    let (edit, _) = parts.stage_topology_properties(|mut topology, properties, cache| {
+        cache.materialize_atom_valence(&mut topology);
+        let (topology, properties, edit) = cosmolkit_core::remove_hydrogens_graph(
+            topology.into_owned(),
+            properties.into_owned(),
+            params,
+            None,
+            None,
+        )
+        .map_err(OperationError::Hydrogen)?;
+        if let Some((error, _)) = edit.failure {
+            return Err(OperationError::Hydrogen(error));
+        }
+        Ok((edit, Some((topology, properties))))
+    })?;
+    parts.edit_mapped_blocks(
+        |_, _, _| Ok(edit.mapping),
+        |_, coordinates, _, mapping| {
+            cosmolkit_model::CoordinateBlock::remap_retained_rows(coordinates, &mapping);
+            Ok(mapping)
+        },
+    )?;
 
     // BEGIN RDKIT CPP FUNCTION MolOps::removeHs source scalar publication
     // RDKit✔️✔️:   for (auto atom : mol.atoms()) {
@@ -302,20 +313,16 @@ pub(crate) fn remove_hydrogens_impl(
     // state even when they differ from a fresh topology calculation. Install
     // them through the existing operation_defined effect and ordinary runtime
     // coherence checks. This moves the carrier; no extra chemistry or clone.
-    if let Some(valence) = result.final_valence {
-        let mut cache = parts.checkout_derived_cache()?;
-        cache.install_valence_assignment(valence);
-        parts.install_derived_cache(cache)?;
-        parts.mark_cache_updated(DerivedState::VALENCE)?;
-    } else {
-        parts.clear_cache(DerivedState::VALENCE)?;
-    }
+    let mut cache = parts.checkout_derived_cache()?;
+    cache.install_valence_assignment(edit.valence);
+    parts.install_derived_cache(cache)?;
+    parts.mark_cache_updated(DerivedState::VALENCE)?;
     // Moved final ring state from the FINAL pass only — never a preliminary
     // isotope-pass value and never preserved old rows. The owner's source
     // SIZE guard (old_atom_count != 0 && remove_nonimplicit && sanitize)
     // decides whether the nested sanitize produced final rows; Some is
     // stored and marked valid, None is an explicit clear. No local finder.
-    match result.final_rings {
+    match edit.rings {
         Some(rings) => {
             let mut cache = parts.checkout_derived_cache()?;
             cache.install_ring_info(rings);

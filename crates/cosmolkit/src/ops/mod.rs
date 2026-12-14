@@ -39,9 +39,9 @@ pub use fragments::{
 pub use indexed_edits::{MappedSubgraph, SubgraphMapping};
 #[cfg(feature = "cap-standardization")]
 pub(crate) use runtime::registry::{
-    AssignCleanupStereochemistryReportAccess, DisconnectMetalsReportAccess,
-    NormalizeFunctionalGroupsReportAccess, PrepareNormalizationRingsReportAccess,
-    WithChooserPropertiesAccess, WithCleanupHydrogenResultAccess,
+    AssignCleanupStereochemistryReportAccess, ChooseFragmentReportAccess,
+    DisconnectMetalsReportAccess, NormalizeFunctionalGroupsReportAccess,
+    PrepareNormalizationReportAccess, RemoveCleanupHydrogensReportAccess,
     WithFragmentNormalizationProductAccess, WithReionizedSitesAccess,
     WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
 };

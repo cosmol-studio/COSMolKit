@@ -2057,20 +2057,67 @@ pub fn remove_hydrogens_with_query_state(
 }
 
 fn remove_hydrogens_attempt_with_query_state(
-    mut topology: TopologyBlock,
+    topology: TopologyBlock,
     mut coordinates: CoordinateBlock,
-    mut properties: MoleculeProperties,
+    properties: MoleculeProperties,
     params: &RemoveHsParams,
     query_state: Option<QueryStateRef<'_>>,
     input_rings: Option<RingInfo>,
 ) -> Result<RemoveHydrogensOutcome, HydrogenError> {
-    let original_atom_count = topology.atoms.len();
-    let original_bond_count = topology.bonds.len();
-    let mut mapping = TopologyMapping::identity(original_atom_count, original_bond_count);
+    let (topology, properties, edit) =
+        remove_hydrogens_graph(topology, properties, params, query_state, input_rings)?;
+    if !edit.mapping.atoms().is_identity() {
+        coordinates.remap_topology(&edit.mapping.retained_atom_indices());
+    }
+    let reached = RemoveHydrogensResult {
+        topology,
+        coordinates,
+        properties,
+        mapping: edit.mapping,
+        final_valence: Some(edit.valence),
+        final_rings: edit.rings,
+        warnings: edit.warnings,
+    };
+    match edit.failure {
+        Some((source, preserves_input_rings)) => Ok(RemoveHydrogensOutcome::DomainFailure {
+            reached,
+            source,
+            preserves_input_rings,
+        }),
+        None => Ok(RemoveHydrogensOutcome::Complete(reached)),
+    }
+}
+
+/// Final correspondence and chemistry reached by the shared RemoveHs passes.
+/// The block owner projects coordinates only after the final mapping is known.
+#[doc(hidden)]
+pub struct HydrogenRemovalEdit {
+    pub mapping: TopologyMapping,
+    pub valence: ValenceAssignment,
+    pub rings: Option<RingInfo>,
+    pub warnings: Vec<HydrogenWarning>,
+    /// The flag records whether failure preceded ring invalidation.
+    pub failure: Option<(HydrogenError, bool)>,
+}
+
+#[doc(hidden)]
+pub fn remove_hydrogens_graph(
+    mut topology: TopologyBlock,
+    mut properties: MoleculeProperties,
+    params: &RemoveHsParams,
+    query_state: Option<QueryStateRef<'_>>,
+    input_rings: Option<RingInfo>,
+) -> Result<(TopologyBlock, MoleculeProperties, HydrogenRemovalEdit), HydrogenError> {
     // Materialize transport rows with current carriers, not the overlay's
     // potentially stale snapshots. Predicate trees and origins are preserved.
     let mut query_rows = query_state
-        .map(|state| remap_query_rows(state, &topology, &mapping))
+        .map(|state| {
+            remap_query_rows(
+                state,
+                &topology,
+                &TopologyMapping::identity(topology.atoms.len(), topology.bonds.len()),
+            )
+        })
         .transpose()?;
     let mut warnings = Vec::new();
     let mut current_rings = input_rings;
@@ -2103,6 +2150,7 @@ fn remove_hydrogens_attempt_with_query_state(
             .atoms
             .iter()
             .any(|atom| atom.atomic_number() == 1 && atom.isotope().unwrap_or(0) == 0);
+    let mut preliminary_mapping = None;
     if preliminary_needed {
         let mut preliminary_params = params.clone();
         preliminary_params.remove_and_track_isotopes = false;
@@ -2114,7 +2162,7 @@ fn remove_hydrogens_attempt_with_query_state(
             .transpose()?;
         let preliminary =
             remove_hydrogens_pass(topology, &mut properties, &preliminary_params, pass_state)?;
-        mapping = compose_topology_mappings(&mapping, &preliminary.mapping)?;
+        preliminary_mapping = Some(preliminary.mapping);
         topology = preliminary.topology;
         query_rows = preliminary.query_rows;
         current_rings = preliminary.final_rings;
@@ -2143,7 +2191,10 @@ fn remove_hydrogens_attempt_with_query_state(
             Some((source, preserves_input_rings && !preliminary_needed)),
         ),
     };
-    mapping = compose_topology_mappings(&mapping, &final_pass.mapping)?;
+    let mapping = match preliminary_mapping {
+        Some(first) => compose_topology_mappings(&first, &final_pass.mapping)?,
+        None => final_pass.mapping,
+    };
     topology = final_pass.topology;
     query_rows = final_pass.query_rows;
     warnings.extend(final_pass.warnings);
@@ -2151,7 +2202,6 @@ fn remove_hydrogens_attempt_with_query_state(
     // state by MOVE; the preliminary isotope pass hardcodes sanitize=false
     // and never reaches this site with intermediate rows.
     let final_rings = final_pass.final_rings;
-    let final_valence = Some(final_pass.final_valence);
     #[cfg(test)]
     remove_hs_ring_probe::record_publication(&final_rings);
 
@@ -2161,27 +2211,22 @@ fn remove_hydrogens_attempt_with_query_state(
         QueryStateRef::try_for_topology(atoms, bonds, &topology)?;
     }
 
-    coordinates.remap_topology(&mapping.retained_atom_indices());
-    properties.remap_topology(mapping.atoms().new_to_old(), mapping.bonds().new_to_old());
-    // The final pass moves its actual source scalar state here. No extra
-    // final-topology calculation normalizes away pre-removal cached values.
-    let reached = RemoveHydrogensResult {
-        topology,
-        coordinates,
-        properties,
-        mapping,
-        final_valence,
-        final_rings,
-        warnings,
-    };
-    match domain_failure {
-        Some((source, preserves_input_rings)) => Ok(RemoveHydrogensOutcome::DomainFailure {
-            reached,
-            source,
-            preserves_input_rings,
-        }),
-        None => Ok(RemoveHydrogensOutcome::Complete(reached)),
+    if !properties.sdf_property_lists().is_empty()
+        && (!mapping.atoms().is_identity() || !mapping.bonds().is_identity())
+    {
+        properties.remap_topology(mapping.atoms().new_to_old(), mapping.bonds().new_to_old());
     }
+    Ok((
+        topology,
+        properties,
+        HydrogenRemovalEdit {
+            mapping,
+            valence: final_pass.final_valence,
+            rings: final_rings,
+            warnings,
+            failure: domain_failure,
+        },
+    ))
 }
 
 struct RemoveHydrogensPassResult {

@@ -1465,7 +1465,7 @@ impl<'a, Access> OpParts<'a, Access> {
                                 | "with_retained_fragment_atoms"
                                 | "disconnect_metals_report"
                                 | "normalize_functional_groups_report"
-                                | "with_cleanup_hydrogen_result"
+                                | "remove_cleanup_hydrogens_report"
                                 | "assign_cleanup_stereochemistry_report"
                                 | "with_fragment_normalization_product"
                                 | "without_atom"

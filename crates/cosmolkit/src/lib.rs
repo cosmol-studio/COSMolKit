@@ -567,9 +567,9 @@ pub(crate) use ops::WithCipLabelsAccess;
 pub(crate) use ops::WithKekulizedBondsAccess;
 #[cfg(feature = "cap-standardization")]
 pub(crate) use ops::{
-    AssignCleanupStereochemistryReportAccess, DisconnectMetalsReportAccess,
-    NormalizeFunctionalGroupsReportAccess, PrepareNormalizationRingsReportAccess,
-    WithChooserPropertiesAccess, WithCleanupHydrogenResultAccess,
+    AssignCleanupStereochemistryReportAccess, ChooseFragmentReportAccess,
+    DisconnectMetalsReportAccess, NormalizeFunctionalGroupsReportAccess,
+    PrepareNormalizationReportAccess, RemoveCleanupHydrogensReportAccess,
     WithFragmentNormalizationProductAccess, WithReionizedSitesAccess,
     WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
 };

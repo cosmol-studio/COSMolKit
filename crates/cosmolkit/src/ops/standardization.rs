@@ -145,24 +145,9 @@ impl Molecule {
         if self.num_atoms() == 0 {
             return Ok(());
         }
-        if !self
-            .derived_cache_runtime()
-            .valid_ring_info()
-            .is_some_and(cosmolkit_core::RingInfo::is_symm_sssr)
-        {
-            self.prepare_normalization_rings_report_()?
-                .map_err(MoleculeStandardizationError::FunctionalGroupNormalization)?;
-        }
-
-        let cache = self.derived_cache_runtime();
-        let first = FunctionalGroupEdit::first(
-            self.topology(),
-            self.coordinate_block_runtime(),
-            self.properties(),
-            cache.valid_ring_info(),
-            cache.valence_assignment(),
-        )
-        .map_err(MoleculeStandardizationError::FunctionalGroupNormalization)?;
+        let first = self
+            .prepare_normalization_report_()?
+            .map_err(MoleculeStandardizationError::FunctionalGroupNormalization)?;
         if let Some(edit) = first {
             self.normalize_functional_groups_report_(edit)?
                 .map_err(MoleculeStandardizationError::FunctionalGroupNormalization)?;
@@ -175,20 +160,14 @@ impl Molecule {
     pub fn with_functional_groups_normalized_by_fragment(
         &self,
     ) -> Result<Molecule, MoleculeStandardizationError> {
-        let product = cosmolkit_standardize::normalize_by_fragment(
-            self.topology(),
-            self.coordinate_block_runtime(),
-            self.properties(),
-            self.derived_cache_runtime().valid_ring_info(),
-        )
-        .map_err(MoleculeStandardizationError::FragmentNormalization)?;
-        match product {
-            Some(product) => Ok(self.with_fragment_normalization_product(product)?),
-            // RDKit✔️✔️:   if (!mol.getNumAtoms()) {
-            // RDKit✔️🔝:     return new ROMol(mol);
-            // RDKit✔️✔️:   }
-            None => Ok(self.clone()),
+        // RDKit✔️✔️:   if (!mol.getNumAtoms()) {
+        // RDKit✔️🔝:     return new ROMol(mol);
+        // RDKit✔️✔️:   }
+        // The empty copy shares its unchanged blocks.
+        if self.num_atoms() == 0 {
+            return Ok(self.clone());
         }
+        self.with_fragment_normalization_product()
     }
 
     /// Return the representative fragment, sanitizing the result even for a connected input.
@@ -210,19 +189,17 @@ impl Molecule {
         &mut self,
         chooser: &LargestFragmentChooser,
     ) -> Result<(), FragmentStandardizationError> {
-        let cache = self.derived_cache_runtime();
-        let mut properties = Cow::Borrowed(self.properties());
-        let retention = chooser.select_recording_order(
-            self.topology(),
-            self.coordinate_block_runtime(),
-            &mut properties,
-            cache.valid_ring_info(),
-            cache.valence_assignment(),
-        );
-        if let Cow::Owned(reached) = properties {
-            self.install_chooser_properties_(reached)?;
-        }
-        if let FragmentRetention::Subset(atoms) = retention? {
+        let retention = self
+            .choose_fragment_report_(chooser)
+            .map_err(|error| match error {
+                OperationError::InvalidProperty(source) => FragmentStandardizationError::Policy(
+                    FragmentPolicyError::FragmentSmiles(crate::FragmentWriteInputError::Writer(
+                        cosmolkit_smiles::SmilesParseError::MoleculeProperty(source),
+                    )),
+                ),
+                other => FragmentStandardizationError::Operation(other),
+            })??;
+        if let FragmentRetention::Subset(atoms) = retention {
             self.retain_fragment_atoms_(&atoms)?;
         }
         Ok(())
@@ -253,13 +230,33 @@ impl Molecule {
     }
 }
 
-#[mol_op_body(with_chooser_properties, parts)]
-pub(crate) fn install_chooser_properties(
-    reached: cosmolkit_model::MoleculeProperties,
-) -> Result<(), OperationError> {
-    parts.checkout_properties()?;
-    parts.install_properties(reached)?;
-    parts.apply_cip_policy()
+#[mol_op_body(choose_fragment_report, parts)]
+pub(crate) fn choose_fragment_impl(
+    chooser: &LargestFragmentChooser,
+) -> Result<Result<FragmentRetention, FragmentPolicyError>, OperationError> {
+    let mut properties = Cow::Owned(parts.checkout_properties()?);
+    let selection = (|| {
+        let cache = parts.derived_cache()?;
+        Ok::<_, OperationError>(chooser.select_recording_order(
+            parts.topology()?,
+            parts.coordinates()?,
+            &mut properties,
+            cache.valid_ring_info(),
+            cache.valence_assignment(),
+        ))
+    })();
+    parts.install_properties(properties.into_owned())?;
+    let selection = selection?;
+    // A failed computed-property write cannot publish an order. Abort before
+    // CIP preservation inspects the same malformed computed-property list.
+    if let Err(FragmentPolicyError::FragmentSmiles(crate::FragmentWriteInputError::Writer(
+        cosmolkit_smiles::SmilesParseError::MoleculeProperty(source),
+    ))) = selection
+    {
+        return Err(OperationError::InvalidProperty(source));
+    }
+    parts.apply_cip_policy()?;
+    Ok(selection)
 }
 
 fn select_unmatched_fragments(
@@ -339,24 +336,52 @@ pub(crate) fn disconnect_metals_impl() -> Result<Result<(), MetalDisconnectionEr
     Ok(outcome.result)
 }
 
-#[mol_op_body(prepare_normalization_rings_report, parts)]
-pub(crate) fn prepare_normalization_rings_impl()
--> Result<Result<(), FunctionalGroupNormalizationError>, OperationError> {
+#[mol_op_body(prepare_normalization_report, parts)]
+pub(crate) fn prepare_normalization_impl()
+-> Result<Result<Option<FunctionalGroupEdit>, FunctionalGroupNormalizationError>, OperationError> {
     let mut cache = parts.checkout_derived_cache()?;
-    let mut rings = cache.take_standardization_rings();
-    let result = cosmolkit_standardize::prepare_normalization_rings(parts.topology()?, &mut rings);
-    let valid_rings = rings.filter(|rings| rings.is_initialized());
-    let initialized = valid_rings.is_some();
-    if let Some(rings) = valid_rings {
-        cache.install_ring_info(rings);
-    }
-    parts.install_derived_cache(cache)?;
-    if initialized {
-        parts.mark_cache_updated(DerivedState::RINGS)?;
+    let inputs = (|| {
+        Ok::<_, OperationError>((parts.topology()?, parts.coordinates()?, parts.properties()?))
+    })();
+    let (topology, coordinates, properties) = match inputs {
+        Ok(inputs) => inputs,
+        Err(error) => {
+            parts.install_derived_cache(cache)?;
+            return Err(error);
+        }
+    };
+    let ring_states = DerivedState::RINGS.union(DerivedState::RING_FAMILIES);
+    let mut available = cache.valid_states().intersection(ring_states);
+    let prepared = if cache
+        .valid_ring_info()
+        .is_some_and(cosmolkit_core::RingInfo::is_symm_sssr)
+    {
+        Ok(())
     } else {
-        parts.clear_cache(DerivedState::RINGS)?;
+        let mut rings = cache.take_standardization_rings();
+        let result = cosmolkit_standardize::prepare_normalization_rings(topology, &mut rings);
+        available = DerivedState::NONE;
+        if let Some(rings) = rings.filter(|rings| rings.is_initialized()) {
+            cache.install_ring_info(rings);
+            available = DerivedState::RINGS;
+            cache.mark_valid(available);
+        }
+        result
+    };
+    let result = prepared.and_then(|_| {
+        FunctionalGroupEdit::first(
+            topology,
+            coordinates,
+            properties,
+            cache.valid_ring_info(),
+            cache.valence_assignment(),
+        )
+    });
+    parts.install_derived_cache(cache)?;
+    if !available.is_empty() {
+        parts.mark_cache_updated(available)?;
     }
-    parts.clear_cache(DerivedState::RING_FAMILIES)?;
+    parts.clear_cache(ring_states.difference(available))?;
     parts.prove_preserved(
         DerivedState::VALENCE
             .union(DerivedState::AROMATICITY)

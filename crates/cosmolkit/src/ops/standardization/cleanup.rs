@@ -1,7 +1,5 @@
 //! RDKit cleanup stages and publication of the graph reached by hydrogen removal.
-use std::sync::Arc;
-
-use cosmolkit_core::{HydrogenError, RemoveHydrogensOutcome};
+use cosmolkit_core::{HydrogenError, RemoveHsParams};
 use cosmolkit_macros::mol_op_body;
 
 use crate::{DerivedState, Molecule, MoleculeStandardizationError, OperationError};
@@ -38,7 +36,8 @@ impl Molecule {
         // END RDKIT CPP FUNCTION MolStandardize::cleanupInPlace
         // The default metal queries are compiled once. The registered edits publish
         // detached blocks and can copy graph or cache rows at each stage.
-        self.remove_cleanup_hydrogens_()?;
+        self.remove_cleanup_hydrogens_report_()?
+            .map_err(MoleculeStandardizationError::HydrogenRemoval)?;
         self.disconnect_metals_()?;
         self.normalize_functional_groups_()?;
         self.reionize_report_()?
@@ -46,64 +45,62 @@ impl Molecule {
         self.assign_cleanup_stereochemistry_report_()?
             .map_err(MoleculeStandardizationError::Stereochemistry)
     }
-
-    fn remove_cleanup_hydrogens_(&mut self) -> Result<(), MoleculeStandardizationError> {
-        // The detached owner only carries input rings through an early failure.
-        // In that case the live operation keeps the original ring and ring-family tables.
-        let attempt = cosmolkit_core::remove_hydrogens_for_cleanup(
-            Arc::unwrap_or_clone(self.detached_topology_arc()),
-            self.coordinate_block_runtime().clone(),
-            self.properties().clone(),
-            None,
-            None,
-        )
-        .map_err(MoleculeStandardizationError::HydrogenRemoval)?;
-        self.install_cleanup_hydrogen_result_(attempt)?
-            .map_err(MoleculeStandardizationError::HydrogenRemoval)
-    }
 }
 
-#[mol_op_body(with_cleanup_hydrogen_result, parts)]
-pub(crate) fn publish_hydrogen_removal(
-    attempt: RemoveHydrogensOutcome,
-) -> Result<Result<(), HydrogenError>, OperationError> {
-    let (reached, result, preserves_input_rings) = match attempt {
-        RemoveHydrogensOutcome::Complete(reached) => (reached, Ok(()), false),
-        RemoveHydrogensOutcome::DomainFailure {
-            reached,
-            source,
-            preserves_input_rings,
-        } => (reached, Err(source), preserves_input_rings),
-    };
-    parts.transform_mapped_blocks(|_, _, _| {
-        Ok((
-            reached.topology,
-            reached.coordinates,
-            reached.properties,
-            reached.mapping,
-        ))
+#[mol_op_body(remove_cleanup_hydrogens_report, parts)]
+pub(crate) fn remove_cleanup_hydrogens_impl() -> Result<Result<(), HydrogenError>, OperationError> {
+    let (edit, _) = parts.stage_topology_properties(|mut topology, properties, cache| {
+        let counts = (topology.atoms.len(), topology.bonds.len());
+        cache.materialize_atom_valence(&mut topology);
+        // A structural error has no complete replacement. A domain failure
+        // carries a valid graph and must reach finish_in_place before reporting.
+        Ok(
+            match cosmolkit_core::remove_hydrogens_graph(
+                topology.into_owned(),
+                properties.into_owned(),
+                &RemoveHsParams::default(),
+                None,
+                None,
+            ) {
+                Ok((topology, properties, edit)) => (Ok(edit), Some((topology, properties))),
+                Err(error) => (Err((error, counts)), None),
+            },
+        )
     })?;
+    let edit = match edit {
+        Ok(edit) => edit,
+        Err((error, (atoms, bonds))) => {
+            parts.record_topology_mapping(cosmolkit_model::TopologyMapping::identity(
+                atoms, bonds,
+            ))?;
+            return Ok(Err(error));
+        }
+    };
+    let (result, preserves_input_rings) = match edit.failure {
+        Some((error, preserve)) => (Err(error), preserve),
+        None => (Ok(()), false),
+    };
+    parts.edit_mapped_blocks(
+        |_, _, _| Ok(edit.mapping),
+        |_, coordinates, _, mapping| {
+            cosmolkit_model::CoordinateBlock::remap_retained_rows(coordinates, &mapping);
+            Ok(mapping)
+        },
+    )?;
 
     let mut cache = parts.checkout_derived_cache()?;
     let ring_states = DerivedState::RINGS.union(DerivedState::RING_FAMILIES);
     let mut available = DerivedState::NONE;
     if preserves_input_rings {
         available = cache.valid_states().intersection(ring_states);
-    } else if let Some(rings) = reached
-        .final_rings
-        .filter(cosmolkit_core::RingInfo::is_initialized)
-    {
+    } else if let Some(rings) = edit.rings.filter(cosmolkit_core::RingInfo::is_initialized) {
         cache.install_ring_info(rings);
         available = DerivedState::RINGS;
     }
-    if let Some(valence) = reached.final_valence {
-        cache.install_valence_assignment(valence);
-        available = available.union(DerivedState::VALENCE);
-    }
+    cache.install_valence_assignment(edit.valence);
+    available = available.union(DerivedState::VALENCE);
     parts.install_derived_cache(cache)?;
-    if !available.is_empty() {
-        parts.mark_cache_updated(available)?;
-    }
+    parts.mark_cache_updated(available)?;
     parts.clear_cache(
         ring_states
             .union(DerivedState::VALENCE)
@@ -192,7 +189,7 @@ mod tests {
             .with_assigned_ring_families()
             .unwrap();
             let mut receiver = source.clone();
-            assert!(matches!(receiver.remove_cleanup_hydrogens_(),
+            assert!(matches!(receiver.clean_structure_(),
                 Err(MoleculeStandardizationError::HydrogenRemoval(HydrogenError::Valence(
                     cosmolkit_core::ValenceError::ExplicitValenceCacheNotInitialized { atom }
                 ))) if atom.index() == 0));

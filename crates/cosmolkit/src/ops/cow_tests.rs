@@ -383,6 +383,31 @@ fn ring_live_cow_checked_out_clear_failure_remains() {
     assert_eq!(target, before);
 }
 
+#[cfg(all(feature = "cap-standardization", feature = "cap-hydrogens"))]
+#[test]
+fn hydrogen_removal_reuses_coordinates_for_identity_atom_mappings() {
+    let mut source = molecule();
+    let before = source.coordinate_block_runtime().conformers_2d[0]
+        .coordinates()
+        .as_ptr();
+    source.clean_structure_().unwrap();
+    assert_eq!(
+        source.coordinate_block_runtime().conformers_2d[0]
+            .coordinates()
+            .as_ptr(),
+        before
+    );
+    for result in [
+        source.without_hydrogens().unwrap(),
+        source.with_charge_parent().unwrap(),
+    ] {
+        assert!(std::ptr::eq(
+            source.coordinate_block_runtime(),
+            result.coordinate_block_runtime()
+        ));
+    }
+}
+
 #[test]
 fn registered_value_operation_shares_untouched_blocks_and_detaches_only_the_write() {
     let source = molecule();

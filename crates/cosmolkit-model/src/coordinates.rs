@@ -439,6 +439,31 @@ impl CoordinateBlock {
     /// its detached edit. This utility does not own runtime commit authority.
     /// Conformer IDs, collection order, properties and dimensionality are retained.
     pub fn remap_topology(&mut self, kept_old_indices: &[usize]) {
+        (self.conformers_2d, self.conformers_3d) = self.project_rows(kept_old_indices);
+    }
+
+    /// Project a deletion-only mapping without first cloning the input rows.
+    #[doc(hidden)]
+    pub fn remap_retained_rows(
+        block: &mut std::borrow::Cow<'_, Self>,
+        mapping: &crate::TopologyMapping,
+    ) {
+        if (block.conformers_2d.is_empty() && block.conformers_3d.is_empty())
+            || mapping.atoms().is_identity()
+        {
+            return;
+        }
+        let rows = mapping.retained_atom_indices();
+        let (conformers_2d, conformers_3d) = block.project_rows(&rows);
+        *block = std::borrow::Cow::Owned(Self {
+            conformers_2d,
+            conformers_3d,
+            source_coordinate_dim: block.source_coordinate_dim,
+            source_conformer_order: block.source_conformer_order.clone(),
+        });
+    }
+
+    fn project_rows(&self, kept_old_indices: &[usize]) -> (Vec<Conformer2D>, Vec<Conformer3D>) {
         // Pinned RDKit RWMol.cpp:901-913 (batchRemoveAtoms coordinate stage).
         // RDKit✔️❌: positions-only edit; existing conformer identity is unchanged.
         //   for (auto conf : d_confs) {
@@ -462,17 +487,16 @@ impl CoordinateBlock {
         // allocates one coordinate Vec per conformer and clones its properties,
         // unlike the source's in-place conformer objects. This fix removes only
         // ID reassignment, not those existing allocation/copy costs.
-        self.conformers_2d = self
-            .conformers_2d
-            .iter()
-            .map(|conformer| conformer.remapped_to_kept_atoms(kept_old_indices))
-            .collect();
-
-        self.conformers_3d = self
-            .conformers_3d
-            .iter()
-            .map(|conformer| conformer.remapped_to_kept_atoms(kept_old_indices))
-            .collect();
+        (
+            self.conformers_2d
+                .iter()
+                .map(|conformer| conformer.remapped_to_kept_atoms(kept_old_indices))
+                .collect(),
+            self.conformers_3d
+                .iter()
+                .map(|conformer| conformer.remapped_to_kept_atoms(kept_old_indices))
+                .collect(),
+        )
     }
 }
 

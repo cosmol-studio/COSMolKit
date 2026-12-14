@@ -110,7 +110,8 @@ PARITY_MATRIX
 
 Do not maintain parallel handwritten operation lists, support matrices, invariant matrices, or parity tables.
 
-Any public mutation-capable API must be traceable to a registered `MoleculeOpSpec`, unless it is explicitly documented as a non-operation internal helper.
+Each public mutation must be traceable to a registered `MoleculeOpSpec` or
+to the ordered registered steps of a [composite method](#composite-methods).
 
 ---
 
@@ -324,6 +325,27 @@ not an independent read view. Every required block must be returned through
 the authorized lifecycle before a fallible return. Scoped mutation restores
 runtime-owned blocks on both success and error; raw checkout/install helpers
 are not an escape hatch for operation bodies.
+
+### Composite methods
+
+An ordinary `impl Molecule` method may compose registered operations. For
+example, cleanup calls hydrogen removal, metal disconnection, normalization,
+reionization and stereo assignment in source order. The method chooses the
+steps, forwards options and reports the stage that failed. A value method
+may run that sequence on a shared clone. In-place execution keeps earlier
+completed steps when a later one fails.
+
+Register the edit itself. Its `#[mol_op_body]` receives the caller's intent
+and obtains the receiver's working blocks through `parts` before invoking
+the domain algorithm. This keeps block access, COW and publication under
+the same contract. Computing edited blocks from `self` in the facade and
+passing them to an installation-only operation bypasses that boundary.
+Read-only queries and preparation of independent inputs remain valid.
+
+When a source algorithm reports a chemistry failure after making edits,
+return the reached state through the operation's normal mapping and cache
+path. A report can carry the domain error back to the composite method
+after finalization. Runtime failures retain the normal abort path.
 
 ### Multiple-output lifecycle
 

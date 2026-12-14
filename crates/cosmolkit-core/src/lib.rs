@@ -123,12 +123,12 @@ pub use bond_dirs::{
 };
 
 pub use hydrogens::{
-    AddHsParams, AddHydrogensResult, HydrogenError, HydrogenWarning, RemoveHsParams,
-    RemoveHydrogensOutcome, RemoveHydrogensResult, add_hydrogens_impl,
+    AddHsParams, AddHydrogensResult, HydrogenError, HydrogenRemovalEdit, HydrogenWarning,
+    RemoveHsParams, RemoveHydrogensOutcome, RemoveHydrogensResult, add_hydrogens_impl,
     add_hydrogens_topology_with_query_state, add_hydrogens_with_params,
     add_hydrogens_with_query_state, add_hydrogens_with_source_valence,
-    remove_hydrogens_for_cleanup, remove_hydrogens_impl, remove_hydrogens_with_params,
-    remove_hydrogens_with_query_state,
+    remove_hydrogens_for_cleanup, remove_hydrogens_graph, remove_hydrogens_impl,
+    remove_hydrogens_with_params, remove_hydrogens_with_query_state,
 };
 
 pub use cip_ranks::{
