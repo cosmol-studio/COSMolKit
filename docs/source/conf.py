@@ -1,3 +1,4 @@
+import shutil
 import sys
 import tomllib
 from pathlib import Path
@@ -30,13 +31,20 @@ api_class_order = ["Molecule", "BioStructure", "Protein"]
 
 js_language = "typescript"
 # Only the generated public entry point, never wasm-bindgen's raw ABI exports.
-js_source_path = str(ROOT / "target/docs-js-package/index.d.ts")
-if not Path(js_source_path).is_file():
+js_package = ROOT / "target/docs-js-package"
+if not (js_package / "index.d.ts").is_file():
     raise RuntimeError(
         "Generate the full WASM declarations and copy the public index.d.ts "
         "as described in docs/README.md."
     )
-root_for_relative_js_paths = str(Path(js_source_path).parent)
+# TypeDoc 0.28 calls minimatch's removed matchOne() when traversing the
+# generated snippets/ directory. Give it just the public declaration tree.
+js_types = ROOT / "target/docs-js-types"
+js_types.mkdir(exist_ok=True)
+for name in ("index.d.ts", "cosmolkit_wasm.d.ts", "package.json"):
+    shutil.copyfile(js_package / name, js_types / name)
+js_source_path = str(js_types / "index.d.ts")
+root_for_relative_js_paths = str(js_types)
 jsdoc_tsconfig_path = "../tsconfig.json"
 jsdoc_config_path = "../typedoc.json"
 ts_sphinx_js_config = str(DOCS / "sphinx-js.config.ts")

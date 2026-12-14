@@ -3,12 +3,23 @@ use crate::DrawingError;
 use crate::draw::{EMBEDDED_DRAW_FONT_FAMILY, embedded_draw_font_data};
 
 pub(crate) fn svg_to_png(svg: &[u8]) -> Result<Vec<u8>, DrawingError> {
-    let mut opt = usvg::Options::default();
-    opt.font_family = EMBEDDED_DRAW_FONT_FAMILY.to_owned();
-    let fontdb = opt.fontdb_mut();
-    fontdb.load_font_source(usvg::fontdb::Source::Binary(embedded_draw_font_data()));
-    fontdb.set_sans_serif_family(EMBEDDED_DRAW_FONT_FAMILY);
-    let tree = usvg::Tree::from_data(svg, &opt)?;
+    static FONTS: std::sync::LazyLock<usvg::FontdbResolver> = std::sync::LazyLock::new(|| {
+        usvg::FontdbResolver::new(|| {
+            let mut db = usvg::fontdb::Database::new();
+            db.load_font_source(usvg::fontdb::Source::Binary(embedded_draw_font_data()));
+            db.set_sans_serif_family(EMBEDDED_DRAW_FONT_FAMILY);
+            db
+        })
+    });
+    let opt = usvg::Options {
+        font_family: EMBEDDED_DRAW_FONT_FAMILY.to_owned(),
+        ..Default::default()
+    };
+    let resolvers = usvg::Resolvers {
+        font: &*FONTS,
+        ..Default::default()
+    };
+    let tree = usvg::Tree::from_data(svg, &opt, &resolvers)?;
     let size = tree.size().to_int_size();
     let mut pixmap = tiny_skia::Pixmap::new(size.width(), size.height()).ok_or(
         DrawingError::PixmapAllocation {

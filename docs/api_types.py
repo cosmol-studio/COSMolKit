@@ -1,6 +1,7 @@
 """Supply native Python API types from the generated, checked stub."""
 
 import ast
+import builtins
 import copy
 import json
 from pathlib import Path
@@ -95,22 +96,36 @@ def return_signature(app, what, name, obj, options, signature, return_annotation
     return "\n".join(signatures), None
 
 
-def property_type(app, domain, objtype, content):
-    if domain != "py" or objtype not in {"attribute", "property"}:
+def signature_types(app, domain, objtype, content):
+    if domain != "py":
         return
-    for signature in content.parent.findall(addnodes.desc_signature):
-        name = ".".join(filter(None, (signature.get("module"), signature.get("fullname"))))
-        entries = annotations(app, name)
-        already_typed = any(
-            isinstance(child, addnodes.desc_annotation) and child.astext().lstrip().startswith(":")
-            for child in signature
+    for signature in content.parent.children:
+        if not isinstance(signature, addnodes.desc_signature):
+            continue
+        if objtype in {"attribute", "property"}:
+            property_type(app, signature)
+        # Keep the short label but resolve builtins outside the API namespace.
+        # Otherwise Sphinx can link set[int] to a property named "set".
+        for ref in signature.findall(addnodes.pending_xref):
+            target = ref.get("reftarget", "")
+            if (ref.get("refdomain") == "py" and ref.get("reftype") == "class"
+                    and isinstance(vars(builtins).get(target), type)):
+                ref["reftarget"] = f"builtins.{target}"
+
+
+def property_type(app, signature):
+    name = ".".join(filter(None, (signature.get("module"), signature.get("fullname"))))
+    entries = annotations(app, name)
+    already_typed = any(
+        isinstance(child, addnodes.desc_annotation) and child.astext().lstrip().startswith(":")
+        for child in signature
+    )
+    if entries and not already_typed:
+        annotation = type_text(entries[0].returns)
+        signature += addnodes.desc_annotation(
+            annotation, "", addnodes.desc_sig_punctuation("", ":"),
+            addnodes.desc_sig_space(), *_parse_annotation(annotation, app.env),
         )
-        if entries and not already_typed:
-            annotation = type_text(entries[0].returns)
-            signature += addnodes.desc_annotation(
-                annotation, "", addnodes.desc_sig_punctuation("", ":"),
-                addnodes.desc_sig_space(), *_parse_annotation(annotation, app.env),
-            )
 
 
 def load_types(app):
@@ -142,5 +157,5 @@ def setup(app):
     app.connect("source-read", note_stub)
     app.connect("autodoc-process-signature", return_signature)
     app.connect("autodoc-process-docstring", public_description)
-    app.connect("object-description-transform", property_type)
+    app.connect("object-description-transform", signature_types)
     return {"parallel_read_safe": True, "parallel_write_safe": True}
