@@ -359,6 +359,7 @@ fn ccd_molecule_properties<'a>(
             P::Double(n) => Value::float(*n),
             P::Bool(b) => Value::Bool(*b),
             P::IntVector(v) => Value::List(v.iter().map(|&n| Value::Int(i64::from(n))).collect()),
+            P::UIntVector(v) => Value::List(v.iter().map(|&n| Value::Int(i64::from(n))).collect()),
             P::StringVector(v) => Value::List(
                 v.iter()
                     .map(|s| Ok(Value::Text(s.as_str()?.to_owned())))
@@ -628,6 +629,21 @@ pub(crate) fn assembly(row: &Json) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ccd_unsigned_vectors_match_python_integer_lists() {
+        use Value::{Int, List, Text};
+
+        let key = cosmolkit::PropertyText::from("indices");
+        let value = cosmolkit::PropertyValue::UIntVector(vec![u32::MAX, 0, 0]);
+        let expected = List(vec![Int(4_294_967_295), Int(0), Int(0)]);
+
+        assert_eq!(
+            ccd_molecule_properties(std::iter::once((&key, &value))).unwrap(),
+            List(vec![List(vec![Text("indices".into()), expected])])
+        );
+    }
+
     #[test]
     fn bio_fields_and_all_five_switches_are_explicit() {
         let p = profiles();

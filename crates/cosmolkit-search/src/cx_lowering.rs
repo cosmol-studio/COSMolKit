@@ -196,23 +196,8 @@ pub(crate) fn query_bond_row_from_source_index(
     }
 }
 
-pub(crate) struct CxStereoGroupTracker {
-    hashes: Vec<u32>,
-    first_group_index: usize,
-}
-
-impl CxStereoGroupTracker {
-    pub(crate) fn new(_graph: &QueryGraph) -> Self {
-        Self {
-            hashes: Vec::new(),
-            first_group_index: 0,
-        }
-    }
-}
-
 pub(crate) fn merge_cx_enhanced_stereo(
     graph: &mut QueryGraph,
-    tracker: &mut CxStereoGroupTracker,
     stereo: &CxEnhancedStereo,
 ) -> Result<(), CxQueryLoweringError> {
     // BEGIN COMPLETE RDKit .6 SF205 query caller .6 controller
@@ -306,7 +291,6 @@ pub(crate) fn merge_cx_enhanced_stereo(
     // This adapter projects validated local atom rows and final graph commit.
     // Cost: member filter + canonical source group clone; detached graph
     // validation is an additional existing model cost after source effects.
-    debug_assert_eq!(tracker.first_group_index, 0);
     let kind = match stereo.kind {
         CxStereoGroupKind::Absolute => StereoGroupKind::Absolute,
         CxStereoGroupKind::Or => StereoGroupKind::Or,
@@ -318,16 +302,21 @@ pub(crate) fn merge_cx_enhanced_stereo(
         .filter(|&&index| index < graph.num_atoms())
         .map(|&index| AtomId::new(index))
         .collect();
-    let groups = cosmolkit_core::parser_stereo_order::merge_cx_stereo_group(
+    let merge = cosmolkit_core::parser_stereo_order::merge_cx_stereo_group(
         graph.stereo_groups(),
-        &mut tracker.hashes,
         graph.prop(b"_sgTracker"),
         kind,
         stereo.group_id,
         atoms,
     )?;
-    if let Some(groups) = groups {
-        replace_query_stereo_groups(graph, groups).map_err(|error| match error {
+    if let Some(merge) = merge {
+        if let Some(hashes) = merge.tracker_update {
+            graph.set_prop(
+                "_sgTracker",
+                cosmolkit_model::PropertyValue::UIntVector(hashes),
+            )?;
+        }
+        replace_query_stereo_groups(graph, merge.groups).map_err(|error| match error {
             cosmolkit_model::QueryGraphError::StereoGroup(cause) => {
                 CxQueryLoweringError::StereoGroup(cause)
             }
@@ -3556,7 +3545,6 @@ pub fn apply_cx_to_query_graph(
     graph: &mut QueryGraph,
     parsed: &ParsedCxExtensions,
 ) -> Result<(), CxQueryLoweringError> {
-    let mut stereo_tracker = CxStereoGroupTracker::new(graph);
     let mut cx_sequence_id = 0_u32;
     for record in parsed.records() {
         match record {
@@ -3803,7 +3791,7 @@ pub fn apply_cx_to_query_graph(
                 }
             }
             CxRecord::EnhancedStereo(stereo) => {
-                merge_cx_enhanced_stereo(graph, &mut stereo_tracker, stereo)?;
+                merge_cx_enhanced_stereo(graph, stereo)?;
             }
             CxRecord::WedgedBonds(wedges) => {
                 for wedge in wedges {
@@ -4514,18 +4502,19 @@ mod tests {
             .expect("valid distinct stereo members")
             .with_id(4),
         );
-        let mut tracker = CxStereoGroupTracker {
-            hashes: vec![41],
-            first_group_index: 0,
-        };
+        query
+            .set_prop(
+                "_sgTracker",
+                cosmolkit_model::PropertyValue::UIntVector(vec![41]),
+            )
+            .unwrap();
         let incoming = CxEnhancedStereo {
             kind: CxStereoGroupKind::Or,
             group_id: 4,
             atoms: vec![1],
         };
 
-        merge_cx_enhanced_stereo(&mut query, &mut tracker, &incoming)
-            .expect("reconstruct tracked source group");
+        merge_cx_enhanced_stereo(&mut query, &incoming).expect("reconstruct tracked source group");
 
         assert_eq!(query.stereo_groups().len(), 1);
         assert_eq!(query.stereo_groups()[0].kind(), StereoGroupKind::Or);

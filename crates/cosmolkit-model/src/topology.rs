@@ -1172,7 +1172,34 @@ impl TopologyBatchEdit {
         // RDKit✔️✔️: dp_delBonds.reset();
     }
 
-    pub fn finish(mut self) -> Result<(TopologyBlock, TopologyMapping), TopologyEditError> {
+    pub fn finish(self) -> Result<(TopologyBlock, TopologyMapping), TopologyEditError> {
+        let removed = self.remove_atoms.contains(&true) || self.remove_bonds.contains(&true);
+        let (mut topology, mapping) = self.finish_preserving_computed_properties()?;
+        // RDKit❗✔️:   clearComputedProps(true);
+        // RDKit❗✔️:   for (auto atom : atoms()) {
+        // RDKit❗✔️:     atom->clearComputedProps();
+        // RDKit❗✔️:   }
+        // RDKit❗✔️:   for (auto bond : bonds()) {
+        // RDKit❗✔️:     bond->clearComputedProps();
+        // RDKit❗✔️:   }
+        if removed {
+            for atom in &mut topology.atoms {
+                atom.clear_computed_props()?;
+            }
+            for bond in &mut topology.bonds {
+                bond.clear_computed_props()
+                    .map_err(TopologyEditError::InvalidBond)?;
+            }
+        }
+        Ok((topology, mapping))
+    }
+
+    /// Compact the edited rows when the calling algorithm owns the timing of
+    /// computed-property clearing, as in `molRemoveH(..., clearProps=false)`.
+    #[doc(hidden)]
+    pub fn finish_preserving_computed_properties(
+        mut self,
+    ) -> Result<(TopologyBlock, TopologyMapping), TopologyEditError> {
         // RDKit✔️✔️: batchRemoveBonds();
         // RDKit✔️✔️: batchRemoveAtoms();
         // RDKit❗✔️: // remove bonds attached to the atom
@@ -1382,10 +1409,10 @@ impl TopologyBatchEdit {
                     // begins with '(' (including signed zero, Inf and NaN),
                     // so the source skips this branch. Avoid that unobserved
                     // allocation without moving formatting into the model.
-                    // String-vector formatting begins with [, so the source
-                    // parenthesis guard also skips it for every raw payload.
+                    // Every vector spelling starts with '[', regardless of its elements.
                     crate::PropertyValue::StringVector(_)
                     | crate::PropertyValue::IntVector(_)
+                    | crate::PropertyValue::UIntVector(_)
                     | crate::PropertyValue::Int(_)
                     | crate::PropertyValue::UInt(_)
                     | crate::PropertyValue::Double(_)
@@ -1681,36 +1708,13 @@ impl TopologyBatchEdit {
         mapping
             .validate_for_counts(old_atom_count, atoms.len(), old_bond_count, bonds.len())
             .map_err(TopologyEditError::InvalidMapping)?;
-        let mut topology =
-            TopologyBlock::try_from_parts(atoms, bonds, substance_groups, stereo_groups).map_err(
-                |error| match error {
-                    TopologyValidationError::StereoGroup(cause) => {
-                        TopologyEditError::StereoGroup(cause)
-                    }
-                    other => TopologyEditError::InvalidResult(other),
-                },
-            )?;
-        // RDKit❗✔️:   // fix properties
-        // RDKit❗✔️:   clearComputedProps(true);
-        // RDKit❗✔️:   for (auto atom : atoms()) {
-        // RDKit❗✔️:     atom->clearComputedProps();
-        // RDKit❗✔️:   }
-        // RDKit❗✔️:   for (auto bond : bonds()) {
-        // RDKit❗✔️:     bond->clearComputedProps();
-        // RDKit❗✔️:   }
-        // RWMol's no-removal branch preserves these properties; molecule
-        // properties and ring validity stay at their canonical runtime owner.
-        if self.remove_atoms.iter().any(|removed| *removed)
-            || self.remove_bonds.iter().any(|removed| *removed)
-        {
-            for atom in &mut topology.atoms {
-                atom.clear_computed_props()?;
-            }
-            for bond in &mut topology.bonds {
-                bond.clear_computed_props()
-                    .map_err(TopologyEditError::InvalidBond)?;
-            }
-        }
+        let topology = TopologyBlock::try_from_parts(atoms, bonds, substance_groups, stereo_groups)
+            .map_err(|error| match error {
+                TopologyValidationError::StereoGroup(cause) => {
+                    TopologyEditError::StereoGroup(cause)
+                }
+                other => TopologyEditError::InvalidResult(other),
+            })?;
         Ok((topology, mapping))
     }
 }
@@ -3314,6 +3318,30 @@ fn remove_bond_source<E: From<TopologyEditError>>(
     topology.bonds.remove(index);
     topology.adjacency = AdjacencyList::from_topology(topology.atoms.len(), &topology.bonds);
     Ok(())
+}
+
+/// Eagerly remove one source bond from a detached topology value.
+#[doc(hidden)]
+pub fn remove_source_bond<E: From<TopologyEditError>>(
+    topology: &mut TopologyBlock,
+    begin: AtomId,
+    end: AtomId,
+    mut reset_ring: impl FnMut(),
+    mut uint_reader: impl FnMut(&crate::PropertyValue) -> Result<u32, E>,
+) -> Result<bool, E> {
+    let old_bond_count = topology.bonds.len();
+    let mut bookmarks = std::collections::BTreeMap::<i32, Vec<BondId>>::new();
+    remove_bond_source(
+        topology,
+        begin,
+        end,
+        SourceBondRemovalState::Immediate {
+            bookmarks: &mut bookmarks,
+            reset_ring: &mut reset_ring,
+            uint_reader: &mut uint_reader,
+        },
+    )?;
+    Ok(topology.bonds.len() < old_bond_count)
 }
 
 #[cfg(test)]

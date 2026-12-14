@@ -109,6 +109,10 @@ fn value(w: &mut PickleWriter, value: &PropertyValue) {
             w.write_u8(6);
             vec(w, v, text);
         }
+        PropertyValue::UIntVector(_) => {
+            w.error
+                .get_or_insert_with(|| bad("UIntVector has no legacy native value tag"));
+        }
     }
 }
 fn read_native_value(r: &mut PickleReader<'_>) -> Result<PropertyValue, PickleError> {

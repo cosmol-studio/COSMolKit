@@ -23,7 +23,8 @@ macro_rules! run_fingerprint {
             additional_output: Option<&mut FingerprintAdditionalOutput>,
         ) -> PyResult<$output> {
             let additional_output = additional_output.map(|value| &mut value.inner);
-            py.detach(|| molecule.inner.$method(params, additional_output))
+            let native = molecule.native()?;
+            py.detach(|| native.$method(params, additional_output))
                 .map(|inner| $output { inner })
                 .map_err(crate::morgan_errors::$error::from_rust)
         }
@@ -339,7 +340,7 @@ mod tests {
         Python::attach(|py| -> PyResult<()> {
             let source = ck::Molecule::from_smiles("CCCO").unwrap();
             let before = source.to_binary().unwrap();
-            let molecule = Py::new(py, Molecule { inner: source.clone() })?;
+            let molecule = Py::new(py, Molecule {inner:Some(source.clone())})?;
             macro_rules! family {
                 ($name:ident, $params:ident, $generator:ident, $failure:ident) => {{
                     let mut options = ck::$params::default();
@@ -412,7 +413,7 @@ mod tests {
             family!(morgan, MorganFingerprintParams, MorganGeneratorParams, MorganReadError);
             family!(atom_pair, AtomPairFingerprintParams, AtomPairGeneratorParams, AtomPairReadError);
             family!(topological_torsion, TopologicalTorsionFingerprintParams, TopologicalTorsionGeneratorParams, TopologicalTorsionReadError);
-            assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
             Ok(())
         }).unwrap();
     }

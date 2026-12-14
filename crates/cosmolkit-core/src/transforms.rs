@@ -373,6 +373,20 @@ pub fn with_atom_position(
     position: [f64; 3],
     params: &AtomPositionParams,
 ) -> Result<CoordinateBlock, TransformError> {
+    let index = atom_position_index(topology, coordinates, atom, position, params)?;
+    let mut result = coordinates.clone();
+    result.conformers_3d[index].coordinates_mut()[atom.index()] = position;
+    Ok(result)
+}
+
+#[doc(hidden)]
+pub fn atom_position_index(
+    topology: &TopologyBlock,
+    coordinates: &CoordinateBlock,
+    atom: AtomId,
+    position: [f64; 3],
+    params: &AtomPositionParams,
+) -> Result<usize, TransformError> {
     // RDKit✔️✔️: URANGE_CHECK(aid, d_positions.size());
     // RDKit✔️✔️: d_positions[aid] = pos;
     // Detached conformers are fixed-length, so the source resize branch is not
@@ -391,9 +405,7 @@ pub fn with_atom_position(
             .position(Conformer3D::is_3d)
             .ok_or(TransformError::No3dConformer)?,
     };
-    let mut result = coordinates.clone();
-    result.conformers_3d[index].coordinates_mut()[atom.index()] = position;
-    Ok(result)
+    Ok(index)
 }
 
 pub fn bond_length(conformer: &Conformer3D, i: AtomId, j: AtomId) -> Result<f64, TransformError> {

@@ -16,9 +16,7 @@ fn atom_properties_and_code_preserve_native_types_value_inplace_cow_and_errors()
         let atom = ck::AtomId::new(1);
         let source = Py::new(
             py,
-            Molecule {
-                inner: original.clone(),
-            },
+            Molecule {inner:Some(original.clone())},
         )?;
         for (suffix, native_value, value) in [
             (
@@ -68,7 +66,7 @@ fn atom_properties_and_code_preserve_native_types_value_inplace_cow_and_errors()
                 )?
                 .extract::<Py<Molecule>>()?;
             assert_eq!(
-                output.borrow(py).inner.to_binary().unwrap(),
+                output.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(),
                 expected.to_binary().unwrap()
             );
             let read = output
@@ -86,9 +84,7 @@ fn atom_properties_and_code_preserve_native_types_value_inplace_cow_and_errors()
             );
             let mutable = Py::new(
                 py,
-                Molecule {
-                    inner: original.clone(),
-                },
+                Molecule {inner:Some(original.clone())},
             )?;
             assert!(
                 mutable
@@ -100,10 +96,10 @@ fn atom_properties_and_code_preserve_native_types_value_inplace_cow_and_errors()
                     .is_none()
             );
             assert_eq!(
-                mutable.borrow(py).inner.to_binary().unwrap(),
+                mutable.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(),
                 expected.to_binary().unwrap()
             );
-            assert_eq!(source.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(source.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
         }
         for (method, index, key) in [
             ("with_atom_property_int", 1, "_CIPCode"),
@@ -116,11 +112,12 @@ fn atom_properties_and_code_preserve_native_types_value_inplace_cow_and_errors()
                 .unwrap_err();
             let error = source
                 .bind(py)
+                .call_method0("copy")?
                 .call_method1(method, (index, key, 42))
                 .unwrap_err();
             assert!(error.is_instance(py, <OperationError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any()));
             assert_eq!(error.value(py).str()?.to_str()?, native.to_string());
-            assert_eq!(source.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(source.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
         }
         let error = source
             .bind(py)
@@ -152,7 +149,7 @@ fn atom_properties_and_code_preserve_native_types_value_inplace_cow_and_errors()
                 got.borrow(py).inner.molecule.to_binary().unwrap(),
                 want.molecule.to_binary().unwrap()
             );
-            assert_eq!(source.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(source.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
         }
         let want = original
             .with_atom_pair_atom_code(atom, 0, false, true)

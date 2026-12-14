@@ -600,8 +600,9 @@ the stub generator. Native read errors retain their existing exception types.
   Preserve optional values, integer ranges, precision, order and batch error positions.
 - NumPy conversions declare dtype, shape and copy/sharing behavior. Convert
   representation without recomputing or altering domain results.
-- Preserve Rust value/in-place semantics and failure atomicity. Do not mutate
-  inputs from value calls or clone whole state merely to implement a wrapper.
+- Borrow the native molecule for value calls. For consuming edits, convert
+  arguments first, take the native value and restore the successful result.
+  Propagate the original failure and raise `ReferenceError` on later access.
 - Python `Molecule.copy()` and `copy.copy(molecule)` forward Rust Clone directly:
   independent value semantics, initially shared molecular storage, writes
   isolated through normal operations. No eager deep-copy or universal O(1)

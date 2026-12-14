@@ -24,7 +24,7 @@ impl MappedFragment {
     /// Independently editable molecule in fragment-local atom order.
     #[wasm_bindgen(getter)]
     pub fn molecule(&self) -> Molecule {
-        Molecule(self.0.molecule().clone())
+        Molecule::from(self.0.molecule().clone())
     }
 
     /// Entry i identifies local atom i in the input at extraction time.
@@ -210,7 +210,9 @@ mod decomposition {
         /// Return the RECAP product hierarchy of this molecule.
         #[wasm_bindgen(js_name=decomposeRecap)]
         pub fn decompose_recap(&self) -> Result<RecapDecomposition, JsValue> {
-            self.0
+            let native_mol = self.native()?;
+
+            native_mol
                 .decompose_recap()
                 .map(RecapDecomposition)
                 .map_err(RecapDecompositionError::from_rust)
@@ -219,7 +221,9 @@ mod decomposition {
         /// Return unique terminal canonical SMILES in unspecified order.
         #[wasm_bindgen(js_name=decomposeBrics)]
         pub fn decompose_brics(&self) -> Result<Vec<String>, JsValue> {
-            self.0
+            let native_mol = self.native()?;
+
+            native_mol
                 .decompose_brics()
                 .map_err(BricsDecompositionError::from_rust)
         }
@@ -227,7 +231,9 @@ mod decomposition {
         /// Find standard BRICS sites on this topology. Call `sanitize_()` on the cut molecule before searching it again.
         #[wasm_bindgen(js_name=findBricsBonds)]
         pub fn find_brics_bonds(&self) -> Result<Vec<BricsBondMatch>, JsValue> {
-            self.0
+            let native_mol = self.native()?;
+
+            native_mol
                 .find_brics_bonds()
                 .map(|rows| rows.into_iter().map(BricsBondMatch).collect())
                 .map_err(SubstructMatchError::from_rust)
@@ -235,7 +241,9 @@ mod decomposition {
         /// Return unique terminal regular r-BRICS SMILES in unspecified order.
         #[wasm_bindgen(js_name=decomposeRBrics)]
         pub fn decompose_r_brics(&self) -> Result<Vec<String>, JsValue> {
-            self.0
+            let native_mol = self.native()?;
+
+            native_mol
                 .decompose_r_brics()
                 .map_err(BricsDecompositionError::from_rust)
         }
@@ -243,7 +251,9 @@ mod decomposition {
         /// Find regular r-BRICS sites on this topology. Call `sanitize_()` on the cut molecule before searching it again.
         #[wasm_bindgen(js_name=findRBricsBonds)]
         pub fn find_r_brics_bonds(&self) -> Result<Vec<RBricsBondMatch>, JsValue> {
-            self.0
+            let native_mol = self.native()?;
+
+            native_mol
                 .find_r_brics_bonds()
                 .map(|rows| rows.into_iter().map(RBricsBondMatch).collect())
                 .map_err(SubstructMatchError::from_rust)
@@ -276,24 +286,29 @@ impl Molecule {
     /// Return the cut molecule; use fragments() to extract connected components.
     #[wasm_bindgen(js_name=withBondsCut)]
     pub fn with_bonds_cut(&self, cuts: BondCuts) -> Result<Self, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .with_bonds_cut(&Vec::<ck::BondCut>::input(cuts)?)
-            .map(Self)
+            .map(Self::from)
             .map_err(OperationError::from_rust)
     }
 
     /// Apply the same selected cuts to this molecule in place.
     #[wasm_bindgen(js_name=cutBonds_)]
     pub fn cut_bonds_(&mut self, cuts: BondCuts) -> Result<(), JsValue> {
-        self.0
-            .cut_bonds_(&Vec::<ck::BondCut>::input(cuts)?)
+        let cuts = &Vec::<ck::BondCut>::input(cuts)?;
+        self.edit()?
+            .apply(|m| m.cut_bonds_(cuts))
             .map_err(OperationError::from_rust)
     }
 
     #[wasm_bindgen(js_name=fragments)]
     pub fn fragments(&self) -> Result<Molecules, JsValue> {
+        let native_mol = self.native()?;
+
         Vec::<ck::Molecule>::get(NativeField::owned(
-            self.0.fragments().map_err(OperationError::from_rust)?,
+            native_mol.fragments().map_err(OperationError::from_rust)?,
         ))
     }
     /// Extract each component with its source atom indices. Defaults to sanitized fragments.
@@ -302,8 +317,10 @@ impl Molecule {
         &self,
         params: Option<FragmentExtractionParamsInput>,
     ) -> Result<Vec<MappedFragment>, JsValue> {
+        let native_mol = self.native()?;
+
         FragmentExtractionParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .fragments_with_atom_mapping_with_params(params)
                 .map(|parts| parts.into_iter().map(MappedFragment).collect())
                 .map_err(OperationError::from_rust)
@@ -320,9 +337,11 @@ impl Molecule {
 
     #[wasm_bindgen(js_name=largestFragment)]
     pub fn largest_fragment(&self) -> Result<Self, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .largest_fragment()
-            .map(Self)
+            .map(Self::from)
             .map_err(OperationError::from_rust)
     }
 }

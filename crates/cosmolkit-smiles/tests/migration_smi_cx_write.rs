@@ -2407,8 +2407,9 @@ fn cx_writer_atom_properties_exclude_skipped_private_and_computed_properties() {
         write_cx_smiles_with_params(&record, &cx_atom_prop_params())
             .map(fixture_writer_text)
             .unwrap(),
-        "*"
+        "[*:7]"
     );
+    assert_eq!(record, before);
 }
 
 #[test]
@@ -2487,7 +2488,7 @@ fn cx_writer_atom_properties_filter_interleaved_keys_without_reordering() {
         write_cx_smiles_with_params(&record, &cx_atom_prop_params())
             .map(fixture_writer_text)
             .unwrap(),
-        "C |atomProp:0.z.last:0.a.first:0.m.middle|"
+        "[CH4:7] |atomProp:0.z.last:0.a.first:0.m.middle|"
     );
     assert_eq!(record, before, "filtered property writing preserves input");
 }

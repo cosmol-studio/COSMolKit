@@ -93,9 +93,10 @@ impl Molecule {
         length: Ts<input::IndexInput>,
         params: Option<PathEnumerationParamsInput>,
     ) -> Result<Ts<IndexRows>, JsValue> {
+        let native_mol = self.native()?;
+
         PathEnumerationParams::with_input(params.as_ref(), |p| {
-            let v = self
-                .0
+            let v = native_mol
                 .paths_of_length_with_params(input::read(length)?, p)
                 .map_err(PathError::from_rust)?;
             IndexRows(v.into_iter().map(path_indices).collect())
@@ -122,9 +123,10 @@ impl Molecule {
         length: Ts<input::IndexInput>,
         params: Option<SubgraphEnumerationParamsInput>,
     ) -> Result<Ts<IndexRows>, JsValue> {
+        let native_mol = self.native()?;
+
         SubgraphEnumerationParams::with_input(params.as_ref(), |p| {
-            let v = self
-                .0
+            let v = native_mol
                 .subgraphs_of_length_with_params(input::read(length)?, p)
                 .map_err(PathError::from_rust)?;
             IndexRows(v.into_iter().map(bond_indices).collect())
@@ -152,9 +154,10 @@ impl Molecule {
         max: Ts<input::IndexInput>,
         params: Option<SubgraphEnumerationParamsInput>,
     ) -> Result<Ts<IndexGroups>, JsValue> {
+        let native_mol = self.native()?;
+
         SubgraphEnumerationParams::with_input(params.as_ref(), |p| {
-            let v = self
-                .0
+            let v = native_mol
                 .subgraphs_in_range_with_params(input::read(min)?, input::read(max)?, p)
                 .map_err(PathError::from_rust)?;
             IndexGroups(
@@ -186,9 +189,10 @@ impl Molecule {
         length: Ts<input::IndexInput>,
         params: Option<UniqueSubgraphSearchParamsInput>,
     ) -> Result<Ts<IndexRows>, JsValue> {
+        let native_mol = self.native()?;
+
         UniqueSubgraphSearchParams::with_input(params.as_ref(), |p| {
-            let v = self
-                .0
+            let v = native_mol
                 .unique_subgraphs_of_length_with_params(input::read(length)?, p)
                 .map_err(PathError::from_rust)?;
             IndexRows(v.into_iter().map(bond_indices).collect())
@@ -216,9 +220,10 @@ impl Molecule {
         root: Ts<input::IndexInput>,
         params: Option<AtomEnvironmentParamsInput>,
     ) -> Result<AtomEnvironment, JsValue> {
+        let native_mol = self.native()?;
+
         AtomEnvironmentParams::with_input(params.as_ref(), |p| {
-            let v = self
-                .0
+            let v = native_mol
                 .atom_environment_with_params(
                     input::read(radius)?,
                     ck::AtomId::new(input::read(root)?),
@@ -248,8 +253,9 @@ impl Molecule {
         begin: Ts<input::IndexInput>,
         end: Ts<input::IndexInput>,
     ) -> Result<Option<usize>, JsValue> {
-        let v = self
-            .0
+        let native_mol = self.native()?;
+
+        let v = native_mol
             .bond_between_atoms(
                 ck::AtomId::new(input::read(begin)?),
                 ck::AtomId::new(input::read(end)?),
@@ -266,8 +272,9 @@ impl Molecule {
         begin: Ts<input::IndexInput>,
         end: Ts<input::IndexInput>,
     ) -> Result<Ts<fields::IndexArray>, JsValue> {
-        let v = self
-            .0
+        let native_mol = self.native()?;
+
+        let v = native_mol
             .shortest_path(
                 ck::AtomId::new(input::read(begin)?),
                 ck::AtomId::new(input::read(end)?),

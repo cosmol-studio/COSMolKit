@@ -15,9 +15,11 @@ impl Molecule {
     pub fn hall_kier_alpha_with_contributions(
         &self,
     ) -> Result<tsify::Ts<HallKierContributions>, JsValue> {
+        let native_mol = self.native()?;
+
         use tsify::Tsify;
         HallKierContributions(
-            self.0
+            native_mol
                 .hall_kier_alpha_with_contributions()
                 .map_err(DescriptorReadError::from_rust)?,
         )
@@ -253,7 +255,9 @@ impl Molecule {
         &self,
         params: &GasteigerChargeParams,
     ) -> Result<Vec<GasteigerCharge>, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .gasteiger_charges_with_params(&params.0)
             .map(|rows| rows.into_iter().map(GasteigerCharge).collect())
             .map_err(DescriptorReadError::from_rust)
@@ -261,7 +265,11 @@ impl Molecule {
 
     #[wasm_bindgen(js_name=peoeVsa)]
     pub fn peoe_vsa(&self) -> Result<Vec<f64>, JsValue> {
-        self.0.peoe_vsa().map_err(DescriptorReadError::from_rust)
+        let native_mol = self.native()?;
+
+        native_mol
+            .peoe_vsa()
+            .map_err(DescriptorReadError::from_rust)
     }
 
     #[wasm_bindgen(js_name=numRotatableBonds)]
@@ -269,11 +277,13 @@ impl Molecule {
         &self,
         options: Option<crate::enums::RotatableBondsOptionsInput>,
     ) -> Result<u32, JsValue> {
+        let native_mol = self.native()?;
+
         let options = options
             .map(cosmolkit::RotatableBondsOptions::input)
             .transpose()?
             .unwrap_or_default();
-        self.0
+        native_mol
             .num_rotatable_bonds_with_params(&options)
             .map_err(DescriptorReadError::from_rust)
     }
@@ -283,7 +293,9 @@ impl Molecule {
         include_hydrogens: Option<tsify::Ts<input::BoolInput>>,
         force: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<CrippenTotals, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .crippen_descriptors_with_params(
                 include_hydrogens
                     .map(input::read::<bool>)
@@ -300,7 +312,9 @@ impl Molecule {
         include_hydrogens: Option<tsify::Ts<input::BoolInput>>,
         force: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<LabuteAsaContributions, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .labute_asa_contributions_with_params(
                 include_hydrogens
                     .map(input::read::<bool>)
@@ -313,7 +327,7 @@ impl Molecule {
     }
 }
 macro_rules! queries{($($name:ident,$js:ident,$out:ty);+$(;)?)=>{#[wasm_bindgen]impl Molecule{$(
-    #[wasm_bindgen(js_name=$js)]pub fn $name(&self)->Result<$out,JsValue>{self.0.$name().map_err(DescriptorReadError::from_rust)}
+    #[wasm_bindgen(js_name=$js)]pub fn $name(&self)->Result<$out,JsValue>{self.native()?.$name().map_err(DescriptorReadError::from_rust)}
 )+}};}
 queries! {
  bcut2d,bcut2d,Vec<f64>;
@@ -374,7 +388,7 @@ queries! {
  peoe_vsa_13,peoeVsa13,f64;peoe_vsa_14,peoeVsa14,f64;
 }
 macro_rules! force_queries{($($name:ident,$native:ident,$js:ident);+$(;)?)=>{paste::paste!{#[wasm_bindgen]impl Molecule{$(
-    #[wasm_bindgen(js_name=$js)]pub fn $name(&self,force:Option<tsify::Ts<input::BoolInput>>)->Result<f64,JsValue>{self.0.$native(force.map(input::read::<bool>).transpose()?.unwrap_or(false)).map_err(DescriptorReadError::from_rust)}
+    #[wasm_bindgen(js_name=$js)]pub fn $name(&self,force:Option<tsify::Ts<input::BoolInput>>)->Result<f64,JsValue>{self.native()?.$native(force.map(input::read::<bool>).transpose()?.unwrap_or(false)).map_err(DescriptorReadError::from_rust)}
     #[wasm_bindgen(js_name=[<$js WithParams>])]pub fn $native(&self,force:tsify::Ts<input::BoolInput>)->Result<f64,JsValue>{self.$name(Some(force))}
 )+}}};}
 force_queries! {
@@ -384,7 +398,9 @@ force_queries! {
 #[wasm_bindgen]
 impl Molecule {
     pub fn mqns(&self, force: Option<tsify::Ts<input::BoolInput>>) -> Result<Vec<u32>, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .mqns(force.map(input::read::<bool>).transpose()?.unwrap_or(false))
             .map_err(DescriptorReadError::from_rust)
     }
@@ -394,7 +410,9 @@ impl Molecule {
         order: tsify::Ts<input::U32Input>,
         force: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .chi_n_v_with_params(
                 input::read(order)?,
                 force.map(input::read::<bool>).transpose()?.unwrap_or(false),
@@ -407,7 +425,9 @@ impl Molecule {
         order: tsify::Ts<input::U32Input>,
         force: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .chi_n_n_with_params(
                 input::read(order)?,
                 force.map(input::read::<bool>).transpose()?.unwrap_or(false),
@@ -419,7 +439,9 @@ impl Molecule {
         &self,
         only_heavy: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .molecular_weight_with_params(
                 only_heavy
                     .map(input::read::<bool>)
@@ -433,7 +455,9 @@ impl Molecule {
         &self,
         only_heavy: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .exact_molecular_weight_with_params(
                 only_heavy
                     .map(input::read::<bool>)
@@ -448,7 +472,9 @@ impl Molecule {
         separate_isotopes: Option<tsify::Ts<input::BoolInput>>,
         abbreviate_h_isotopes: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<String, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .molecular_formula_with_params(
                 separate_isotopes
                     .map(input::read::<bool>)
@@ -466,7 +492,9 @@ impl Molecule {
         include_sulfur_phosphorus: Option<tsify::Ts<input::BoolInput>>,
         force: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .tpsa_with_params(
                 include_sulfur_phosphorus
                     .map(input::read::<bool>)
@@ -482,7 +510,9 @@ impl Molecule {
         include_hydrogens: Option<tsify::Ts<input::BoolInput>>,
         force: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .labute_asa_with_params(
                 include_hydrogens
                     .map(input::read::<bool>)
@@ -498,8 +528,10 @@ impl Molecule {
         bins: Option<<Vec<f64> as Field>::Input>,
         force: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<Vec<f64>, JsValue> {
+        let native_mol = self.native()?;
+
         let bins = bins.map(Vec::<f64>::input).transpose()?;
-        self.0
+        native_mol
             .slogp_vsa_with_params(
                 bins.as_deref(),
                 force.map(input::read::<bool>).transpose()?.unwrap_or(false),
@@ -512,8 +544,10 @@ impl Molecule {
         bins: Option<<Vec<f64> as Field>::Input>,
         force: Option<tsify::Ts<input::BoolInput>>,
     ) -> Result<Vec<f64>, JsValue> {
+        let native_mol = self.native()?;
+
         let bins = bins.map(Vec::<f64>::input).transpose()?;
-        self.0
+        native_mol
             .smr_vsa_with_params(
                 bins.as_deref(),
                 force.map(input::read::<bool>).transpose()?.unwrap_or(false),

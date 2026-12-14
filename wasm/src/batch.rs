@@ -263,7 +263,9 @@ impl MoleculeBatch {
             .records()
             .iter()
             .map(|row| match row {
-                ck::BatchRecord::Molecule(molecule) => JsValue::from(Molecule(molecule.clone())),
+                ck::BatchRecord::Molecule(molecule) => {
+                    JsValue::from(Molecule::from(molecule.clone()))
+                }
                 ck::BatchRecord::Error(error) => BatchError::from_rust(error.clone()),
             })
             .collect::<js_sys::Array>();
@@ -312,7 +314,7 @@ impl MoleculeBatch {
         let index = input::read::<usize>(index)?;
         match self.0.get(index) {
             Some(ck::BatchRecord::Molecule(v)) => {
-                Ok(JsValue::from(Molecule(v.clone())).unchecked_into())
+                Ok(JsValue::from(Molecule::from(v.clone())).unchecked_into())
             }
             Some(ck::BatchRecord::Error(v)) => {
                 Ok(BatchError::from_rust(v.clone()).unchecked_into())

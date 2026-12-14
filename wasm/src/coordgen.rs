@@ -80,12 +80,14 @@ impl Molecule {
         &self,
         selection: Option<CoordGenTemplateSelectionInput>,
     ) -> Result<CoordGenTemplate, JsValue> {
+        let native_mol = self.native()?;
+
         use crate::fields::Field;
         let selection = selection
             .map(<ck::CoordGenTemplateSelection as Field>::input)
             .transpose()?
             .unwrap_or_default();
-        self.0
+        native_mol
             .coordgen_template(selection)
             .map(CoordGenTemplate)
             .map_err(crate::depict_errors::Coordinate2DError::from_rust)

@@ -1,6 +1,9 @@
 //! Read state, complete transforms and matrix queries through public APIs.
 use crate::{Result, tasks, value::Value};
-use cosmolkit::{BatchErrorMode, BatchParams, BatchRecord, Molecule, MoleculeBatch};
+use cosmolkit::{
+    BatchErrorMode, BatchParams, BatchRecord, MetalDisconnectionError, Molecule, MoleculeBatch,
+    MoleculeStandardizationError, StandardizationParentParams, ValenceError,
+};
 use rayon::prelude::*;
 use serde_json::{Value as Json, json};
 
@@ -26,6 +29,12 @@ pub const TASKS: &[(&str, &str)] = &[
     ("largest_fragment", "scaffolds"),
     ("choose_largest_fragment", "standardization"),
     ("remove_matched_fragments", "standardization"),
+    ("disconnect_metals", "standardization"),
+    ("normalize_functional_groups", "standardization"),
+    ("normalize_by_fragment", "standardization"),
+    ("cleanup", "standardization"),
+    ("fragment_parent", "standardization"),
+    ("charge_parent", "standardization"),
     ("reionize", "standardization"),
     ("uncharge", "standardization"),
     ("murcko_scaffold", "scaffolds"),
@@ -36,6 +45,9 @@ pub const TASKS: &[(&str, &str)] = &[
 pub fn profiles(task: &str) -> Result<Vec<Json>> {
     Ok(match task {
         "reionize" => vec![json!({})],
+        "fragment_parent" | "charge_parent" => [false, true]
+            .map(|skip_standardize| json!({"skip_standardize": skip_standardize}))
+            .into(),
         "uncharge" => vec![json!({
             "canonical_order": true,
             "force": false,
@@ -283,6 +295,9 @@ pub(crate) fn pains(m: &Molecule, profile: &Json) -> Result<Value> {
 pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
     Ok(match task {
         "pains" => pains(m, p)?,
+        "normalize_by_fragment" => {
+            charge_state(&m.with_functional_groups_normalized_by_fragment()?)?
+        }
         "reionize" => charge_state(&m.with_reionized_sites()?)?,
         "uncharge" => charge_state(&m.with_uncharged_sites_with_params(
             &cosmolkit::UnchargerParams {
@@ -499,8 +514,7 @@ pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
                 })
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             let value = state(&m.with_bonds_cut(&cuts)?);
-            let mut target = m.copy();
-            target.cut_bonds_(&cuts)?;
+            let target = m.copy().cut_bonds_(&cuts)?;
             if state(&target) != value {
                 return Err(
                     "in-place and value-returning cuts produced different atom/bond rows".into(),
@@ -534,6 +548,136 @@ pub fn scalar(m: &Molecule, task: &str, p: &Json) -> Result<Value> {
         "murcko_decompose" => state(&m.murcko_decompose()?),
         _ => return Err(format!("unknown core task {task}").into()),
     })
+}
+
+fn scalar_outcome(m: &Molecule, task: &str, p: &Json) -> Result<Vec<u8>> {
+    match task {
+        "disconnect_metals" => paired_standardization(
+            m,
+            Molecule::with_disconnected_metals,
+            Molecule::disconnect_metals_,
+        ),
+        "normalize_functional_groups" => paired_standardization(
+            m,
+            Molecule::with_normalized_functional_groups,
+            Molecule::normalize_functional_groups_,
+        ),
+        "cleanup" => paired_standardization(
+            m,
+            Molecule::with_cleaned_structure,
+            Molecule::clean_structure_,
+        ),
+        "fragment_parent" => {
+            let params = StandardizationParentParams::new(flag(p, "skip_standardize")?);
+            paired_standardization(
+                m,
+                |s| s.with_fragment_parent_with_params(&params),
+                |r| r.fragment_parent_with_params_(&params),
+            )
+        }
+        "charge_parent" => {
+            let params = StandardizationParentParams::new(flag(p, "skip_standardize")?);
+            paired_standardization(
+                m,
+                |s| s.with_charge_parent_with_params(&params),
+                |r| r.charge_parent_with_params_(&params),
+            )
+        }
+        _ => scalar(m, task, p).map(tasks::success),
+    }
+}
+
+fn standardization_failure_state(molecule: &Molecule) -> Result<Value> {
+    let rings = match molecule.num_rings() {
+        Ok(count) => Value::Int(i64::from(count)),
+        Err(cosmolkit::DescriptorReadError::MissingInitializedRings) => Value::Null,
+        Err(error) => return Err(error.into()),
+    };
+    let mut state = vec![charge_state(molecule)?, rings];
+    for key in [
+        "_StereochemDone",
+        "_smilesAtomOutputOrder",
+        "_smilesBondOutputOrder",
+    ] {
+        let Some(prop) = molecule.property(key) else {
+            state.push(Value::Null);
+            continue;
+        };
+        let value = if key == "_StereochemDone" {
+            Value::Int(i64::from(prop.as_int()?))
+        } else {
+            Value::List(
+                prop.as_uint_vector()?
+                    .iter()
+                    .map(|&i| Value::Int(i64::from(i)))
+                    .collect(),
+            )
+        };
+        state.push(Value::List(vec![
+            value,
+            Value::Bool(molecule.properties().is_prop_computed(key)?),
+        ]));
+    }
+    Ok(Value::List(state))
+}
+
+fn paired_standardization(
+    source: &Molecule,
+    value_call: impl FnOnce(&Molecule) -> std::result::Result<Molecule, MoleculeStandardizationError>,
+    in_place_call: impl FnOnce(Molecule) -> std::result::Result<Molecule, MoleculeStandardizationError>,
+) -> Result<Vec<u8>> {
+    let value_source = source.copy();
+    match (value_call(&value_source), in_place_call(source.copy())) {
+        (Ok(product), Ok(receiver)) => Ok(tasks::success(Value::List(vec![
+            charge_state(&product)?,
+            charge_state(&receiver)?,
+        ]))),
+        (Err(value), Err(edited)) if value == edited => {
+            let (kind, index, message) = match value {
+                MoleculeStandardizationError::HydrogenRemoval(
+                    cosmolkit::HydrogenError::Sanitize(cosmolkit::SanitizeError::Properties {
+                        source:
+                            cosmolkit::PropertyCacheError::Valence(ValenceError::InvalidValence {
+                                atom,
+                                message,
+                                ..
+                            }),
+                        ..
+                    }),
+                )
+                | MoleculeStandardizationError::MetalDisconnection(
+                    MetalDisconnectionError::Valence(ValenceError::InvalidValence {
+                        atom,
+                        message,
+                        ..
+                    }),
+                ) => ("AtomValenceException", atom, message),
+                MoleculeStandardizationError::HydrogenRemoval(
+                    cosmolkit::HydrogenError::Sanitize(cosmolkit::SanitizeError::Kekulize {
+                        source: leaf @ cosmolkit::KekulizeError::AromaticAtomOutsideRing { atom },
+                        ..
+                    }),
+                ) => ("AtomKekulizeException", atom, leaf.to_string()),
+                error => return Err(error.into()),
+            };
+            Ok(tasks::outcome(
+                1,
+                Value::List(vec![
+                    Value::Text(kind.into()),
+                    Value::Int(index.index() as i64),
+                    Value::Text(message),
+                    standardization_failure_state(&value_source)?,
+                    standardization_failure_state(source)?,
+                ]),
+            ))
+        }
+        (Err(value), Err(edited)) => Err(format!(
+            "value call failed with {value}; in-place call failed with {edited}"
+        )
+        .into()),
+        (Err(error), Ok(_)) => Err(format!("only the value call failed: {error}").into()),
+        (Ok(_), Err(error)) => Err(format!("only the in-place call failed: {error}").into()),
+    }
 }
 
 pub fn evaluate(
@@ -576,11 +720,10 @@ pub fn evaluate(
                         Ok(m) => match &remover {
                             Some(remover) => m
                                 .without_matched_fragments(remover)
-                                .map(|product| state(&product))
+                                .map(|product| tasks::success(state(&product)))
                                 .map_err(Into::into),
-                            None => scalar(&m, task, p),
+                            None => scalar_outcome(&m, task, p),
                         }
-                        .map(tasks::success)
                         .unwrap_or_else(|e| tasks::failed_error(e.as_ref())),
                         Err(e) => tasks::parse_failure(&e),
                     },
@@ -635,6 +778,18 @@ pub fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strict_valence_pair_checks_both_diagnostics_and_rejects_one_sided_failure() {
+        let source = Molecule::from_smiles("[C-]#[O+]->[Fe]").unwrap();
+        let value_call = Molecule::with_disconnected_metals;
+        let reached =
+            paired_standardization(&source, value_call, Molecule::disconnect_metals_).unwrap();
+        assert_eq!(reached[0], 1);
+        assert!(paired_standardization(&source, value_call, Ok).is_err());
+        assert_eq!(source.num_bonds(), 2);
+    }
+
     #[test]
     fn core_profiles_and_batch_split_are_explicit() {
         for (task, _) in TASKS {

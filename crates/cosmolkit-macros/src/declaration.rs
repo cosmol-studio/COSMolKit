@@ -781,49 +781,41 @@ fn validate_cip_transition(
     kind: OperationKind,
     mapping: MappingRequirement,
 ) -> syn::Result<()> {
-    if matches!(
-        cip_state,
-        CipStatePolicy::FragmentSourceTransition | CipStatePolicy::IndexedGraphSourceTransition
-    ) {
+    if cip_state == CipStatePolicy::IndexedGraphSourceTransition {
+        if operation == method
+            && output == MoleculeOutput::Single
+            && matches!(
+                (kind, mapping),
+                (OperationKind::Weak, MappingRequirement::None)
+                    | (OperationKind::Strong, MappingRequirement::Required)
+            )
+        {
+            return Ok(());
+        }
+        return Err(syn::Error::new(
+            operation.span(),
+            "indexed graph transition requires matching operation and method, single output and weak/none or strong/required mapping",
+        ));
+    }
+    if cip_state == CipStatePolicy::FragmentSourceTransition {
         let blocks = [
             MoleculeBlock::Topology,
             MoleculeBlock::Coordinates,
             MoleculeBlock::Properties,
             MoleculeBlock::DerivedCache,
         ];
-        let allowed = if cip_state == CipStatePolicy::IndexedGraphSourceTransition {
-            output == MoleculeOutput::Single
-                && matches!(
-                    operation.to_string().as_str(),
-                    "with_atoms_renumbered"
-                        | "with_retained_fragment_atoms"
-                        | "without_atom"
-                        | "with_atom_replaced"
-                        | "with_bond_replaced"
-                        | "with_molecule_appended"
-                        | "extract_subgraph_with_params"
-                )
-        } else {
-            matches!(
-                (operation.to_string().as_str(), output),
-                (
-                    "fragments" | "fragments_with_atom_mapping_with_params",
-                    MoleculeOutput::Multiple
-                ) | ("largest_fragment", MoleculeOutput::Single)
-            )
-        };
-        // Indexed edits declare block authority independently of their CIP policy.
-        let indexed = cip_state == CipStatePolicy::IndexedGraphSourceTransition;
-        let local = indexed && kind == OperationKind::Weak && mapping == MappingRequirement::None;
-        let mapped = kind == OperationKind::Strong
+        let valid = matches!(
+            (operation.to_string().as_str(), output),
+            (
+                "fragments" | "fragments_with_atom_mapping_with_params",
+                MoleculeOutput::Multiple
+            ) | ("largest_fragment", MoleculeOutput::Single)
+        ) && operation == method
+            && kind == OperationKind::Strong
             && mapping == MappingRequirement::Required
-            && (indexed
-                || (access.write.len() == blocks.len()
-                    && blocks.iter().all(|b| access.write.contains(b))));
-        let valid = allowed
-            && operation == method
-            && (indexed || access.read.is_empty())
-            && (local || mapped);
+            && access.read.is_empty()
+            && access.write.len() == blocks.len()
+            && blocks.iter().all(|b| access.write.contains(b));
         return if valid {
             Ok(())
         } else {
@@ -1831,20 +1823,39 @@ mod scaffold_contract_tests {
                 read,
                 write: write.clone(),
             };
-            for (kind, mapping) in [
-                (OperationKind::Strong, MappingRequirement::Required),
-                (OperationKind::Weak, MappingRequirement::None),
-            ] {
+            let check = |output, kind, mapping| {
+                let name = format_ident!("example_indexed_edit");
                 validate_cip_transition(
-                    &format_ident!("with_bond_replaced"),
-                    &format_ident!("with_bond_replaced"),
-                    MoleculeOutput::Single,
+                    &name,
+                    &name,
+                    output,
                     &access,
                     CipStatePolicy::IndexedGraphSourceTransition,
                     kind,
                     mapping,
                 )
-                .unwrap();
+            };
+            for (kind, mapping, wrong) in [
+                (
+                    OperationKind::Strong,
+                    MappingRequirement::Required,
+                    MappingRequirement::None,
+                ),
+                (
+                    OperationKind::Weak,
+                    MappingRequirement::None,
+                    MappingRequirement::Required,
+                ),
+            ] {
+                check(MoleculeOutput::Single, kind, mapping).unwrap();
+                assert!(check(MoleculeOutput::Multiple, kind, mapping).is_err());
+                for invalid in [
+                    wrong,
+                    MappingRequirement::Identity,
+                    MappingRequirement::Reconstruction,
+                ] {
+                    assert!(check(MoleculeOutput::Single, kind, invalid).is_err());
+                }
             }
         }
     }

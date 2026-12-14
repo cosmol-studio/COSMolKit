@@ -304,45 +304,47 @@ fn expand_molecule_marker(operation: &MoleculeOperation) -> syn::Result<proc_mac
         });
     }
 
-    if operation.fields.output == MoleculeOutput::Single
-        && operation
-            .fields
-            .access
-            .write
-            .contains(&MoleculeBlock::Topology)
-        && operation
-            .fields
-            .access
-            .write
-            .contains(&MoleculeBlock::Properties)
-        && operation
-            .fields
-            .access
-            .write
-            .contains(&MoleculeBlock::DerivedCache)
-    {
+    if operation.fields.output == MoleculeOutput::Single {
+        let mut types = Vec::new();
+        let mut fields = Vec::new();
+        for (block, field, ty) in [
+            (
+                MoleculeBlock::Topology,
+                quote!(topology),
+                quote!(cosmolkit_model::TopologyBlock),
+            ),
+            (
+                MoleculeBlock::Coordinates,
+                quote!(coordinates),
+                quote!(cosmolkit_model::CoordinateBlock),
+            ),
+            (
+                MoleculeBlock::Properties,
+                quote!(properties),
+                quote!(cosmolkit_model::MoleculeProperties),
+            ),
+            (
+                MoleculeBlock::DerivedCache,
+                quote!(derived_cache),
+                quote!(crate::molecule::DerivedCacheBlock),
+            ),
+        ] {
+            let (ty, value) = if operation.fields.access.write.contains(&block) {
+                (quote!(crate::BlockWrite<'_, #ty>), quote!(blocks.#field))
+            } else if operation.fields.access.read.contains(&block) {
+                (quote!(&#ty), quote!(blocks.#field.into_read()))
+            } else {
+                (quote!(()), quote!(()))
+            };
+            types.push(ty);
+            fields.push(quote!(#field: #value));
+        }
         methods.push(quote! {
-            pub(crate) fn stage_topology_properties<R>(
-                &mut self,
-                evaluate: impl for<'value> FnOnce(
-                    std::borrow::Cow<'value, cosmolkit_model::TopologyBlock>,
-                    std::borrow::Cow<'value, cosmolkit_model::MoleculeProperties>,
-                    &'value crate::molecule::DerivedCacheBlock,
-                ) -> Result<(R, Option<(cosmolkit_model::TopologyBlock, cosmolkit_model::MoleculeProperties)>), crate::OperationError>,
-            ) -> Result<(R, bool), crate::OperationError> {
-                self.stage_topology_properties_runtime(evaluate)
-            }
-        });
-        methods.push(quote! {
-            pub(crate) fn stage_topology_properties_cow<R>(
-                &mut self,
-                evaluate: impl for<'value> FnOnce(
-                    std::borrow::Cow<'value, cosmolkit_model::TopologyBlock>,
-                    std::borrow::Cow<'value, cosmolkit_model::MoleculeProperties>,
-                    &'value crate::molecule::DerivedCacheBlock,
-                ) -> Result<(R, Option<(std::borrow::Cow<'value, cosmolkit_model::TopologyBlock>, std::borrow::Cow<'value, cosmolkit_model::MoleculeProperties>)>), crate::OperationError>,
-            ) -> Result<(R, bool), crate::OperationError> {
-                self.stage_topology_properties_cow_runtime(evaluate)
+            pub(crate) fn blocks(&mut self) -> Result<crate::OperationBlocks<#(#types),*>, crate::OperationError> {
+                #[cfg(feature="op-contracts")]
+                self.check_projection(#read,#write)?;
+                let blocks = self.blocks_runtime()?;
+                Ok(crate::OperationBlocks { #(#fields),* })
             }
         });
     }
@@ -370,92 +372,6 @@ fn expand_molecule_marker(operation: &MoleculeOperation) -> syn::Result<proc_mac
                 }
             },
         });
-    }
-
-    for block in &operation.fields.access.write {
-        methods.extend(match block {
-            MoleculeBlock::Topology => vec![
-                quote! {
-                    pub(crate) fn checkout_topology(&mut self) -> Result<cosmolkit_model::TopologyBlock, crate::OperationError> {
-                        self.checkout_topology_runtime()
-                    }
-                },
-                quote! {
-                    pub(crate) fn install_topology(&mut self, value: cosmolkit_model::TopologyBlock) -> Result<(), crate::OperationError> {
-                        self.install_topology_runtime(value)
-                    }
-                },
-            ],
-            MoleculeBlock::Coordinates => vec![
-                quote! {
-                    pub(crate) fn checkout_coordinates(&mut self) -> Result<cosmolkit_model::CoordinateBlock, crate::OperationError> {
-                        self.checkout_coordinates_runtime()
-                    }
-                },
-                quote! {
-                    pub(crate) fn install_coordinates(&mut self, value: cosmolkit_model::CoordinateBlock) -> Result<(), crate::OperationError> {
-                        self.install_coordinates_runtime(value)
-                    }
-                },
-            ],
-            MoleculeBlock::Properties => vec![
-                quote! {
-                    pub(crate) fn checkout_properties(&mut self) -> Result<cosmolkit_model::MoleculeProperties, crate::OperationError> {
-                        self.checkout_properties_runtime()
-                    }
-                },
-                quote! {
-                    pub(crate) fn install_properties(&mut self, value: cosmolkit_model::MoleculeProperties) -> Result<(), crate::OperationError> {
-                        self.install_properties_runtime(value)
-                    }
-                },
-            ],
-            MoleculeBlock::DerivedCache => vec![
-                quote! {
-                    pub(crate) fn checkout_derived_cache(&mut self) -> Result<crate::molecule::DerivedCacheBlock, crate::OperationError> {
-                        self.checkout_derived_cache_runtime()
-                    }
-                },
-                quote! {
-                    pub(crate) fn install_derived_cache(&mut self, value: crate::molecule::DerivedCacheBlock) -> Result<(), crate::OperationError> {
-                        self.install_derived_cache_runtime(value)
-                    }
-                },
-            ],
-        });
-    }
-
-    if operation.fields.output == MoleculeOutput::Single
-        && operation
-            .fields
-            .access
-            .write
-            .contains(&MoleculeBlock::Topology)
-    {
-        methods.push(quote! {
-            pub(crate) fn edit_topology<P, R>(
-                &mut self,
-                prepare: impl FnOnce(&cosmolkit_model::TopologyBlock) -> Result<P, crate::OperationError>,
-                body: impl FnOnce(&mut std::borrow::Cow<'_, cosmolkit_model::TopologyBlock>, P) -> Result<R, crate::OperationError>,
-            ) -> Result<R, crate::OperationError> {
-                self.edit_topology_runtime(prepare, body)
-            }
-        });
-        if operation.fields.requires_mapping == MappingRequirement::Required
-            && [MoleculeBlock::Coordinates, MoleculeBlock::Properties]
-                .iter()
-                .all(|block| operation.fields.access.write.contains(block))
-        {
-            methods.push(quote! {
-                pub(crate) fn edit_mapped_blocks<P>(
-                    &mut self,
-                    prepare: impl FnOnce(&cosmolkit_model::TopologyBlock, &cosmolkit_model::CoordinateBlock, &cosmolkit_model::MoleculeProperties) -> Result<P, crate::OperationError>,
-                    body: impl FnOnce(&mut std::borrow::Cow<'_, cosmolkit_model::TopologyBlock>, &mut std::borrow::Cow<'_, cosmolkit_model::CoordinateBlock>, &mut std::borrow::Cow<'_, cosmolkit_model::MoleculeProperties>, P) -> Result<cosmolkit_model::TopologyMapping, crate::OperationError>,
-                ) -> Result<(), crate::OperationError> {
-                    self.edit_mapped_blocks_runtime(prepare, body)
-                }
-            });
-        }
     }
 
     if operation.fields.requires_mapping != MappingRequirement::None {
@@ -541,57 +457,6 @@ fn expand_molecule_marker(operation: &MoleculeOperation) -> syn::Result<proc_mac
         });
     }
 
-    if operation.fields.output == MoleculeOutput::Single
-        && operation
-            .fields
-            .access
-            .write
-            .contains(&MoleculeBlock::Topology)
-        && operation
-            .fields
-            .access
-            .write
-            .contains(&MoleculeBlock::Properties)
-        && operation
-            .fields
-            .access
-            .write
-            .contains(&MoleculeBlock::DerivedCache)
-        && operation
-            .fields
-            .access
-            .read
-            .contains(&MoleculeBlock::Coordinates)
-    {
-        methods.push(quote! {
-            pub(crate) fn with_candidate_blocks<R>(&mut self,body:impl FnOnce(&mut cosmolkit_model::TopologyBlock,&cosmolkit_model::CoordinateBlock,&mut cosmolkit_model::MoleculeProperties,&mut crate::molecule::DerivedCacheBlock)->Result<R,crate::OperationError>)->Result<R,crate::OperationError> {
-                self.with_candidate_blocks_runtime(body)
-            }
-        });
-    }
-    if operation.fields.output == MoleculeOutput::Single
-        && [
-            MoleculeBlock::Topology,
-            MoleculeBlock::Coordinates,
-            MoleculeBlock::Properties,
-            MoleculeBlock::DerivedCache,
-        ]
-        .iter()
-        .all(|block| operation.fields.access.write.contains(block))
-    {
-        methods.push(quote! {
-            pub(crate) fn with_mutable_candidate_blocks<R>(&mut self,body:impl FnOnce(&mut cosmolkit_model::TopologyBlock,&mut cosmolkit_model::CoordinateBlock,&mut cosmolkit_model::MoleculeProperties,&mut crate::molecule::DerivedCacheBlock)->Result<R,crate::OperationError>)->Result<R,crate::OperationError> {
-                self.with_mutable_candidate_blocks_runtime(body)
-            }
-        });
-        if operation.fields.requires_mapping == MappingRequirement::Required {
-            methods.push(quote! {
-                pub(crate) fn transform_mapped_blocks(&mut self, body:impl FnOnce(&cosmolkit_model::TopologyBlock, &cosmolkit_model::CoordinateBlock, &cosmolkit_model::MoleculeProperties) -> Result<(cosmolkit_model::TopologyBlock,cosmolkit_model::CoordinateBlock,cosmolkit_model::MoleculeProperties,cosmolkit_model::TopologyMapping),crate::OperationError>) -> Result<&cosmolkit_model::TopologyMapping,crate::OperationError> {
-                    self.transform_mapped_blocks_runtime(body)
-                }
-            });
-        }
-    }
     let capability_impl = match operation.fields.output {
         MoleculeOutput::Single => quote! {
             #(#cfg_attrs)*

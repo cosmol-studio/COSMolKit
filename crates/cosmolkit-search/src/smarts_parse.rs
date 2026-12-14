@@ -631,7 +631,6 @@ fn parse_smarts_with_params(
 fn apply_cx_to_query(
     graph: &mut QueryGraph,
     records: &[CxRecord],
-    stereo_tracker: &mut crate::cx_lowering::CxStereoGroupTracker,
     cx_sequence_id: &mut u32,
 ) -> Result<(), SmartsParseError> {
     for record in records {
@@ -694,7 +693,7 @@ fn apply_cx_to_query(
                 }
             }
             CxRecord::EnhancedStereo(stereo) => {
-                crate::cx_lowering::merge_cx_enhanced_stereo(graph, stereo_tracker, stereo)
+                crate::cx_lowering::merge_cx_enhanced_stereo(graph, stereo)
                     .map_err(SmartsParseError::from)?;
             }
             CxRecord::WedgedBonds(wedges) => {
@@ -831,7 +830,6 @@ fn apply_cx_progress_to_query_with_cursor(
     let mut pending_double_bond_stereo: Option<(usize, usize)> = None;
     let mut pending_sgroup_hierarchy: Option<PendingCxSGroupHierarchy> = None;
     let mut cx_sequence_id = 0_u32;
-    let mut stereo_tracker = crate::cx_lowering::CxStereoGroupTracker::new(graph);
     for checkpoint in progress.checkpoints() {
         // Source helpers commit the current item before consuming its next
         // delimiter. Preserve that iterator position if graph lowering fails.
@@ -1373,12 +1371,8 @@ fn apply_cx_progress_to_query_with_cursor(
                                 .to_owned(),
                         ));
                     }
-                    crate::cx_lowering::merge_cx_enhanced_stereo(
-                        graph,
-                        &mut stereo_tracker,
-                        stereo,
-                    )
-                    .map_err(SmartsParseError::from)?;
+                    crate::cx_lowering::merge_cx_enhanced_stereo(graph, stereo)
+                        .map_err(SmartsParseError::from)?;
                 }
             }
             continue;
@@ -1644,12 +1638,7 @@ fn apply_cx_progress_to_query_with_cursor(
                         "CX record completed before coordinate progress".to_owned(),
                     ));
                 }
-                apply_cx_to_query(
-                    graph,
-                    std::slice::from_ref(record),
-                    &mut stereo_tracker,
-                    &mut cx_sequence_id,
-                )?;
+                apply_cx_to_query(graph, std::slice::from_ref(record), &mut cx_sequence_id)?;
             }
             CxProgressPhase::Begin | CxProgressPhase::Item | CxProgressPhase::Complete => {
                 unreachable!("the dispatcher currently emits record-complete checkpoints only")
@@ -10204,7 +10193,9 @@ mod cx_progress_stereo_merge_tests {
     }
 
     use super::{QueryGraph, apply_cx_progress_to_query, parse_smarts_graph};
-    use cosmolkit_model::{AtomId, StereoGroup, StereoGroupKind, replace_query_stereo_groups};
+    use cosmolkit_model::{
+        AtomId, PropertyValue, StereoGroup, StereoGroupKind, replace_query_stereo_groups,
+    };
 
     fn query_graph(smarts: &str) -> QueryGraph {
         parse_smarts_graph(smarts)
@@ -10270,6 +10261,54 @@ mod cx_progress_stereo_merge_tests {
     }
 
     #[test]
+    fn cx_stereo_tracker_distinguishes_empty_unsigned_and_signed_vectors() {
+        let parsed = cosmolkit_cx::parse_cx_extensions("|o1:1|").unwrap();
+        let mut graph = query_graph("F[C@H](Cl)Br");
+        graph
+            .set_prop("_sgTracker", PropertyValue::IntVector(vec![]))
+            .unwrap();
+        assert!(matches!(
+            crate::apply_cx_to_query_graph(&mut graph, &parsed),
+            Err(crate::cx_lowering::CxQueryLoweringError::StereoGroupMerge(
+                cosmolkit_core::parser_stereo_order::CxStereoGroupMergeError::TrackerPropertyType { .. }
+            ))
+        ));
+        assert!(graph.stereo_groups().is_empty());
+
+        graph
+            .set_prop("_sgTracker", PropertyValue::UIntVector(vec![]))
+            .unwrap();
+        crate::apply_cx_to_query_graph(&mut graph, &parsed).unwrap();
+        assert_eq!(graph.stereo_groups()[0].atoms(), &[AtomId::new(1)]);
+        assert_eq!(graph.prop("_sgTracker"), None);
+    }
+
+    #[test]
+    fn lax_stereo_retry_merges_the_group_committed_before_the_missing_pipe() {
+        let mut graph = crate::parse_smarts(
+            "CC |o7:0",
+            &crate::SmartsParseParams {
+                strict_cxsmiles: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            graph.prop("_sgTracker"),
+            Some(&PropertyValue::UIntVector(vec![71]))
+        );
+
+        let more = cosmolkit_cx::parse_cx_extensions("|o7:1|").unwrap();
+        crate::apply_cx_to_query_graph(&mut graph, &more).unwrap();
+        assert_eq!(graph.stereo_groups().len(), 1);
+        assert_eq!(
+            graph.stereo_groups()[0].atoms(),
+            &[AtomId::new(0), AtomId::new(1)]
+        );
+        assert_eq!(graph.prop("_sgTracker"), None);
+    }
+
+    #[test]
     fn cx_progress_second_stereo_session_reports_native_tracker_invariant() {
         // CXSmilesOps.cpp clears _sgTracker after a successful parse, but
         // parse_enhanced_stereo asserts groups.size() == sgTracker.size().
@@ -10327,6 +10366,9 @@ mod cx_progress_stereo_merge_tests {
         let mut expected = initial;
         replace_query_stereo_groups(&mut expected, vec![expected_group])
             .expect("valid completed group");
+        expected
+            .set_prop("_sgTracker", PropertyValue::UIntVector(vec![71]))
+            .unwrap();
         assert_eq!(graph, expected);
     }
 
@@ -10356,6 +10398,9 @@ mod cx_progress_stereo_merge_tests {
         let mut expected = initial;
         replace_query_stereo_groups(&mut expected, vec![expected_group])
             .expect("valid completed group");
+        expected
+            .set_prop("_sgTracker", PropertyValue::UIntVector(vec![32]))
+            .unwrap();
         assert_eq!(graph, expected);
     }
 }

@@ -171,8 +171,8 @@ mod tests {
                 let native = ck::Molecule::from_smiles(text).unwrap();
                 let before = native.to_binary().unwrap();
                 let count = native.num_atoms();
-                let molecule = Py::new(py, Molecule { inner: native })?;
-                let baseline = molecule.borrow(py).inner.fingerprint_topological().unwrap();
+                let molecule = Py::new(py, Molecule {inner:Some(native)})?;
+                let baseline = molecule.borrow(py).inner.as_ref().unwrap().fingerprint_topological().unwrap();
                 exact(
                     py,
                     molecule
@@ -189,7 +189,7 @@ mod tests {
                     default_result.borrow(py).inner.as_ref(),
                     &molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .fingerprint_topological_with_output()
                         .unwrap()
                 );
@@ -228,7 +228,7 @@ mod tests {
                     let original_params = native_params.clone();
                     let expected = molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .fingerprint_topological_with_params(&native_params)
                         .unwrap();
                     let params = Py::new(
@@ -300,7 +300,7 @@ mod tests {
                         };
                         let expected = molecule
                             .borrow(py)
-                            .inner
+                            .inner.as_ref().unwrap()
                             .fingerprint_topological_with_output_with_params(
                                 &original_params,
                                 request,
@@ -403,7 +403,7 @@ mod tests {
                     }
                     assert_eq!(params.borrow(py).to_rust(py)?, original_params);
                 }
-                assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 drop(molecule);
                 exact(
                     py,
@@ -417,9 +417,7 @@ mod tests {
             assert_eq!(query.borrow(py).inner(), &original_query);
             let molecule = Py::new(
                 py,
-                Molecule {
-                    inner: ck::Molecule::from_smiles("CCO").unwrap(),
-                },
+                Molecule {inner:Some(ck::Molecule::from_smiles("CCO").unwrap())},
             )?;
             for native in [
                 ck::TopologicalFingerprintParams {
@@ -441,7 +439,7 @@ mod tests {
             ] {
                 let expected = molecule
                     .borrow(py)
-                    .inner
+                    .inner.as_ref().unwrap()
                     .fingerprint_topological_with_params(&native)
                     .unwrap_err();
                 let params = Py::new(py, TopologicalFingerprintParams::from_rust(py, native)?)?;

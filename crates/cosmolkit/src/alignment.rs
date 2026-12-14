@@ -208,14 +208,14 @@ mod tests {
     }
     #[test]
     fn failed_alignment_returns_no_report_and_preserves_every_block() {
-        let mut m = source(3.);
+        let m = source(3.);
         let peer = m.clone();
         let r = source(0.);
         let p = AlignmentParameters {
             atom_map: Some(vec![crate::AlignmentAtomMap::new(99.into(), 0.into())]),
             ..Default::default()
         };
-        assert!(m.align_to_with_params_(&r, &p).is_err());
+        assert!(m.clone().align_to_with_params_(&r, &p).is_err());
         unchanged(&m, &peer);
         assert!(m.with_alignment_to_with_params(&r, &p).is_err());
         unchanged(&m, &peer);

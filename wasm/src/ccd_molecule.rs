@@ -43,7 +43,7 @@ pub struct CcdMoleculeResult(ck::CcdMoleculeResult);
 impl CcdMoleculeResult {
     #[wasm_bindgen(getter)]
     pub fn molecule(&self) -> Molecule {
-        Molecule(self.0.molecule().clone())
+        Molecule::from(self.0.molecule().clone())
     }
 
     #[wasm_bindgen(getter)]

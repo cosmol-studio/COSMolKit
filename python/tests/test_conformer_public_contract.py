@@ -28,7 +28,7 @@ def seeded():
     return params
 
 
-def test_manual_coordinate_forms_ids_flags_and_atomic_errors():
+def test_manual_coordinate_forms_ids_flags_and_typed_errors():
     source = water()
     coords = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
     appended = source.with_added_3d_conformer(coords)
@@ -47,7 +47,7 @@ def test_manual_coordinate_forms_ids_flags_and_atomic_errors():
     snapshot = [(c.id, c.coordinates.tolist(), c.is_3d) for c in source.conformers_3d]
     for coords, identifier in [([[0.0, 0.0, 0.0]], 1), ([[math.nan, 0.0, 0.0]] * 3, 1), ([[0.0, 0.0, 0.0]] * 3, 99)]:
         with pytest.raises(ValueError):
-            source.set_3d_coordinates_with_params_(coords, replacement(identifier))
+            source.copy().set_3d_coordinates_with_params_(coords, replacement(identifier))
         assert [(c.id, c.coordinates.tolist(), c.is_3d) for c in source.conformers_3d] == snapshot
     only = source.with_only_3d_conformer(changed)
     assert [c.id for c in only.conformers_3d] == [0]
@@ -61,7 +61,7 @@ def test_manual_coordinate_forms_ids_flags_and_atomic_errors():
     assert source.num_3d_conformers == 0
 
 
-def test_results_snapshots_all_generation_forms_and_atomic_typed_error():
+def test_results_snapshots_all_generation_forms_and_typed_error():
     original = water()
     params = seeded()
     result = original.with_3d_conformer_result(params)
@@ -93,7 +93,7 @@ def test_results_snapshots_all_generation_forms_and_atomic_typed_error():
     before = [c.coordinates for c in inplace.conformers_3d]
     params = configured(params, et_version=99)
     with pytest.raises(ValueError, match="Only version 1 and 2"):
-        inplace.embed_3d_conformer_result_(params)
+        inplace.copy().embed_3d_conformer_result_(params)
     np.testing.assert_array_equal([c.coordinates for c in inplace.conformers_3d], before)
     for value, inplace_name, count in [("with_3d_conformer", "embed_3d_conformer_", 1), ("with_3d_conformers", "embed_3d_conformers_", 2)]:
         arguments = [] if count == 1 else [count]

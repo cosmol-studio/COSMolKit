@@ -157,6 +157,15 @@ pub struct PreparedHydrogenRemoval {
     pub atoms_to_remove: Vec<AtomId>,
 }
 
+enum HydrogenRemovalTransitionAttempt {
+    Complete(PreparedHydrogenRemoval),
+    Failed {
+        reached: PreparedHydrogenRemoval,
+        source: HydrogenError,
+        deleted_bond: bool,
+    },
+}
+
 /// Complete detached RemoveHs output for the parent operation runtime.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoveHydrogensResult {
@@ -167,18 +176,29 @@ pub struct RemoveHydrogensResult {
     /// Actual source scalars aligned with the final retained atom rows.
     /// Available without sanitization; no unsolicited final-topology refresh.
     pub final_valence: Option<ValenceAssignment>,
-    /// Final ring-state transport for the final topology. `None` is the
-    /// exact final source-uninitialized state (removeHs ALWAYS
-    /// clearComputedProps(true), so every no-sanitize branch reports the
-    /// reset state); `Some` is the exact SAN initialized state, INCLUDING
-    /// zero rings. Published ONLY from the final pass by MOVE; the
-    /// isotope-tracking preliminary pass hardcodes sanitize=false and its
-    /// state is discarded. Independent from the retained scalar state:
-    /// sanitize=true/remove_nonimplicit=false yields
-    /// final_valence Some with final_rings None. No live-cache
-    /// installation is implied.
+    /// Ring state reached on the final topology. A bond deletion or computed
+    /// property reset clears the input rings. Sanitization can initialize new
+    /// rings even when it subsequently fails. `None` means uninitialized;
+    /// an initialized acyclic graph has `Some` with zero rings.
     pub final_rings: Option<RingInfo>,
     pub warnings: Vec<HydrogenWarning>,
+}
+
+/// The detached outcome of RemoveHs when cleanup needs chemistry-failure state.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RemoveHydrogensOutcome {
+    /// The requested removal and any source-selected sanitization completed.
+    Complete(RemoveHydrogensResult),
+    /// A typed chemistry failure occurred after the source had made observable
+    /// state changes. `reached` is the coherent state at that exact point.
+    /// Infrastructure and invalid detached-structure failures remain the
+    /// outer `Err` and never publish an incomplete block set.
+    DomainFailure {
+        reached: RemoveHydrogensResult,
+        source: HydrogenError,
+        /// No bond deletion or computed-property reset has invalidated the input ring state.
+        preserves_input_rings: bool,
+    },
 }
 
 /// Non-fatal source diagnostics produced while adding hydrogens.
@@ -365,6 +385,8 @@ impl std::error::Error for HydrogenError {
             Self::AtomProperty(source) => Some(source),
             Self::BondProperty(source) => Some(source),
             Self::InvalidProperty(source) => Some(source),
+            Self::Valence(source) => Some(source),
+            Self::Sanitize(source) => Some(source),
             _ => None,
         }
     }
@@ -1989,24 +2011,116 @@ pub fn remove_hydrogens_with_params(
     remove_hydrogens_with_query_state(topology, coordinates, properties, params, None)
 }
 
+/// Remove hydrogens with the default policy for a molecular-cleanup stage.
+///
+/// Unlike the existing success-only RemoveHs entry points, this returns a
+/// coherent reached state for source chemistry failures after edits. `rings`
+/// is the input ring cache; failures before RemoveHs clears computed state
+/// preserve it unless a real bond deletion has already invalidated it.
+pub fn remove_hydrogens_for_cleanup(
+    topology: TopologyBlock,
+    coordinates: CoordinateBlock,
+    properties: MoleculeProperties,
+    rings: Option<RingInfo>,
+    query_state: Option<QueryStateRef<'_>>,
+) -> Result<RemoveHydrogensOutcome, HydrogenError> {
+    remove_hydrogens_attempt_with_query_state(
+        topology,
+        coordinates,
+        properties,
+        &RemoveHsParams::default(),
+        query_state,
+        rings,
+    )
+}
+
 /// Internal typed-query RemoveHs owner.
 #[doc(hidden)]
 pub fn remove_hydrogens_with_query_state(
-    mut topology: TopologyBlock,
-    mut coordinates: CoordinateBlock,
-    mut properties: MoleculeProperties,
+    topology: TopologyBlock,
+    coordinates: CoordinateBlock,
+    properties: MoleculeProperties,
     params: &RemoveHsParams,
     query_state: Option<QueryStateRef<'_>>,
 ) -> Result<RemoveHydrogensResult, HydrogenError> {
-    let original_atom_count = topology.atoms.len();
-    let original_bond_count = topology.bonds.len();
-    let mut mapping = TopologyMapping::identity(original_atom_count, original_bond_count);
+    match remove_hydrogens_attempt_with_query_state(
+        topology,
+        coordinates,
+        properties,
+        params,
+        query_state,
+        None,
+    )? {
+        RemoveHydrogensOutcome::Complete(result) => Ok(result),
+        RemoveHydrogensOutcome::DomainFailure { source, .. } => Err(source),
+    }
+}
+
+fn remove_hydrogens_attempt_with_query_state(
+    topology: TopologyBlock,
+    mut coordinates: CoordinateBlock,
+    properties: MoleculeProperties,
+    params: &RemoveHsParams,
+    query_state: Option<QueryStateRef<'_>>,
+    input_rings: Option<RingInfo>,
+) -> Result<RemoveHydrogensOutcome, HydrogenError> {
+    let (topology, properties, edit) =
+        remove_hydrogens_graph(topology, properties, params, query_state, input_rings)?;
+    if !edit.mapping.atoms().is_identity() {
+        coordinates.remap_topology(&edit.mapping.retained_atom_indices());
+    }
+    let reached = RemoveHydrogensResult {
+        topology,
+        coordinates,
+        properties,
+        mapping: edit.mapping,
+        final_valence: Some(edit.valence),
+        final_rings: edit.rings,
+        warnings: edit.warnings,
+    };
+    match edit.failure {
+        Some((source, preserves_input_rings)) => Ok(RemoveHydrogensOutcome::DomainFailure {
+            reached,
+            source,
+            preserves_input_rings,
+        }),
+        None => Ok(RemoveHydrogensOutcome::Complete(reached)),
+    }
+}
+
+/// Final correspondence and chemistry reached by the shared RemoveHs passes.
+/// The block owner projects coordinates only after the final mapping is known.
+#[doc(hidden)]
+pub struct HydrogenRemovalEdit {
+    pub mapping: TopologyMapping,
+    pub valence: ValenceAssignment,
+    pub rings: Option<RingInfo>,
+    pub warnings: Vec<HydrogenWarning>,
+    /// The flag records whether failure preceded ring invalidation.
+    pub failure: Option<(HydrogenError, bool)>,
+}
+
+#[doc(hidden)]
+pub fn remove_hydrogens_graph(
+    mut topology: TopologyBlock,
+    mut properties: MoleculeProperties,
+    params: &RemoveHsParams,
+    query_state: Option<QueryStateRef<'_>>,
+    input_rings: Option<RingInfo>,
+) -> Result<(TopologyBlock, MoleculeProperties, HydrogenRemovalEdit), HydrogenError> {
     // Materialize transport rows with current carriers, not the overlay's
     // potentially stale snapshots. Predicate trees and origins are preserved.
     let mut query_rows = query_state
-        .map(|state| remap_query_rows(state, &topology, &mapping))
+        .map(|state| {
+            remap_query_rows(
+                state,
+                &topology,
+                &TopologyMapping::identity(topology.atoms.len(), topology.bonds.len()),
+            )
+        })
         .transpose()?;
     let mut warnings = Vec::new();
+    let mut current_rings = input_rings;
 
     // BEGIN RDKIT CPP FUNCTION MolOps::removeHs preliminary isotope pass
     // RDKit✔️❌: void removeHs(RWMol &mol, const RemoveHsParameters &ps, bool sanitize) {
@@ -2031,12 +2145,13 @@ pub fn remove_hydrogens_with_query_state(
     // Each detached pass uses one batch compaction and mapping. Composing the
     // two mappings retains source ordering but allocates linear index vectors
     // that the mutable source molecule does not expose.
-    if params.remove_and_track_isotopes
+    let preliminary_needed = params.remove_and_track_isotopes
         && topology
             .atoms
             .iter()
-            .any(|atom| atom.atomic_number() == 1 && atom.isotope().unwrap_or(0) == 0)
-    {
+            .any(|atom| atom.atomic_number() == 1 && atom.isotope().unwrap_or(0) == 0);
+    let mut preliminary_mapping = None;
+    if preliminary_needed {
         let mut preliminary_params = params.clone();
         preliminary_params.remove_and_track_isotopes = false;
         preliminary_params.remove_isotopes = false;
@@ -2047,9 +2162,10 @@ pub fn remove_hydrogens_with_query_state(
             .transpose()?;
         let preliminary =
             remove_hydrogens_pass(topology, &mut properties, &preliminary_params, pass_state)?;
-        mapping = compose_topology_mappings(&mapping, &preliminary.mapping)?;
+        preliminary_mapping = Some(preliminary.mapping);
         topology = preliminary.topology;
         query_rows = preliminary.query_rows;
+        current_rings = preliminary.final_rings;
         warnings.extend(preliminary.warnings);
     }
 
@@ -2057,8 +2173,28 @@ pub fn remove_hydrogens_with_query_state(
         .as_ref()
         .map(|(atoms, bonds)| QueryStateRef::try_for_topology(atoms, bonds, &topology))
         .transpose()?;
-    let final_pass = remove_hydrogens_pass(topology, &mut properties, params, pass_state)?;
-    mapping = compose_topology_mappings(&mapping, &final_pass.mapping)?;
+    let final_pass = remove_hydrogens_pass_attempt(
+        topology,
+        &mut properties,
+        params,
+        pass_state,
+        current_rings,
+    )?;
+    let (final_pass, domain_failure) = match final_pass {
+        RemoveHydrogensPassAttempt::Complete(result) => (result, None),
+        RemoveHydrogensPassAttempt::DomainFailure {
+            reached,
+            source,
+            preserves_input_rings,
+        } => (
+            reached,
+            Some((source, preserves_input_rings && !preliminary_needed)),
+        ),
+    };
+    let mapping = match preliminary_mapping {
+        Some(first) => compose_topology_mappings(&first, &final_pass.mapping)?,
+        None => final_pass.mapping,
+    };
     topology = final_pass.topology;
     query_rows = final_pass.query_rows;
     warnings.extend(final_pass.warnings);
@@ -2066,27 +2202,31 @@ pub fn remove_hydrogens_with_query_state(
     // state by MOVE; the preliminary isotope pass hardcodes sanitize=false
     // and never reaches this site with intermediate rows.
     let final_rings = final_pass.final_rings;
-    let final_valence = Some(final_pass.final_valence);
     #[cfg(test)]
     remove_hs_ring_probe::record_publication(&final_rings);
 
-    if let Some((atoms, bonds)) = query_rows.as_ref() {
+    if domain_failure.is_none()
+        && let Some((atoms, bonds)) = query_rows.as_ref()
+    {
         QueryStateRef::try_for_topology(atoms, bonds, &topology)?;
     }
 
-    coordinates.remap_topology(&mapping.retained_atom_indices());
-    properties.remap_topology(mapping.atoms().new_to_old(), mapping.bonds().new_to_old());
-    // The final pass moves its actual source scalar state here. No extra
-    // final-topology calculation normalizes away pre-removal cached values.
-    Ok(RemoveHydrogensResult {
+    if !properties.sdf_property_lists().is_empty()
+        && (!mapping.atoms().is_identity() || !mapping.bonds().is_identity())
+    {
+        properties.remap_topology(mapping.atoms().new_to_old(), mapping.bonds().new_to_old());
+    }
+    Ok((
         topology,
-        coordinates,
         properties,
-        mapping,
-        final_valence,
-        final_rings,
-        warnings,
-    })
+        HydrogenRemovalEdit {
+            mapping,
+            valence: final_pass.final_valence,
+            rings: final_rings,
+            warnings,
+            failure: domain_failure,
+        },
+    ))
 }
 
 struct RemoveHydrogensPassResult {
@@ -2095,13 +2235,19 @@ struct RemoveHydrogensPassResult {
     mapping: TopologyMapping,
     warnings: Vec<HydrogenWarning>,
     query_rows: Option<(Vec<QueryAtom>, Vec<QueryBond>)>,
-    /// Final ring-state transport for this pass. `None` is the exact final
-    /// source-uninitialized state (removeHs ALWAYS clearComputedProps(true),
-    /// so the no-sanitize branches report the reset state); `Some` is the
-    /// exact SAN initialized state, INCLUDING zero rings. Moved, never
-    /// cloned; no finder, stale-row remap, supplied-input rings parameter,
-    /// or final quality upgrade is added.
+    /// Reached ring state: retained on a pre-clear failure without bond
+    /// deletion, reset by a real deletion or clearComputedProps(true), and
+    /// otherwise moved from successful sanitization.
     final_rings: Option<RingInfo>,
+}
+
+enum RemoveHydrogensPassAttempt {
+    Complete(RemoveHydrogensPassResult),
+    DomainFailure {
+        reached: RemoveHydrogensPassResult,
+        source: HydrogenError,
+        preserves_input_rings: bool,
+    },
 }
 
 /// Test-only observation points at the ACTUAL RemoveHs ring-transport sites.
@@ -3561,6 +3707,19 @@ fn remove_hydrogens_pass(
     params: &RemoveHsParams,
     query_state: Option<QueryStateRef<'_>>,
 ) -> Result<RemoveHydrogensPassResult, HydrogenError> {
+    match remove_hydrogens_pass_attempt(topology, properties, params, query_state, None)? {
+        RemoveHydrogensPassAttempt::Complete(result) => Ok(result),
+        RemoveHydrogensPassAttempt::DomainFailure { source, .. } => Err(source),
+    }
+}
+
+fn remove_hydrogens_pass_attempt(
+    mut topology: TopologyBlock,
+    properties: &mut MoleculeProperties,
+    params: &RemoveHsParams,
+    query_state: Option<QueryStateRef<'_>>,
+    input_rings: Option<RingInfo>,
+) -> Result<RemoveHydrogensPassAttempt, HydrogenError> {
     // BEGIN RDKIT CPP FUNCTION MolOps::removeHs single-pass state orchestration
     // RDKit✔️❌:   for (auto atom : mol.atoms()) {
     // RDKit✔️❌:     atom->updatePropertyCache(false);
@@ -3627,22 +3786,43 @@ fn remove_hydrogens_pass(
     let old_bond_count = topology.bonds.len();
     let mut valence =
         assign_valence_with_options_for_topology(&topology, ValenceModel::RdkitLike, false)?;
+    // Source updatePropertyCache(false) materializes each atom's cache before
+    // any candidate transition. Retain those exact rows if a later transition
+    // fails before clearComputedProps(true).
+    valence.store_on_atoms(&mut topology.atoms);
     let (atoms_to_remove, warnings) =
         remove_hydrogen_candidates_with_warnings(&topology, params, query_state);
-    let removed_any = !atoms_to_remove.is_empty();
-    let (mut topology, mapping) = if removed_any {
-        let prepared =
-            prepare_hydrogen_removal_stereo(topology, atoms_to_remove.clone(), &valence, params)?;
-        let mut edit = prepared.topology.begin_batch_edit()?;
-        for atom in prepared.atoms_to_remove {
-            edit.remove_atom(atom)?;
-        }
-        edit.finish()?
-    } else {
+    let mut final_rings = input_rings;
+    let mut domain_failure = None;
+    let mut preserves_input_rings = false;
+    let (mut topology, mapping) = if atoms_to_remove.is_empty() {
         (
             topology,
             TopologyMapping::identity(old_atom_count, old_bond_count),
         )
+    } else {
+        let attempt =
+            prepare_hydrogen_removal_stereo_attempt(topology, atoms_to_remove, &valence, params)?;
+        let prepared = match attempt {
+            HydrogenRemovalTransitionAttempt::Complete(prepared) => prepared,
+            HydrogenRemovalTransitionAttempt::Failed {
+                reached,
+                source,
+                deleted_bond,
+            } => {
+                if !matches!(&source, HydrogenError::Valence(cause) if is_source_valence_failure(cause))
+                {
+                    return Err(source);
+                }
+                if deleted_bond {
+                    final_rings = None;
+                }
+                preserves_input_rings = !deleted_bond;
+                domain_failure = Some(source);
+                reached
+            }
+        };
+        compact_prepared_hydrogen_removal(prepared, old_atom_count, old_bond_count)?
     };
 
     // BEGIN RDKIT CPP FUNCTION Atom cached scalars / molRemoveH retained rows
@@ -3672,81 +3852,86 @@ fn remove_hydrogens_pass(
         .map(|state| remap_query_rows(state, &topology, &mapping))
         .transpose()?;
 
+    if let Some(source) = domain_failure.take() {
+        #[cfg(test)]
+        {
+            remove_hs_ring_probe::record_pass_return(&final_rings);
+            remove_hs_ring_probe::record_pass_history(params.sanitize, &final_rings);
+        }
+        return Ok(RemoveHydrogensPassAttempt::DomainFailure {
+            reached: RemoveHydrogensPassResult {
+                topology,
+                final_valence: valence,
+                mapping,
+                warnings,
+                query_rows,
+                final_rings,
+            },
+            source,
+            preserves_input_rings,
+        });
+    }
+
     clear_remove_hydrogen_computed_properties(&mut topology, properties)?;
-    // Initialized to the reset-state marker; only the guarded sanitizer call
-    // below replaces it by move (source: clearComputedProps(true) always).
+    // clearComputedProps(true) resets ring state before the guarded sanitize.
     let mut final_rings: Option<RingInfo> = None;
     // RDKit's atomsToRemove is a bitset sized to the ORIGINAL atom count.
-    // Its empty() tests size, not whether any removal bit is set. Our compact
-    // candidate vector has different empty semantics: use removed_any only
-    // for compaction, never for these postprocessing guards. This also keeps
-    // the outer sanitization after an isotope-tracking preliminary removal.
-    // The size test is O(1), just like dynamic_bitset::empty().
+    // Its empty() tests size, not whether any removal bit is set. Thus a
+    // nonempty zero-H input still enters sanitizeMol. The size test is O(1).
     if old_atom_count != 0 && params.remove_nonimplicit && params.sanitize {
         let sanitize_state = query_rows
             .as_ref()
             .map(|(atoms, bonds)| QueryStateRef::try_for_topology(atoms, bonds, &topology))
             .transpose()?;
-        // The ONE SanitizeAssignment is bound here; topology and final_rings
-        // are MOVED out together. Behavior review: this is exactly the
-        // source `sanitizeMol(mol)` inside the bitset-size-guarded branch;
-        // the SAN final_rings transport (None = source-uninitialized final
-        // state, Some = exact initialized state incl. zero rings) passes
-        // through unchanged. Cost review: one move of the already-owned
-        // carrier; no clone, re-find or quality upgrade is added.
-        let sanitized = crate::sanitize::sanitize_owned_topology_with_query_state(
-            topology,
+        let sanitized = crate::sanitize::sanitize_in_place_with_source_state(
+            &mut topology,
+            properties,
+            &mut final_rings,
             &SanitizeParams::default(),
             sanitize_state,
-        )?;
+        );
         #[cfg(test)]
-        remove_hs_ring_probe::record_sanitize_return(&sanitized.final_rings);
-        // RDKit❗✔️: int narom = 0;
-        // RDKit✔️✔️: mol.setProp(common_properties::numArom, narom, true);
-        // Aromaticity.cpp supplies this scalar during the existing sanitize
-        // call. Transport it after clearComputedProps; no second ring pass.
-        if let Some(count) = sanitized.aromatic_ring_count {
-            properties
-                .set_computed_prop(
-                    "numArom",
-                    i32::try_from(count).map_err(|_| crate::SanitizeError::Aromaticity {
-                        stage: crate::SanitizeStage::SetAromaticity,
-                        source: crate::AromaticityError::IntegerOverflow {
-                            field: "source numArom int",
-                        },
-                    })?,
-                )
-                .map_err(HydrogenError::InvalidProperty)?;
-        }
-        valence = sanitized
-            .final_valence
-            .ok_or(HydrogenError::MissingSourceState {
-                stage: "sanitizeMol default PROPERTIES",
-                state: "valence assignment",
-            })?;
-        topology = sanitized.topology;
-        final_rings = sanitized.final_rings;
-        if let Some((atoms, bonds)) = query_rows.as_ref() {
-            let state = QueryStateRef::try_for_topology(atoms, bonds, &topology)?;
-            let identity = TopologyMapping::identity(topology.atoms.len(), topology.bonds.len());
-            query_rows = Some(remap_query_rows(state, &topology, &identity)?);
+        remove_hs_ring_probe::record_sanitize_return(&final_rings);
+        match sanitized {
+            Ok(final_valence) => {
+                valence = final_valence;
+                if let Some((atoms, bonds)) = query_rows.as_ref() {
+                    let state = QueryStateRef::try_for_topology(atoms, bonds, &topology)?;
+                    let identity =
+                        TopologyMapping::identity(topology.atoms.len(), topology.bonds.len());
+                    query_rows = Some(remap_query_rows(state, &topology, &identity)?);
+                }
+            }
+            Err(error) if is_domain_sanitize_failure(&error) => {
+                valence = ValenceAssignment::from_stored_fields(&topology.atoms);
+                domain_failure = Some(HydrogenError::Sanitize(error));
+            }
+            Err(error) => return Err(HydrogenError::Sanitize(error)),
         }
     }
-    if old_atom_count != 0 {
+    if domain_failure.is_none() && old_atom_count != 0 {
         normalize_removed_hydrogen_chirality(&mut topology, &mut valence)?;
     }
     #[cfg(test)]
     remove_hs_ring_probe::record_pass_return(&final_rings);
     #[cfg(test)]
     remove_hs_ring_probe::record_pass_history(params.sanitize, &final_rings);
-    Ok(RemoveHydrogensPassResult {
+    let reached = RemoveHydrogensPassResult {
         topology,
         final_valence: valence,
         mapping,
         warnings,
         query_rows,
         final_rings,
-    })
+    };
+    match domain_failure {
+        Some(source) => Ok(RemoveHydrogensPassAttempt::DomainFailure {
+            reached,
+            source,
+            preserves_input_rings: false,
+        }),
+        None => Ok(RemoveHydrogensPassAttempt::Complete(reached)),
+    }
 }
 
 fn compose_topology_mappings(
@@ -4034,11 +4219,23 @@ fn remove_hydrogen_candidates_with_warnings(
 
 /// Apply the source per-hydrogen state transitions without compacting rows.
 pub fn prepare_hydrogen_removal_stereo(
-    mut topology: TopologyBlock,
+    topology: TopologyBlock,
     atoms_to_remove: Vec<AtomId>,
     valence: &ValenceAssignment,
     params: &RemoveHsParams,
 ) -> Result<PreparedHydrogenRemoval, HydrogenError> {
+    match prepare_hydrogen_removal_stereo_attempt(topology, atoms_to_remove, valence, params)? {
+        HydrogenRemovalTransitionAttempt::Complete(prepared) => Ok(prepared),
+        HydrogenRemovalTransitionAttempt::Failed { source, .. } => Err(source),
+    }
+}
+
+fn prepare_hydrogen_removal_stereo_attempt(
+    mut topology: TopologyBlock,
+    atoms_to_remove: Vec<AtomId>,
+    valence: &ValenceAssignment,
+    params: &RemoveHsParams,
+) -> Result<HydrogenRemovalTransitionAttempt, HydrogenError> {
     validate_removal_candidates(&topology, &atoms_to_remove)?;
     validate_removal_valence(&topology, valence)?;
 
@@ -4068,19 +4265,109 @@ pub fn prepare_hydrogen_removal_stereo(
     let mut active_atoms = vec![true; topology.atoms.len()];
     let mut active_bonds = vec![true; topology.bonds.len()];
     for atom in atoms_to_remove.iter().rev().copied() {
-        apply_remove_hydrogen_transition(
+        if let Err(source) = apply_remove_hydrogen_transition(
             &mut topology,
             atom,
             valence,
             params.update_explicit_count,
             &mut active_atoms,
             &mut active_bonds,
-        )?;
+        ) {
+            let removed_atoms = atoms_to_remove
+                .iter()
+                .copied()
+                .filter(|candidate| !active_atoms[candidate.index()])
+                .collect();
+            return Ok(HydrogenRemovalTransitionAttempt::Failed {
+                reached: PreparedHydrogenRemoval {
+                    topology,
+                    atoms_to_remove: removed_atoms,
+                },
+                source,
+                deleted_bond: active_bonds.iter().any(|active| !active),
+            });
+        }
     }
-    Ok(PreparedHydrogenRemoval {
-        topology,
-        atoms_to_remove,
-    })
+    Ok(HydrogenRemovalTransitionAttempt::Complete(
+        PreparedHydrogenRemoval {
+            topology,
+            atoms_to_remove,
+        },
+    ))
+}
+
+fn compact_prepared_hydrogen_removal(
+    prepared: PreparedHydrogenRemoval,
+    original_atom_count: usize,
+    original_bond_count: usize,
+) -> Result<(TopologyBlock, TopologyMapping), HydrogenError> {
+    if prepared.atoms_to_remove.is_empty() {
+        return Ok((
+            prepared.topology,
+            TopologyMapping::identity(original_atom_count, original_bond_count),
+        ));
+    }
+    let mut edit = prepared.topology.into_batch_edit()?;
+    for atom in prepared.atoms_to_remove {
+        edit.remove_atom(atom)?;
+    }
+    Ok(edit.finish_preserving_computed_properties()?)
+}
+
+fn is_source_valence_failure(error: &ValenceError) -> bool {
+    // Organometallic cleanup looks up the charge-adjusted atomic number. Its
+    // table precondition can fail on a structurally valid retained atom.
+    matches!(
+        error,
+        ValenceError::InvalidValence { .. }
+            | ValenceError::PeriodicTableLookup { .. }
+            | ValenceError::ExplicitValenceCacheNotInitialized { .. }
+            | ValenceError::ImplicitValenceCacheNotInitialized { .. }
+    )
+}
+
+fn is_domain_sanitize_failure(error: &SanitizeError) -> bool {
+    use crate::{CanonicalRankError, CleanupError, KekulizeError};
+
+    // Publishing a coherent RemoveHs result is independent of whether a caller
+    // would catch MolSanitizeException. Ranking reads properties and implicit
+    // H counts on the compacted graph, so its atom indices refer to that graph.
+    match error {
+        SanitizeError::Properties {
+            source: crate::PropertyCacheError::Valence(cause),
+            ..
+        }
+        | SanitizeError::Cleanup {
+            source: CleanupError::Valence(cause),
+            ..
+        }
+        | SanitizeError::Kekulize {
+            source: KekulizeError::Valence(cause),
+            ..
+        } => is_source_valence_failure(cause),
+        SanitizeError::Cleanup {
+            source: CleanupError::CanonicalRank(rank),
+            ..
+        }
+        | SanitizeError::Kekulize {
+            source: KekulizeError::CanonicalRank(rank),
+            ..
+        } => match rank {
+            CanonicalRankError::InvalidPropertyKind { .. }
+            | CanonicalRankError::PreparedValenceInvalid { .. }
+            | CanonicalRankError::UnsignedRankOverflow { .. } => true,
+            CanonicalRankError::Valence(cause) => is_source_valence_failure(cause),
+            _ => false,
+        },
+        SanitizeError::Kekulize {
+            source:
+                KekulizeError::NotKekulizable { .. }
+                | KekulizeError::AromaticAtomOutsideRing { .. }
+                | KekulizeError::PostconditionValenceMismatch { .. },
+            ..
+        } => true,
+        _ => false,
+    }
 }
 
 fn validate_removal_candidates(

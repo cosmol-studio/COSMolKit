@@ -1,7 +1,7 @@
 use crate::ReactionRole;
 use cosmolkit_model::{AtomId, QueryGraphError};
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum ReactionParseError {
     #[error("parser cleanup at {role:?} template {template}: {source}")]
     ParserCleanup {

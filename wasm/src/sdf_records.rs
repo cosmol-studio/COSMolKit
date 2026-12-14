@@ -127,7 +127,7 @@ impl SdfRecord {
     pub fn molecule(&self) -> Result<Molecule, JsValue> {
         self.0
             .molecule()
-            .map(|m| Molecule(m.copy()))
+            .map(|m| Molecule::from(m.copy()))
             .map_err(SdfError::from_rust)
     }
     #[wasm_bindgen(getter,js_name=queryGraph)]
@@ -142,7 +142,7 @@ impl SdfRecord {
     pub fn graph(&self) -> Result<Ts<SdfGraph>, JsValue> {
         let value = match self.0.graph() {
             ck::SdfGraph::Molecule(m) => SdfGraph::Molecule {
-                value: Molecule(m.copy()).into(),
+                value: Molecule::from(m.copy()).into(),
             },
             ck::SdfGraph::Query(_) => SdfGraph::Query {
                 value: self.query_graph()?.into(),

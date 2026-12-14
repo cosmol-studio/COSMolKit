@@ -42,11 +42,9 @@ fn empty_atom_indices_select_all_atoms_like_source_wrapper() {
         for conformer in aligned.conformers_3d() {
             assert_eq!(conformer.coordinates(), &[[0., 0., 0.], [1., 0., 0.]]);
         }
-        let mut inplace = source.clone();
-        assert_eq!(
-            inplace.align_conformers_with_params_(&params).unwrap(),
-            report
-        );
+        let inplace = source.clone();
+        let (inplace, actual) = inplace.align_conformers_with_params_(&params).unwrap();
+        assert_eq!(actual, report);
         assert_eq!(inplace.conformers_3d(), aligned.conformers_3d());
         let bad = ConformerAlignmentParameters {
             atom_indices: Some(vec![2.into()]),

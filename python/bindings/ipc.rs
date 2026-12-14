@@ -76,33 +76,41 @@ impl Molecule {
     /// Total information content using the selected polynomial algorithm.
     /// ExactPolynomial uses exact integer coefficients and floating-point entropy.
     fn ipc_with_method(&self, py: Python<'_>, method: IpcMethod) -> PyResult<f64> {
+        let native_mol = self.native()?;
+
         let method = method.into();
-        py.detach(|| self.inner.ipc_with_method(method))
+        py.detach(|| native_mol.ipc_with_method(method))
             .map_err(IpcError::from_rust)
     }
 
     /// Average information content using the selected polynomial algorithm.
     /// ExactPolynomial uses exact integer coefficients and floating-point entropy.
     fn avg_ipc_with_method(&self, py: Python<'_>, method: IpcMethod) -> PyResult<f64> {
+        let native_mol = self.native()?;
+
         let method = method.into();
-        py.detach(|| self.inner.avg_ipc_with_method(method))
+        py.detach(|| native_mol.avg_ipc_with_method(method))
             .map_err(IpcError::from_rust)
     }
 
     /// Total information content from floating-point characteristic-polynomial coefficients.
     #[pyo3(signature = (distance_matrix=None))]
     fn ipc(&self, py: Python<'_>, distance_matrix: Option<IpcMatrixInput>) -> PyResult<f64> {
+        let native_mol = self.native()?;
+
         match distance_matrix {
             Some(matrix) => self.ipc_with_distance_matrix(py, matrix),
-            None => py.detach(|| self.inner.ipc()).map_err(IpcError::from_rust),
+            None => py.detach(|| native_mol.ipc()).map_err(IpcError::from_rust),
         }
     }
 
     /// Use unit entries in the lower triangle, including the diagonal, as adjacency.
     fn ipc_with_distance_matrix(&self, py: Python<'_>, matrix: IpcMatrixInput) -> PyResult<f64> {
+        let native_mol = self.native()?;
+
         matrix
             .with_matrix(py, |matrix| {
-                py.detach(|| self.inner.ipc_with_distance_matrix(matrix))
+                py.detach(|| native_mol.ipc_with_distance_matrix(matrix))
             })
             .map_err(IpcError::from_rust)
     }
@@ -110,10 +118,12 @@ impl Molecule {
     /// Entropy in bits of the normalized coefficient magnitudes.
     #[pyo3(signature = (distance_matrix=None))]
     fn avg_ipc(&self, py: Python<'_>, distance_matrix: Option<IpcMatrixInput>) -> PyResult<f64> {
+        let native_mol = self.native()?;
+
         match distance_matrix {
             Some(matrix) => self.avg_ipc_with_distance_matrix(py, matrix),
             None => py
-                .detach(|| self.inner.avg_ipc())
+                .detach(|| native_mol.avg_ipc())
                 .map_err(IpcError::from_rust),
         }
     }
@@ -124,9 +134,11 @@ impl Molecule {
         py: Python<'_>,
         matrix: IpcMatrixInput,
     ) -> PyResult<f64> {
+        let native_mol = self.native()?;
+
         matrix
             .with_matrix(py, |matrix| {
-                py.detach(|| self.inner.avg_ipc_with_distance_matrix(matrix))
+                py.detach(|| native_mol.avg_ipc_with_distance_matrix(matrix))
             })
             .map_err(IpcError::from_rust)
     }

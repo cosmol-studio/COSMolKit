@@ -10,7 +10,9 @@ from rdkit.Chem.MolStandardize import rdMolStandardize
 TASKS = {"pains","smiles_read","sanitize","kekulize","add_hs","remove_hs","potential_stereo",
          "distance_matrix","with_bonds_cut","fragments","fragments_with_atom_mapping","largest_fragment","murcko_scaffold","net_scaffold","murcko_decompose",
          "find_brics_bonds","brics_fragment_occurrences","decompose_brics","decompose_recap","find_r_brics_bonds","decompose_r_brics","r_brics_cut_graph",
-         "choose_largest_fragment", "remove_matched_fragments", "reionize", "uncharge"}
+         "choose_largest_fragment", "remove_matched_fragments", "reionize", "uncharge",
+         "disconnect_metals", "normalize_functional_groups", "normalize_by_fragment",
+         "cleanup", "fragment_parent", "charge_parent"}
 
 JsonValue: TypeAlias = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
 
@@ -87,8 +89,102 @@ def parse(text,task,p):
     options.removeHs=p["remove_hs"] if task=="smiles_read" else task not in ("sanitize","remove_hs")
     return Chem.MolFromSmiles(text,options)
 
+
+def _standardization_failure_state(molecule: Chem.Mol) -> list[JsonValue]:
+    try:
+        rings = molecule.GetRingInfo().NumRings()
+    except RuntimeError as error:
+        if not str(error).startswith("Pre-condition Violation\n\tRingInfo not initialized\n"):
+            raise
+        rings = None
+
+    state: list[JsonValue] = [charge_state(molecule), rings]
+    props = molecule.GetPropsAsDict(includePrivate=True, includeComputed=True, autoConvertStrings=False)
+    ordinary = molecule.GetPropNames(includePrivate=True, includeComputed=False)
+    for key in ("_StereochemDone", "_smilesAtomOutputOrder", "_smilesBondOutputOrder"):
+        if key in props:
+            value = props[key] if key == "_StereochemDone" else list(props[key])
+            state.append([value, key not in ordinary])
+        else:
+            state.append(None)
+    return state
+
+
+_INDEXED_ERRORS = (Chem.AtomValenceException, Chem.AtomKekulizeException)
+
+
+def _atom_diagnostic(error: Chem.AtomValenceException | Chem.AtomKekulizeException) -> tuple[str, int, str]:
+    return type(error).__name__, error.cause.GetAtomIdx(), str(error)
+
+
+class StandardizationAtomFailure(Exception):
+    """Check both diagnostics and the surviving source and value-call input."""
+
+    def __init__(self, diagnostic: tuple[str, int, str], source: Chem.Mol, original: Chem.Mol) -> None:
+        super().__init__(diagnostic[2])
+        self.outcome: list[JsonValue] = [
+            *diagnostic, _standardization_failure_state(source), _standardization_failure_state(original),
+        ]
+
+
+def _paired_standardization(
+    molecule: Chem.Mol,
+    value_call: Callable[[Chem.Mol], Chem.Mol],
+    in_place_call: Callable[[Chem.Mol], None],
+) -> list[JsonValue]:
+    source = Chem.Mol(molecule)
+    receiver = Chem.Mol(molecule)
+
+    try:
+        product = value_call(source)
+    except _INDEXED_ERRORS as error:
+        value_diagnostic = _atom_diagnostic(error)
+    else:
+        in_place_call(receiver)
+        return [charge_state(product), charge_state(receiver)]
+
+    try:
+        in_place_call(receiver)
+    except _INDEXED_ERRORS as error:
+        in_place_diagnostic = _atom_diagnostic(error)
+        if value_diagnostic != in_place_diagnostic:
+            raise ValueError(
+                f"value and in-place diagnostics differ: {value_diagnostic}, {in_place_diagnostic}"
+            ) from error
+        raise StandardizationAtomFailure(value_diagnostic, source, molecule) from error
+    raise ValueError(f"only the value call failed: {value_diagnostic}")
+
+
+def _normalized_whole_molecule(source: Chem.Mol) -> Chem.Mol:
+    # Normalize chooses products per fragment; cleanup instead runs NormalizeInPlace.
+    copy = Chem.Mol(source)
+    rdMolStandardize.NormalizeInPlace(copy)
+    return copy
+
+
 def chemistry(mol,task,p):
     if task=="pains": return pains(mol, p)  # FilterCatalog is readonly.
+    if task == "disconnect_metals":
+        disconnector = rdMolStandardize.MetalDisconnector()
+        return _paired_standardization(mol, disconnector.Disconnect, disconnector.DisconnectInPlace)
+    if task == "normalize_functional_groups":
+        return _paired_standardization(mol, _normalized_whole_molecule, rdMolStandardize.NormalizeInPlace)
+    if task == "normalize_by_fragment":
+        return charge_state(rdMolStandardize.Normalize(mol))
+    if task == "cleanup":
+        return _paired_standardization(mol, rdMolStandardize.Cleanup, rdMolStandardize.CleanupInPlace)
+    if task == "fragment_parent":
+        return _paired_standardization(
+            mol,
+            lambda source: rdMolStandardize.FragmentParent(source, skipStandardize=p["skip_standardize"]),
+            lambda receiver: rdMolStandardize.FragmentParentInPlace(receiver, skipStandardize=p["skip_standardize"]),
+        )
+    if task == "charge_parent":
+        return _paired_standardization(
+            mol,
+            lambda source: rdMolStandardize.ChargeParent(source, skipStandardize=p["skip_standardize"]),
+            lambda receiver: rdMolStandardize.ChargeParentInPlace(receiver, skipStandardize=p["skip_standardize"]),
+        )
     if task == "reionize":
         return charge_state(rdMolStandardize.Reionizer().reionize(mol))
     if task == "uncharge":

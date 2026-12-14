@@ -123,8 +123,8 @@ fn problem_topology() -> TopologyBlock {
 #[test]
 fn canonical_signatures_defaults_and_flag_vocabulary_are_exact() {
     let _: fn(&Molecule) -> Result<Molecule, OperationError> = Molecule::sanitize;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> = Molecule::sanitize_;
-    let _: for<'a, 'b> fn(&'a mut Molecule, &'b SanitizeParams) -> Result<(), OperationError> =
+    let _: fn(Molecule) -> Result<Molecule, OperationError> = Molecule::sanitize_;
+    let _: for<'a, 'b> fn(Molecule, &'b SanitizeParams) -> Result<Molecule, OperationError> =
         Molecule::sanitize_with_params_;
     let _: for<'a, 'b> fn(&'a Molecule, &'b SanitizeParams) -> Result<Molecule, OperationError> =
         Molecule::sanitize_with_params;
@@ -215,10 +215,10 @@ fn binding_contract_preserves_sanitize_query_value_and_inplace_semantics() {
         assert_eq!(row.type_role, None);
         let callable = row.callable.unwrap();
         assert_eq!(callable.kind, BindingKind::Instance);
-        assert_eq!(callable.receiver, Some(BindingReceiver::Mutable));
+        assert_eq!(callable.receiver, Some(BindingReceiver::Owned));
         assert_eq!(callable.state_model, StateModel::InPlace);
         assert_eq!(callable.operation_semantic_id, Some(method));
-        assert_eq!(compact(callable.output_type), "()");
+        assert_eq!(compact(callable.output_type), "crate::Molecule");
         assert_eq!(
             callable.error_type.map(compact),
             Some("crate::OperationError".into())
@@ -378,7 +378,7 @@ fn sanitize_organometallic_bond_direction_preserves_identity_and_cow() {
         let observer = source.clone();
         let output = source.sanitize().unwrap();
         let mut in_place = source.clone();
-        in_place.sanitize_().unwrap();
+        in_place = in_place.clone().sanitize_().unwrap();
         assert_eq!(in_place, output);
         assert_eq!(source, observer);
         assert!(std::ptr::eq(source.topology(), observer.topology()));
@@ -494,8 +494,8 @@ fn sanitize_failure_is_structured_and_atomic() {
     assert!(std::ptr::eq(source.topology(), observer.topology()));
     coordinate_views::assert_shared_coordinates(&source, &observer);
     assert!(std::ptr::eq(source.properties(), observer.properties()));
-    let mut in_place = source.clone();
-    assert_eq!(in_place.sanitize_().unwrap_err(), error);
+    let in_place = source.clone();
+    assert_eq!(in_place.clone().sanitize_().unwrap_err(), error);
     assert_eq!(in_place, observer);
 }
 

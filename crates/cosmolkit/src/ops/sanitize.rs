@@ -27,21 +27,17 @@ fn preserves_sanitize_bond_identity(source: &crate::Bond, candidate: &crate::Bon
 
 #[mol_op_body(sanitize, parts)]
 pub(crate) fn sanitize_impl(params: &SanitizeParams) -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
-    let assignment = match cosmolkit_core::sanitize_topology(&topology, params) {
-        Ok(assignment) => assignment,
-        Err(error) => {
-            parts.install_topology(topology)?;
-            return Err(OperationError::Sanitize(error));
-        }
-    };
+    let mut blocks = parts.blocks()?;
+    let topology = blocks.topology.read();
+    let assignment =
+        cosmolkit_core::sanitize_topology(topology, params).map_err(OperationError::Sanitize)?;
 
     #[cfg(feature = "op-contracts")]
     {
         if assignment.topology.atoms.len() != topology.atoms.len() {
             let actual = assignment.topology.atoms.len();
             let expected = topology.atoms.len();
-            parts.install_topology(topology)?;
+
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "sanitize",
                 field: "atom",
@@ -52,7 +48,7 @@ pub(crate) fn sanitize_impl(params: &SanitizeParams) -> Result<(), OperationErro
         if assignment.topology.bonds.len() != topology.bonds.len() {
             let actual = assignment.topology.bonds.len();
             let expected = topology.bonds.len();
-            parts.install_topology(topology)?;
+
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "sanitize",
                 field: "bond",
@@ -69,7 +65,7 @@ pub(crate) fn sanitize_impl(params: &SanitizeParams) -> Result<(), OperationErro
         {
             let actual = candidate.id().index();
             let expected = source.id().index();
-            parts.install_topology(topology)?;
+
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "sanitize",
                 field: "atom identity",
@@ -84,7 +80,6 @@ pub(crate) fn sanitize_impl(params: &SanitizeParams) -> Result<(), OperationErro
             .zip(&topology.bonds)
             .any(|(candidate, source)| !preserves_sanitize_bond_identity(source, candidate))
         {
-            parts.install_topology(topology)?;
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "sanitize",
                 field: "bond identity or endpoints",
@@ -93,7 +88,6 @@ pub(crate) fn sanitize_impl(params: &SanitizeParams) -> Result<(), OperationErro
             });
         }
         if assignment.topology.adjacency != topology.adjacency {
-            parts.install_topology(topology)?;
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "sanitize",
                 field: "adjacency",
@@ -102,7 +96,6 @@ pub(crate) fn sanitize_impl(params: &SanitizeParams) -> Result<(), OperationErro
             });
         }
         if assignment.topology.substance_groups != topology.substance_groups {
-            parts.install_topology(topology)?;
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "sanitize",
                 field: "substance groups",
@@ -111,15 +104,18 @@ pub(crate) fn sanitize_impl(params: &SanitizeParams) -> Result<(), OperationErro
             });
         }
     }
-    parts.install_topology(assignment.topology)?;
+    blocks.topology.replace(assignment.topology);
     // RDKit✔️✔️:     mol.updatePropertyCache(true);
     // RDKit✔️✔️:     mol.updatePropertyCache(false);
     // Both source branches leave actual atom scalar fields. Move the already
     // computed strict or nonstrict owner result; perform no second assignment.
     if let Some(valence) = assignment.final_valence.or(assignment.non_strict_valence) {
-        let mut cache = parts.checkout_derived_cache()?;
-        cache.install_valence_assignment(valence);
-        parts.install_derived_cache(cache)?;
+        parts
+            .blocks()?
+            .derived_cache
+            .write()
+            .install_valence_assignment(valence);
+
         parts.mark_cache_updated(DerivedState::VALENCE)?;
     } else {
         parts.clear_cache(DerivedState::VALENCE)?;
@@ -129,9 +125,12 @@ pub(crate) fn sanitize_impl(params: &SanitizeParams) -> Result<(), OperationErro
     // explicitly cleared. No local finder, no stale-row retention.
     match assignment.final_rings {
         Some(rings) => {
-            let mut cache = parts.checkout_derived_cache()?;
-            cache.install_ring_info(rings);
-            parts.install_derived_cache(cache)?;
+            parts
+                .blocks()?
+                .derived_cache
+                .write()
+                .install_ring_info(rings);
+
             parts.mark_cache_updated(DerivedState::RINGS)?;
         }
         None => parts.clear_cache(DerivedState::RINGS)?,
@@ -160,11 +159,12 @@ pub(crate) fn sanitize_impl(params: &SanitizeParams) -> Result<(), OperationErro
                 },
             })
         })?;
-        let mut properties = parts.checkout_properties()?;
+        let mut blocks = parts.blocks()?;
+        let properties = blocks.properties.write();
         let write = properties
             .set_computed_prop("numArom", count)
             .map_err(OperationError::InvalidProperty);
-        parts.install_properties(properties)?;
+
         write?;
     }
     Ok(())

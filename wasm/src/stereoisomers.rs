@@ -138,7 +138,8 @@ impl StereoisomerIterator {
                 .write(Iterator::next)?
                 .transpose()
                 .map_err(crate::operation_errors::OperationError::from_rust)?;
-            crate::iterator::result(next.map(|m| Molecule(m).into())).map(JsCast::unchecked_into)
+            crate::iterator::result(next.map(|m| Molecule::from(m).into()))
+                .map(JsCast::unchecked_into)
         })
     }
     #[wasm_bindgen(getter,js_name=yieldedCount)]
@@ -153,10 +154,11 @@ impl Molecule {
         &self,
         options: Option<StereoisomerOptionsInput>,
     ) -> Result<js_sys::BigInt, JsValue> {
+        let native_mol = self.native()?;
+
         callback::run(|| {
             StereoisomerOptions::with_input(options.as_ref(), |p| {
-                let count = self
-                    .0
+                let count = native_mol
                     .stereoisomer_count_with_options(p)
                     .map_err(EnumerationError::from_rust)?;
                 js_sys::BigInt::new(&JsValue::from(count.to_string())).map_err(Into::into)
@@ -175,9 +177,11 @@ impl Molecule {
         &self,
         options: Option<StereoisomerOptionsInput>,
     ) -> Result<StereoisomerIterator, JsValue> {
+        let native_mol = self.native()?;
+
         callback::run(|| {
             StereoisomerOptions::with_input(options.as_ref(), |p| {
-                self.0
+                native_mol
                     .enumerate_stereoisomers_with_options(p)
                     .map(|v| StereoisomerIterator(NativeField::owned(v)))
                     .map_err(crate::operation_errors::OperationError::from_rust)
@@ -197,10 +201,12 @@ impl Molecule {
         options: StereoisomerOptionsInput,
         provider: RandomBitsCallback,
     ) -> Result<StereoisomerIterator, JsValue> {
+        let native_mol = self.native()?;
+
         let provider = random_provider(provider.as_ref())?;
         callback::run(|| {
             StereoisomerOptions::with_input(Some(&options), |p| {
-                self.0
+                native_mol
                     .enumerate_stereoisomers_with_random_bits(p, provider)
                     .map(|v| StereoisomerIterator(NativeField::owned(v)))
                     .map_err(crate::operation_errors::OperationError::from_rust)

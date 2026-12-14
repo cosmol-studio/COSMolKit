@@ -189,7 +189,7 @@ impl MoleculeBuilder {
         self.inner
             .clone()
             .build()
-            .map(|inner| crate::native::Molecule { inner })
+            .map(|inner| crate::native::Molecule { inner: Some(inner) })
             .map_err(crate::operation_errors::OperationError::from_rust)
     }
 
@@ -244,9 +244,9 @@ mod tests {
                 .bind(py)
                 .call_method0("build")?
                 .extract::<Py<Molecule>>()?;
-            assert_eq!(built.borrow(py).inner, native.clone().build().unwrap());
+            assert_eq!(built.borrow(py).inner.as_ref().unwrap(), & native.clone().build().unwrap());
             assert!(std::ptr::eq(
-                built.borrow(py).inner.topology(),
+                built.borrow(py).inner.as_ref().unwrap().topology(),
                 source.topology()
             ));
             for (method, args, expected) in [
@@ -283,7 +283,7 @@ mod tests {
                     .call_method0("build")?
                     .extract::<Py<Molecule>>()?;
                 assert!(std::ptr::eq(
-                    result.borrow(py).inner.topology(),
+                    result.borrow(py).inner.as_ref().unwrap().topology(),
                     source.topology()
                 ));
             }
@@ -314,7 +314,7 @@ mod tests {
                 .call_method1("set_atom_formal_charge", (0, 1))?;
             assert_eq!(source.topology().atoms[0].formal_charge(), 0);
             assert_eq!(
-                built.borrow(py).inner.topology().atoms[0].formal_charge(),
+                built.borrow(py).inner.as_ref().unwrap().topology().atoms[0].formal_charge(),
                 0
             );
             Ok(())
@@ -518,7 +518,7 @@ mod tests {
                 .call_method1("from_parts", (topology, coordinates, properties))?
                 .extract::<Py<Molecule>>()?;
 
-            assert_eq!(built.borrow(py).inner, native);
+            assert_eq!(built.borrow(py).inner.as_ref().unwrap(), & native);
             assert_eq!(actual.borrow(py).inner, expected);
             assert_eq!(source.to_binary().unwrap(), before);
             Ok(())
@@ -580,7 +580,12 @@ mod tests {
             assert_eq!(projected.borrow(py).inner.atoms().len(), 4);
             assert_eq!(source.num_atoms(), 3);
             assert_eq!(native.atoms().len(), 3);
-            let source = Py::new(py, Molecule { inner: source })?;
+            let source = Py::new(
+                py,
+                Molecule {
+                    inner: Some(source),
+                },
+            )?;
             let detached = source.bind(py).call_method0("to_builder")?;
             assert_eq!(detached.getattr("atoms")?.len()?, 3);
             assert_eq!(

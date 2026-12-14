@@ -21,11 +21,15 @@ fn parts(source: &Molecule) -> OpParts<'_, crate::ops::WithMmffOptimizedAccess> 
         .find(|spec| spec.method == "with_mmff_optimized_with_params")
         .unwrap();
     let mut parts = OpParts::new(source, spec).unwrap();
-    let mut properties = parts.checkout_properties_runtime().unwrap();
+    let mut properties = std::mem::take(parts.blocks_runtime().unwrap().properties.write());
     properties
         .set_computed_prop("_MMFFSanitized", 1_i32)
         .unwrap();
-    parts.install_properties_runtime(properties).unwrap();
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .properties
+        .replace(properties);
     parts
 }
 fn preserved() -> DerivedState {
@@ -84,9 +88,13 @@ fn mmff_proof_allows_preparation_guard_and_finite_3d_position_changes() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut coordinates = parts.checkout_coordinates_runtime().unwrap();
+    let mut coordinates = std::mem::take(parts.blocks_runtime().unwrap().coordinates.write());
     coordinates.conformers_3d[0].coordinates_mut()[1][0] = 1.5;
-    parts.install_coordinates_runtime(coordinates).unwrap();
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .coordinates
+        .replace(coordinates);
     prove(&mut parts).unwrap();
     assert_source_unchanged(&source, &peer);
 }
@@ -95,9 +103,9 @@ fn mmff_proof_rejects_unrelated_atom_formal_charge() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut topology = parts.checkout_topology_runtime().unwrap();
+    let mut topology = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
     topology.atoms[0].set_formal_charge(1);
-    parts.install_topology_runtime(topology).unwrap();
+    parts.blocks_runtime().unwrap().topology.replace(topology);
     assert_mismatch(&mut parts, "topology.atoms[0].formal_charge", "0", "1");
     assert_source_unchanged(&source, &peer);
 }
@@ -106,11 +114,15 @@ fn mmff_proof_rejects_conformer_identity_change() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut coordinates = parts.checkout_coordinates_runtime().unwrap();
+    let mut coordinates = std::mem::take(parts.blocks_runtime().unwrap().coordinates.write());
     let old = coordinates.conformers_3d[0].clone();
     coordinates.conformers_3d[0] =
         crate::Conformer3D::new(17, old.coordinates().to_vec(), old.is_3d());
-    parts.install_coordinates_runtime(coordinates).unwrap();
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .coordinates
+        .replace(coordinates);
     assert_mismatch(&mut parts, "coordinates.conformers_3d[0].id", "0", "17");
     assert_source_unchanged(&source, &peer);
 }
@@ -119,11 +131,11 @@ fn mmff_proof_reports_bond_endpoint_change() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut topology = parts.checkout_topology_runtime().unwrap();
+    let mut topology = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
     let begin = topology.bonds[0].begin();
     let end = topology.bonds[0].end();
     topology.bonds[0].set_endpoints(end, begin);
-    parts.install_topology_runtime(topology).unwrap();
+    parts.blocks_runtime().unwrap().topology.replace(topology);
     assert_mismatch(
         &mut parts,
         "topology.bonds[0].begin",
@@ -137,10 +149,12 @@ fn mmff_proof_reports_atom_count_change() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let _topology = parts.checkout_topology_runtime().unwrap();
+    let _topology = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
     parts
-        .install_topology_runtime(cosmolkit_model::TopologyBlock::default())
-        .unwrap();
+        .blocks_runtime()
+        .unwrap()
+        .topology
+        .replace(cosmolkit_model::TopologyBlock::default());
     assert_mismatch(&mut parts, "topology.atoms.len", "2", "0");
     assert_source_unchanged(&source, &peer);
 }
@@ -149,9 +163,9 @@ fn mmff_proof_reports_bond_direction_change() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut topology = parts.checkout_topology_runtime().unwrap();
+    let mut topology = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
     topology.bonds[0].set_direction(crate::BondDirection::EndUpRight);
-    parts.install_topology_runtime(topology).unwrap();
+    parts.blocks_runtime().unwrap().topology.replace(topology);
     assert_mismatch(
         &mut parts,
         "topology.bonds[0].direction",
@@ -185,10 +199,10 @@ fn mmff_proof_accepts_source_kekulize_direction_cleanup() {
         let source = directed_source("c1ccccc1", 0, false);
         let peer = source.clone();
         let mut parts = parts(&source);
-        let mut topology = parts.checkout_topology_runtime().unwrap();
+        let mut topology = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
         topology.bonds[0].set_direction(crate::BondDirection::None);
         topology.bonds[0].set_order(order);
-        parts.install_topology_runtime(topology).unwrap();
+        parts.blocks_runtime().unwrap().topology.replace(topology);
         prove(&mut parts).unwrap();
         assert_source_unchanged(&source, &peer);
     }
@@ -199,9 +213,9 @@ fn mmff_proof_rejects_direction_cleanup_without_source_preparation() {
         let source = directed_source(smiles, 0, sanitized);
         let peer = source.clone();
         let mut parts = parts(&source);
-        let mut topology = parts.checkout_topology_runtime().unwrap();
+        let mut topology = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
         topology.bonds[0].set_direction(crate::BondDirection::None);
-        parts.install_topology_runtime(topology).unwrap();
+        parts.blocks_runtime().unwrap().topology.replace(topology);
         assert_mismatch(
             &mut parts,
             "topology.bonds[0].direction",
@@ -216,9 +230,9 @@ fn mmff_proof_rejects_non_source_direction_replacement() {
     let source = directed_source("c1ccccc1", 0, false);
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut topology = parts.checkout_topology_runtime().unwrap();
+    let mut topology = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
     topology.bonds[0].set_direction(crate::BondDirection::EndDownRight);
-    parts.install_topology_runtime(topology).unwrap();
+    parts.blocks_runtime().unwrap().topology.replace(topology);
     assert_mismatch(
         &mut parts,
         "topology.bonds[0].direction",
@@ -232,12 +246,16 @@ fn mmff_proof_keeps_source_permitted_non_finite_positions() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut coordinates = parts.checkout_coordinates_runtime().unwrap();
+    let mut coordinates = std::mem::take(parts.blocks_runtime().unwrap().coordinates.write());
     coordinates.conformers_3d[0].coordinates_mut()[1][2] = f64::NAN;
     // Stored positions need not be finite; numerical validation belongs to
     // the algorithm, not this metadata-only preservation proof.
     coordinates.validate_for_atom_count(2).unwrap();
-    parts.install_coordinates_runtime(coordinates).unwrap();
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .coordinates
+        .replace(coordinates);
     prove(&mut parts).unwrap();
     assert_source_unchanged(&source, &peer);
 }
@@ -246,9 +264,13 @@ fn mmff_proof_rejects_unrelated_property_write() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut properties = parts.checkout_properties_runtime().unwrap();
+    let mut properties = std::mem::take(parts.blocks_runtime().unwrap().properties.write());
     properties.set_prop("unrelated", "written").unwrap();
-    parts.install_properties_runtime(properties).unwrap();
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .properties
+        .replace(properties);
     assert_mismatch(
         &mut parts,
         "properties.props[\"unrelated\"]",
@@ -282,9 +304,9 @@ fn mmff_proof_rejects_preserved_cache_validity_change() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut cache = parts.checkout_derived_cache_runtime().unwrap();
+    let mut cache = std::mem::take(parts.blocks_runtime().unwrap().derived_cache.write());
     cache.mark_valid(DerivedState::RING_FAMILIES);
-    parts.install_derived_cache_runtime(cache).unwrap();
+    parts.blocks_runtime().unwrap().derived_cache.replace(cache);
     let error = prove(&mut parts).unwrap_err();
     assert!(
         matches!(&error, OperationError::DerivedPreservationMismatch { field, .. }
@@ -298,9 +320,13 @@ fn mmff_proof_preserves_actual_signed_zero_coordinate_result() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut coordinates = parts.checkout_coordinates_runtime().unwrap();
+    let mut coordinates = std::mem::take(parts.blocks_runtime().unwrap().coordinates.write());
     coordinates.conformers_3d[0].coordinates_mut()[0][0] = -0.0;
-    parts.install_coordinates_runtime(coordinates).unwrap();
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .coordinates
+        .replace(coordinates);
     prove(&mut parts).unwrap();
     assert_eq!(
         parts.current_coordinates_candidate().unwrap().conformers_3d[0].coordinates()[0][0]
@@ -321,11 +347,15 @@ fn mmff_proof_rejects_equal_text_with_non_source_scalar_tags() {
         let source = source();
         let peer = source.clone();
         let mut parts = parts(&source);
-        let mut properties = parts.checkout_properties_runtime().unwrap();
+        let mut properties = std::mem::take(parts.blocks_runtime().unwrap().properties.write());
         properties
             .set_computed_prop("_MMFFSanitized", marker)
             .unwrap();
-        parts.install_properties_runtime(properties).unwrap();
+        parts
+            .blocks_runtime()
+            .unwrap()
+            .properties
+            .replace(properties);
         let error = prove(&mut parts).unwrap_err();
         assert!(
             matches!(&error, OperationError::DerivedPreservationMismatch { field, expected, .. }
@@ -340,7 +370,7 @@ fn mmff_proof_rejects_coordinate_occurrence_metadata_changes() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut coordinates = parts.checkout_coordinates_runtime().unwrap();
+    let mut coordinates = std::mem::take(parts.blocks_runtime().unwrap().coordinates.write());
     assert_eq!(
         coordinates.source_conformer_order,
         Some(vec![cosmolkit_model::CoordinateDimension::ThreeD])
@@ -348,7 +378,11 @@ fn mmff_proof_rejects_coordinate_occurrence_metadata_changes() {
     // The canonical builder already records this append. Removing the known
     // occurrence order changes source metadata even for a single dimension.
     coordinates.source_conformer_order = None;
-    parts.install_coordinates_runtime(coordinates).unwrap();
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .coordinates
+        .replace(coordinates);
     assert_mismatch(
         &mut parts,
         "coordinates.source_conformer_order",
@@ -363,13 +397,17 @@ fn mmff_proof_allows_identical_canonical_coordinate_occurrence_metadata() {
     let source = source();
     let peer = source.clone();
     let mut parts = parts(&source);
-    let mut coordinates = parts.checkout_coordinates_runtime().unwrap();
+    let mut coordinates = std::mem::take(parts.blocks_runtime().unwrap().coordinates.write());
     assert_eq!(
         coordinates.source_conformer_order,
         Some(vec![cosmolkit_model::CoordinateDimension::ThreeD])
     );
     coordinates.source_conformer_order = Some(vec![cosmolkit_model::CoordinateDimension::ThreeD]);
-    parts.install_coordinates_runtime(coordinates).unwrap();
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .coordinates
+        .replace(coordinates);
     prove(&mut parts).unwrap();
     assert!(matches!(parts.coordinates, WorkingBlock::Shared));
     assert_source_unchanged(&source, &peer);

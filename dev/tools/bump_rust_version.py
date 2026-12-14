@@ -42,7 +42,7 @@ DEPENDENCIES = [
     ("crates/cosmolkit-search/Cargo.toml", "dev-dependencies", "cosmolkit-model"),
     ("crates/cosmolkit-smiles/Cargo.toml", "dependencies", "cosmolkit-core cosmolkit-cx cosmolkit-model cosmolkit-types cosmolkit-macros"),
     ("crates/cosmolkit-smiles/Cargo.toml", "dev-dependencies", "cosmolkit-model"),
-    ("crates/cosmolkit-standardize/Cargo.toml", "dependencies", "cosmolkit-core cosmolkit-macros cosmolkit-model cosmolkit-search cosmolkit-smiles cosmolkit-types"),
+    ("crates/cosmolkit-standardize/Cargo.toml", "dependencies", "cosmolkit-core cosmolkit-macros cosmolkit-model cosmolkit-reaction cosmolkit-search cosmolkit-smiles cosmolkit-types"),
     ("crates/cosmolkit-stereo/Cargo.toml", "dependencies", "cosmolkit-core cosmolkit-model cosmolkit-types cosmolkit-smiles cosmolkit-conformer cosmolkit-macros"),
     ("crates/cosmolkit-stereo/Cargo.toml", "dev-dependencies", "cosmolkit-model"),
     ("crates/cosmolkit-tautomer/Cargo.toml", "dependencies", "cosmolkit-core cosmolkit-model cosmolkit-search cosmolkit-smiles cosmolkit-types cosmolkit-macros"),

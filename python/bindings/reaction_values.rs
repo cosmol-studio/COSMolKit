@@ -185,16 +185,17 @@ crate::configuration::type_projection! {
 #[pymethods]
 impl ReactionApplyResult {
     #[new]
-    fn new(molecule: &Molecule, changed: bool) -> Self {
-        Self {
-            inner: ck::ReactionApplyResult::from((molecule.inner.clone(), changed)),
-        }
+    fn new(molecule: &Molecule, changed: bool) -> PyResult<Self> {
+        let molecule = molecule.native()?;
+        Ok(Self {
+            inner: ck::ReactionApplyResult::from((molecule.clone(), changed)),
+        })
     }
     #[getter]
     /// COW molecular value resulting from reaction application.
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule().clone(),
+            inner: Some(self.inner.molecule().clone()),
         }
     }
     #[getter]

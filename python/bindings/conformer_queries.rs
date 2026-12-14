@@ -12,8 +12,9 @@ pub(crate) fn bounds<'py>(
     molecule: &Molecule,
     py: Python<'py>,
 ) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+    let molecule = molecule.native()?;
     let values = py
-        .detach(|| molecule.inner.dg_bounds_matrix())
+        .detach(|| molecule.dg_bounds_matrix())
         .map_err(ConformerRunError::from_rust)?;
     numpy::PyArray2::from_vec2(py, &values).map_err(Into::into)
 }
@@ -22,6 +23,7 @@ pub(crate) fn count(
     molecule: &Molecule,
     options: Option<Py<StereoisomerOptions>>,
 ) -> PyResult<BigUint> {
+    let molecule = molecule.native()?;
     match options {
         Some(options) => {
             let (inner, owner) = {
@@ -29,12 +31,12 @@ pub(crate) fn count(
                 (options.inner.clone(), options.random_source(py))
             };
             let result = with_random_bits_errors(|| {
-                py.detach(|| molecule.inner.stereoisomer_count_with_options(&inner))
+                py.detach(|| molecule.stereoisomer_count_with_options(&inner))
             })?;
             drop(owner);
             result.map_err(EnumerationError::from_rust)
         }
-        None => with_random_bits_errors(|| py.detach(|| molecule.inner.stereoisomer_count()))?
+        None => with_random_bits_errors(|| py.detach(|| molecule.stereoisomer_count()))?
             .map_err(EnumerationError::from_rust),
     }
 }
@@ -90,7 +92,7 @@ mod tests {
                 let before = native.to_binary().unwrap();
                 let expected = native.dg_bounds_matrix().unwrap();
                 let expected_count = native.stereoisomer_count().unwrap();
-                let molecule = Py::new(py, Molecule { inner: native })?;
+                let molecule = Py::new(py, Molecule {inner:Some(native)})?;
                 let matrix = molecule
                     .bind(py)
                     .call_method0("dg_bounds_matrix")?
@@ -129,7 +131,7 @@ mod tests {
                 )?;
                 let expected = molecule
                     .borrow(py)
-                    .inner
+                    .inner.as_ref().unwrap()
                     .stereoisomer_count_with_options(&options.borrow(py).inner)
                     .unwrap();
                 assert_eq!(
@@ -169,7 +171,7 @@ mod tests {
                         .unwrap_err()
                         .is_instance_of::<pyo3::exceptions::PyTypeError>(py)
                 );
-                assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
             }
 
             let invalid = ck::Molecule::from_smiles_with_params(
@@ -182,7 +184,7 @@ mod tests {
             )
             .unwrap();
             let message = invalid.dg_bounds_matrix().unwrap_err().to_string();
-            let object = Py::new(py, Molecule { inner: invalid })?;
+            let object = Py::new(py, Molecule {inner:Some(invalid)})?;
             let error = object
                 .bind(py)
                 .call_method0("dg_bounds_matrix")

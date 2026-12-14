@@ -20,10 +20,10 @@ def test_original_inclusive_zero_z_threshold(z):
     np.testing.assert_array_equal(result.coordinates_2d, [[0., 0.], [1., 2.], [3., 4.]])
 
 @pytest.mark.parametrize('value', [float('inf'), float('-inf'), float('nan')])
-def test_ignored_z_is_still_finite_checked_and_typed_failure_is_atomic(value):
+def test_ignored_z_is_still_finite_checked_and_failure_preserves_peer(value):
     source = ck.Molecule.from_smiles('CCO')
     before = source.to_binary()
-    with pytest.raises(ck.OperationError) as caught: source.set_2d_coordinates_([[0., 0., 0.], [1., 2., value], [3., 4., 0.]])
+    with pytest.raises(ck.OperationError) as caught: source.copy().set_2d_coordinates_([[0., 0., 0.], [1., 2., value], [3., 4., 0.]])
     assert caught.value.variant.name == 'CoordinateInput'
     cause = caught.value.__cause__
     assert isinstance(cause, ck.CoordinateInputError)
@@ -68,7 +68,7 @@ def test_configured_inplace_non3d_append_only_and_all_typed_context():
     assert source.add_3d_conformer_with_params_(rows, params) == 1
     assert [value.is_3d for value in source.conformers_3d] == [False, False]
     before = source.to_binary()
-    with pytest.raises(ck.OperationError) as caught: source.set_3d_coordinates_with_params_(rows, ck.Replace3DCoordinatesParams(conformer_id=7))
+    with pytest.raises(ck.OperationError) as caught: source.copy().set_3d_coordinates_with_params_(rows, ck.Replace3DCoordinatesParams(conformer_id=7))
     cause = caught.value.__cause__
     assert isinstance(cause, ck.CoordinateInputError)
     assert (cause.variant.name, cause.conformer_id, cause.count) == ('ConformerNotFound', 7, 2)

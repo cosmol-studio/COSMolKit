@@ -1011,6 +1011,25 @@ mod reaction_cx_wrapper_source_tests {
         );
     }
     #[test]
+    fn stored_order_unsigned_empty_template_writes_empty_reaction() {
+        let mut e = QueryGraph::from_parts(vec![], vec![], [], vec![], vec![], vec![]).unwrap();
+        e.set_prop(
+            "_smilesAtomOutputOrder",
+            cosmolkit_model::PropertyValue::UIntVector(vec![]),
+        )
+        .unwrap();
+        e.set_prop(
+            "_smilesBondOutputOrder",
+            cosmolkit_model::PropertyValue::UIntVector(vec![]),
+        )
+        .unwrap();
+        let rx = Reaction::from_templates(vec![e], vec![], vec![]).unwrap();
+        assert_eq!(
+            write_cx_smirks_with_params(&rx, &Default::default(), F::ALL).unwrap(),
+            PropertyText::from(">>")
+        );
+    }
+    #[test]
     fn empty_template_failure_is_forwarded_as_structural_cx_error() {
         let e = QueryGraph::from_parts(vec![], vec![], [], vec![], vec![], vec![]).unwrap();
         let rx = Reaction::from_templates(vec![], vec![e], vec![]).unwrap();

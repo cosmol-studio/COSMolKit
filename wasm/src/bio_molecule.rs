@@ -23,7 +23,7 @@ impl BioStructure {
         BioMoleculeParams::with_input(params.as_ref(), |p| {
             self.0
                 .to_molecule_with_params(p)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(crate::bio_conversion_errors::BioMoleculeError::from_rust)
         })
     }
@@ -46,7 +46,7 @@ impl Molecule {
         let text = input::read::<String>(text)?;
         BioMoleculeParams::with_input(params.as_ref(), |p| {
             ck::Molecule::from_pdb_with_params(&text, p)
-                .map(Self)
+                .map(Self::from)
                 .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         })
     }
@@ -89,7 +89,7 @@ impl Molecule {
         let text = input::read::<String>(text)?;
         BioMoleculeParams::with_input(params.as_ref(), |p| {
             ck::Molecule::from_mmcif_with_params(&text, p)
-                .map(Self)
+                .map(Self::from)
                 .map_err(crate::molecular_io_errors::MolecularIoError::from_rust)
         })
     }

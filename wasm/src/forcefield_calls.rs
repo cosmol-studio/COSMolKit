@@ -183,7 +183,7 @@ pub struct UffOptimizationResult(ck::UffOptimizationResult);
 impl UffOptimizationResult {
     #[wasm_bindgen(getter)]
     pub fn molecule(&self) -> Molecule {
-        Molecule(self.0.molecule.clone())
+        Molecule::from(self.0.molecule.clone())
     }
     #[wasm_bindgen(getter)]
     pub fn outcome(&self) -> OptimizationOutcome {
@@ -196,7 +196,7 @@ pub struct MmffOptimizeMoleculeResult(ck::MmffOptimizeMoleculeResult);
 impl MmffOptimizeMoleculeResult {
     #[wasm_bindgen(getter)]
     pub fn molecule(&self) -> Molecule {
-        Molecule(self.0.molecule.clone())
+        Molecule::from(self.0.molecule.clone())
     }
     #[wasm_bindgen(getter)]
     pub fn outcome(&self) -> OptimizationOutcome {
@@ -231,7 +231,7 @@ pub struct UffConformerOptimizationResult(ck::UffConformerOptimizationResult);
 impl UffConformerOptimizationResult {
     #[wasm_bindgen(getter)]
     pub fn molecule(&self) -> Molecule {
-        Molecule(self.0.molecule.clone())
+        Molecule::from(self.0.molecule.clone())
     }
     #[wasm_bindgen(getter,js_name=conformers)]
     pub fn conformers(&self) -> Vec<UffConformerResult> {
@@ -249,7 +249,7 @@ pub struct MmffOptimizeMoleculeConfsResult(ck::MmffOptimizeMoleculeConfsResult);
 impl MmffOptimizeMoleculeConfsResult {
     #[wasm_bindgen(getter)]
     pub fn molecule(&self) -> Molecule {
-        Molecule(self.0.molecule.clone())
+        Molecule::from(self.0.molecule.clone())
     }
     #[wasm_bindgen(getter,js_name=conformerResults)]
     pub fn conformer_results(&self) -> Vec<MmffOptimizeMoleculeConfResult> {
@@ -265,13 +265,17 @@ impl MmffOptimizeMoleculeConfsResult {
 impl Molecule {
     #[wasm_bindgen(js_name=uffHasAllMoleculeParams)]
     pub fn uff_has_all_molecule_params(&self) -> Result<bool, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .uff_has_all_molecule_params()
             .map_err(UffParameterQueryError::from_rust)
     }
     #[wasm_bindgen(js_name=mmffHasAllMoleculeParams)]
     pub fn mmff_has_all_molecule_params(&self) -> Result<bool, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .mmff_has_all_molecule_params()
             .map_err(MmffMolPropertiesError::from_rust)
     }
@@ -280,8 +284,10 @@ impl Molecule {
         &self,
         params: Option<MmffPropertiesParamsInput>,
     ) -> Result<MmffProperties, JsValue> {
+        let native_mol = self.native()?;
+
         MmffPropertiesParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .mmff_properties_with_params(p)
                 .map(MmffProperties)
                 .map_err(MmffMolPropertiesError::from_rust)
@@ -292,8 +298,10 @@ impl Molecule {
         &self,
         params: Option<MmffEvaluationParamsInput>,
     ) -> Result<Option<MmffEnergyGradient>, JsValue> {
+        let native_mol = self.native()?;
+
         MmffEvaluationParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .mmff_energy_gradient_with_params(p)
                 .map(|v| v.map(MmffEnergyGradient))
                 .map_err(OperationError::from_rust)
@@ -304,8 +312,10 @@ impl Molecule {
         &self,
         params: Option<UffOptimizationParamsInput>,
     ) -> Result<UffOptimizationResult, JsValue> {
+        let native_mol = self.native()?;
+
         UffOptimizationParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .with_uff_optimized_with_params(p)
                 .map(UffOptimizationResult)
                 .map_err(OperationError::from_rust)
@@ -316,8 +326,10 @@ impl Molecule {
         &self,
         params: Option<UffConformerOptimizationParamsInput>,
     ) -> Result<UffConformerOptimizationResult, JsValue> {
+        let native_mol = self.native()?;
+
         UffConformerOptimizationParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .with_uff_optimized_conformers_with_params(p)
                 .map(UffConformerOptimizationResult)
                 .map_err(OperationError::from_rust)
@@ -328,8 +340,10 @@ impl Molecule {
         &self,
         params: Option<MmffOptimizationParamsInput>,
     ) -> Result<MmffOptimizeMoleculeResult, JsValue> {
+        let native_mol = self.native()?;
+
         MmffOptimizationParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .with_mmff_optimized_with_params(p)
                 .map(MmffOptimizeMoleculeResult)
                 .map_err(OperationError::from_rust)
@@ -340,8 +354,10 @@ impl Molecule {
         &self,
         params: Option<MmffConformerOptimizationParamsInput>,
     ) -> Result<MmffOptimizeMoleculeConfsResult, JsValue> {
+        let native_mol = self.native()?;
+
         MmffConformerOptimizationParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .with_mmff_optimized_conformers_with_params(p)
                 .map(MmffOptimizeMoleculeConfsResult)
                 .map_err(OperationError::from_rust)
@@ -356,8 +372,10 @@ impl Molecule {
         &self,
         params: Option<UffEvaluationParamsInput>,
     ) -> Result<UffEnergyGradient, JsValue> {
+        let native_mol = self.native()?;
+
         UffEvaluationParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .uff_energy_gradient_with_params(p)
                 .map(UffEnergyGradient)
                 .map_err(OperationError::from_rust)

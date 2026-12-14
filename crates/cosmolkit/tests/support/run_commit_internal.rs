@@ -155,11 +155,11 @@ fn semantic_preconditions_fail_closed_with_exact_missing_mask() {
                 issue: "the live runtime has no authoritative provenance evidence for this precondition",
             }
         );
-        let mut target = source.clone();
+        let target = source.clone();
         let before = target.clone();
         assert_eq!(
-            construction_error(OpParts::<CommitAccess>::new_in_place(
-                &mut target,
+            construction_error(OpParts::<CommitAccess>::from_owned(
+                target.clone(),
                 operation,
             )),
             OperationError::SemanticPreconditionContract {
@@ -256,8 +256,12 @@ fn finish_closes_none_identity_and_required_mapping_profiles() {
         })
     ));
     let mut identity = OpParts::<CommitAccess>::new(&source, identity_spec).unwrap();
-    let detached = identity.checkout_topology_runtime().unwrap();
-    identity.install_topology_runtime(detached).unwrap();
+    let detached = std::mem::take(identity.blocks_runtime().unwrap().topology.write());
+    identity
+        .blocks_runtime()
+        .unwrap()
+        .topology
+        .replace(detached);
     identity
         .record_topology_mapping_runtime(TopologyMapping::identity(2, 1))
         .unwrap();
@@ -397,7 +401,7 @@ fn finish_rejects_each_missing_effect_category_and_cip_then_accepts_full_trace()
         DerivedState::NONE,
     );
     let mut complete = OpParts::<CommitAccess>::new(&source, spec("full", full_fields)).unwrap();
-    let mut cache = complete.checkout_derived_cache_runtime().unwrap();
+    let mut cache = std::mem::take(complete.blocks_runtime().unwrap().derived_cache.write());
     #[cfg(any(feature = "cap-hydrogens", feature = "cap-reaction"))]
     cache.install_valence_assignment(
         cosmolkit_core::assign_valence(source.topology(), &Default::default()).unwrap(),
@@ -406,7 +410,11 @@ fn finish_rejects_each_missing_effect_category_and_cip_then_accepts_full_trace()
     // The live cache path above must install and validate the actual payload.
     #[cfg(not(any(feature = "cap-hydrogens", feature = "cap-reaction")))]
     cache.mark_valid(DerivedState::VALENCE);
-    complete.install_derived_cache_runtime(cache).unwrap();
+    complete
+        .blocks_runtime()
+        .unwrap()
+        .derived_cache
+        .replace(cache);
     complete
         .mark_cache_updated_runtime(DerivedState::VALENCE)
         .unwrap();
@@ -582,11 +590,13 @@ fn untouched_and_staged_value_success_construct_once_and_preserve_source() {
     fields.access = BlockAccess::new(BlockSet::NONE, BlockSet::PROPERTIES);
 
     let mut staged = OpParts::<CommitAccess>::new(&source, spec("staged", fields)).unwrap();
-    let properties = staged
-        .checkout_properties_runtime()
+    let properties =
+        std::mem::take(staged.blocks_runtime().unwrap().properties.write()).with_name("result");
+    staged
+        .blocks_runtime()
         .unwrap()
-        .with_name("result");
-    staged.install_properties_runtime(properties).unwrap();
+        .properties
+        .replace(properties);
     staged.apply_cip_policy_runtime().unwrap();
     let output = staged.finish().unwrap();
     assert_eq!(
@@ -608,12 +618,12 @@ fn in_place_install_is_atomic_for_failure_and_success() {
 
     let operation = spec("in-place", fields);
 
-    let mut failed = molecule();
+    let failed = molecule();
     let before = failed.clone();
-    let mut transaction = OpParts::<CommitAccess>::new_in_place(&mut failed, operation).unwrap();
+    let mut transaction = OpParts::<CommitAccess>::from_owned(failed.clone(), operation).unwrap();
     transaction.properties = WorkingBlock::CheckedOut;
     assert_eq!(
-        transaction.finish_in_place(),
+        transaction.finish(),
         Err(OperationError::IncompleteCommit {
             operation: "in-place",
             block: "properties",
@@ -621,15 +631,17 @@ fn in_place_install_is_atomic_for_failure_and_success() {
     );
     assert_eq!(failed, before);
 
-    let mut target = molecule();
-    let mut transaction = OpParts::<CommitAccess>::new_in_place(&mut target, operation).unwrap();
-    let properties = transaction
-        .checkout_properties_runtime()
-        .unwrap()
+    let target = molecule();
+    let mut transaction = OpParts::<CommitAccess>::from_owned(target.clone(), operation).unwrap();
+    let properties = std::mem::take(transaction.blocks_runtime().unwrap().properties.write())
         .with_name("installed");
-    transaction.install_properties_runtime(properties).unwrap();
+    transaction
+        .blocks_runtime()
+        .unwrap()
+        .properties
+        .replace(properties);
     transaction.apply_cip_policy_runtime().unwrap();
-    transaction.finish_in_place().unwrap();
+    let target = transaction.finish().unwrap();
     assert_eq!(
         target.properties().name().map(|value| value.as_bytes()),
         Some(b"installed".as_slice())
@@ -645,7 +657,7 @@ fn source_guards_keep_one_private_non_domain_commit_owner() {
     assert_eq!(context.matches("fn validate_candidate(&self)").count(), 1);
     assert_eq!(context.matches("pub(super) fn finish(self)").count(), 1);
     assert!(!context.contains("pub(crate) fn finish(self)"));
-    assert_eq!(context.matches("*target = replacement;").count(), 1);
+    assert_eq!(context.matches("pub(super) fn from_owned(").count(), 1);
     assert!(context.contains("self.validate_candidate()?;"));
     assert!(!context.contains("pub struct OpParts"));
     assert!(!lib.contains("pub use ops::OpParts"));

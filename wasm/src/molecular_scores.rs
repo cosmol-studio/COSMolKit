@@ -103,7 +103,9 @@ impl Molecule {
     /// Count valence electrons, including formal charge and hydrogens.
     #[wasm_bindgen(js_name = numValenceElectrons)]
     pub fn num_valence_electrons(&self) -> Result<i64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .num_valence_electrons()
             .map_err(DescriptorReadError::from_rust)
     }
@@ -111,7 +113,9 @@ impl Molecule {
     /// Sum the radical electrons stored on the atoms.
     #[wasm_bindgen(js_name = numRadicalElectrons)]
     pub fn num_radical_electrons(&self) -> Result<u32, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .num_radical_electrons()
             .map_err(DescriptorReadError::from_rust)
     }
@@ -119,7 +123,9 @@ impl Molecule {
     /// Count distinct radius-1 sparse Morgan identifiers per heavy atom.
     #[wasm_bindgen(js_name = fpDensityMorgan1)]
     pub fn fp_density_morgan_1(&self) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .fp_density_morgan_1()
             .map_err(MorganDensityReadError::from_rust)
     }
@@ -127,7 +133,9 @@ impl Molecule {
     /// Count distinct radius-2 sparse Morgan identifiers per heavy atom.
     #[wasm_bindgen(js_name = fpDensityMorgan2)]
     pub fn fp_density_morgan_2(&self) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .fp_density_morgan_2()
             .map_err(MorganDensityReadError::from_rust)
     }
@@ -135,7 +143,9 @@ impl Molecule {
     /// Count distinct radius-3 sparse Morgan identifiers per heavy atom.
     #[wasm_bindgen(js_name = fpDensityMorgan3)]
     pub fn fp_density_morgan_3(&self) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .fp_density_morgan_3()
             .map_err(MorganDensityReadError::from_rust)
     }
@@ -143,7 +153,9 @@ impl Molecule {
     /// Calculate the spacial score per heavy atom.
     #[wasm_bindgen(js_name = spacialScore)]
     pub fn spacial_score(&self) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .spacial_score()
             .map_err(DescriptorReadError::from_rust)
     }
@@ -151,7 +163,9 @@ impl Molecule {
     /// Calculate the spacial score of the supplied graph, including explicit hydrogens.
     #[wasm_bindgen(js_name = absoluteSpacialScore)]
     pub fn absolute_spacial_score(&self) -> Result<u64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .absolute_spacial_score()
             .map_err(DescriptorReadError::from_rust)
     }
@@ -159,7 +173,9 @@ impl Molecule {
     /// Calculate the RDKit 2026.09.2 Contrib SA score. Empty molecules have no score.
     #[wasm_bindgen(js_name = saScoreLegacy)]
     pub fn sa_score_legacy(&self) -> Result<Option<f64>, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .sa_score_legacy()
             .map_err(SaScoreReadError::from_rust)
     }
@@ -167,6 +183,10 @@ impl Molecule {
     /// Calculate the native RDKit SA score with corrected upper-tail smoothing.
     #[wasm_bindgen(js_name = saScoreCore)]
     pub fn sa_score_core(&self) -> Result<f64, JsValue> {
-        self.0.sa_score_core().map_err(SaScoreReadError::from_rust)
+        let native_mol = self.native()?;
+
+        native_mol
+            .sa_score_core()
+            .map_err(SaScoreReadError::from_rust)
     }
 }

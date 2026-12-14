@@ -2974,6 +2974,11 @@ fn write_value(w: &mut PickleWriter, value: &PropertyValue) {
                 "StringVector has no legacy canonical value tag".into(),
             ));
         }
+        PropertyValue::UIntVector(_) => {
+            w.error.get_or_insert(PickleError::InvalidArchive(
+                "UIntVector has no legacy canonical value tag".into(),
+            ));
+        }
     }
 }
 

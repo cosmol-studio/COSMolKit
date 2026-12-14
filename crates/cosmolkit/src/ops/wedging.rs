@@ -5,7 +5,12 @@ use cosmolkit_macros::mol_op_body;
 
 #[mol_op_body(with_wedged_bonds, parts)]
 pub(crate) fn with_wedged_bonds_impl(conformer_id: Option<usize>) -> Result<(), OperationError> {
-    parts.with_candidate_blocks(|topology, coordinates, properties, cache| {
+    {
+        let mut blocks = parts.blocks()?;
+        let topology = blocks.topology.write();
+        let coordinates = blocks.coordinates;
+        let properties = blocks.properties.write();
+        let cache = blocks.derived_cache.write();
         // CK-COORD-002: select a dimension-local ID, never a vector position or
         // a 3D conformer. Only the chosen borrowed layout reaches the unchanged
         // native wedge algorithm; no generation, conversion or reordering.
@@ -26,8 +31,8 @@ pub(crate) fn with_wedged_bonds_impl(conformer_id: Option<usize>) -> Result<(), 
             Some(properties),
         );
         cache.install_ring_info(rings);
-        result.map_err(OperationError::Wedge)
-    })?;
+        result.map_err(OperationError::Wedge)?;
+    }
     parts.mark_cache_updated(DerivedState::RINGS)?;
     parts.clear_cache(
         DerivedState::RING_FAMILIES

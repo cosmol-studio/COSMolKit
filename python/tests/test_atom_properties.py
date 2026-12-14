@@ -21,7 +21,7 @@ def test_native_atom_properties_and_cow(kind, value):
     assert tagged.to_smiles() == original.to_smiles()
 
 
-def test_atom_property_validation_and_failed_write_atomicity():
+def test_atom_property_validation_and_failed_write_isolation():
     mol = ck.Molecule.from_smiles("C").with_atom_property_int(0, "tracking_id", 42)
     for bad in [None, {}, [True], [1, "a"], [1.5]]:
         with pytest.raises(TypeError):
@@ -30,7 +30,7 @@ def test_atom_property_validation_and_failed_write_atomicity():
         mol.set_atom_property_int_(0, "tracking_id", 2**40)
     for atom, key in [(9, "tracking_id"), (0, "_CIPCode"), (0, "")]:
         with pytest.raises(ck.OperationError):
-            mol.set_atom_property_int_(atom, key, 7)
+            mol.copy().set_atom_property_int_(atom, key, 7)
     assert mol.atom_property_int(0, "tracking_id") == 42
 
 

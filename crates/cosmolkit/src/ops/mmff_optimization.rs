@@ -63,69 +63,35 @@ pub(crate) fn with_mmff_optimized_impl(
     // Source wrappers delegate properties/builder/minimization to the owner.
     // This adapter acquires write capabilities only for the declared blocks.
     // Every successful checkout is restored before a fallible return.
-    let mut topology = parts.checkout_topology()?;
-    let mut coordinates = match parts.checkout_coordinates() {
-        Ok(value) => value,
-        Err(error) => {
-            parts.install_topology(topology)?;
-            return Err(error);
-        }
-    };
-    let mut properties = match parts.checkout_properties() {
-        Ok(value) => value,
-        Err(error) => {
-            parts.install_topology(topology)?;
-            parts.install_coordinates(coordinates)?;
-            return Err(error);
-        }
-    };
-    let mut cache = match parts.checkout_derived_cache() {
-        Ok(value) => value,
-        Err(error) => {
-            parts.install_topology(topology)?;
-            parts.install_coordinates(coordinates)?;
-            parts.install_properties(properties)?;
-            return Err(error);
-        }
-    };
-    let outcome = (|| {
-        let outcome = cosmolkit_forcefields::optimize_mmff_single(
-            &mut topology,
-            &mut coordinates,
-            &properties,
-            params,
-            cache.valid_ring_info(),
-        )
-        .map_err(owner_error)?;
-        // RDKit❗✔️:   if (!mol.hasProp(common_properties::_MMFFSanitized)) {
-        // RDKit❗✔️:     mol.setProp(common_properties::_MMFFSanitized, 1, true);
-        // RDKit❗✔️:   }
-        // AtomTyper.cpp constructor owns this exact presence guard. Rust
-        // molecule properties retain the established textual representation.
-        // This constant-key write allocates one property value, never chemistry.
-        if properties.prop("_MMFFSanitized").is_none() {
-            properties
-                .set_computed_prop("_MMFFSanitized", 1_i32)
-                .map_err(OperationError::InvalidProperty)?;
-        }
-        Ok::<_, OperationError>(outcome)
-    })();
-    parts.install_topology(topology)?;
-    parts.install_coordinates(coordinates)?;
-    parts.install_properties(properties)?;
-    let outcome = match outcome {
-        Ok(mut outcome) => {
-            if let Some(rings) = outcome.acquired_rings.take() {
-                cache.install_ring_info(rings);
-            }
-            parts.install_derived_cache(cache)?;
-            outcome
-        }
-        Err(error) => {
-            parts.install_derived_cache(cache)?;
-            return Err(error);
-        }
-    };
+    let mut blocks = parts.blocks()?;
+    let topology = blocks.topology.write();
+    let coordinates = blocks.coordinates.write();
+    let properties = blocks.properties.write();
+    let cache = blocks.derived_cache.write();
+
+    let outcome = cosmolkit_forcefields::optimize_mmff_single(
+        topology,
+        coordinates,
+        properties,
+        params,
+        cache.valid_ring_info(),
+    )
+    .map_err(owner_error)?;
+    // RDKit❗✔️:   if (!mol.hasProp(common_properties::_MMFFSanitized)) {
+    // RDKit❗✔️:     mol.setProp(common_properties::_MMFFSanitized, 1, true);
+    // RDKit❗✔️:   }
+    // AtomTyper.cpp constructor owns this exact presence guard. Rust
+    // molecule properties retain the established textual representation.
+    // This constant-key write allocates one property value, never chemistry.
+    if properties.prop("_MMFFSanitized").is_none() {
+        properties
+            .set_computed_prop("_MMFFSanitized", 1_i32)
+            .map_err(OperationError::InvalidProperty)?;
+    }
+    let mut outcome = outcome;
+    if let Some(rings) = outcome.acquired_rings.take() {
+        cache.install_ring_info(rings);
+    }
     parts.mark_cache_updated(DerivedState::RINGS.union(DerivedState::AROMATICITY))?;
     parts.clear_cache(
         DerivedState::VALENCE
@@ -156,69 +122,35 @@ pub(crate) fn with_mmff_optimized_conformers_impl(
     // Source wrappers delegate properties/builder/minimization to the owner.
     // This adapter acquires write capabilities only for the declared blocks.
     // Every successful checkout is restored before a fallible return.
-    let mut topology = parts.checkout_topology()?;
-    let mut coordinates = match parts.checkout_coordinates() {
-        Ok(value) => value,
-        Err(error) => {
-            parts.install_topology(topology)?;
-            return Err(error);
-        }
-    };
-    let mut properties = match parts.checkout_properties() {
-        Ok(value) => value,
-        Err(error) => {
-            parts.install_topology(topology)?;
-            parts.install_coordinates(coordinates)?;
-            return Err(error);
-        }
-    };
-    let mut cache = match parts.checkout_derived_cache() {
-        Ok(value) => value,
-        Err(error) => {
-            parts.install_topology(topology)?;
-            parts.install_coordinates(coordinates)?;
-            parts.install_properties(properties)?;
-            return Err(error);
-        }
-    };
-    let outcome = (|| {
-        let outcome = cosmolkit_forcefields::optimize_mmff_conformers(
-            &mut topology,
-            &mut coordinates,
-            &properties,
-            params,
-            cache.valid_ring_info(),
-        )
-        .map_err(owner_error)?;
-        // RDKit❗✔️:   if (!mol.hasProp(common_properties::_MMFFSanitized)) {
-        // RDKit❗✔️:     mol.setProp(common_properties::_MMFFSanitized, 1, true);
-        // RDKit❗✔️:   }
-        // AtomTyper.cpp constructor owns this exact presence guard. Rust
-        // molecule properties retain the established textual representation.
-        // This constant-key write allocates one property value, never chemistry.
-        if properties.prop("_MMFFSanitized").is_none() {
-            properties
-                .set_computed_prop("_MMFFSanitized", 1_i32)
-                .map_err(OperationError::InvalidProperty)?;
-        }
-        Ok::<_, OperationError>(outcome)
-    })();
-    parts.install_topology(topology)?;
-    parts.install_coordinates(coordinates)?;
-    parts.install_properties(properties)?;
-    let outcome = match outcome {
-        Ok(mut outcome) => {
-            if let Some(rings) = outcome.acquired_rings.take() {
-                cache.install_ring_info(rings);
-            }
-            parts.install_derived_cache(cache)?;
-            outcome
-        }
-        Err(error) => {
-            parts.install_derived_cache(cache)?;
-            return Err(error);
-        }
-    };
+    let mut blocks = parts.blocks()?;
+    let topology = blocks.topology.write();
+    let coordinates = blocks.coordinates.write();
+    let properties = blocks.properties.write();
+    let cache = blocks.derived_cache.write();
+
+    let outcome = cosmolkit_forcefields::optimize_mmff_conformers(
+        topology,
+        coordinates,
+        properties,
+        params,
+        cache.valid_ring_info(),
+    )
+    .map_err(owner_error)?;
+    // RDKit❗✔️:   if (!mol.hasProp(common_properties::_MMFFSanitized)) {
+    // RDKit❗✔️:     mol.setProp(common_properties::_MMFFSanitized, 1, true);
+    // RDKit❗✔️:   }
+    // AtomTyper.cpp constructor owns this exact presence guard. Rust
+    // molecule properties retain the established textual representation.
+    // This constant-key write allocates one property value, never chemistry.
+    if properties.prop("_MMFFSanitized").is_none() {
+        properties
+            .set_computed_prop("_MMFFSanitized", 1_i32)
+            .map_err(OperationError::InvalidProperty)?;
+    }
+    let mut outcome = outcome;
+    if let Some(rings) = outcome.acquired_rings.take() {
+        cache.install_ring_info(rings);
+    }
     parts.mark_cache_updated(DerivedState::RINGS.union(DerivedState::AROMATICITY))?;
     parts.clear_cache(
         DerivedState::VALENCE

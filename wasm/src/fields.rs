@@ -20,6 +20,10 @@ macro_rules! value_field {
         crate::fields::value_field!($native, $wrapper, $input, $name, $wrapper);
     };
     ($native:ty, $wrapper:ident, $input:ident, $name:literal, $construct:path) => {
+        crate::fields::value_field!($native, $wrapper, $input, $name, $construct, |value| &value
+            .0);
+    };
+    ($native:ty, $wrapper:ident, $input:ident, $name:literal, $construct:path, |$value:ident| $get:expr) => {
         #[wasm_bindgen::prelude::wasm_bindgen]
         extern "C" {
             #[wasm_bindgen(typescript_type = $name)]
@@ -46,7 +50,7 @@ macro_rules! value_field {
                         |visit, receiver, args| {
                             borrow_value(&mut |value| visit(value), receiver, args)
                         },
-                        |value| apply(&value.0),
+                        |$value| apply($get),
                     )
                 }
                 pub(crate) fn with_optional_ref<R>(
@@ -72,7 +76,7 @@ macro_rules! value_field {
                         |visit, receiver, args| {
                             borrow_value(&mut |value| visit(value), receiver, args)
                         },
-                        |value| Ok(<$native>::clone(&value.0)),
+                        |$value| Ok(<$native>::clone($get)),
                     )
                 }
                 fn get(
@@ -135,6 +139,9 @@ pub(crate) use value_array;
 
 macro_rules! optional_value_array {
     ($native:ty,$wrapper:ident,$array:ident,$typescript:literal) => {
+        crate::fields::optional_value_array!($native, $wrapper, $array, $typescript, $wrapper);
+    };
+    ($native:ty,$wrapper:ident,$array:ident,$typescript:literal,$construct:path) => {
         #[wasm_bindgen::prelude::wasm_bindgen]
         extern "C" {
             #[wasm_bindgen(typescript_type=$typescript)]
@@ -165,7 +172,7 @@ macro_rules! optional_value_array {
                 for value in values {
                     result.push(
                         &value
-                            .map(|value| wasm_bindgen::JsValue::from($wrapper(value)))
+                            .map(|value| wasm_bindgen::JsValue::from($construct(value)))
                             .unwrap_or(wasm_bindgen::JsValue::UNDEFINED),
                     );
                 }

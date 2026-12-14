@@ -175,9 +175,9 @@ fn canonical_signatures_and_source_defaults_are_exact() {
         &'a Molecule,
         &'b StructureTagParams,
     ) -> Result<Molecule, OperationError> = Molecule::with_chiral_tags_from_structure_with_params;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> =
+    let _: fn(Molecule) -> Result<Molecule, OperationError> =
         Molecule::assign_chiral_tags_from_structure_;
-    let _: for<'a, 'b> fn(&'a mut Molecule, &'b StructureTagParams) -> Result<(), OperationError> =
+    let _: for<'a, 'b> fn(Molecule, &'b StructureTagParams) -> Result<Molecule, OperationError> =
         Molecule::assign_chiral_tags_from_structure_with_params_;
     assert_eq!(
         StructureTagParams::default(),
@@ -325,12 +325,12 @@ fn value_and_inplace_defaults_match_the_detached_owner_and_are_deterministic() {
     assert_eq!(short.atom(AtomId::new(0)).unwrap().prop("_CIPCode"), None);
 
     let mut default_inplace = source.clone();
-    default_inplace
+    default_inplace = default_inplace
         .assign_chiral_tags_from_structure_()
         .unwrap();
     assert_eq!(default_inplace, short);
     let mut explicit_inplace = source.clone();
-    explicit_inplace
+    explicit_inplace = explicit_inplace
         .assign_chiral_tags_from_structure_with_params_(&StructureTagParams::default())
         .unwrap();
     assert_eq!(explicit_inplace, short);
@@ -402,7 +402,7 @@ fn explicit_conformer_selection_and_replace_flag_follow_source_order() {
 }
 
 #[test]
-fn typed_stereo_failure_is_atomic_for_value_and_inplace_forms() {
+fn typed_stereo_failure_preserves_other_owners_for_both_call_forms() {
     let source = molecule(ChiralTag::Unspecified, 7, true);
     let observer = source.clone();
     let params = StructureTagParams {
@@ -422,21 +422,20 @@ fn typed_stereo_failure_is_atomic_for_value_and_inplace_forms() {
     coordinate_views::assert_shared_coordinates(&source, &observer);
     assert!(std::ptr::eq(source.properties(), observer.properties()));
 
-    let mut target = source.clone();
-    let inplace_observer = target.clone();
+    let target = source.clone();
+
     assert_eq!(
-        target.assign_chiral_tags_from_structure_with_params_(&params),
+        target
+            .clone()
+            .assign_chiral_tags_from_structure_with_params_(&params),
         Err(OperationError::Stereo(StereoError::ConformerNotFound {
             requested: 8,
         }))
     );
-    assert_eq!(target, inplace_observer);
-    assert!(std::ptr::eq(target.topology(), inplace_observer.topology()));
-    coordinate_views::assert_shared_coordinates(&target, &inplace_observer);
-    assert!(std::ptr::eq(
-        target.properties(),
-        inplace_observer.properties()
-    ));
+    assert_eq!(target, source);
+    assert!(std::ptr::eq(target.topology(), source.topology()));
+    coordinate_views::assert_shared_coordinates(&target, &source);
+    assert!(std::ptr::eq(target.properties(), source.properties()));
 }
 
 #[test]

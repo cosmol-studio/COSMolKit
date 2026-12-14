@@ -392,11 +392,13 @@ impl Molecule {
         py: Python<'_>,
         params: Option<&UffForceFieldParams>,
     ) -> PyResult<MolecularForceField> {
+        let native_mol = self.native()?;
+
         let params = pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
         py.detach(|| match params {
-            Some(params) => self.inner.uff_force_field_with_params(&params),
-            None => self.inner.uff_force_field(),
+            Some(params) => native_mol.uff_force_field_with_params(&params),
+            None => native_mol.uff_force_field(),
         })
         .map(|inner| MolecularForceField { inner })
         .map_err(UffForceFieldError::from_rust)
@@ -424,11 +426,13 @@ impl Molecule {
         py: Python<'_>,
         params: Option<&MmffForceFieldParams>,
     ) -> PyResult<MolecularForceField> {
+        let native_mol = self.native()?;
+
         let params = pyo3::Python::attach(|py| params.map(|value| value.to_rust(py)).transpose())?;
 
         py.detach(|| match params {
-            Some(params) => self.inner.mmff_force_field_with_params(&params),
-            None => self.inner.mmff_force_field(),
+            Some(params) => native_mol.mmff_force_field_with_params(&params),
+            None => native_mol.mmff_force_field(),
         })
         .map(|inner| MolecularForceField { inner })
         .map_err(MmffForceFieldError::from_rust)
@@ -480,9 +484,7 @@ mod tests {
             let before = molecule.to_binary().unwrap();
             let value = Py::new(
                 py,
-                Molecule {
-                    inner: molecule.clone(),
-                },
+                Molecule {inner:Some(molecule.clone())},
             )?;
             let mol = value.bind(py);
             let defaults = mol.call_method0("uff_force_field")?;
@@ -547,7 +549,7 @@ mod tests {
             let expected = unprepared.uff_force_field().unwrap_err();
             assert!(expected.source().unwrap().is::<ck::OperationError>());
             let text = expected.to_string();
-            let unprepared = Py::new(py, Molecule { inner: unprepared })?;
+            let unprepared = Py::new(py, Molecule {inner:Some(unprepared)})?;
             let failed = unprepared
                 .bind(py)
                 .call_method0("uff_force_field")
@@ -641,9 +643,7 @@ mod tests {
             let before = molecule.to_binary().unwrap();
             let projected = Py::new(
                 py,
-                Molecule {
-                    inner: molecule.clone(),
-                },
+                Molecule {inner:Some(molecule.clone())},
             )?;
             let mol = projected.bind(py);
             let mut native = molecule.mmff_force_field().unwrap();
@@ -902,7 +902,7 @@ mod tests {
             );
             let bare = ck::Molecule::from_smiles("CC").unwrap();
             let expected = bare.mmff_force_field().unwrap_err().to_string();
-            let bare = Py::new(py, Molecule { inner: bare })?;
+            let bare = Py::new(py, Molecule {inner:Some(bare)})?;
             let missing = bare.bind(py).call_method0("mmff_force_field").unwrap_err();
             assert!(missing.is_instance(py, <MmffForceFieldError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any()));
             assert_eq!(missing.value(py).str()?.to_str()?, expected);

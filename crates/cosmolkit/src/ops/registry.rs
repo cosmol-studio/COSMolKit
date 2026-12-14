@@ -306,6 +306,101 @@ molecule_ops! {
     }
 
     #[cfg(feature = "cap-standardization")]
+    op with_disconnected_metals {
+        method: with_disconnected_metals,
+        error_type: crate::MoleculeStandardizationError,
+        docs: "Cut the default metal–ligand bonds and adjust charges.",
+        impl_fn: crate::ops::standardization::disconnect_metals_impl,
+        domain: topology, kind: strong,
+        access: { read: [coordinates], write: [topology, properties, derived_cache] },
+        derived_effects: { recompute: [valence, rings, ring_families], preserve: [coordinates], invalidate: [aromaticity, stereo, drawing, fingerprint], operation_defined: [] },
+        cip_state: indexed_graph_source_transition, requires_mapping: required,
+        feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
+        parity: required_now, parity_profile: "metal_disconnection_rdkit",
+        invariant_profile: "metal_disconnection_reached_bond_and_valence_rows",
+        inplace: true, inplace_method: disconnect_metals_,
+    }
+
+    #[cfg(feature = "cap-standardization")]
+    op remove_cleanup_hydrogens_report {
+        method: remove_cleanup_hydrogens_report, method_visibility: pub(crate),
+        error_type: crate::MoleculeStandardizationError,
+        docs: "Remove hydrogens during cleanup, propagating the source error.",
+        impl_fn: crate::ops::standardization::cleanup::remove_cleanup_hydrogens_impl,
+        domain: topology, kind: strong,
+        access: { read: [], write: [topology, coordinates, properties, derived_cache] },
+        derived_effects: { recompute: [valence, rings, ring_families], preserve: [], invalidate: [aromaticity, stereo, coordinates, drawing, fingerprint], operation_defined: [] },
+        cip_state: indexed_graph_source_transition, requires_mapping: required,
+        feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
+        parity: required_now, parity_profile: "cleanup_rdkit",
+        invariant_profile: "remove_hs_reached_graph_valence_and_rings",
+        inplace: true, inplace_method: remove_cleanup_hydrogens_report_,
+    }
+
+    #[cfg(feature = "cap-standardization")]
+    op assign_cleanup_stereochemistry_report {
+        method: assign_cleanup_stereochemistry_report, method_visibility: pub(crate),
+        report_type: Result<(), cosmolkit_core::LegacyStereoError>,
+        docs: "Replace legacy stereo assignments after cleanup and publish their completion flag.",
+        impl_fn: crate::ops::standardization::cleanup_stereo::assign_cleanup_stereochemistry_impl,
+        domain: topology, kind: weak,
+        access: { read: [coordinates], write: [topology, properties, derived_cache] },
+        derived_effects: { recompute: [rings, ring_families, valence], preserve: [coordinates], invalidate: [aromaticity, stereo, drawing, fingerprint], operation_defined: [] },
+        cip_state: indexed_graph_source_transition, requires_mapping: none,
+        feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
+        parity: required_now, parity_profile: "cleanup_rdkit",
+        invariant_profile: "forced_legacy_stereo_reached_source_state",
+        inplace: true, inplace_method: assign_cleanup_stereochemistry_report_,
+    }
+
+    #[cfg(feature = "cap-standardization")]
+    op with_functional_groups_normalized_by_fragment {
+        method: with_functional_groups_normalized_by_fragment,
+        error_type: crate::MoleculeStandardizationError,
+        docs: "Normalize fragments and recombine the selected products with their source mappings.",
+        impl_fn: crate::ops::standardization::fragment_product::normalize_by_fragment_impl,
+        domain: topology, kind: strong,
+        access: { read: [], write: [topology, coordinates, properties, derived_cache] },
+        derived_effects: { recompute: [valence, rings], preserve: [], invalidate: [ring_families, aromaticity, stereo, coordinates, drawing, fingerprint], operation_defined: [] },
+        cip_state: indexed_graph_source_transition, requires_mapping: required,
+        feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
+        parity: required_now, parity_profile: "normalize_by_fragment_rdkit",
+        invariant_profile: "indexed_normalization_product_and_conformers",
+    }
+
+    #[cfg(feature = "cap-standardization")]
+    op prepare_normalization_report {
+        method: prepare_normalization_report, method_visibility: pub(crate),
+        report_type: Result<Option<cosmolkit_standardize::FunctionalGroupEdit>, crate::FunctionalGroupNormalizationError>,
+        docs: "Prepare symmetric rings and find the first matching normalization edit.",
+        impl_fn: crate::ops::standardization::prepare_normalization_impl,
+        domain: topology, kind: weak,
+        access: { read: [topology, coordinates, properties], write: [derived_cache] },
+        derived_effects: { recompute: [rings, ring_families], preserve: [valence, aromaticity, stereo, coordinates, drawing, fingerprint], invalidate: [], operation_defined: [] },
+        cip_state: preserve, requires_mapping: none,
+        feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
+        parity: required_now, parity_profile: "normalize_in_place_rdkit",
+        invariant_profile: "weak_ring_cache_assignment",
+        inplace: true, inplace_method: prepare_normalization_report_,
+    }
+
+    #[cfg(feature = "cap-standardization")]
+    op normalize_functional_groups_report(edit: cosmolkit_standardize::FunctionalGroupEdit) {
+        method: normalize_functional_groups_report, method_visibility: pub(crate),
+        report_type: Result<(), crate::FunctionalGroupNormalizationError>,
+        docs: "Apply ordered functional group edits without renumbering atoms.",
+        impl_fn: crate::ops::standardization::normalize_functional_groups_impl,
+        domain: topology, kind: weak,
+        access: { read: [coordinates], write: [topology, properties, derived_cache] },
+        derived_effects: { recompute: [rings, valence], preserve: [coordinates], invalidate: [ring_families, aromaticity, stereo, drawing, fingerprint], operation_defined: [] },
+        cip_state: indexed_graph_source_transition, requires_mapping: none,
+        feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
+        parity: required_now, parity_profile: "normalize_in_place_rdkit",
+        invariant_profile: "normalization_stable_rows_and_reached_state",
+        inplace: true, inplace_method: normalize_functional_groups_report_,
+    }
+
+    #[cfg(feature = "cap-standardization")]
     op with_reionized_sites {
         method: reionized_sites_report, method_visibility: pub(crate),
         report_type: Result<(), crate::ChargePolicyError>,
@@ -336,6 +431,22 @@ molecule_ops! {
         parity: required_now, parity_profile: "uncharge",
         invariant_profile: "charge_site_rows_and_source_valence",
         inplace: true, inplace_method: uncharge_report_,
+    }
+
+    #[cfg(feature = "cap-standardization")]
+    op choose_fragment_report(chooser: &crate::LargestFragmentChooser) {
+        method: choose_fragment_report, method_visibility: pub(crate),
+        report_type: Result<cosmolkit_standardize::FragmentRetention, crate::FragmentPolicyError>,
+        docs: "Select the largest fragment and record SMILES traversal orders before deletion.",
+        impl_fn: crate::ops::standardization::choose_fragment_impl,
+        domain: topology, kind: weak,
+        access: { read: [topology, coordinates, derived_cache], write: [properties] },
+        derived_effects: { recompute: [], preserve: [], invalidate: [], operation_defined: [] },
+        cip_state: preserve, requires_mapping: none,
+        feature: crate::ops::runtime::registry::STANDARDIZATION_FEATURE,
+        parity: required_now, parity_profile: "fragment_standardization_rdkit",
+        invariant_profile: "chooser_fragment_smiles_output_order",
+        inplace: true, inplace_method: choose_fragment_report_,
     }
 
     #[cfg(feature = "cap-standardization")]
@@ -1413,27 +1524,6 @@ molecule_ops! {
         parity: not_applicable,
         io_roundtrip: false,
         invariant_profile: "cow-coordinate-write-test",
-    }
-
-    #[cfg(test)]
-    op ring_live_cow_checkout_conflict_for_test {
-        method: ring_live_cow_checkout_conflict_for_test,
-        impl_fn: crate::ops::cow_tests::ring_live_cow_checkout_conflict_for_test_impl,
-        domain: topology,
-        kind: weak,
-        access: { read: [], write: [derived_cache] },
-        derived_effects: {
-            recompute: [], preserve: [], invalidate: [ring_families], operation_defined: [],
-        },
-        cip_state: preserve,
-        semantic_preconditions: [],
-        requires_mapping: none,
-        feature: crate::ops::runtime::registry::COW_TEST_FEATURE,
-        parity: not_applicable,
-        io_roundtrip: false,
-        invariant_profile: "ring-live-cow-checkout-conflict-test",
-        inplace: true,
-        inplace_method: ring_live_cow_checkout_conflict_for_test_,
     }
 
     #[cfg(test)]

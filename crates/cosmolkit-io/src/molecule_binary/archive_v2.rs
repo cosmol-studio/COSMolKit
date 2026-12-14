@@ -638,6 +638,8 @@ enum Value {
     Bool(bool),
     #[musli(Binary, name = 6, packed)]
     StringVector(Vec<Vec<u8>>),
+    #[musli(Binary, name = 7, packed)]
+    UIntVector(Vec<u32>),
 }
 impl From<&PropertyValue> for Value {
     fn from(value: &PropertyValue) -> Self {
@@ -646,6 +648,7 @@ impl From<&PropertyValue> for Value {
             PropertyValue::Int(v) => Self::Int(*v),
             PropertyValue::UInt(v) => Self::UInt(*v),
             PropertyValue::IntVector(v) => Self::IntVector(v.clone()),
+            PropertyValue::UIntVector(v) => Self::UIntVector(v.clone()),
             PropertyValue::Double(v) => Self::Double(v.to_bits()),
             PropertyValue::Bool(v) => Self::Bool(*v),
             PropertyValue::StringVector(v) => {
@@ -661,6 +664,7 @@ impl Value {
             Self::Int(v) => PropertyValue::Int(v),
             Self::UInt(v) => PropertyValue::UInt(v),
             Self::IntVector(v) => PropertyValue::IntVector(v),
+            Self::UIntVector(v) => PropertyValue::UIntVector(v),
             Self::Double(v) => PropertyValue::Double(f64::from_bits(v)),
             Self::Bool(v) => PropertyValue::Bool(v),
             Self::StringVector(v) => {
@@ -3565,8 +3569,11 @@ mod tests {
             ],
             4,
         );
-        assert!(musli::storage::from_slice::<Value>(&[7, 0]).is_err());
-        assert!(musli::wire::from_slice::<Value>(&[0x82, 0xc7, 0x80]).is_err());
+        assert!(musli::storage::from_slice::<Value>(&[8, 0]).is_err());
+        assert!(musli::wire::from_slice::<Value>(&[0x82, 0xc8, 0x80]).is_err());
+        let unsigned = Value::UIntVector(vec![u32::MAX, 0]);
+        assert_eq!(musli::storage::to_vec(&unsigned).unwrap()[0], 7);
+        assert_eq!(&musli::wire::to_vec(&unsigned).unwrap()[..2], &[0x82, 0xc7]);
     }
 
     #[test]
@@ -3578,6 +3585,8 @@ mod tests {
             PropertyValue::Int(i32::MIN),
             PropertyValue::UInt(u32::MAX),
             PropertyValue::IntVector(vec![i32::MIN, 0, i32::MAX]),
+            PropertyValue::UIntVector(vec![u32::MAX, 0, u32::MAX]),
+            PropertyValue::UIntVector(Vec::new()),
             PropertyValue::Double(f64::from_bits(0x7ff0_1234_5678_9abc)),
             PropertyValue::Bool(true),
             PropertyValue::Double(-0.0),
@@ -3587,10 +3596,19 @@ mod tests {
                 .set_prop(PropertyText::from(vec![0xff, 0, i as u8]), v)
                 .unwrap();
         }
+        r.properties
+            .set_computed_prop("order", vec![5_u32, 0, 5])
+            .unwrap();
         let data = encode_molecule_binary(&input(&r)).unwrap();
         let restored = decode(&data).unwrap();
         assert_eq!(r.topology, restored.topology);
+        assert_eq!(restored.properties, r.properties);
         assert_eq!(data, encode_molecule_binary(&input(&restored)).unwrap());
+
+        let transfer = encode_molecule_transfer(&input(&r)).unwrap();
+        let transferred = decode_molecule_transfer(&transfer).unwrap();
+        assert_eq!(transferred.topology, r.topology);
+        assert_eq!(transferred.properties, r.properties);
     }
 
     #[test]

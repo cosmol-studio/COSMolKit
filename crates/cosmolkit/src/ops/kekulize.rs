@@ -7,35 +7,29 @@ use crate::{DerivedState, KekulizeParams, PreservationProof};
 
 #[mol_op_body(with_kekulized_bonds, parts)]
 pub(crate) fn kekulize_bonds_impl(params: &KekulizeParams) -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
+    let mut blocks = parts.blocks()?;
+    let topology = blocks.topology.read();
     // Inspect the write-owned derived-cache working value and BORROW its
     // valid ordinary rings into the existing ring-aware core Kekulize owner
     // with the existing query-state input (None here, exactly as the plain
     // entry). No local finder and no row clone: the borrow is read-only and
     // the owner moves its own result back.
-    let mut cache = parts.checkout_derived_cache()?;
-    let assignment = match cosmolkit_core::kekulize_with_query_state_and_ring_info(
-        &topology,
+    let cache = blocks.derived_cache.read();
+    let assignment = cosmolkit_core::kekulize_with_query_state_and_ring_info(
+        topology,
         params,
         None,
         cache.valid_ring_info(),
         cache.valence_assignment(),
-    ) {
-        Ok(assignment) => assignment,
-        Err(error) => {
-            parts.install_topology(topology)?;
-            parts.install_derived_cache(cache)?;
-            return Err(OperationError::Kekulize(error));
-        }
-    };
+    )
+    .map_err(OperationError::Kekulize)?;
 
     #[cfg(feature = "op-contracts")]
     {
         if assignment.topology.atoms.len() != topology.atoms.len() {
             let actual = assignment.topology.atoms.len();
             let expected = topology.atoms.len();
-            parts.install_topology(topology)?;
-            parts.install_derived_cache(cache)?;
+
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "with_kekulized_bonds",
                 field: "atom",
@@ -46,8 +40,7 @@ pub(crate) fn kekulize_bonds_impl(params: &KekulizeParams) -> Result<(), Operati
         if assignment.topology.bonds.len() != topology.bonds.len() {
             let actual = assignment.topology.bonds.len();
             let expected = topology.bonds.len();
-            parts.install_topology(topology)?;
-            parts.install_derived_cache(cache)?;
+
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "with_kekulized_bonds",
                 field: "bond",
@@ -56,8 +49,6 @@ pub(crate) fn kekulize_bonds_impl(params: &KekulizeParams) -> Result<(), Operati
             });
         }
         if assignment.topology.adjacency != topology.adjacency {
-            parts.install_topology(topology)?;
-            parts.install_derived_cache(cache)?;
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "with_kekulized_bonds",
                 field: "adjacency",
@@ -66,7 +57,8 @@ pub(crate) fn kekulize_bonds_impl(params: &KekulizeParams) -> Result<(), Operati
             });
         }
     }
-    parts.install_topology(assignment.topology)?;
+    blocks.topology.replace(assignment.topology);
+    let cache = blocks.derived_cache.write();
     // ring_update None => the old ordinary state is unchanged, explicitly
     // handled (validity reaffirmed when previously valid, explicit clear
     // when absent); Some(initialized) => move replacement; Some(reset) =>
@@ -89,11 +81,10 @@ pub(crate) fn kekulize_bonds_impl(params: &KekulizeParams) -> Result<(), Operati
                 crate::ops::cow_tests::ring_kekulize_probe::record(&update);
             }
             cache.install_ring_info(update);
-            parts.install_derived_cache(cache)?;
+
             parts.mark_cache_updated(DerivedState::RINGS)?;
         }
         Some(_) => {
-            parts.install_derived_cache(cache)?;
             parts.clear_cache(DerivedState::RINGS)?;
         }
         None => {
@@ -105,7 +96,7 @@ pub(crate) fn kekulize_bonds_impl(params: &KekulizeParams) -> Result<(), Operati
                     crate::ops::cow_tests::ring_kekulize_probe::record(rings);
                 }
             }
-            parts.install_derived_cache(cache)?;
+
             if old_rings_valid {
                 parts.mark_cache_updated(DerivedState::RINGS)?;
             } else {

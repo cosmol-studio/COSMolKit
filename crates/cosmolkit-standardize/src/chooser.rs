@@ -6,7 +6,9 @@ use cosmolkit_core::{
     RingInfo, ValenceAssignment, connected_components, total_hydrogen_count_from_cache,
 };
 use cosmolkit_model::{AtomId, CoordinateBlock, MoleculeProperties, PropertyText, TopologyBlock};
-use cosmolkit_smiles::{SmilesRecordView, SmilesWriteParams, write_fragment_smiles_output};
+use cosmolkit_smiles::{
+    FragmentWriteInputError, SmilesRecordView, SmilesWriteParams, write_fragment_smiles_output,
+};
 
 use crate::{FragmentPolicyError, FragmentRetention};
 
@@ -60,6 +62,38 @@ impl LargestFragmentChooser {
         rings: Option<&RingInfo>,
         valence: Option<&ValenceAssignment>,
     ) -> Result<FragmentRetention, FragmentPolicyError> {
+        self.select_fragments(
+            topology,
+            coordinates,
+            &mut Cow::Borrowed(properties),
+            rings,
+            valence,
+            false,
+        )
+    }
+
+    /// Record each completed fragment traversal before ranking it, including on a later error.
+    #[doc(hidden)]
+    pub fn select_recording_order(
+        &self,
+        topology: &TopologyBlock,
+        coordinates: &CoordinateBlock,
+        properties: &mut Cow<'_, MoleculeProperties>,
+        rings: Option<&RingInfo>,
+        valence: Option<&ValenceAssignment>,
+    ) -> Result<FragmentRetention, FragmentPolicyError> {
+        self.select_fragments(topology, coordinates, properties, rings, valence, true)
+    }
+
+    fn select_fragments(
+        &self,
+        topology: &TopologyBlock,
+        coordinates: &CoordinateBlock,
+        properties: &mut Cow<'_, MoleculeProperties>,
+        rings: Option<&RingInfo>,
+        valence: Option<&ValenceAssignment>,
+        record_order: bool,
+    ) -> Result<FragmentRetention, FragmentPolicyError> {
         // RDKit✔️✔️:   if (!mol.getNumAtoms()) {
         // RDKit✔️✔️:     return;
         // RDKit✔️✔️:   }
@@ -91,17 +125,16 @@ impl LargestFragmentChooser {
         // RDKit❗❌:   for (auto fidx = 0u; fidx < frags.size(); ++fidx) {
         // RDKit❗❌:     const auto &frag = frags[fidx];
         // RDKit❗❌:     std::string smiles = MolFragmentToSmiles(mol, ps, frag);
-        let record = SmilesRecordView {
-            topology,
-            coordinates,
-            properties,
-            rings,
-        };
         let params = SmilesWriteParams::default();
         let mut best: Option<Candidate> = None;
         for atoms in components {
-            let smiles = write_fragment_smiles_output(
-                record,
+            let output = write_fragment_smiles_output(
+                SmilesRecordView {
+                    topology,
+                    coordinates,
+                    properties,
+                    rings,
+                },
                 &params,
                 &atoms,
                 None,
@@ -109,8 +142,26 @@ impl LargestFragmentChooser {
                 None,
                 rings,
                 source_valence,
-            )?
-            .text;
+            )?;
+            let smiles = if record_order {
+                let record = |reached: &mut MoleculeProperties| {
+                    output
+                        .record_order(reached)
+                        .map_err(FragmentWriteInputError::from)
+                };
+                match properties {
+                    Cow::Owned(reached) => record(reached)?,
+                    Cow::Borrowed(source) => {
+                        let mut reached = (**source).clone();
+                        let text = record(&mut reached)?;
+                        *properties = Cow::Owned(reached);
+                        text
+                    }
+                }
+            } else {
+                output.text
+            };
+
             // RDKit✔️✔️: bool isOrganic(const ROMol &mol, const std::vector<int> &indices) {
             // RDKit✔️✔️:   // Returns true if fragment contains at least one carbon atom.
             // RDKit✔️✔️:   for (auto idx : indices) {

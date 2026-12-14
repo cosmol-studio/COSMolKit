@@ -66,55 +66,73 @@ error_projection!(retained SaScoreError, SaScoreErrorKind, ck::SaScoreError, "de
 impl Molecule {
     /// Count valence electrons, including formal charge and hydrogens.
     fn num_valence_electrons(&self, py: Python<'_>) -> PyResult<i64> {
-        py.detach(|| self.inner.num_valence_electrons())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.num_valence_electrons())
             .map_err(DescriptorReadError::from_rust)
     }
 
     /// Sum the radical electrons stored on the atoms.
     fn num_radical_electrons(&self, py: Python<'_>) -> PyResult<u32> {
-        py.detach(|| self.inner.num_radical_electrons())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.num_radical_electrons())
             .map_err(DescriptorReadError::from_rust)
     }
 
     /// Count distinct radius-1 sparse Morgan identifiers per heavy atom.
     fn fp_density_morgan_1(&self, py: Python<'_>) -> PyResult<f64> {
-        py.detach(|| self.inner.fp_density_morgan_1())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.fp_density_morgan_1())
             .map_err(MorganDensityReadError::from_rust)
     }
 
     /// Count distinct radius-2 sparse Morgan identifiers per heavy atom.
     fn fp_density_morgan_2(&self, py: Python<'_>) -> PyResult<f64> {
-        py.detach(|| self.inner.fp_density_morgan_2())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.fp_density_morgan_2())
             .map_err(MorganDensityReadError::from_rust)
     }
 
     /// Count distinct radius-3 sparse Morgan identifiers per heavy atom.
     fn fp_density_morgan_3(&self, py: Python<'_>) -> PyResult<f64> {
-        py.detach(|| self.inner.fp_density_morgan_3())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.fp_density_morgan_3())
             .map_err(MorganDensityReadError::from_rust)
     }
 
     /// Calculate the spacial score per heavy atom.
     fn spacial_score(&self, py: Python<'_>) -> PyResult<f64> {
-        py.detach(|| self.inner.spacial_score())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.spacial_score())
             .map_err(DescriptorReadError::from_rust)
     }
 
     /// Calculate the spacial score of the supplied graph, including explicit hydrogens.
     fn absolute_spacial_score(&self, py: Python<'_>) -> PyResult<u64> {
-        py.detach(|| self.inner.absolute_spacial_score())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.absolute_spacial_score())
             .map_err(DescriptorReadError::from_rust)
     }
 
     /// Calculate the RDKit 2026.09.2 Contrib SA score. Empty molecules have no score.
     fn sa_score_legacy(&self, py: Python<'_>) -> PyResult<Option<f64>> {
-        py.detach(|| self.inner.sa_score_legacy())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.sa_score_legacy())
             .map_err(SaScoreReadError::from_rust)
     }
 
     /// Calculate the native RDKit SA score with corrected upper-tail smoothing.
     fn sa_score_core(&self, py: Python<'_>) -> PyResult<f64> {
-        py.detach(|| self.inner.sa_score_core())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.sa_score_core())
             .map_err(SaScoreReadError::from_rust)
     }
 }

@@ -84,8 +84,10 @@ impl Molecule {
         &self,
         params: Option<TautomerScoreParamsInput>,
     ) -> Result<TautomerScore, JsValue> {
+        let native_mol = self.native()?;
+
         TautomerScoreParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .tautomer_score_with_params(p)
                 .map(TautomerScore)
                 .map_err(crate::operation_errors::OperationError::from_rust)

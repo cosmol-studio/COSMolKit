@@ -50,8 +50,10 @@ impl TopologyBlock {
 #[wasm_bindgen]
 impl Molecule {
     #[wasm_bindgen(getter)]
-    pub fn topology(&self) -> TopologyBlock {
-        TopologyBlock(TopologyOwner::Molecule(self.0.clone()))
+    pub fn topology(&self) -> Result<TopologyBlock, JsValue> {
+        Ok(TopologyBlock(TopologyOwner::Molecule(
+            self.native()?.clone(),
+        )))
     }
     #[wasm_bindgen(js_name=fromParts)]
     pub fn from_parts(
@@ -63,7 +65,7 @@ impl Molecule {
             crate::detached_coordinates::CoordinateBlock::with_ref(&coordinates, |c| {
                 crate::metadata_values::MoleculeProperties::with_ref(&properties, |p| {
                     ck::Molecule::from_parts(t.clone(), c.clone(), p.clone())
-                        .map(Self)
+                        .map(Self::from)
                         .map_err(crate::operation_errors::OperationError::from_rust)
                 })
             })

@@ -15,10 +15,10 @@ let batch=Py::new(py,MoleculeBatch{inner:native.clone()})?;
 let values=batch.bind(py).getattr("records")?.extract::<Vec<Record>>()?;assert_eq!(values.len(),3);
 let Source::First(first)=&values[0]else{panic!("valid record lost")};
 let ck::BatchRecord::Molecule(original)=native.get(0).unwrap()else{panic!("source")};
-assert!(std::ptr::eq(first.borrow(py).inner.topology(),original.topology()));
-let actual_blocks=first.borrow(py).inner.to_builder();let original_blocks=original.to_builder();
+assert!(std::ptr::eq(first.borrow(py).inner.as_ref().unwrap().topology(),original.topology()));
+let actual_blocks=first.borrow(py).inner.as_ref().unwrap().to_builder();let original_blocks=original.to_builder();
 assert!(std::ptr::eq(actual_blocks.coordinates(),original_blocks.coordinates()));
-assert!(std::ptr::eq(first.borrow(py).inner.properties(),original.properties()));
+assert!(std::ptr::eq(first.borrow(py).inner.as_ref().unwrap().properties(),original.properties()));
 let errors=batch.bind(py).getattr("errors")?.extract::<Vec<crate::error_framework::ErrorObject<BatchError>>>()?;assert_eq!(errors[0].bind(py).getattr("index")?.extract::<usize>()?,1);
 let cause=errors[0].bind(py).getattr("source")?;assert!(cause.is_instance(<crate::operation_errors::SmilesError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any())?);assert!(cause.is(&errors[0].bind(py).getattr("__cause__")?));
 let renamed=batch.bind(py).call_method1("with_parallel_jobs",(Some(1),))?.extract::<Py<MoleculeBatch>>()?;
@@ -261,7 +261,7 @@ pub(crate) fn record(py: Python<'_>, v: &ck::BatchRecord) -> PyResult<Record> {
         ck::BatchRecord::Molecule(inner) => Ok(Source::First(Py::new(
             py,
             Molecule {
-                inner: inner.clone(),
+                inner: Some(inner.clone()),
             },
         )?)),
         ck::BatchRecord::Error(e) => Ok(Source::Second(
@@ -269,11 +269,11 @@ pub(crate) fn record(py: Python<'_>, v: &ck::BatchRecord) -> PyResult<Record> {
         )),
     }
 }
-pub(crate) fn native_record(py: Python<'_>, v: Record) -> ck::BatchRecord {
-    match v {
-        Source::First(v) => ck::BatchRecord::Molecule(v.borrow(py).inner.clone()),
+pub(crate) fn native_record(py: Python<'_>, v: Record) -> PyResult<ck::BatchRecord> {
+    Ok(match v {
+        Source::First(v) => ck::BatchRecord::Molecule(v.borrow(py).native()?.clone()),
         Source::Second(v) => ck::BatchRecord::Error(v.borrow(py).inner.as_ref().clone()),
-    }
+    })
 }
 pub(crate) fn execution(
     errors: Option<BatchErrorModeInput>,

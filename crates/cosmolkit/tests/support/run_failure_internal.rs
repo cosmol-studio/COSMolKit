@@ -3,7 +3,6 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use cosmolkit_model::{
     Atom, AtomId, AtomSpec, Bond, BondId, BondOrder, BondSpec, Conformer2D, CoordinateBlock,
     Element, MoleculeProperties, SdfPropertyList, SdfPropertyListTarget, TopologyBlock,
-    TopologyMapping,
 };
 
 use super::*;
@@ -105,10 +104,9 @@ fn stage_property_then_fail(
     parts: &mut OpParts<'_, FailureAccess>,
     method: &'static str,
 ) -> Result<(), OperationError> {
-    let properties = parts
-        .checkout_properties_runtime()?
+    let properties = std::mem::take(parts.blocks_runtime()?.properties.write())
         .with_name("staged-not-authoritative");
-    parts.install_properties_runtime(properties)?;
+    parts.blocks_runtime()?.properties.replace(properties);
     Err(algorithm_error(method))
 }
 
@@ -135,11 +133,13 @@ fn value_body_panic_propagates_and_preserves_the_complete_source() {
     let result = catch_unwind(AssertUnwindSafe(|| {
         let mut parts =
             OpParts::<FailureAccess>::new(&source, property_write_spec("value-panic")).unwrap();
-        let properties = parts
-            .checkout_properties_runtime()
-            .unwrap()
+        let properties = std::mem::take(parts.blocks_runtime().unwrap().properties.write())
             .with_name("staged-before-panic");
-        parts.install_properties_runtime(properties).unwrap();
+        parts
+            .blocks_runtime()
+            .unwrap()
+            .properties
+            .replace(properties);
         panic!("body panic remains a panic");
     }));
     assert!(result.is_err());
@@ -148,10 +148,10 @@ fn value_body_panic_propagates_and_preserves_the_complete_source() {
 
 #[test]
 fn in_place_constructor_rejections_leave_the_target_unchanged() {
-    let mut target = molecule();
+    let target = molecule();
     let before = target.clone();
-    let output_error = match OpParts::<FailureAccess>::new_in_place(
-        &mut target,
+    let output_error = match OpParts::<FailureAccess>::from_owned(
+        target.clone(),
         spec(
             "wrong-output",
             MoleculeOpOutput::Multiple,
@@ -172,8 +172,8 @@ fn in_place_constructor_rejections_leave_the_target_unchanged() {
     );
     assert_eq!(target, before);
 
-    let precondition_error = match OpParts::<FailureAccess>::new_in_place(
-        &mut target,
+    let precondition_error = match OpParts::<FailureAccess>::from_owned(
+        target.clone(),
         spec(
             "missing-precondition",
             MoleculeOpOutput::Single,
@@ -196,201 +196,27 @@ fn in_place_constructor_rejections_leave_the_target_unchanged() {
 }
 
 #[test]
-fn in_place_body_error_before_staging_returns_unchanged_target_and_error() {
-    let mut target = molecule();
-    let before = target.clone();
-    let operation = property_write_spec("early-body-error");
-    let returned = {
-        let mut parts = OpParts::<FailureAccess>::new_in_place(&mut target, operation).unwrap();
-        let error = algorithm_error(operation.method);
-        parts.abort_in_place();
-        error
-    };
-    assert_eq!(returned, algorithm_error("early-body-error"));
-    assert_eq!(target, before);
-}
-
-#[test]
-fn abort_discards_one_staged_block_and_returns_original_body_error() {
-    let mut target = molecule();
-    let before = target.clone();
-    let operation = property_write_spec("staged-body-error");
-    let returned = {
-        let mut parts = OpParts::<FailureAccess>::new_in_place(&mut target, operation).unwrap();
-        let error = stage_property_then_fail(&mut parts, operation.method).unwrap_err();
-        parts.abort_in_place();
-        assert!(matches!(parts.properties, WorkingBlock::Shared));
-        error
-    };
-    assert_eq!(returned, algorithm_error("staged-body-error"));
-    assert_eq!(target, before);
-}
-
-#[test]
-fn abort_clears_all_staged_blocks_and_contract_evidence() {
-    let mut target = molecule();
-    let before = target.clone();
-    {
-        let access = BlockAccess::new(
-            BlockSet::NONE,
-            BlockSet::TOPOLOGY
-                .union(BlockSet::COORDINATES)
-                .union(BlockSet::PROPERTIES)
-                .union(BlockSet::DERIVED_CACHE),
-        );
-        let mut parts = OpParts::<FailureAccess>::new_in_place(
-            &mut target,
-            spec(
-                "all-staged",
-                MoleculeOpOutput::Single,
-                access,
-                SemanticPreconditionSet::NONE,
-            ),
-        )
-        .unwrap();
-
-        let topology = parts.checkout_topology_runtime().unwrap();
-        parts.install_topology_runtime(topology).unwrap();
-        let coordinates = parts.checkout_coordinates_runtime().unwrap();
-        parts.install_coordinates_runtime(coordinates).unwrap();
-        let properties = parts
-            .checkout_properties_runtime()
-            .unwrap()
-            .with_name("all-staged");
-        parts.install_properties_runtime(properties).unwrap();
-        let mut cache = parts.checkout_derived_cache_runtime().unwrap();
-        cache.mark_valid(DerivedState::RINGS);
-        parts.install_derived_cache_runtime(cache).unwrap();
-        parts.topology_mapping = Some(TopologyMapping::identity(2, 1));
-        parts.effect_trace = EffectTrace {
-            updated: DerivedState::RINGS,
-            cleared: DerivedState::VALENCE,
-            preserved: DerivedState::STEREO,
-            cip_applied: true,
-            #[cfg(feature = "op-contracts")]
-            cip_assignment_checked: true,
-        };
-
-        parts.abort_in_place();
-        assert!(matches!(parts.topology, WorkingBlock::Shared));
-        assert!(matches!(parts.coordinates, WorkingBlock::Shared));
-        assert!(matches!(parts.properties, WorkingBlock::Shared));
-        assert!(matches!(parts.derived_cache, WorkingBlock::Shared));
-        assert_eq!(parts.topology_mapping, None);
-        assert_eq!(parts.effect_trace, EffectTrace::default());
-    }
-    assert_eq!(target, before);
-}
-
-#[test]
-fn abort_recovers_a_checked_out_slot_without_exposing_a_placeholder() {
-    let mut target = molecule();
-    let before = target.clone();
-    {
-        let mut parts = OpParts::<FailureAccess>::new_in_place(
-            &mut target,
-            property_write_spec("checked-out-abort"),
-        )
-        .unwrap();
-        let _detached = parts.checkout_properties_runtime().unwrap();
-        assert!(matches!(parts.properties, WorkingBlock::CheckedOut));
-        parts.abort_in_place();
-        assert!(matches!(parts.properties, WorkingBlock::Shared));
-    }
-    assert_eq!(target, before);
-}
-
-#[test]
-fn shared_arc_observer_and_unique_target_both_remain_isolated_on_abort() {
-    let mut unique_target = molecule();
-    let unique_before = unique_target.clone();
-    {
-        let mut parts = OpParts::<FailureAccess>::new_in_place(
-            &mut unique_target,
-            property_write_spec("unique-abort"),
-        )
-        .unwrap();
-        let _ = stage_property_then_fail(&mut parts, "unique-abort").unwrap_err();
-        parts.abort_in_place();
-    }
-    assert_eq!(unique_target, unique_before);
-
-    let mut shared_target = molecule();
-    let observer = shared_target.clone();
-    let shared_before = shared_target.clone();
-    {
-        let mut parts = OpParts::<FailureAccess>::new_in_place(
-            &mut shared_target,
-            property_write_spec("shared-abort"),
-        )
-        .unwrap();
-        let _ = stage_property_then_fail(&mut parts, "shared-abort").unwrap_err();
-        parts.abort_in_place();
-    }
-    assert_eq!(shared_target, shared_before);
-    assert_eq!(observer, shared_before);
-}
-
-#[test]
-fn in_place_body_panic_propagates_and_target_remains_complete() {
-    let mut target = molecule();
-    let before = target.clone();
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        let mut parts = OpParts::<FailureAccess>::new_in_place(
-            &mut target,
-            property_write_spec("in-place-panic"),
-        )
-        .unwrap();
-        let properties = parts
-            .checkout_properties_runtime()
-            .unwrap()
-            .with_name("staged-before-panic");
-        parts.install_properties_runtime(properties).unwrap();
-        panic!("in-place body panic remains a panic");
-    }));
-    assert!(result.is_err());
-    assert_eq!(target, before);
-    assert_eq!(target.topology().validate(), Ok(()));
-    assert_eq!(
-        target
-            .coordinate_block_runtime()
-            .validate_for_atom_count(target.num_atoms()),
-        Ok(())
-    );
-}
-
-#[test]
-fn finish_error_is_atomic_after_staging() {
-    let mut target = molecule();
-    let before = target.clone();
-    let error = {
-        let mut parts = OpParts::<FailureAccess>::new_in_place(
-            &mut target,
-            property_write_spec("finish-error"),
-        )
-        .unwrap();
-        let _detached = parts.checkout_properties_runtime().unwrap();
-        parts.finish_in_place().unwrap_err()
-    };
-    assert_eq!(
-        error,
-        OperationError::IncompleteCommit {
-            operation: "finish-error",
-            block: "properties",
-        }
-    );
-    assert_eq!(target, before);
-}
-
-#[test]
-fn abort_does_not_publish_staged_edits() {
-    let mut target = molecule();
-    let before = target.clone();
-    let operation = property_write_spec("unrelated-staged-write");
-    let mut parts = OpParts::<FailureAccess>::new_in_place(&mut target, operation).unwrap();
-    stage_property_then_fail(&mut parts, operation.method).unwrap_err();
-
-    parts.abort_in_place();
+fn consumed_body_error_preserves_shared_observers() {
+    let source = molecule();
+    let before = source.clone();
+    let mut parts =
+        OpParts::<FailureAccess>::from_owned(source, property_write_spec("failure")).unwrap();
+    let error = stage_property_then_fail(&mut parts, "failure").unwrap_err();
+    assert_eq!(error, algorithm_error("failure"));
     drop(parts);
-    assert_eq!(target, before);
+    assert_eq!(before, molecule());
+}
+
+#[test]
+fn consumed_finish_rejects_incomplete_blocks() {
+    let mut parts =
+        OpParts::<FailureAccess>::from_owned(molecule(), property_write_spec("failure")).unwrap();
+    parts.properties = WorkingBlock::CheckedOut;
+    assert!(matches!(
+        parts.finish(),
+        Err(OperationError::IncompleteCommit {
+            block: "properties",
+            ..
+        })
+    ));
 }

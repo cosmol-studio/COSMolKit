@@ -87,7 +87,7 @@ fn aromaticity_assignment_retains_initialized_hydrogens_for_fragment_counts() {
         assert_eq!(mol.fr_nh2().unwrap(), 1);
         let assigned = mol.with_assigned_aromaticity().unwrap();
         assert_eq!(assigned.fr_nh2().unwrap(), 1);
-        mol.assign_aromaticity_().unwrap();
+        mol = mol.assign_aromaticity_().unwrap();
         assert_eq!(mol.fr_nh2_with_params(false).unwrap(), 1);
     }
 }

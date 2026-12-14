@@ -33,6 +33,12 @@ fails when that tag's changelog section is missing or empty.
 
 ## [Unreleased]
 
+### Added
+
+- Unsigned 32-bit vector properties in Rust, Python and JavaScript. Rust code
+  that matches every `PropertyValue` or `PropertyValueKind` variant must handle
+  `UIntVector`. Older archive readers reject molecules that use the new value kind.
+
 ## [0.6.5] - 2026-12-02
 
 ### Added

@@ -75,7 +75,7 @@ fn ring_molecule() -> Molecule {
 #[test]
 fn canonical_public_signatures_compile_without_an_invented_parameter_variant() {
     let _: fn(&Molecule) -> Result<Molecule, OperationError> = Molecule::with_assigned_rings;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> = Molecule::assign_rings_;
+    let _: fn(Molecule) -> Result<Molecule, OperationError> = Molecule::assign_rings_;
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn repeated_value_and_inplace_forms_replace_the_assignment_idempotently() {
 
     let mut target = source.clone();
     let observer = target.clone();
-    target.assign_rings_().unwrap();
+    target = target.assign_rings_().unwrap();
     assert_eq!(target, first);
     assert_eq!(observer, source);
     assert!(format!("{observer:?}").contains("derived_cache_is_empty: true"));

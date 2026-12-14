@@ -248,7 +248,7 @@ pub(crate) fn molecule_sdf(
         Some(params) => ck::Molecule::from_sdf_with_params(input, &params),
         None => ck::Molecule::from_sdf(input),
     })
-    .map(|inner| Molecule { inner })
+    .map(|inner| Molecule { inner: Some(inner) })
     .map_err(SdfError::from_rust)
 }
 pub(crate) fn molecule_mol(
@@ -262,7 +262,7 @@ pub(crate) fn molecule_mol(
         Some(params) => ck::Molecule::from_mol_with_params(text, &params),
         None => ck::Molecule::from_mol(text),
     })
-    .map(|inner| Molecule { inner })
+    .map(|inner| Molecule { inner: Some(inner) })
     .map_err(SdfError::from_rust)
 }
 
@@ -561,7 +561,7 @@ impl SdfRecord {
         match self.inner.graph() {
             ck::SdfGraph::Molecule(value) => SdfGraph::Molecule {
                 value: Molecule {
-                    inner: value.clone(),
+                    inner: Some(value.clone()),
                 },
             },
             ck::SdfGraph::Query(_) => SdfGraph::Query {
@@ -575,7 +575,7 @@ impl SdfRecord {
         self.inner
             .molecule()
             .map(|value| Molecule {
-                inner: value.clone(),
+                inner: Some(value.clone()),
             })
             .map_err(SdfError::from_rust)
     }

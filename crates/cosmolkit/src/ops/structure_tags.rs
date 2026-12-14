@@ -9,10 +9,11 @@ use crate::{DerivedState, PreservationProof, StructureTagParams};
 pub(crate) fn assign_chiral_tags_from_structure_impl(
     params: &StructureTagParams,
 ) -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
-    let coordinates = parts.coordinates()?;
+    let mut blocks = parts.blocks()?;
+    let topology = blocks.topology.read();
+    let coordinates = blocks.coordinates;
     let valence = cosmolkit_core::assign_valence(
-        &topology,
+        topology,
         &cosmolkit_core::ValenceParams {
             model: cosmolkit_core::ValenceModel::RdkitLike,
             strict: false,
@@ -20,7 +21,7 @@ pub(crate) fn assign_chiral_tags_from_structure_impl(
     )
     .map_err(OperationError::Valence)?;
     let assignment =
-        cosmolkit_core::assign_chiral_tags_from_structure(&topology, coordinates, &valence, params)
+        cosmolkit_core::assign_chiral_tags_from_structure(topology, coordinates, &valence, params)
             .map_err(OperationError::Stereo)?;
 
     #[cfg(feature = "op-contracts")]
@@ -70,14 +71,15 @@ pub(crate) fn assign_chiral_tags_from_structure_impl(
             });
         }
     }
-    parts.install_topology(assignment.topology)?;
+    blocks.topology.replace(assignment.topology);
 
     if assignment.clear_stereochem_done {
-        let mut properties = parts.checkout_properties()?;
+        let mut blocks = parts.blocks()?;
+        let properties = blocks.properties.write();
         let clear = properties
             .clear_prop("_StereochemDone")
             .map_err(OperationError::InvalidProperty);
-        parts.install_properties(properties)?;
+
         clear?;
     }
     parts.clear_cache(

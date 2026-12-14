@@ -190,14 +190,19 @@ pub use cosmolkit_reaction::SubstructMatchParams;
 pub use cosmolkit_reaction::{
     BricsDecompositionError, RecapDecomposition, RecapDecompositionError, RecapLookupError,
 };
+#[cfg(any(feature = "cap-reaction", feature = "cap-standardization"))]
+pub use cosmolkit_reaction::{CxParseError, ReactionApplyError, ReactionParseError};
 #[cfg(feature = "cap-reaction")]
 pub use cosmolkit_reaction::{
-    CxParseError, ReactionApplyError, ReactionApplyParams, ReactionCoordinateSelection,
-    ReactionModelError, ReactionParseError, ReactionParseParams, ReactionRunParams,
-    ReactionSingleRunParams, ReactionTemplateRemovalParams, ReactionValidationParams,
-    ReactionWriteError, ReactionWriteParams,
+    ReactionApplyParams, ReactionCoordinateSelection, ReactionModelError, ReactionParseParams,
+    ReactionRunParams, ReactionSingleRunParams, ReactionTemplateRemovalParams,
+    ReactionValidationParams, ReactionWriteError, ReactionWriteParams,
 };
-#[cfg(any(feature = "cap-reaction", feature = "cap-fragmentation"))]
+#[cfg(any(
+    feature = "cap-reaction",
+    feature = "cap-fragmentation",
+    feature = "cap-standardization"
+))]
 pub use cosmolkit_reaction::{
     ReactionInitializationError, ReactionProductError, ReactionRole, ReactionRunError,
     ReactionValidationError, ReactionValidationIssue, ReactionValidationIssueKind,
@@ -524,15 +529,17 @@ pub use cosmolkit_standardize::{
 };
 #[cfg(feature = "cap-standardization")]
 pub use cosmolkit_standardize::{
-    ChargePolicyError, FragmentPolicyError, FragmentRemover, LargestFragmentChooser,
-    UnchargerParams,
+    ChargePolicyError, FragmentNormalizationError, FragmentPolicyError, FragmentPreparationError,
+    FragmentRecombinationError, FragmentRemover, FunctionalGroupNormalizationError,
+    LargestFragmentChooser, MetalDisconnectionError, NormalizationCatalogError, UnchargerParams,
 };
 #[cfg(feature = "cap-transforms")]
 #[doc(hidden)]
 pub use ops::__configuration_FragmentExtractionParams;
-pub(crate) use ops::DerivedState;
 #[cfg(feature = "cap-standardization")]
-pub use ops::FragmentStandardizationError;
+#[doc(hidden)]
+pub use ops::__configuration_StandardizationParentParams;
+pub(crate) use ops::DerivedState;
 #[cfg(cosmolkit_runtime_privacy_probe)]
 pub(crate) use ops::LazyOutputProbeAccess;
 #[cfg(feature = "cap-stereo")]
@@ -558,6 +565,14 @@ pub(crate) use ops::WithAtomPropertyAccess;
 pub(crate) use ops::WithCipLabelsAccess;
 #[cfg(feature = "cap-kekulize")]
 pub(crate) use ops::WithKekulizedBondsAccess;
+#[cfg(feature = "cap-standardization")]
+pub(crate) use ops::{
+    AssignCleanupStereochemistryReportAccess, ChooseFragmentReportAccess,
+    NormalizeFunctionalGroupsReportAccess, PrepareNormalizationReportAccess,
+    RemoveCleanupHydrogensReportAccess, WithDisconnectedMetalsAccess,
+    WithFunctionalGroupsNormalizedByFragmentAccess, WithReionizedSitesAccess,
+    WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
+};
 #[doc(hidden)]
 pub use ops::{
     BlockAccess, BlockSet, FeatureSpec, FeatureSpecIter, MOLECULE_OPS, MoleculeOpKind,
@@ -567,10 +582,11 @@ pub use ops::{
     operation_invariant_matrix, operation_parity, operation_spec, operation_specs, parity_matrix,
     support_matrix,
 };
+pub(crate) use ops::{BlockWrite, MultiOutputOpParts, OpParts, OperationBlocks, PreservationProof};
 #[cfg(test)]
 pub(crate) use ops::{
     CowCoordinatesFailureForTestAccess, CowCoordinatesForTestAccess,
-    ReactionApplyReportForTestAccess, RingLiveCowCheckoutConflictForTestAccess,
+    ReactionApplyReportForTestAccess,
 };
 #[cfg(feature = "cap-transforms")]
 pub(crate) use ops::{
@@ -579,6 +595,10 @@ pub(crate) use ops::{
 };
 #[cfg(feature = "cap-transforms")]
 pub use ops::{FragmentExtractionParams, MappedFragment};
+#[cfg(feature = "cap-standardization")]
+pub use ops::{
+    FragmentStandardizationError, MoleculeStandardizationError, StandardizationParentParams,
+};
 #[cfg(feature = "cap-transforms")]
 pub(crate) use ops::{
     FragmentsAccess, FragmentsWithAtomMappingWithParamsAccess, LargestFragmentAccess,
@@ -586,15 +606,10 @@ pub(crate) use ops::{
 };
 #[cfg(feature = "cap-transforms")]
 pub use ops::{MappedSubgraph, SubgraphMapping};
-pub(crate) use ops::{MultiOutputOpParts, OpParts, PreservationProof};
 #[doc(inline)]
 pub use ops::{OperationError, UnsupportedFeatureError};
 #[cfg(feature = "cap-stereo")]
 pub(crate) use ops::{WithChiralTagsFromStructureAccess, WithWedgedBondsAccess};
-#[cfg(feature = "cap-standardization")]
-pub(crate) use ops::{
-    WithReionizedSitesAccess, WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
-};
 mod atom_property_access;
 pub use atom_property_access::AtomPropertyReadError;
 pub(crate) use ops::{PendingMolecule, PendingResult, ResultFinalizer};

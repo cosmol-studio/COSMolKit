@@ -8,7 +8,7 @@ macro_rules! fragment_methods {
             #[doc = concat!($description, " (RDKit `", $upstream, "`). Count unique target atom sets by default.")]
             #[pyo3(signature = (count_unique=true))]
             fn $name(&self, py: Python<'_>, count_unique: bool) -> PyResult<u32> {
-                py.detach(|| self.inner.$configured(count_unique)).map_err(DescriptorReadError::from_rust)
+                let mol=self.native()?;py.detach(|| mol.$configured(count_unique)).map_err(DescriptorReadError::from_rust)
             }
         )+}
     };

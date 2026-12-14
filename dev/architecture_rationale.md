@@ -256,12 +256,8 @@ Mappings, effects, and structural relationships are explicit parts of that
 transition, rather than unrelated cleanup that each algorithm may remember
 or forget.
 
-This is transaction-like, not a claim that every operation implements database
-rollback. Value-returning operations preserve their source on failure.
-Explicit in-place operations follow their documented error and panic policy,
-which can permit completed partial changes while requiring complete, usable
-storage. The common architectural point is that lifecycle and recovery policy
-belong to the runtime, not to arbitrary domain helpers.
+Failure preserves the source of a borrowed call. A consuming call transfers
+ownership, so the caller can only use the molecule returned on success.
 
 The candidate boundary also explains why merely returning `Ok` cannot be the
 whole completion criterion. A successful computation can still violate the
@@ -296,31 +292,16 @@ COW is not just a performance feature added after the architecture. It makes
 strong logical separation practical without forcing users to pay for full
 copies whenever they choose predictable value semantics.
 
-## 9. Value-style and in-place APIs share one design
-
-Value semantics are easy to reason about, but some workloads benefit from
-reusing uniquely owned storage. Maintaining separate algorithms for those
-two cases would introduce another source of semantic drift.
-
-Instead, eligible public forms use the same registered implementation:
+## 9. Value and consuming APIs share one implementation
 
 ```rust
-let next = molecule.with_hydrogens()?;
-molecule.add_hydrogens_()?;
+let copy = molecule.with_hydrogens()?;
+let molecule = molecule.add_hydrogens_()?;
 ```
 
-The difference is the storage/lifecycle mode, not a second hydrogen algorithm.
-The value form preserves its input and shares unchanged blocks. The in-place
-form may reuse unique storage; if storage is shared, it still needs COW to
-protect other values.
-
-The trailing underscore makes mutation visible to the user. It does not expose
-raw mutable storage or remove contract obligations. Nor does sharing the
-algorithm mean the two forms promise identical failure guarantees: those are
-part of their explicit lifecycle contracts.
-
-Together, the candidate boundary and COW make value semantics, in-place
-efficiency, and controlled authority compatible rather than competing goals.
+The runtime shares unchanged blocks and reuses unique storage. The domain
+algorithm follows the same path for both calls. See the [operation
+standard](./operation_system_standard.md#in-place-execution-and-failure-semantics).
 
 ## 10. Strict validation separates verification cost from use cost
 

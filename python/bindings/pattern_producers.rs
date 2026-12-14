@@ -123,8 +123,8 @@ mod tests {
                     )
                     .unwrap();
                     let before = native.to_binary().unwrap();
-                    let molecule = Py::new(py, Molecule { inner: native })?;
-                    let expected = molecule.borrow(py).inner.fingerprint_pattern().unwrap();
+                    let molecule = Py::new(py, Molecule {inner:Some(native)})?;
+                    let expected = molecule.borrow(py).inner.as_ref().unwrap().fingerprint_pattern().unwrap();
                     exact(
                         py,
                         molecule
@@ -148,7 +148,7 @@ mod tests {
                             kwargs.set_item("tautomeric", tautomeric)?;
                             let expected = molecule
                                 .borrow(py)
-                                .inner
+                                .inner.as_ref().unwrap()
                                 .fingerprint_pattern_with_params(&params.borrow(py).to_rust(py)?)
                                 .unwrap();
                             for actual in [
@@ -207,7 +207,7 @@ mod tests {
                     kwargs.set_item("n_bits", 0)?;
                     let expected = molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .fingerprint_pattern_with_params(&ck::PatternFingerprintParams {
                             n_bits: 0,
                             ..Default::default()
@@ -220,7 +220,7 @@ mod tests {
                         .unwrap_err();
                     assert!(error.is_instance(py, <PatternFingerprintError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any()));
                     assert_eq!(error.value(py).str()?.to_str()?, expected);
-                    assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                    assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 }
             }
             let kwargs = PyDict::new(py);

@@ -114,9 +114,7 @@ The same delayed-operation pattern applies to ``ck.mol_from_mol()`` and
 In-Place Operations
 -------------------
 
-Performance-sensitive code can opt into explicit in-place mutation. Every
-public ``Molecule`` in-place method ends with ``_``; the trailing underscore has
-no other ``Molecule`` API meaning.
+Methods ending in ``_`` update the same Python object on success.
 
 .. code-block:: python
 
@@ -124,18 +122,9 @@ no other ``Molecule`` API meaning.
    mol.add_hydrogens_()
    mol.add_2d_coordinates_()
 
-Common in-place operations include:
-
-- ``add_hydrogens_()``
-- ``remove_hydrogens_()``
-- ``kekulize_()``
-- ``sanitize_()``
-- ``add_2d_coordinates_()``
-- ``assign_chiral_tags_from_structure_()``
-
-If an in-place method returns an error, the molecule is not guaranteed to equal
-its pre-call value. Use the value-style method when failure-preserving behavior
-is required.
+If the native edit fails, it raises its original exception and invalidates
+the receiver. Further access raises ``ReferenceError``. Use a value method
+such as ``mol.with_hydrogens()`` when you need the input after a failure.
 
 Reionize or neutralize charged sites
 ------------------------------------
@@ -169,10 +158,8 @@ Both operations retain existing CIP labels. For example, neutralizing
 but its stored S label remains. Reassess stereochemistry before using these
 labels as descriptors of the product.
 
-To edit the receiver, use ``reionize_()`` or ``uncharge_()``. If either method
-fails to read an atom's valence, or reionization fails a strict valence check,
-the receiver keeps the atom edits and valence values computed before the error.
-The value-returning methods leave their source intact.
+Use ``reionize_()`` or ``uncharge_()`` to edit the receiver. Use
+``with_reionized_sites()`` or ``with_uncharged_sites()`` to keep the input.
 
 Order atoms and extract a graph by index
 ----------------------------------------

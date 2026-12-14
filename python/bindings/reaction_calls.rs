@@ -51,7 +51,11 @@ impl Reaction {
 pub(crate) fn products(values: Vec<Vec<ck::Molecule>>) -> Vec<Vec<Molecule>> {
     values
         .into_iter()
-        .map(|set| set.into_iter().map(|inner| Molecule { inner }).collect())
+        .map(|set| {
+            set.into_iter()
+                .map(|inner| Molecule { inner: Some(inner) })
+                .collect()
+        })
         .collect()
 }
 
@@ -65,7 +69,10 @@ pub(crate) fn run(
         .iter()
         .map(|target| target.borrow(py))
         .collect::<Vec<_>>();
-    let inputs: Vec<_> = owners.iter().map(|owner| &owner.inner).collect();
+    let inputs: Vec<_> = owners
+        .iter()
+        .map(|owner| owner.native())
+        .collect::<PyResult<_>>()?;
     reaction
         .invoke(py, &inputs, |native| native.run(&inputs, params))
         .map(products)
@@ -93,16 +100,18 @@ pub(crate) fn run_from_inputs(
     targets: &[Py<Molecule>],
     params: &ck::ReactionRunParams,
 ) -> PyResult<Vec<Vec<Molecule>>> {
+    let molecule = molecule.native()?;
     let owners = targets
         .iter()
         .map(|value| value.try_borrow(py))
         .collect::<Result<Vec<_>, _>>()?;
-    let inputs = owners.iter().map(|value| &value.inner).collect::<Vec<_>>();
+    let inputs = owners
+        .iter()
+        .map(|value| value.native())
+        .collect::<PyResult<Vec<_>>>()?;
     reaction
         .invoke(py, &inputs, |reaction| {
-            molecule
-                .inner
-                .reaction_products_from_inputs(reaction, &inputs, params)
+            molecule.reaction_products_from_inputs(reaction, &inputs, params)
         })
         .map(products)
 }
@@ -134,9 +143,9 @@ mod tests {
             // neither copy nor the binding invents that chemical preparation.
             let original_a=source.to_builder().with_name("a".into()).build().unwrap().with_assigned_valence().unwrap();
             let original_b=source.to_builder().with_name("b".into()).build().unwrap().with_assigned_valence().unwrap();
-            let a=Py::new(py,Molecule{inner:original_a.clone()})?;
-            let b=Py::new(py,Molecule{inner:original_b.clone()})?;
-            assert!(std::ptr::eq(a.borrow(py).inner.topology(), b.borrow(py).inner.topology()));
+            let a=Py::new(py,Molecule{inner:Some(original_a.clone())})?;
+            let b=Py::new(py,Molecule{inner:Some(original_b.clone())})?;
+            assert!(std::ptr::eq(a.borrow(py).inner.as_ref().unwrap().topology(), b.borrow(py).inner.as_ref().unwrap().topology()));
             let scope=PyDict::new(py);
             scope.set_item("ck",module)?;
             scope.set_item("a",a.clone_ref(py))?;
@@ -258,7 +267,7 @@ except TypeError: pass
 else: raise AssertionError("mixed in-place configuration accepted")
 marker = LookupError("original in-place callback failure")
 single.set_match_params(ck.SubstructMatchParams(final_match=fail))
-try: active.apply_reaction_(single)
+try: active.copy().apply_reaction_(single)
 except LookupError as error: assert error is marker
 else: raise AssertionError("original in-place exception lost")
 single.set_match_params(ck.SubstructMatchParams(final_match=lambda target, indices: False))
@@ -285,10 +294,10 @@ single.set_match_params(matching)
             let expected=ck::Reaction::from_smirks("[C:1].[C:2]>>[N:1].[O:2]").unwrap().run(&[&original_a,&original_b],&ck::ReactionRunParams::default()).unwrap();
             assert_eq!(result.len(),expected.len());
             for (actual,expected) in result.iter().flatten().zip(expected.iter().flatten()) {
-                assert_eq!(actual.borrow(py).inner.to_binary().unwrap(),expected.to_binary().unwrap());
+                assert_eq!(actual.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(),expected.to_binary().unwrap());
             }
-            assert_eq!(a.borrow(py).inner,original_a);
-            assert_eq!(b.borrow(py).inner,original_b);
+            assert_eq!(a.borrow(py).inner.as_ref().unwrap(), &original_a);
+            assert_eq!(b.borrow(py).inner.as_ref().unwrap(), &original_b);
             Ok(())
         }).unwrap();
     }

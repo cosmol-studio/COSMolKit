@@ -153,15 +153,45 @@ impl DerivedCacheBlock {
             feature = "cap-hashing",
             feature = "cap-serialization"
         ))]
+        if self.needs_valence_projection(topology)
+            && let Some(rows) = self.valence_assignment()
+        {
+            rows.store_on_atoms(&mut topology.to_mut().atoms);
+        }
+        let _ = topology;
+    }
+
+    pub(crate) fn needs_valence_projection(&self, topology: &TopologyBlock) -> bool {
+        #[cfg(any(
+            feature = "cap-inchi",
+            feature = "cap-transforms",
+            feature = "cap-valence",
+            feature = "cap-aromaticity",
+            feature = "cap-kekulize",
+            feature = "cap-stereo",
+            feature = "cap-fingerprints",
+            feature = "cap-hydrogens",
+            feature = "cap-smiles",
+            feature = "cap-io",
+            feature = "cap-stereoisomers",
+            feature = "cap-sanitize",
+            feature = "cap-descriptors",
+            feature = "cap-forcefields",
+            feature = "cap-tautomer",
+            feature = "cap-reaction",
+            feature = "cap-hashing",
+            feature = "cap-serialization"
+        ))]
         if let Some(rows) = self.valence_assignment()
             && topology
                 .atoms
                 .iter()
                 .any(|a| rows.source_atom_facts(a.id()) != a.source_valence_facts())
         {
-            rows.store_on_atoms(&mut topology.to_mut().atoms);
+            return true;
         }
         let _ = topology;
+        false
     }
 
     fn is_empty(&self) -> bool {
@@ -463,16 +493,23 @@ impl DerivedCacheBlock {
         self.valence = Some(assignment);
     }
 
-    /// Move the prepared rows into a detached charge edit. The caller must
+    /// Move prepared rows into a detached edit. The caller must
     /// explicitly install and mark the resulting cache or clear its validity.
-    #[cfg(feature = "cap-standardization")]
-    pub(crate) fn take_charge_input_valence(
-        &mut self,
-    ) -> Option<cosmolkit_core::ValenceAssignment> {
+    #[cfg(any(feature = "cap-hydrogens", feature = "cap-standardization"))]
+    pub(crate) fn take_valence_assignment(&mut self) -> Option<cosmolkit_core::ValenceAssignment> {
         let initialized = self.valid.contains(DerivedState::VALENCE);
         let rows = self.valence.take();
         self.clear(DerivedState::VALENCE);
         rows.filter(|_| initialized)
+    }
+
+    /// Move the valid ordinary ring rows into a standardization stage for mutation.
+    #[cfg(feature = "cap-standardization")]
+    pub(crate) fn take_standardization_rings(&mut self) -> Option<cosmolkit_core::RingInfo> {
+        let initialized = self.valid.contains(DerivedState::RINGS);
+        let rings = self.rings.take();
+        self.clear(DerivedState::RINGS);
+        rings.filter(|_| initialized)
     }
 
     #[cfg(any(
@@ -1167,7 +1204,7 @@ mod molecular_atom_tests {
         assert!(molecule.atom(AtomId::new(999)).is_none());
         assert_eq!(oxygen.degree(), 2);
         assert_eq!(oxygen.explicit_valence().unwrap(), 2);
-        molecule.remove_hydrogens_().unwrap();
+        molecule = molecule.remove_hydrogens_().unwrap();
         assert!(!Arc::ptr_eq(&molecule.state, &oxygen.state));
         assert_eq!(molecule.atom(AtomId::new(1)).unwrap().degree(), 1);
         assert_eq!(oxygen.degree(), 2);
@@ -1333,36 +1370,23 @@ impl Molecule {
         Ok(())
     }
 
-    pub(crate) fn with_operation_blocks_runtime<R>(
+    pub(crate) fn operation_blocks_runtime(
         &mut self,
         _permit: &crate::ops::RuntimeWritePermit,
-        body: impl FnOnce(
-            &mut Arc<TopologyBlock>,
-            &mut Arc<CoordinateBlock>,
-            &mut Arc<MoleculeProperties>,
-        ) -> R,
-    ) -> R {
-        // Detach the state header first: atom views can share the header even
-        // when each individual block Arc has a single strong owner.
+    ) -> (
+        &mut Arc<TopologyBlock>,
+        &mut Arc<CoordinateBlock>,
+        &mut Arc<MoleculeProperties>,
+        &mut Arc<DerivedCacheBlock>,
+    ) {
+        // Detach the header first. Views may share it while block counts are one.
         let state = Arc::make_mut(&mut self.state);
-        body(
+        (
             &mut state.topology,
             &mut state.coordinates,
             &mut state.properties,
+            &mut state.derived_cache,
         )
-    }
-
-    pub(crate) fn clear_operation_cache_runtime(
-        &mut self,
-        _permit: &crate::ops::RuntimeWritePermit,
-        states: crate::DerivedState,
-    ) {
-        let state = Arc::make_mut(&mut self.state);
-        if let Some(cache) = Arc::get_mut(&mut state.derived_cache) {
-            cache.clear(states);
-        } else {
-            state.derived_cache = Arc::new(state.derived_cache.clone_clearing(states));
-        }
     }
 
     /// Move the operation-owned memo into its validated result. Value operations
@@ -2236,17 +2260,15 @@ mod ring_live_lifecycle_tests {
         );
         assert_eq!(molecule, observer, "value failure preserves source");
 
-        // In-place failure is BASIC safety: the receiver stays whole and
-        // queryable, not rolled back.
-        let mut target = observer.clone();
-        let in_place = target.kekulize_bonds_with_params_(&crate::KekulizeParams {
+        // A failed consuming edit leaves the existing observer usable.
+        let in_place = molecule.kekulize_bonds_with_params_(&crate::KekulizeParams {
             mark_atoms_bonds: true,
             canonical: false,
             max_backtracks: crate::KekulizeParams::default().max_backtracks,
         });
         assert!(in_place.is_err(), "same typed failure in place");
-        assert_eq!(target.num_atoms(), 6, "storage complete");
-        assert_eq!(target.num_heterocycles().unwrap(), 0, "queryable");
+        assert_eq!(observer.num_atoms(), 6, "storage complete");
+        assert_eq!(observer.num_heterocycles().unwrap(), 0, "queryable");
     }
 }
 
@@ -2426,7 +2448,7 @@ mod valence_cache_tests {
             #[cfg(feature = "runtime-invariants")]
             cache.validate_for_atom_count(output.num_atoms()).unwrap();
             let mut in_place = source.clone();
-            in_place.remove_hydrogens_with_params_(&params).unwrap();
+            in_place = in_place.remove_hydrogens_with_params_(&params).unwrap();
             assert_eq!(in_place.derived_cache_runtime(), cache);
             assert!(Arc::ptr_eq(
                 &source.derived_cache_arc_runtime(),

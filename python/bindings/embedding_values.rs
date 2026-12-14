@@ -215,9 +215,10 @@ impl EmbedMoleculeResult {
         params: &EmbedParams,
         termination: EmbedTermination,
     ) -> PyResult<Self> {
+        let molecule = molecule.native()?;
         Ok(Self {
             inner: ck::EmbedMoleculeResult {
-                molecule: molecule.inner.clone(),
+                molecule: molecule.clone(),
                 conf_id,
                 termination: termination.into(),
                 params: params.to_rust(py)?,
@@ -228,7 +229,7 @@ impl EmbedMoleculeResult {
     /// Output molecule as a copy-on-write value; editing it does not alter this result.
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule().clone(),
+            inner: Some(self.inner.molecule().clone()),
         }
     }
     #[getter]
@@ -288,9 +289,10 @@ impl EmbedMultipleConfsResult {
         params: &EmbedParams,
         termination: EmbedTermination,
     ) -> PyResult<Self> {
+        let molecule = molecule.native()?;
         Ok(Self {
             inner: ck::EmbedMultipleConfsResult {
-                molecule: molecule.inner.clone(),
+                molecule: molecule.clone(),
                 conf_ids,
                 termination: termination.into(),
                 requested_num_confs,
@@ -302,7 +304,7 @@ impl EmbedMultipleConfsResult {
     /// Output molecule as a copy-on-write value; editing it does not alter this result.
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule().clone(),
+            inner: Some(self.inner.molecule().clone()),
         }
     }
     #[getter]

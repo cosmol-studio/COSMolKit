@@ -32,7 +32,7 @@ from rdkit.Chem import inchi, rdinchi
 from fingerprints import UInt, morgan, pair_fingerprint, path_fingerprint
 from isolate import isolated
 from descriptors import descriptor
-from chemistry import TASKS as CHEMISTRY_TASKS, parse as parse_chemistry, chemistry
+from chemistry import TASKS as CHEMISTRY_TASKS, StandardizationAtomFailure, parse as parse_chemistry, chemistry
 from search_tautomer import search,tautomer
 from geometry import TASKS as GEOMETRY_TASKS, geometry
 import bio
@@ -243,6 +243,8 @@ def _iter_outcomes(
             else:
                 try:
                     output = b"\0" + encode(native(selected, task, profile))
+                except StandardizationAtomFailure as error:
+                    output = b"\1" + encode(error.outcome)
                 except InchiGenerationRejected as error:
                     output = b"\1" + encode(["InchiGenerationRejected", error.code])
                 except Exception as error:

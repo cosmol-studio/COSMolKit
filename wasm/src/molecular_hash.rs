@@ -34,7 +34,9 @@ enum_error!(MoleculeHashError,MoleculeHashErrorKind,ck::MoleculeHashError,{
 impl Molecule {
     #[wasm_bindgen(js_name=molecularHash)]
     pub fn molecular_hash(&self) -> Result<u64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .molecular_hash()
             .map_err(MoleculeHashError::from_rust)
     }
@@ -43,7 +45,9 @@ impl Molecule {
         &self,
         ranks: <Vec<u32> as Field>::Input,
     ) -> Result<u64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .molecular_hash_with_ranks(&Vec::<u32>::input(ranks)?)
             .map_err(MoleculeHashError::from_rust)
     }

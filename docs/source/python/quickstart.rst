@@ -36,8 +36,9 @@ as their class factories, such as ``ck.Molecule.from_smiles``.
 Values and configuration
 ------------------------
 
-Transforms return new molecules. Methods ending in ``_`` modify their receiver.
-``copy()`` shares molecular storage until a modification needs a copy:
+Methods ending in ``_`` update the molecule on success. A native edit error
+invalidates that object. To keep the input, use a value method or edit a
+copy. Copies share unchanged molecular storage.
 
 .. code-block:: python
 

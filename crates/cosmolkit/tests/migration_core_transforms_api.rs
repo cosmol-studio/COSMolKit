@@ -83,14 +83,14 @@ fn canonical_public_signatures_and_default_are_exact() {
         [f64; 3],
         &'b AtomPositionParams,
     ) -> Result<Molecule, OperationError> = Molecule::with_atom_position_with_params;
-    let _: fn(&mut Molecule, AtomId, [f64; 3]) -> Result<(), OperationError> =
+    let _: fn(Molecule, AtomId, [f64; 3]) -> Result<Molecule, OperationError> =
         Molecule::set_atom_position_;
     let _: for<'a, 'b> fn(
-        &'a mut Molecule,
+        Molecule,
         AtomId,
         [f64; 3],
         &'b AtomPositionParams,
-    ) -> Result<(), OperationError> = Molecule::set_atom_position_with_params_;
+    ) -> Result<Molecule, OperationError> = Molecule::set_atom_position_with_params_;
     assert_eq!(AtomPositionParams::default().conformer_id, None);
 }
 
@@ -288,7 +288,7 @@ fn inplace_and_value_forms_commit_the_same_result_and_keep_observers_unchanged()
         .unwrap();
     let mut target = source.clone();
     let observer = target.clone();
-    target
+    target = target
         .set_atom_position_with_params_(AtomId::new(0), [4.0, 5.0, 6.0], &params)
         .unwrap();
     assert_eq!(target, expected);
@@ -315,9 +315,10 @@ fn structured_algorithm_failures_are_atomic_for_value_and_inplace_forms() {
     assert!(value_error.source().is_some());
     assert_eq!(source.conformers_3d()[1].coordinates()[0], [0.0, 1.0, 0.0]);
 
-    let mut target = source.clone();
-    let observer = target.clone();
+    let target = source.clone();
+
     let inplace_error = target
+        .clone()
         .set_atom_position_(AtomId::new(0), [f64::NAN, 2.0, 3.0])
         .unwrap_err();
     assert_eq!(
@@ -328,10 +329,10 @@ fn structured_algorithm_failures_are_atomic_for_value_and_inplace_forms() {
         })
     );
     assert_eq!(target, source);
-    assert_eq!(observer, source);
-    assert!(std::ptr::eq(target.topology(), observer.topology()));
-    coordinate_views::assert_shared_coordinates(&target, &observer);
-    assert!(std::ptr::eq(target.properties(), observer.properties()));
+
+    assert!(std::ptr::eq(target.topology(), source.topology()));
+    coordinate_views::assert_shared_coordinates(&target, &source);
+    assert!(std::ptr::eq(target.properties(), source.properties()));
 }
 
 #[test]

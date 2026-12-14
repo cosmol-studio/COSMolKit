@@ -85,8 +85,10 @@ impl Molecule {
         &self,
         params: Option<SanitizeParamsInput>,
     ) -> Result<ChemistryProblemReport, JsValue> {
+        let native_mol = self.native()?;
+
         SanitizeParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .detect_chemistry_problems_with_params(p)
                 .map(ChemistryProblemReport)
                 .map_err(crate::sanitize_errors::SanitizeError::from_rust)

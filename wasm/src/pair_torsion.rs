@@ -146,7 +146,7 @@ macro_rules! call {
                     FingerprintAdditionalOutput::with_optional(
                         additional_output.as_ref(),
                         |output| {
-                            self.0
+                            self.native()?
                                 .$native(params, output)
                                 .map($output)
                                 .map_err($error::from_rust)

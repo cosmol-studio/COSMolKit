@@ -37,6 +37,14 @@ pub use fragments::{
 };
 #[cfg(feature = "cap-transforms")]
 pub use indexed_edits::{MappedSubgraph, SubgraphMapping};
+#[cfg(feature = "cap-standardization")]
+pub(crate) use runtime::registry::{
+    AssignCleanupStereochemistryReportAccess, ChooseFragmentReportAccess,
+    NormalizeFunctionalGroupsReportAccess, PrepareNormalizationReportAccess,
+    RemoveCleanupHydrogensReportAccess, WithDisconnectedMetalsAccess,
+    WithFunctionalGroupsNormalizedByFragmentAccess, WithReionizedSitesAccess,
+    WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
+};
 #[cfg(feature = "cap-transforms")]
 pub(crate) use runtime::registry::{
     ExtractSubgraphWithParamsAccess, WithAtomReplacedAccess, WithAtomsRenumberedAccess,
@@ -48,11 +56,12 @@ pub(crate) use runtime::registry::{
     WithBondsCutAccess,
 };
 #[cfg(feature = "cap-standardization")]
-pub(crate) use runtime::registry::{
-    WithReionizedSitesAccess, WithRetainedFragmentAtomsAccess, WithUnchargedSitesAccess,
-};
+#[doc(hidden)]
+pub use standardization::__configuration_StandardizationParentParams;
 #[cfg(feature = "cap-standardization")]
-pub use standardization::FragmentStandardizationError;
+pub use standardization::{
+    FragmentStandardizationError, MoleculeStandardizationError, StandardizationParentParams,
+};
 #[cfg(feature = "cap-hashing")]
 mod scaffolds;
 #[cfg(feature = "cap-hashing")]
@@ -120,7 +129,7 @@ pub use uff_optimization::{
 };
 
 pub use crate::FunctionStatus;
-pub(crate) use runtime::context::{OpParts, PreservationProof};
+pub(crate) use runtime::context::{BlockWrite, OpParts, OperationBlocks, PreservationProof};
 pub(crate) use runtime::context::{PendingMolecule, PendingResult, ResultFinalizer};
 pub(crate) use runtime::multiple::MultiOutputOpParts;
 pub use runtime::multiple::StereoisomerIterator;
@@ -147,7 +156,7 @@ pub(crate) use runtime::registry::WithKekulizedBondsAccess;
 #[cfg(test)]
 pub(crate) use runtime::registry::{
     CowCoordinatesFailureForTestAccess, CowCoordinatesForTestAccess,
-    ReactionApplyReportForTestAccess, RingLiveCowCheckoutConflictForTestAccess,
+    ReactionApplyReportForTestAccess,
 };
 #[cfg(feature = "cap-rings")]
 pub(crate) use runtime::registry::{WithAssignedRingFamiliesAccess, WithAssignedRingsAccess};

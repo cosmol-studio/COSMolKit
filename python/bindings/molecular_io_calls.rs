@@ -10,7 +10,7 @@ mod tests {
         Python::attach(|py|->PyResult<()>{
 let source=ck::Molecule::from_smiles("CO").unwrap().with_added_3d_conformer(vec![[0.,0.,0.],[1.,0.2,0.4]]).unwrap();
 let before=source.to_binary().unwrap();
-let mol=Py::new(py,Molecule{inner:source.clone()})?;
+let mol=Py::new(py,Molecule{inner:Some(source.clone())})?;
 let write=ck::MolBlockWriteParams{precision:3,include_coordinates:false,..Default::default()};
 let p=Py::new(py,crate::io_batch_params::MolBlockWriteParams{inner:crate::parameters::NativeField::Owned(write)})?;
 let kw=PyDict::new(py);kw.set_item("precision",3)?;kw.set_item("include_coordinates",false)?;
@@ -27,9 +27,9 @@ assert_eq!(mol.bind(py).call_method0("to_xyz")?.extract::<String>()?,source.to_x
 let pdb=source.to_pdb().unwrap();let xyz=source.to_xyz().unwrap();
 let expected=ck::Molecule::from_pdb(&pdb).unwrap();
 let actual=py.get_type::<Molecule>().call_method1("from_pdb",(&pdb,))?.extract::<Py<Molecule>>()?;
-assert_eq!(actual.borrow(py).inner,expected);
-assert_eq!(mol_from_pdb(py,&pdb,crate::arguments::Argument::Missing,crate::arguments::Argument::Missing,crate::arguments::Argument::Missing,crate::arguments::Argument::Missing,crate::arguments::Argument::Missing)?.inner,expected);
-assert_eq!(py.get_type::<Molecule>().call_method1("from_xyz_block",(&xyz,))?.extract::<Py<Molecule>>()?.borrow(py).inner,ck::Molecule::from_xyz_block(&xyz).unwrap());
+assert_eq!(actual.borrow(py).inner.as_ref().unwrap(), &expected);
+assert_eq!(mol_from_pdb(py,&pdb,crate::arguments::Argument::Missing,crate::arguments::Argument::Missing,crate::arguments::Argument::Missing,crate::arguments::Argument::Missing,crate::arguments::Argument::Missing)?.inner.as_ref().unwrap(), &expected);
+assert_eq!(py.get_type::<Molecule>().call_method1("from_xyz_block",(&xyz,))?.extract::<Py<Molecule>>()?.borrow(py).inner.as_ref().unwrap(), &ck::Molecule::from_xyz_block(&xyz).unwrap());
 let sd=source.to_sdf().unwrap();let record=Py::new(py,crate::sdf_records::SdfRecord::from_rust(ck::SdfRecord::from_sdf(&sd).unwrap()))?;
 for name in ["to_mol","to_sdf"]{let v=record.bind(py).call_method0(name)?.extract::<String>()?;assert!(!v.is_empty());assert!(record.bind(py).call_method(name,(&p,),Some(&kw)).unwrap_err().is_instance_of::<pyo3::exceptions::PyTypeError>(py));}
 let directory=std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("artifacts").join(format!("io-complete-{}",std::process::id()));std::fs::create_dir_all(&directory).unwrap();
@@ -39,7 +39,7 @@ let dataset=py.get_type::<crate::sdf_sources::SdfDataset>().call_method1("open",
 assert_eq!(dataset.getattr("len")?.extract::<usize>()?,native.len());
 assert_eq!(dataset.call_method1("record_text",(0,))?.extract::<String>()?,native.record_text(0).unwrap());
 let records=dataset.call_method0("iter")?.try_iter()?.collect::<PyResult<Vec<_>>>()?;assert_eq!(records.len(),2);
-drop(dataset);assert_eq!(records[0].getattr("molecule")?.extract::<Py<Molecule>>()?.borrow(py).inner,native.record(0).unwrap().molecule().unwrap().clone());
+drop(dataset);assert_eq!(records[0].getattr("molecule")?.extract::<Py<Molecule>>()?.borrow(py).inner.as_ref().unwrap(), &native.record(0).unwrap().molecule().unwrap().clone());
 let stream=py.get_type::<crate::sdf_sources::SdfRecordStream>().call_method1("open",(&path,))?;
 assert!(stream.call_method0("next_record")?.extract::<Option<Py<crate::sdf_records::SdfRecord>>>()?.is_some());assert_eq!(stream.getattr("records_consumed")?.extract::<usize>()?,1);
 assert!(stream.call_method0("next_record")?.extract::<Option<Py<crate::sdf_records::SdfRecord>>>()?.is_some());assert!(stream.call_method0("next_record")?.is_none());
@@ -47,9 +47,9 @@ let reader=py.get_type::<crate::sdf_sources::SdfReader>().call_method1("open",(&
 let iterator=reader.call_method1("batches",(1,crate::io_batch_params::BatchErrorMode::Strict,Some(1)))?;
 drop(reader);let batches=iterator.try_iter()?.collect::<PyResult<Vec<_>>>()?;assert_eq!(batches.len(),2);
 for (name,native_method)in [("write_mol","mol"),("write_sdf","sdf"),("write_xyz","xyz")]{let p=directory.join(format!("out.{native_method}"));mol.bind(py).call_method1(name,(&p,))?;assert!(!std::fs::read(p).unwrap().is_empty());}
-for name in ["read_sdf","read_mol"]{assert_eq!(py.get_type::<Molecule>().call_method1(name,(&path,))?.extract::<Py<Molecule>>()?.borrow(py).inner,ck::Molecule::read_sdf(&path).unwrap());}
+for name in ["read_sdf","read_mol"]{assert_eq!(py.get_type::<Molecule>().call_method1(name,(&path,))?.extract::<Py<Molecule>>()?.borrow(py).inner.as_ref().unwrap(), &ck::Molecule::read_sdf(&path).unwrap());}
 let missing=directory.join("not-here").join("missing.sdf");let e=py.get_type::<Molecule>().call_method1("read_sdf",(&missing,)).unwrap_err();assert!(e.is_instance(py, <crate::molecular_io_errors::MolecularIoError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any()));let cause=e.value(py).getattr("source")?;assert!(cause.is_instance(<crate::io_source_errors::IoError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any())?);assert!(cause.is(&e.value(py).getattr("__cause__")?));drop(e);assert!(!cause.str()?.is_empty()?);
-assert_eq!(mol.borrow(py).inner.to_binary().unwrap(),before);
+assert_eq!(mol.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(),before);
 Ok(())
 }).unwrap();
     }

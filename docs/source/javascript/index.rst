@@ -133,9 +133,10 @@ rather than returning a partially valid molecule. Atom indices are zero-based.
 New values, hydrogens and atom properties
 -----------------------------------------
 
-Requires ``core``. ``withHydrogens()`` returns a new molecule and leaves its
-receiver unchanged. ``addHydrogens_()`` modifies the receiver. Both use the same
-Rust chemistry; the value-returning form uses block-level copy-on-write.
+Requires ``core``. ``withHydrogens()`` keeps the input. ``addHydrogens_()``
+updates the receiver on success. A native edit error invalidates the receiver,
+so later access throws ``ReferenceError``. Always release the wrapper with
+``free()``.
 
 .. code-block:: javascript
 

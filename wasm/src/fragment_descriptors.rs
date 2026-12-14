@@ -15,7 +15,7 @@ macro_rules! fragment_methods {
             #[wasm_bindgen(js_name = $js)]
             pub fn $name(&self, count_unique: Option<tsify::Ts<input::BoolInput>>) -> Result<u32, JsValue> {
                 let unique = count_unique.map(input::read::<bool>).transpose()?.unwrap_or(true);
-                self.0.$configured(unique).map_err(DescriptorReadError::from_rust)
+                self.native()?.$configured(unique).map_err(DescriptorReadError::from_rust)
             }
         )+}
     };

@@ -1,14 +1,16 @@
 //! Exact native reaction parsing, template and validation failures.
 use crate::external_errors::Utf8Error;
+#[cfg(feature = "cap-reaction")]
 use crate::path_errors::PathError;
 use crate::query_model_errors::QueryGraphError;
+use crate::reaction_validation_values::ReactionRole;
+#[cfg(feature = "cap-reaction")]
 use crate::smarts_errors::SmartsWriteError;
 use crate::smarts_parse_errors::{CxQueryLoweringError, SmartsParseError};
 use crate::smiles_parse_errors::SmilesParseError;
 use crate::stereo_order_errors::StereoOrderError;
 use crate::{
     errors::{enum_error, error_projection, exception},
-    reaction_values::*,
     storage::ReadonlyValue,
 };
 use cosmolkit as ck;
@@ -23,12 +25,14 @@ error_projection!(CxParseError, ck::CxParseError, {
         self.inner.message.clone()
     }
 });
+#[cfg(feature = "cap-reaction")]
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(typescript_type = "QueryGraphError")]
     #[derive(Clone)]
     pub type ReactionModelErrorCause;
 }
+#[cfg(feature = "cap-reaction")]
 fn reactionmodelerror_cause(
     owner: &ReadonlyValue<ck::ReactionModelError>,
 ) -> Option<ReactionModelErrorCause> {
@@ -43,6 +47,7 @@ fn reactionmodelerror_cause(
         _ => None,
     }
 }
+#[cfg(feature = "cap-reaction")]
 enum_error!(ReactionModelError,ReactionModelErrorKind,ck::ReactionModelError,{Template=>ck::ReactionModelError::Template{..},TemplateIndex=>ck::ReactionModelError::TemplateIndex{..}},{
 #[wasm_bindgen(getter,js_name=role)]pub fn role(&self)->Option<ReactionRole>{match self.inner.as_ref(){ck::ReactionModelError::Template{role,..}=>Some((*role).into()),ck::ReactionModelError::TemplateIndex{role,..}=>Some((*role).into()),_=>None}}
 #[wasm_bindgen(getter,js_name=template)]pub fn template(&self)->Option<usize>{match self.inner.as_ref(){ck::ReactionModelError::Template{template,..}=>Some(*template as usize),_=>None}}
@@ -152,12 +157,14 @@ enum_error!(ReactionParseError,ReactionParseErrorKind,ck::ReactionParseError,{Pa
 #[wasm_bindgen(getter,js_name=startAtom)]pub fn start_atom(&self)->Option<usize>{match self.inner.as_ref(){ck::ReactionParseError::CxParse{start_atom,..}=>Some(*start_atom as usize),ck::ReactionParseError::CxLowering{start_atom,..}=>Some(*start_atom as usize),_=>None}}
 #[wasm_bindgen(getter,js_name=startBond)]pub fn start_bond(&self)->Option<usize>{match self.inner.as_ref(){ck::ReactionParseError::CxParse{start_bond,..}=>Some(*start_bond as usize),ck::ReactionParseError::CxLowering{start_bond,..}=>Some(*start_bond as usize),_=>None}}
 },source=ReactionParseErrorCause,cause=reactionparseerror_cause);
+#[cfg(feature = "cap-reaction")]
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(typescript_type = "SmartsWriteError | PathError")]
     #[derive(Clone)]
     pub type ReactionWriteErrorCause;
 }
+#[cfg(feature = "cap-reaction")]
 fn reactionwriteerror_cause(
     owner: &ReadonlyValue<ck::ReactionWriteError>,
 ) -> Option<ReactionWriteErrorCause> {
@@ -186,6 +193,7 @@ fn reactionwriteerror_cause(
         _ => None,
     }
 }
+#[cfg(feature = "cap-reaction")]
 enum_error!(ReactionWriteError,ReactionWriteErrorKind,ck::ReactionWriteError,{Cx=>ck::ReactionWriteError::Cx(_),Template=>ck::ReactionWriteError::Template{..},Connectivity=>ck::ReactionWriteError::Connectivity{..},CoordinateSelectionArity=>ck::ReactionWriteError::CoordinateSelectionArity{..}},{
 #[wasm_bindgen(getter,js_name=role)]pub fn role(&self)->Option<ReactionRole>{match self.inner.as_ref(){ck::ReactionWriteError::Template{role,..}=>Some((*role).into()),ck::ReactionWriteError::Connectivity{role,..}=>Some((*role).into()),_=>None}}
 #[wasm_bindgen(getter,js_name=template)]pub fn template(&self)->Option<usize>{match self.inner.as_ref(){ck::ReactionWriteError::Template{template,..}=>Some(*template as usize),ck::ReactionWriteError::Connectivity{template,..}=>Some(*template as usize),_=>None}}

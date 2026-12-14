@@ -181,7 +181,7 @@ def test_product_groups_mutate_reaction_initialization_not_input(explicit: bool)
 
 
 @pytest.mark.parametrize("explicit", [False, True])
-def test_apply_value_inplace_and_failure_atomicity(explicit: bool):
+def test_apply_value_inplace_and_failure_isolation(explicit: bool):
     source = ck.Molecule.from_smiles("C")
     rxn = ck.Reaction.from_smirks("[C:1]>>[N:1]")
     result = (source.apply_reaction_with_params(rxn, ck.ReactionApplyParams())
@@ -193,7 +193,7 @@ def test_apply_value_inplace_and_failure_atomicity(explicit: bool):
     assert changed is True and source.to_smiles() == "N"
     assert source.apply_reaction_(rxn) is False
     with pytest.raises(ck.OperationError) as caught:
-        _ = source.apply_reaction_(ck.Reaction.from_smirks("[N:1]>>[N:1]C"))
+        _ = source.copy().apply_reaction_(ck.Reaction.from_smirks("[N:1]>>[N:1]C"))
     assert caught.value.variant.name == "ReactionApply"
     assert isinstance(caught.value.__cause__, ck.ReactionApplyError)
     assert caught.value.__cause__.variant.name == "AddsProductAtom"

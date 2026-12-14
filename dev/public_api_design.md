@@ -51,7 +51,7 @@ Every public item must belong to one of these categories.
 | Molecule construction | `Molecule` associated function | `from_smiles`, `from_sdf`, `from_inchi` |
 | Molecule query | `&self` method | `num_atoms`, `molecular_weight`, `tpsa` |
 | Value transformation | `&self` method returning a new value | `with_hydrogens`, `sanitize` |
-| Explicit in-place transformation | Rust `&mut self` method with trailing `_` | `add_hydrogens_` |
+| Explicit in-place transformation | Rust `Molecule` method consuming `self` with trailing `_` | `add_hydrogens_` |
 | Serialization | `&self` method | `to_smiles`, `to_inchi`, `to_sdf` |
 | Multiple-output operation | `&self` method returning a collection/result | `enumerate_tautomers`, `generate_conformers` |
 | Query construction | facade function and thin value factory | `parse_smarts`; Python `QueryGraph.from_smarts` |
@@ -264,25 +264,18 @@ with_2d_coordinates
 with_3d_conformer
 ```
 
-Rust in-place operations use the existing mandatory trailing underscore:
+A Rust `Molecule` method ending in `_` takes ownership and returns the
+updated molecule on success. Use the borrowing form to keep the original.
 
-```text
-add_hydrogens_
-remove_hydrogens_
-add_2d_coordinates_
+```rust
+let copy = mol.with_hydrogens()?;
+let mol = mol.add_hydrogens_()?;
 ```
 
-The trailing underscore must never be used for a non-mutating or unrelated
-meaning. New APIs should prefer value-style methods unless in-place mutation is
-required for a documented performance or compatibility reason.
-
-Eligible value and in-place entry points share the same registered operation
-implementation; they are not separate algorithm families. The generated
-in-place name defaults to `{method}_`, with explicit semantic overrides such
-as `with_hydrogens` -> `add_hydrogens_` and `without_hydrogens` ->
-`remove_hydrogens_`. These names grant no mutable-storage access.
-In-place COW and failure guarantees are defined in
-[the operation standard](./operation_system_standard.md#in-place-execution-and-failure-semantics).
+Both forms use the same registered implementation. A scalar report travels
+as `(Molecule, Report)`. A result that already owns its molecule needs no
+extra copy. Python and JavaScript keep their in-place call and report types.
+See [failure semantics](./operation_system_standard.md#in-place-execution-and-failure-semantics).
 
 ### 4.5 Parameters and overloads
 
@@ -844,18 +837,11 @@ operation authority or `FunctionStatus`.
 
 ### Instance receiver ownership
 
-The binding registry declares `receiver: shared`, `receiver: mutable`, or
-`receiver: owned`, independently of the result type. An omitted instance
-receiver defaults to `mutable` for `in_place`, otherwise `shared`; consuming
-receivers must explicitly declare `owned`. Static/module entries have no receiver.
-The generated metadata exposes this as `BindingCallableContract.receiver`.
-
-Shared receivers use `&Self`; mutable receivers use `&mut Self` and require
-`in_place`. Owned receivers use `Self`, require `value_returning`, and cannot
-link to the borrowed/in-place operation lifecycle. The compiler checks the
-declared function signature against the actual method. No business type or
-method name grants consuming permission. `into_*` conversions transfer ownership;
-the trailing `_` remains reserved for in-place mutation, not consumption.
+The registry checks each Rust signature against its declared receiver.
+Shared receivers use `&Self`, mutable receivers use `&mut Self`, and owned
+receivers take `Self`. Declare `receiver: owned` on consuming `Molecule`
+edits with `state: in_place` and on consuming value conversions. Other
+types retain their declared mutation contracts.
 
 ### Function status
 

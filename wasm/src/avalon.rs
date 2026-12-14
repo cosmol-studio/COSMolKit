@@ -105,8 +105,10 @@ impl Molecule {
         &self,
         params: Option<AvalonFingerprintParamsInput>,
     ) -> Result<Fingerprint, JsValue> {
+        let native_mol = self.native()?;
+
         AvalonFingerprintParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .fingerprint_avalon_with_params(p)
                 .map(Fingerprint)
                 .map_err(AvalonFingerprintError::from_rust)

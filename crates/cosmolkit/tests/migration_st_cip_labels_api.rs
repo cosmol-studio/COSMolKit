@@ -122,8 +122,8 @@ fn canonical_public_signatures_and_defaults_are_exact() {
     let _: fn(&Molecule) -> Result<Molecule, OperationError> = Molecule::with_cip_labels;
     let _: for<'a, 'b> fn(&'a Molecule, &'b CipLabelOptions) -> Result<Molecule, OperationError> =
         Molecule::with_cip_labels_with_options;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> = Molecule::assign_cip_labels_;
-    let _: for<'a, 'b> fn(&'a mut Molecule, &'b CipLabelOptions) -> Result<(), OperationError> =
+    let _: fn(Molecule) -> Result<Molecule, OperationError> = Molecule::assign_cip_labels_;
+    let _: for<'a, 'b> fn(Molecule, &'b CipLabelOptions) -> Result<Molecule, OperationError> =
         Molecule::assign_cip_labels_with_options_;
 
     let options = CipLabelOptions::default();
@@ -426,11 +426,11 @@ fn inplace_forms_match_value_results_and_commit_only_after_success() {
     let expected = source.with_cip_labels().unwrap();
 
     let mut short = source.clone();
-    short.assign_cip_labels_().unwrap();
+    short = short.assign_cip_labels_().unwrap();
     assert_eq!(short, expected);
 
     let mut explicit = source;
-    explicit
+    explicit = explicit
         .assign_cip_labels_with_options_(&CipLabelOptions::default())
         .unwrap();
     assert_eq!(explicit, expected);
@@ -455,10 +455,10 @@ fn typed_failures_are_atomic_for_value_and_inplace_entrypoints() {
     coordinate_views::assert_shared_coordinates(&source, &observer);
     assert!(std::ptr::eq(source.properties(), observer.properties()));
 
-    let mut target = source.clone();
-    let target_observer = target.clone();
+    let target = source.clone();
+
     assert_eq!(
-        target.assign_cip_labels_with_options_(&invalid),
+        target.clone().assign_cip_labels_with_options_(&invalid),
         Err(OperationError::CipLabeler(
             CipLabelerError::AtomIndexOutOfRange {
                 index: 5,
@@ -467,12 +467,9 @@ fn typed_failures_are_atomic_for_value_and_inplace_entrypoints() {
         ))
     );
     assert_eq!(target, source);
-    assert!(std::ptr::eq(target.topology(), target_observer.topology()));
-    coordinate_views::assert_shared_coordinates(&target, &target_observer);
-    assert!(std::ptr::eq(
-        target.properties(),
-        target_observer.properties()
-    ));
+    assert!(std::ptr::eq(target.topology(), source.topology()));
+    coordinate_views::assert_shared_coordinates(&target, &source);
+    assert!(std::ptr::eq(target.properties(), source.properties()));
 
     let unsupported = molecule(topology(
         vec![
@@ -537,7 +534,7 @@ fn typed_failures_are_atomic_for_value_and_inplace_entrypoints() {
             .unwrap()
     );
     let mut inplace = unsupported.clone();
-    inplace.assign_cip_labels_().unwrap();
+    inplace = inplace.assign_cip_labels_().unwrap();
     assert_eq!(inplace, labeled);
     coordinate_views::assert_shared_coordinates(&unsupported, &inplace);
     // The unchanged topology is also subject to the project sharing invariant.

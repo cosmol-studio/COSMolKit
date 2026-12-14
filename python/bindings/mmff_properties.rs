@@ -259,7 +259,7 @@ mod tests {
             let native = ck::Molecule::from_smiles("CCO").unwrap();
             let before = native.to_binary().unwrap();
             let expected_default = native.mmff_has_all_molecule_params().unwrap();
-            let molecule = Py::new(py, Molecule { inner: native })?;
+            let molecule = Py::new(py, Molecule {inner:Some(native)})?;
             assert_eq!(
                 molecule
                     .bind(py)
@@ -295,7 +295,7 @@ mod tests {
                 )?;
                 let expected = molecule
                     .borrow(py)
-                    .inner
+                    .inner.as_ref().unwrap()
                     .mmff_properties_with_params(&params.borrow(py).to_rust(py)?)
                     .unwrap();
                 let keywords = PyDict::new(py);
@@ -368,7 +368,7 @@ mod tests {
                         .is_instance_of::<pyo3::exceptions::PyTypeError>(py)
                 );
             }
-            assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
             drop(molecule);
             for value in retained {
                 assert_eq!(value.getattr("atoms")?.len()?, 3);

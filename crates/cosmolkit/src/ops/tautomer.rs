@@ -61,52 +61,57 @@ pub(crate) fn enumerate_tautomers_impl(
 
 #[mol_op_body(canonical_tautomer_with_params, parts)]
 pub(crate) fn canonical_tautomer_impl(params: &TautomerParams) -> Result<(), OperationError> {
-    let (atoms, bonds) =
-        parts.with_mutable_candidate_blocks(|topology, coordinates, properties, cache| {
-            let source = TautomerRecordView {
-                topology,
-                coordinates,
-                properties,
-                valence: cache.valence_assignment(),
-                rings: cache.valid_ring_info(),
-            };
-            let mut callback = CallbackAdapter {
-                params,
-                snapshot_coordinates: Default::default(),
-            };
-            let record = if params.finalize_selected {
-                cosmolkit_tautomer::finalize_canonical_candidate(source)
-            } else {
-                let mut score =
-                    |view: cosmolkit_tautomer::TautomerScoreView<'_>| params.score_view(view);
-                let custom = params.scorer().is_some() || params.score_params.terms.is_some();
-                let mut source_rings = cache.valid_ring_info().cloned().unwrap_or_else(|| {
-                    cosmolkit_core::RingInfo::new(
-                        cosmolkit_core::RingFindType::OtherOrUnknown,
-                        source.topology.atoms.len(),
-                        source.topology.bonds.len(),
-                    )
-                });
-                cosmolkit_tautomer::canonicalize_with_catalog(
-                    cosmolkit_tautomer::TautomerScoreView::new(source, &mut source_rings),
-                    &params.catalog,
-                    params.policy,
-                    Some(&mut callback),
-                    if custom { Some(&mut score) } else { None },
+    let (atoms, bonds) = {
+        let mut blocks = parts.blocks()?;
+        let topology = blocks.topology.read();
+        let coordinates = blocks.coordinates.read();
+        let properties = blocks.properties.read();
+        let cache = blocks.derived_cache.read();
+        let source = TautomerRecordView {
+            topology,
+            coordinates,
+            properties,
+            valence: cache.valence_assignment(),
+            rings: cache.valid_ring_info(),
+        };
+        let mut callback = CallbackAdapter {
+            params,
+            snapshot_coordinates: Default::default(),
+        };
+        let record = if params.finalize_selected {
+            cosmolkit_tautomer::finalize_canonical_candidate(source)
+        } else {
+            let mut score =
+                |view: cosmolkit_tautomer::TautomerScoreView<'_>| params.score_view(view);
+            let custom = params.scorer().is_some() || params.score_params.terms.is_some();
+            let mut source_rings = cache.valid_ring_info().cloned().unwrap_or_else(|| {
+                cosmolkit_core::RingInfo::new(
+                    cosmolkit_core::RingFindType::OtherOrUnknown,
+                    source.topology.atoms.len(),
+                    source.topology.bonds.len(),
                 )
-            }
-            .map_err(OperationError::Tautomer)?;
-            let rows = (topology.atoms.len(), topology.bonds.len());
-            if let Some(restored) = record.coordinates {
-                *coordinates = restored;
-            }
-            *topology = record.topology;
-            *properties = record.properties;
-            cache.clear(DerivedState::RINGS.union(DerivedState::VALENCE));
-            cache.install_valence_assignment(record.valence);
-            cache.install_ring_info(record.rings);
-            Ok(rows)
-        })?;
+            });
+            cosmolkit_tautomer::canonicalize_with_catalog(
+                cosmolkit_tautomer::TautomerScoreView::new(source, &mut source_rings),
+                &params.catalog,
+                params.policy,
+                Some(&mut callback),
+                if custom { Some(&mut score) } else { None },
+            )
+        }
+        .map_err(OperationError::Tautomer)?;
+        let rows = (topology.atoms.len(), topology.bonds.len());
+        if let Some(restored) = record.coordinates {
+            blocks.coordinates.replace(restored);
+        }
+        blocks.topology.replace(record.topology);
+        blocks.properties.replace(record.properties);
+        let cache = blocks.derived_cache.write();
+        cache.clear(DerivedState::RINGS.union(DerivedState::VALENCE));
+        cache.install_valence_assignment(record.valence);
+        cache.install_ring_info(record.rings);
+        rows
+    };
     parts.record_topology_mapping(cosmolkit_model::TopologyMapping::identity(atoms, bonds))?;
     parts.clear_cache(
         DerivedState::AROMATICITY
@@ -165,9 +170,12 @@ pub(crate) fn assign_symm_sssr_impl() -> Result<(), OperationError> {
             expected: atoms.len(),
         });
     }
-    let mut cache = parts.checkout_derived_cache()?;
-    cache.install_ring_info(rings);
-    parts.install_derived_cache(cache)?;
+    parts
+        .blocks()?
+        .derived_cache
+        .write()
+        .install_ring_info(rings);
+
     parts.clear_cache(DerivedState::RING_FAMILIES)?;
     parts.mark_cache_updated(DerivedState::RINGS)?;
     parts.prove_preserved(
@@ -218,9 +226,12 @@ pub(crate) fn install_tautomer_score_cache_impl(
             expected: atoms.len(),
         });
     }
-    let mut cache = parts.checkout_derived_cache()?;
-    cache.install_ring_info(rings);
-    parts.install_derived_cache(cache)?;
+    parts
+        .blocks()?
+        .derived_cache
+        .write()
+        .install_ring_info(rings);
+
     parts.clear_cache(DerivedState::RING_FAMILIES)?;
     parts.mark_cache_updated(DerivedState::RINGS)?;
     parts.prove_preserved(

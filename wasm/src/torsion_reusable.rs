@@ -78,9 +78,11 @@ impl Molecule {
         &self,
         torsion_atom_count: Option<tsify::Ts<input::U32Input>>,
     ) -> Result<Vec<u64>, JsValue> {
+        let native_mol = self.native()?;
+
         match torsion_atom_count {
-            Some(v) => self.0.topological_torsion_ids_with_params(input::read(v)?),
-            None => self.0.topological_torsion_ids(),
+            Some(v) => native_mol.topological_torsion_ids_with_params(input::read(v)?),
+            None => native_mol.topological_torsion_ids(),
         }
         .map_err(TopologicalTorsionReadError::from_rust)
     }
@@ -101,7 +103,7 @@ macro_rules! legacy_call {
                 params: Option<LegacyTopologicalTorsionParamsInput>,
             ) -> Result<$out, JsValue> {
                 LegacyTopologicalTorsionParams::with_input(params.as_ref(), |p| {
-                    self.0
+                    self.native()?
                         .$native(p)
                         .map($out)
                         .map_err(TopologicalTorsionReadError::from_rust)
@@ -255,7 +257,7 @@ macro_rules! call {
                         FingerprintAdditionalOutput::with_optional(
                             additional_output.as_ref(),
                             |o| {
-                                self.0
+                                self.native()?
                                     .$method(g, Some(p), o)
                                     .map($out)
                                     .map_err(TopologicalTorsionReadError::from_rust)

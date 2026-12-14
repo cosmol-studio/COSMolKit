@@ -63,11 +63,10 @@ impl Molecule {
         distance_matrix: Option<Vec<Vec<f64>>>,
         force: bool,
     ) -> PyResult<f64> {
-        py.detach(|| {
-            self.inner
-                .balaban_j_with_params(distance_matrix.as_deref(), force)
-        })
-        .map_err(GraphComplexityError::from_rust)
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.balaban_j_with_params(distance_matrix.as_deref(), force))
+            .map_err(GraphComplexityError::from_rust)
     }
 
     /// Calculate Bertz graph complexity.
@@ -104,8 +103,10 @@ impl Molecule {
         force: bool,
         method: BertzMethod,
     ) -> PyResult<f64> {
+        let native_mol = self.native()?;
+
         py.detach(|| {
-            self.inner.bertz_ct_with_params(
+            native_mol.bertz_ct_with_params(
                 cutoff,
                 distance_matrix.as_deref(),
                 force,
@@ -117,7 +118,9 @@ impl Molecule {
 
     /// Calculate Bertz complexity with default distances/cutoff and an explicit method.
     fn bertz_ct_with_method(&self, py: Python<'_>, method: BertzMethod) -> PyResult<f64> {
-        py.detach(|| self.inner.bertz_ct_with_method(method.into()))
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.bertz_ct_with_method(method.into()))
             .map_err(GraphComplexityError::from_rust)
     }
 }

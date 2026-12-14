@@ -1043,6 +1043,122 @@ fn rooted_writer_rejects_out_of_range_atom_but_keeps_empty_molecule_behavior() {
 }
 
 #[test]
+fn cx_atom_maps_affect_ranking_and_writing_without_modifying_the_record() {
+    let raw = |text: &str| {
+        cosmolkit_smiles::parse_smiles_complete_source(
+            text,
+            &SmilesParseParams {
+                sanitize: false,
+                remove_hs: false,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let ignore = SmilesWriteParams {
+        ignore_atom_map_numbers: true,
+        ..Default::default()
+    };
+    let noncanonical = SmilesWriteParams {
+        canonical: false,
+        ..Default::default()
+    };
+    for (smiles, canonical, in_order, ignored) in [
+        (
+            "[CH3:5]C |atomProp:0.molAtomMapNumber.7|",
+            "C[CH3:7]",
+            "[CH3:7]C",
+            Some("[CH3:7]C"),
+        ),
+        (
+            "CC |atomProp:0.molAtomMapNumber.0|",
+            "[CH3:0]C",
+            "[CH3:0]C",
+            Some("CC"),
+        ),
+        (
+            "CC |atomProp:0.molAtomMapNumber.-3|",
+            "[CH3:-3]C",
+            "[CH3:-3]C",
+            None,
+        ),
+        ("[CH3:1000]C", "C[CH3:1000]", "[CH3:1000]C", None),
+    ] {
+        let record = raw(smiles);
+        let before = record.clone();
+        assert_eq!(
+            write_smiles(&record).unwrap().as_bytes(),
+            canonical.as_bytes()
+        );
+        assert_eq!(
+            write_smiles_with_params(&record, &noncanonical)
+                .unwrap()
+                .as_bytes(),
+            in_order.as_bytes()
+        );
+        match ignored {
+            Some(expected) => assert_eq!(
+                write_smiles_with_params(&record, &ignore)
+                    .unwrap()
+                    .as_bytes(),
+                expected.as_bytes()
+            ),
+            None => assert!(write_smiles_with_params(&record, &ignore).is_err()),
+        }
+        assert_eq!(record, before);
+    }
+
+    let invalid = raw("CC |atomProp:0.molAtomMapNumber.not-a-number|");
+    let mut rank = cosmolkit_core::CanonicalRankParams::default();
+    rank.include_atom_maps = false;
+    assert_eq!(
+        cosmolkit_core::rank_mol_atoms_with_params(&invalid.topology, &rank).unwrap(),
+        [0, 1]
+    );
+    rank.include_atom_maps = true;
+    assert!(matches!(
+        cosmolkit_core::rank_mol_atoms_with_params(&invalid.topology, &rank),
+        Err(cosmolkit_core::CanonicalRankError::InvalidPropertyKind {
+            property: "molAtomMapNumber",
+            ..
+        })
+    ));
+    assert!(matches!(
+        write_smiles_with_params(&invalid, &noncanonical),
+        Err(SmilesParseError::WriterInt(_))
+    ));
+    let two_components = raw("[CH4:1000].CC |atomProp:1.molAtomMapNumber.invalid|");
+    assert!(matches!(
+        write_smiles_with_params(&two_components, &ignore),
+        Err(SmilesParseError::WriterCanonicalInvariant(_))
+    ));
+}
+
+#[test]
+fn writing_native_atom_maps_preserves_the_unsigned_label() {
+    let mut record = parse_smiles("CC", &Default::default()).unwrap();
+    let atom = &mut record.topology.atoms[0];
+    atom.set_atom_map(Some(u32::MAX));
+    atom.set_prop("molAtomMapNumber", "invalid").unwrap();
+    let before = record.clone();
+    assert_eq!(
+        write_smiles(&record).unwrap().as_bytes(),
+        b"C[CH3:4294967295]"
+    );
+    let ignored = SmilesWriteParams {
+        ignore_atom_map_numbers: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        write_smiles_with_params(&record, &ignored)
+            .unwrap()
+            .as_bytes(),
+        b"[CH3:4294967295]C"
+    );
+    assert_eq!(record, before);
+}
+
+#[test]
 fn ignored_atom_maps_change_canonical_ranking_but_remain_serialized() {
     let record = parse_smiles("C([CH3:99])([CH3:1])O", &Default::default()).unwrap();
     let source_atom_maps = record

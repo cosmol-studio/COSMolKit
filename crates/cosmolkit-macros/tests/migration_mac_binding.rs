@@ -578,7 +578,7 @@ fn receiver_state_and_trailing_underscore_contracts_fail_closed() {
     );
     assert!(
         error_for(registry_with(
-            &base.replace("state: read_only", "state: in_place")
+            &base.replace("state: read_only", "receiver: owned, state: in_place")
         ))
         .contains("only in-place callable names")
     );
@@ -933,9 +933,9 @@ fn in_place_javascript_projection_keeps_the_suffix_without_a_value_pair() {
         semantic_id:"Molecule.set_atom_position_",item:callable,owner:molecule,
         rust:crate::Molecule::set_atom_position_,python:"set_atom_position_",
         javascript:"setAtomPosition_",feature:"cap-transforms",kind:instance,
-        parameters:[{name:atom,type:usize,default:required}],output:(),
+        parameters:[{name:atom,type:usize,default:required}],receiver:owned,output:crate::Molecule,
         error:crate::OperationError,state:in_place,operation:"set_atom_position_",
-        signature:fn(&mut crate::Molecule,usize)->Result<(),crate::OperationError>
+        signature:fn(crate::Molecule,usize)->Result<crate::Molecule,crate::OperationError>
     }"#;
     expand_binding_contract(registry_with(entry)).expect("canonical in-place projection");
 
@@ -974,9 +974,9 @@ fn differently_named_value_pair_does_not_remove_the_javascript_mutation_suffix()
         }},{{
             semantic_id:"Molecule.{inplace}",item:callable,owner:molecule,
             rust:crate::Molecule::{inplace},python:"{inplace}",javascript:"{inplace_js}",
-            feature:"cap-depict",kind:instance,parameters:[],output:(),
+            feature:"cap-depict",kind:instance,parameters:[],receiver:owned,output:crate::Molecule,
             error:crate::OperationError,state:in_place,operation:"{inplace}",
-            signature:fn(&mut crate::Molecule)->Result<(),crate::OperationError>
+            signature:fn(crate::Molecule)->Result<crate::Molecule,crate::OperationError>
         }}"#
         );
         expand_binding_contract(registry_with(&entries))
@@ -1101,9 +1101,9 @@ fn value_and_inplace_same_verb_keep_distinct_canonical_javascript_names() {
     },{
         semantic_id:"Molecule.sanitize_",item:callable,owner:molecule,
         rust:crate::Molecule::sanitize_,python:"sanitize_",javascript:"sanitize_",
-        feature:"cap-sanitize",kind:instance,parameters:[],output:(),
+        feature:"cap-sanitize",kind:instance,parameters:[],receiver:owned,output:crate::Molecule,
         error:crate::OperationError,state:in_place,operation:"sanitize_",
-        signature:fn(&mut crate::Molecule)->Result<(),crate::OperationError>
+        signature:fn(crate::Molecule)->Result<crate::Molecule,crate::OperationError>
     }"#;
     expand_binding_contract(registry_with(entries)).expect("distinct paired projections");
     let ambiguous = entries.replace(r#"javascript:"sanitize_""#, r#"javascript:"sanitize""#);

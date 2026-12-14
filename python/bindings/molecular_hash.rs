@@ -88,9 +88,7 @@ mod tests {
             let before = native.clone();
             let molecule = Py::new(
                 py,
-                Molecule {
-                    inner: native.clone(),
-                },
+                Molecule {inner:Some(native.clone())},
             )?;
             assert_eq!(
                 molecule
@@ -107,9 +105,9 @@ mod tests {
                     .extract::<u64>()?,
                 native.molecular_hash_with_ranks(&ranks).unwrap()
             );
-            assert_eq!(molecule.borrow(py).inner, before);
+            assert_eq!(molecule.borrow(py).inner.as_ref().unwrap(), & before);
             assert!(std::ptr::eq(
-                molecule.borrow(py).inner.topology(),
+                molecule.borrow(py).inner.as_ref().unwrap().topology(),
                 before.topology()
             ));
 
@@ -123,7 +121,7 @@ mod tests {
                 ),
             ] {
                 let display = value.molecular_hash().unwrap_err().to_string();
-                let value = Py::new(py, Molecule { inner: value })?;
+                let value = Py::new(py, Molecule {inner:Some(value)})?;
                 let error = value.bind(py).call_method0("molecular_hash").unwrap_err();
                 assert!(error.is_instance(py, <MoleculeHashError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any()));
                 assert!(

@@ -198,14 +198,14 @@ fn permutation_then_extraction_preserves_row_identity() {
         vec![a(1), a(0)],
         vec![a(0), a(1), a(3)],
     ] {
-        assert!(edit.renumber_atoms_(&bad).is_err());
+        assert!(edit.clone().renumber_atoms_(&bad).is_err());
         assert_eq!(edit, m);
     }
     let ranks = m.canonical_atom_ranks().unwrap();
     let mut order = [a(0), a(1), a(2)];
     order.sort_by_key(|a| ranks[a.index()]);
     assert_eq!(order, [a(2), a(0), a(1)]);
-    edit.renumber_atoms_(&order).unwrap();
+    edit = edit.renumber_atoms_(&order).unwrap();
     assert_eq!(edit, m.with_atoms_renumbered(&order).unwrap());
     assert_eq!(xyz(&edit, 4), [3., 1., 2.]);
     assert_eq!(xyz(&edit, 9), [13., 11., 12.]);
@@ -223,7 +223,7 @@ fn permutation_then_extraction_preserves_row_identity() {
             .collect(),
     );
     let part = edit.extract_subgraph(&selection).unwrap();
-    let map = edit.retain_subgraph_(&selection).unwrap();
+    let (edit, map) = edit.retain_subgraph_(&selection).unwrap();
     assert_eq!(map.source_atom_indices(), [a(0), a(2)]);
     assert_eq!(map.source_bond_indices(), [b(1)]);
     assert_eq!(&map, part.mapping());
@@ -263,7 +263,7 @@ fn stored_ring_stereo_references_follow_permutations_and_insertions() {
         assert_eq!(group.atoms(), [a(5), a(2)]);
 
         let mut joined = mol("CO");
-        joined.insert_molecule_(&source).unwrap();
+        joined = joined.insert_molecule_(&source).unwrap();
         for (result, sites) in [(&permuted, [5, 2]), (&joined, [3, 6])] {
             for (site, other) in [(sites[0], sites[1]), (sites[1], sites[0])] {
                 let atom = &result.topology().atoms[site];
@@ -326,12 +326,12 @@ fn subset_membership_and_options_do_not_depend_on_list_lengths() {
             n
         );
     }
-    let mut target = m.clone();
+    let target = m.clone();
     for bad in [
         SubgraphSelection::atoms(vec![a(0), a(1), a(3)]),
         SubgraphSelection::atoms_and_bonds(vec![a(0)], vec![b(0)]),
     ] {
-        assert!(target.retain_subgraph_(&bad).is_err());
+        assert!(target.clone().retain_subgraph_(&bad).is_err());
         assert_eq!(target, m);
     }
     let m = with_x(
@@ -358,8 +358,8 @@ fn subset_membership_and_options_do_not_depend_on_list_lengths() {
 #[test]
 fn local_edits_keep_surviving_slots_and_union_matches_conformer_ids() {
     let m = with_x("CCO", &[(1, &[1., 2., 3.])]);
-    let mut unchanged = m.clone();
-    assert!(unchanged.remove_atom_(a(3)).is_err());
+    let unchanged = m.clone();
+    assert!(unchanged.clone().remove_atom_(a(3)).is_err());
     assert_eq!(unchanged, m);
     let deleted = m.without_atom(a(1)).unwrap();
     assert_eq!(deleted.num_bonds(), 0);
@@ -382,14 +382,15 @@ fn local_edits_keep_surviving_slots_and_union_matches_conformer_ids() {
     let right = with_x("O", &[(1, &[17.]), (3, &[37.])]);
     let value = left.with_molecule_appended(&right).unwrap();
     let orig = left.clone();
-    assert!(left.insert_molecule_(&mol("O")).is_err());
+    assert!(left.clone().insert_molecule_(&mol("O")).is_err());
     assert_eq!(left, orig);
-    left.insert_molecule_(&right).unwrap();
+    left = left.insert_molecule_(&right).unwrap();
     assert_eq!(left, value);
     assert_eq!(xyz(&left, 3), [31., 32., 37.]);
     assert_eq!(xyz(&left, 1), [11., 12., 17.]);
     let mut repeated = mol("CC");
-    repeated.insert_molecule_(&repeated.clone()).unwrap();
+    let right = repeated.clone();
+    repeated = repeated.insert_molecule_(&right).unwrap();
     assert_eq!(repeated.num_atoms(), 4);
     assert_eq!(repeated.topology().bonds[1].begin(), a(2));
 }
@@ -568,7 +569,7 @@ fn replacement_property_precedence_and_stereo_reference_validation() {
     let mut t = m.topology().clone();
     t.atoms[0].set_prop("shared", 1_i32).unwrap();
     t.bonds[1].set_prop("shared", 1_i32).unwrap();
-    let mut m = Molecule::from_parts(t, Default::default(), Default::default()).unwrap();
+    let m = Molecule::from_parts(t, Default::default(), Default::default()).unwrap();
     let atom = AtomSpec::new(Element::F)
         .with_prop("shared", 2_i32)
         .unwrap()
@@ -613,7 +614,11 @@ fn replacement_property_precedence_and_stereo_reference_validation() {
         bond.with_stereo_atoms(a(3), a(0)),
         BondSpec::new(a(1), a(2), BondOrder::Double).with_stereo(BondStereo::Cis),
     ] {
-        assert!(m.replace_bond_(b(1), &invalid, false, true).is_err());
+        assert!(
+            m.clone()
+                .replace_bond_(b(1), &invalid, false, true)
+                .is_err()
+        );
         assert_eq!(m, before);
     }
     let deleted = m.without_atom(a(0)).unwrap();
@@ -653,7 +658,7 @@ fn indexed_edits_transport_assigned_fields_by_atom_identity() {
     let ethene = assigned("C=C");
     let water = assigned("O");
     let mut combined = ethene.clone();
-    combined.insert_molecule_(&water).unwrap();
+    combined = combined.insert_molecule_(&water).unwrap();
     assert_eq!(fields(&combined), [(2, 2), (2, 2), (0, 2)]);
     assert!(combined.atom(a(0)).unwrap().explicit_valence().is_err());
     let replaced = ethene
@@ -762,15 +767,15 @@ fn union_pairs_each_dimension_independently_and_requires_unique_keys() {
         (&single, &duplicate, 3),
         (&single, &extra, 7),
     ] {
-        let mut target = receiver.clone();
-        let err = target.insert_molecule_(other).unwrap_err();
+        let target = receiver.clone();
+        let err = target.clone().insert_molecule_(other).unwrap_err();
         assert!(
             matches!(err, OperationError::IndexedGraph(IndexedGraphError::CoordinateKey { dimension: 3, id, .. }) if id == bad_id)
         );
         assert_eq!(&target, receiver);
     }
     let peer = left.clone();
-    left.insert_molecule_(&right).unwrap();
+    left = left.insert_molecule_(&right).unwrap();
     assert_eq!(left.coordinates_2d().unwrap(), [[11., 0.], [22., 0.]]);
     assert_eq!(xyz(&left, 3), [11., 22.]);
     let joined = left.to_builder();

@@ -192,8 +192,8 @@ fn canonical_public_signatures_and_all_defaults_compile() {
     let _: fn(&Molecule) -> Result<Molecule, OperationError> = Molecule::without_hydrogens;
     let _: for<'a, 'b> fn(&'a Molecule, &'b RemoveHsParams) -> Result<Molecule, OperationError> =
         Molecule::without_hydrogens_with_params;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> = Molecule::remove_hydrogens_;
-    let _: for<'a, 'b> fn(&'a mut Molecule, &'b RemoveHsParams) -> Result<(), OperationError> =
+    let _: fn(Molecule) -> Result<Molecule, OperationError> = Molecule::remove_hydrogens_;
+    let _: for<'a, 'b> fn(Molecule, &'b RemoveHsParams) -> Result<Molecule, OperationError> =
         Molecule::remove_hydrogens_with_params_;
     assert_eq!(
         RemoveHsParams::default(),
@@ -456,10 +456,10 @@ fn default_parameterized_and_inplace_forms_have_identical_single_output_order() 
     assert_eq!(short.atoms()[0].id(), AtomId::new(0));
 
     let mut short_in_place = source.clone();
-    short_in_place.remove_hydrogens_().unwrap();
+    short_in_place = short_in_place.remove_hydrogens_().unwrap();
     assert_eq!(short_in_place, short);
     let mut explicit_in_place = source.clone();
-    explicit_in_place
+    explicit_in_place = explicit_in_place
         .remove_hydrogens_with_params_(&RemoveHsParams::default())
         .unwrap();
     assert_eq!(explicit_in_place, explicit);
@@ -468,7 +468,7 @@ fn default_parameterized_and_inplace_forms_have_identical_single_output_order() 
 }
 
 #[test]
-fn structured_sanitize_failure_is_atomic_for_value_and_inplace_wrappers() {
+fn structured_sanitize_failure_preserves_other_owners_for_both_call_forms() {
     let source = overvalent_source();
     let observer = source.clone();
     let error = source.without_hydrogens().unwrap_err();
@@ -482,18 +482,15 @@ fn structured_sanitize_failure_is_atomic_for_value_and_inplace_wrappers() {
     coordinate_views::assert_shared_coordinates(&source, &observer);
     assert!(std::ptr::eq(source.properties(), observer.properties()));
 
-    let mut target = source.clone();
-    let target_observer = target.clone();
-    let error = target.remove_hydrogens_().unwrap_err();
+    let target = source.clone();
+
+    let error = target.clone().remove_hydrogens_().unwrap_err();
     assert!(matches!(
         error,
         OperationError::Hydrogen(HydrogenError::Sanitize(_))
     ));
     assert_eq!(target, source);
-    assert!(std::ptr::eq(target.topology(), target_observer.topology()));
-    coordinate_views::assert_shared_coordinates(&target, &target_observer);
-    assert!(std::ptr::eq(
-        target.properties(),
-        target_observer.properties()
-    ));
+    assert!(std::ptr::eq(target.topology(), source.topology()));
+    coordinate_views::assert_shared_coordinates(&target, &source);
+    assert!(std::ptr::eq(target.properties(), source.properties()));
 }

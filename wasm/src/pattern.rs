@@ -77,8 +77,10 @@ impl Molecule {
         &self,
         params: Option<PatternFingerprintParamsInput>,
     ) -> Result<Fingerprint, JsValue> {
+        let native_mol = self.native()?;
+
         PatternFingerprintParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .fingerprint_pattern_with_params(params)
                 .map(Fingerprint)
                 .map_err(PatternFingerprintError::from_rust)

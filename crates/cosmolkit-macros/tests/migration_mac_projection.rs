@@ -561,7 +561,7 @@ fn generated_marker_is_private_fieldless_zero_sized_and_couples_to_a_valid_body(
     assert!(marker_text.contains("pub(crate)structInspectAccess;"));
     assert!(!marker_text.contains("pubstructInspectAccess"));
     let output = rustc(&format!(
-        "#![allow(dead_code)] struct OperationError; struct PreservationProof; struct OpParts<'a, T>(&'a mut T); impl<'a, T> OpParts<'a, T> {{ fn apply_cip_policy_runtime(&mut self) -> Result<(), OperationError> {{ Ok(()) }} }} {marker} const _: [(); 0] = [(); std::mem::size_of::<InspectAccess>()]; {body}"
+        "#![allow(dead_code)] struct OperationError; struct PreservationProof; struct OperationBlocks<T,C,P,D>{{topology:T,coordinates:C,properties:P,derived_cache:D}} struct OpParts<'a, T>(&'a mut T); impl<'a, T> OpParts<'a, T> {{ fn blocks_runtime(&mut self)->Result<(),OperationError>{{Ok(())}} fn apply_cip_policy_runtime(&mut self) -> Result<(), OperationError> {{ Ok(()) }} }} {marker} const _: [(); 0] = [(); std::mem::size_of::<InspectAccess>()]; {body}"
     ));
     assert!(
         output.status.success(),
@@ -593,6 +593,13 @@ fn operation_callsite_fixture(body: TokenStream) -> String {
         #[derive(Debug)] struct OperationError;
         struct PreservationProof;
         struct DerivedState;
+        struct OperationBlocks<T,C,P,D> {{ topology:T,coordinates:C,properties:P,derived_cache:D }}
+        struct BlockWrite<'a,T>(&'a mut T);
+        impl<'a,T> BlockWrite<'a,T> {{
+            fn into_read(self)->&'a T {{ self.0 }}
+            fn write(&mut self)->&mut T {{ self.0 }}
+            fn replace(&mut self,v:T) {{ *self.0=v }}
+        }}
         struct MultiOutputOpParts<'a, T>(&'a mut T);
         struct OpParts<'a, T>(std::marker::PhantomData<(&'a (), T)>);
         impl<'a, T> OpParts<'a, T> {{
@@ -600,10 +607,7 @@ fn operation_callsite_fixture(body: TokenStream) -> String {
                 static VALUE: cosmolkit_model::TopologyBlock = cosmolkit_model::TopologyBlock;
                 Ok(&VALUE)
             }}
-            fn checkout_coordinates_runtime(&mut self) -> Result<cosmolkit_model::CoordinateBlock, OperationError> {{
-                Ok(cosmolkit_model::CoordinateBlock)
-            }}
-            fn install_coordinates_runtime(&mut self, _: cosmolkit_model::CoordinateBlock) -> Result<(), OperationError> {{ Ok(()) }}
+            fn blocks_runtime(&mut self) -> Result<OperationBlocks<BlockWrite<'_,cosmolkit_model::TopologyBlock>,BlockWrite<'_,cosmolkit_model::CoordinateBlock>,(),()>,OperationError> {{ unreachable!() }}
             fn apply_cip_policy_runtime(&mut self) -> Result<(), OperationError> {{ Ok(()) }}
         }}
         {marker}
@@ -617,8 +621,9 @@ fn declared_operation_body_methods_compile_at_the_real_generated_callsite() {
     let output = rustc(&operation_callsite_fixture(quote! {
         fn inspect_impl() -> Result<(), OperationError> {
             let _ = parts.topology()?;
-            let coordinates = parts.checkout_coordinates()?;
-            parts.install_coordinates(coordinates)?;
+            let mut blocks = parts.blocks()?;
+            let _ = blocks.coordinates.write();
+            blocks.coordinates.replace(Default::default());
             parts.apply_cip_policy()
         }
     }));
@@ -655,8 +660,9 @@ fn projection_contains_only_declaration_derived_block_methods() {
     let tokens = compact(&expand_molecule_access_markers(&registry).unwrap());
     for required in [
         "fntopology",
-        "fncheckout_coordinates",
-        "fninstall_coordinates",
+        "fnblocks",
+        "blocks.topology.into_read()",
+        "BlockWrite<'_,cosmolkit_model::CoordinateBlock>",
         "fnapply_cip_policy",
     ] {
         assert!(
@@ -664,7 +670,11 @@ fn projection_contains_only_declaration_derived_block_methods() {
             "missing generated method {required}"
         );
     }
-    for forbidden in ["fncoordinates", "fnproperties", "fncheckout_topology"] {
+    for forbidden in [
+        "fncoordinates",
+        "fnproperties",
+        "BlockWrite<'_,cosmolkit_model::TopologyBlock>",
+    ] {
         assert!(
             !tokens.contains(forbidden),
             "generated undeclared method {forbidden}"

@@ -13,7 +13,7 @@ extern "C" {
     pub type AlignedConformers;
 }
 macro_rules! queries {($(($fn:ident,$js:ident,$params:ident,$input:ident,$native:ident,$out:ty,$map:expr)),+)=>{#[wasm_bindgen]impl Molecule{$(
- #[wasm_bindgen(js_name=$js)]pub fn $fn(&self,reference:MoleculeInput,params:Option<$input>)->Result<$out,JsValue>{Molecule::with_ref(&reference,|reference|$params::with_input(params.as_ref(),|p|self.0.$native(reference,p).map($map).map_err(AlignmentError::from_rust)))}
+ #[wasm_bindgen(js_name=$js)]pub fn $fn(&self,reference:MoleculeInput,params:Option<$input>)->Result<$out,JsValue>{Molecule::with_ref(&reference,|reference|$params::with_input(params.as_ref(),|p|self.native()?.$native(reference,p).map($map).map_err(AlignmentError::from_rust)))}
 )+}};}
 queries!(
     (
@@ -60,9 +60,10 @@ impl Molecule {
         &self,
         params: Option<AllConformerRmsdParametersInput>,
     ) -> Result<ConformerRmsds, JsValue> {
+        let native_mol = self.native()?;
+
         AllConformerRmsdParameters::with_input(params.as_ref(), |p| {
-            let v = self
-                .0
+            let v = native_mol
                 .all_conformer_best_rmsds_with_params(p)
                 .map_err(AlignmentError::from_rust)?;
             Vec::<ck::ConformerRmsd>::get(NativeField::owned(v))
@@ -74,13 +75,15 @@ impl Molecule {
         reference: MoleculeInput,
         params: Option<AlignmentParametersInput>,
     ) -> Result<AlignedMolecule, JsValue> {
+        let native_mol = self.native()?;
+
         Molecule::with_ref(&reference, |r| {
             AlignmentParameters::with_input(params.as_ref(), |p| {
-                let (m, report) = self
-                    .0
+                let (m, report) = native_mol
                     .with_alignment_to_with_params(r, p)
                     .map_err(OperationError::from_rust)?;
-                let pair = js_sys::Array::of2(&Molecule(m).into(), &AlignmentResult(report).into());
+                let pair =
+                    js_sys::Array::of2(&Molecule::from(m).into(), &AlignmentResult(report).into());
                 js_sys::Object::freeze(&pair);
                 Ok(pair.unchecked_into())
             })
@@ -94,8 +97,8 @@ impl Molecule {
     ) -> Result<AlignmentResult, JsValue> {
         Molecule::with_ref(&reference, |r| {
             AlignmentParameters::with_input(params.as_ref(), |p| {
-                self.0
-                    .align_to_with_params_(r, p)
+                self.edit()?
+                    .run(|m| m.align_to_with_params_(r, p))
                     .map(AlignmentResult)
                     .map_err(OperationError::from_rust)
             })
@@ -106,13 +109,14 @@ impl Molecule {
         &self,
         params: Option<ConformerAlignmentParametersInput>,
     ) -> Result<AlignedConformers, JsValue> {
+        let native_mol = self.native()?;
+
         ConformerAlignmentParameters::with_input(params.as_ref(), |p| {
-            let (m, report) = self
-                .0
+            let (m, report) = native_mol
                 .with_aligned_conformers_with_params(p)
                 .map_err(OperationError::from_rust)?;
             let pair = js_sys::Array::of2(
-                &Molecule(m).into(),
+                &Molecule::from(m).into(),
                 &ConformerAlignmentReport(report).into(),
             );
             js_sys::Object::freeze(&pair);
@@ -125,8 +129,8 @@ impl Molecule {
         params: Option<ConformerAlignmentParametersInput>,
     ) -> Result<ConformerAlignmentReport, JsValue> {
         ConformerAlignmentParameters::with_input(params.as_ref(), |p| {
-            self.0
-                .align_conformers_with_params_(p)
+            self.edit()?
+                .run(|m| m.align_conformers_with_params_(p))
                 .map(ConformerAlignmentReport)
                 .map_err(OperationError::from_rust)
         })

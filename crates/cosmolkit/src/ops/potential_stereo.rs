@@ -29,9 +29,10 @@ pub(crate) fn potential_stereo_impl(
     PotentialStereoResult<crate::PendingMolecule<super::PotentialStereoAccess>>,
     OperationError,
 > {
-    let topology = parts.checkout_topology()?;
+    let mut blocks = parts.blocks()?;
+    let topology = blocks.topology.read();
     let valence = cosmolkit_core::assign_valence(
-        &topology,
+        topology,
         &cosmolkit_core::ValenceParams {
             model: cosmolkit_core::ValenceModel::RdkitLike,
             strict: false,
@@ -39,9 +40,9 @@ pub(crate) fn potential_stereo_impl(
     )
     .map_err(OperationError::Valence)?;
     let rings =
-        cosmolkit_core::symmetrized_sssr(&topology, &cosmolkit_core::RingSearchParams::default())
+        cosmolkit_core::symmetrized_sssr(topology, &cosmolkit_core::RingSearchParams::default())
             .map_err(OperationError::Rings)?;
-    let mut assignment = cosmolkit_core::potential_stereo(&topology, &valence, &rings, params)
+    let mut assignment = cosmolkit_core::potential_stereo(topology, &valence, &rings, params)
         .map_err(OperationError::PotentialStereo)?;
 
     #[cfg(feature = "op-contracts")]
@@ -54,8 +55,8 @@ pub(crate) fn potential_stereo_impl(
         });
     }
 
-    let installed_topology = match (params.clean, assignment.cleaned_topology.take()) {
-        (true, Some(cleaned)) => cleaned,
+    match (params.clean, assignment.cleaned_topology.take()) {
+        (true, Some(cleaned)) => blocks.topology.replace(cleaned),
         (true, None) => {
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "potential_stereo_with_params",
@@ -64,7 +65,7 @@ pub(crate) fn potential_stereo_impl(
                 expected: 1,
             });
         }
-        (false, None) => topology,
+        (false, None) => {}
         (false, Some(_)) => {
             return Err(OperationError::InvalidAlgorithmResult {
                 operation: "potential_stereo_with_params",
@@ -74,7 +75,7 @@ pub(crate) fn potential_stereo_impl(
             });
         }
     };
-    parts.install_topology(installed_topology)?;
+
     parts.clear_cache(
         DerivedState::STEREO
             .union(DerivedState::DRAWING)

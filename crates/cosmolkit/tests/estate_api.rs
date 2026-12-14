@@ -152,7 +152,7 @@ fn numbered_vsa_results_are_per_direction_per_molecule_and_per_graph() {
     mol.vsa_estate().unwrap();
     assert_eq!(labute_rows(&mol), h.atom_contributions);
 
-    mol.remove_atom_(cosmolkit::AtomId::new(1)).unwrap();
+    mol = mol.remove_atom_(cosmolkit::AtomId::new(1)).unwrap();
     assert_rows(&held_indices, &[121.0 / 72.0, 0.25, 545.0 / 72.0]);
     assert_eq!(mol.estate_indices().unwrap(), [0.0, 0.0]);
     assert_eq!(mol.estate_vsa_6().unwrap(), 0.0);
@@ -168,7 +168,7 @@ fn kekulization_moves_benzene_across_the_surface_area_cutoff() {
     assert_rows(&[kekule.vsa_estate_7().unwrap()], &[12.0]);
     assert_rows(&[aromatic.vsa_estate_6().unwrap()], &[12.0]);
 
-    aromatic.kekulize_bonds_().unwrap();
+    aromatic = aromatic.kekulize_bonds_().unwrap();
     assert_eq!(aromatic.vsa_estate_6().unwrap(), 0.0);
     assert_rows(&[aromatic.vsa_estate_7().unwrap()], &[12.0]);
 }

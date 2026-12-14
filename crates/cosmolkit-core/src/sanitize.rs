@@ -14,7 +14,7 @@ use cosmolkit_model::{
 use cosmolkit_types::Hybridization;
 
 use crate::aromaticity::assign_default_aromaticity_with_cached_valence;
-use crate::cleanup::cleanup_in_place;
+use crate::cleanup::{cleanup_charges, cleanup_in_place, cleanup_organometallics};
 use crate::{
     AromaticityError, AtropisomerError, CleanupError, CleanupParams, ConjugationError,
     HybridizationAssignment, HybridizationError, KekulizeError, KekulizeParams, RadicalError,
@@ -283,6 +283,20 @@ pub enum ChemistryProblemError {
 }
 
 impl SanitizeError {
+    /// Whether the source would throw a `MolSanitizeException` for this cause.
+    /// Missing cached valence and graph invariants propagate past that catch.
+    #[doc(hidden)]
+    pub fn is_mol_sanitize_exception(&self) -> bool {
+        match self {
+            Self::Properties {
+                source: PropertyCacheError::Valence(ValenceError::InvalidValence { .. }),
+                ..
+            } => true,
+            Self::Kekulize { source, .. } => source.is_mol_sanitize_exception(),
+            _ => false,
+        }
+    }
+
     /// Distinguish modeled source exceptions from a failed CK precondition
     /// or unavailable algorithm. Only the former participate in retries.
     #[doc(hidden)]
@@ -376,7 +390,7 @@ impl SanitizeError {
                 source: AromaticityError::ExpectedRingBondNotFound { .. },
                 ..
             } => true,
-            Self::Kekulize { source, .. } => is_source_kekulize_problem(source),
+            Self::Kekulize { source, .. } => source.is_mol_sanitize_exception(),
             _ => false,
         }
     }
@@ -783,12 +797,6 @@ pub(crate) fn sanitize_owned_topology_with_query_state(
     let mut rings = None;
     let (valence, aromatic_ring_count) =
         sanitize_in_place(&mut working, &mut rings, None, operations, query_state)?;
-    // RDKit✔️✔️:   } else {
-    // RDKit✔️✔️:     mol.updatePropertyCache(false);
-    // RDKit✔️✔️:   }
-    // Graph edits can discard the molecule-wide assignment while retaining
-    // the source atom fields. Copy the final rows without recalculating them.
-    valence.store_on_atoms(&mut working.atoms);
     let (final_valence, non_strict_valence) = if operations.contains(SanitizeOperations::PROPERTIES)
     {
         (Some(valence), None)
@@ -904,6 +912,27 @@ pub fn source_kekulize_preserving_aromatic_flags(
         stage: SanitizeStage::Kekulize,
         source,
     })
+}
+
+/// Run sanitization on detached working state, retaining completed edits and
+/// cache writes when a later stage fails. The success-only entry points discard
+/// their private working state on the same error.
+#[doc(hidden)]
+pub fn sanitize_in_place_with_source_state(
+    topology: &mut TopologyBlock,
+    properties: &mut MoleculeProperties,
+    rings: &mut Option<RingInfo>,
+    params: &SanitizeParams,
+    query_state: Option<QueryStateRef<'_>>,
+) -> Result<ValenceAssignment, SanitizeError> {
+    sanitize_in_place(
+        topology,
+        rings,
+        Some(properties),
+        params.operations,
+        query_state,
+    )
+    .map(|(valence, _)| valence)
 }
 
 fn sanitize_in_place(
@@ -1030,61 +1059,29 @@ fn sanitize_in_place(
     // RDKit✔️❌:   }
     // RDKit✔️❌:   operationThatFailed = 0;
     // RDKit✔️❌: }
-    // Both call sites use the same graph and ring buffers throughout. Only
-    // a source attempt carries molecule properties and observes partial atom
-    // cache writes. The ordinary caller still publishes a complete success.
     *rings = None;
     if let Some(props) = &mut properties {
         props.clear_computed_props()?;
     }
     clear_topology_computed_properties(working)?;
-    let record = properties.is_some();
-    let run_cleanup = if record {
-        crate::cleanup::cleanup_stages::<true>
-    } else {
-        cleanup_in_place
-    };
+
     if operations.contains(SanitizeOperations::CLEANUP) {
-        run_cleanup(
-            working,
-            &CleanupParams {
-                charge_normalization: true,
-                organometallics: false,
-            },
-        )
-        .map_err(|source| SanitizeError::Cleanup {
+        cleanup_charges(working).map_err(|source| SanitizeError::Cleanup {
             stage: SanitizeStage::Cleanup,
             source,
         })?;
     }
 
     if operations.contains(SanitizeOperations::CLEANUP_ORGANOMETALLICS) {
-        run_cleanup(
-            working,
-            &CleanupParams {
-                charge_normalization: false,
-                organometallics: true,
-            },
-        )
-        .map_err(|source| SanitizeError::Cleanup {
+        cleanup_organometallics(working, rings).map_err(|source| SanitizeError::Cleanup {
             stage: SanitizeStage::CleanupOrganometallics,
             source,
         })?;
     }
 
     let strict = operations.contains(SanitizeOperations::PROPERTIES);
-    let mut valence = if record {
-        source_update_property_cache(working, strict)?;
-        ValenceAssignment::from_stored_fields(&working.atoms)
-    } else {
-        assign_property_cache(working, &PropertyCacheParams { strict })
-            .map_err(|source| SanitizeError::Properties {
-                stage: SanitizeStage::Properties,
-                source,
-            })?
-            .into_valence()
-    };
-
+    source_update_property_cache(working, strict)?;
+    let mut valence = ValenceAssignment::from_stored_fields(&working.atoms);
     let mut aromatic_ring_count = None;
     // RDKit✔️✔️:   const bool trackAromaticAtomsForAdjustHs =
     // RDKit✔️✔️:       (sanitizeOps & SANITIZE_ADJUSTHS) &&
@@ -1126,9 +1123,7 @@ fn sanitize_in_place(
             query_state,
         );
         // The helper can refresh atom cache rows before reporting failure.
-        if record {
-            valence.store_on_atoms(&mut working.atoms);
-        }
+        valence.store_on_atoms(&mut working.atoms);
         attempt.map_err(|source| SanitizeError::Kekulize {
             stage: SanitizeStage::Kekulize,
             source,
@@ -1302,18 +1297,16 @@ fn sanitize_in_place(
     }
 
     if operations.contains(SanitizeOperations::ADJUST_HS) {
-        valence = crate::hcount::adjust_hs_in_place(
+        let attempt = crate::hcount::adjust_hs_in_place_with_mask(
             working,
-            &valence,
+            &mut valence,
             track_aromatic_atoms.then_some(atoms_to_adjust.as_slice()),
-        )
-        .map_err(|source| SanitizeError::AdjustHs {
+        );
+        valence.store_on_atoms(&mut working.atoms);
+        attempt.map_err(|source| SanitizeError::AdjustHs {
             stage: SanitizeStage::AdjustHs,
             source,
         })?;
-        if record {
-            valence.store_on_atoms(&mut working.atoms);
-        }
     }
 
     // RDKit✔️✔️:   operationThatFailed = SANITIZE_PROPERTIES;
@@ -1323,16 +1316,8 @@ fn sanitize_in_place(
     // Without PROPERTIES the source retains the values from earlier stages,
     // even when they differ from a fresh calculation on the final topology.
     if strict {
-        if record {
-            source_update_property_cache(working, true)?;
-        } else {
-            valence = assign_property_cache(working, &PropertyCacheParams { strict: true })
-                .map_err(|source| SanitizeError::Properties {
-                    stage: SanitizeStage::Properties,
-                    source,
-                })?
-                .into_valence();
-        }
+        source_update_property_cache(working, true)?;
+        valence = ValenceAssignment::from_stored_fields(&working.atoms);
     }
     Ok((valence, aromatic_ring_count))
 }
@@ -1444,18 +1429,6 @@ fn detection_property_cache(
     })
 }
 
-fn is_source_kekulize_problem(error: &KekulizeError) -> bool {
-    match error {
-        KekulizeError::AromaticAtomOutsideRing { .. }
-        | KekulizeError::NotKekulizable { .. }
-        | KekulizeError::PostconditionValenceMismatch { .. } => true,
-        KekulizeError::Valence(source) => {
-            matches!(source, ValenceError::InvalidValence { .. })
-        }
-        _ => false,
-    }
-}
-
 /// Detect all source-equivalent atom-valence problems followed by at most one
 /// source-equivalent kekulization problem.
 ///
@@ -1540,7 +1513,7 @@ pub fn detect_chemistry_problems(
             &mut rings,
             None,
         ) {
-            if is_source_kekulize_problem(&source) {
+            if source.is_mol_sanitize_exception() {
                 report.problems.push(ChemistryProblem {
                     operation: SanitizeStage::Kekulize,
                     error: ChemistryProblemError::Kekulize(source),
@@ -1614,6 +1587,122 @@ mod tests {
             assign_property_cache(&topology, &PropertyCacheParams { strict: false }).unwrap();
         assert_eq!(assignment.valence.explicit_valence, vec![1, 2, 1]);
         assert_eq!(assignment.valence.implicit_hydrogens, vec![3, 2, 1]);
+    }
+
+    #[test]
+    fn chemistry_failures_from_masked_sanitizer_stages_are_recognized() {
+        let overvalent = TopologyBlock::try_from_parts(
+            vec![Atom::from_spec(
+                AtomId::new(0),
+                AtomSpec::new(Element::C)
+                    .with_explicit_hydrogens(4)
+                    .with_radical_electrons(1),
+            )],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap();
+        let property_error = sanitize_topology(
+            &overvalent,
+            &SanitizeParams {
+                operations: SanitizeOperations::PROPERTIES,
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(
+            property_error,
+            SanitizeError::Properties {
+                source: PropertyCacheError::Valence(ValenceError::InvalidValence { .. }),
+                ..
+            }
+        ));
+        assert!(property_error.is_mol_sanitize_exception());
+
+        let ring_size = 5;
+        let aromatic_ring = TopologyBlock::try_from_parts(
+            (0..ring_size)
+                .map(|index| {
+                    Atom::from_spec(
+                        AtomId::new(index),
+                        AtomSpec::new(Element::C).with_aromatic(true),
+                    )
+                })
+                .collect(),
+            (0..ring_size)
+                .map(|index| {
+                    Bond::from_spec(
+                        BondId::new(index),
+                        BondSpec::new(
+                            AtomId::new(index),
+                            AtomId::new((index + 1) % ring_size),
+                            BondOrder::Aromatic,
+                        )
+                        .with_aromatic(true),
+                    )
+                })
+                .collect(),
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap();
+        let kekulize_error = sanitize_topology(
+            &aromatic_ring,
+            &SanitizeParams {
+                operations: SanitizeOperations::KEKULIZE,
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(
+            kekulize_error,
+            SanitizeError::Kekulize {
+                source: KekulizeError::NotKekulizable { .. },
+                ..
+            }
+        ));
+        assert!(kekulize_error.is_mol_sanitize_exception());
+    }
+
+    #[test]
+    fn sanitizer_exception_classification_is_cause_based_and_excludes_preconditions() {
+        let nested_valence = SanitizeError::Kekulize {
+            stage: SanitizeStage::Kekulize,
+            source: KekulizeError::Valence(ValenceError::InvalidValence {
+                atom: AtomId::new(0),
+                atomic_number: 6,
+                formal_charge: 0,
+                phase: crate::ValencePhase::Implicit,
+                calculated: Some(5),
+                reason: "test valence failure",
+                message: "test valence failure".to_owned(),
+            }),
+        };
+        assert!(nested_valence.is_mol_sanitize_exception());
+
+        let property_cache_precondition = SanitizeError::Properties {
+            stage: SanitizeStage::Properties,
+            source: PropertyCacheError::Valence(ValenceError::ExplicitValenceCacheNotInitialized {
+                atom: AtomId::new(0),
+            }),
+        };
+        assert!(!property_cache_precondition.is_mol_sanitize_exception());
+        assert!(property_cache_precondition.is_source_chemistry_failure());
+
+        let input_error = SanitizeError::InvalidOperations {
+            bits: 0x1000,
+            unknown_bits: 0x1000,
+        };
+        assert!(!input_error.is_mol_sanitize_exception());
+
+        let kekulize_invariant = SanitizeError::Kekulize {
+            stage: SanitizeStage::Kekulize,
+            source: KekulizeError::MatchingStateLength {
+                field: "done",
+                expected: 1,
+                actual: 0,
+            },
+        };
+        assert!(!kekulize_invariant.is_mol_sanitize_exception());
     }
 }
 

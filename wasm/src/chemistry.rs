@@ -28,39 +28,49 @@ impl Molecule {
     #[cfg(feature = "cap-hashing")]
     #[wasm_bindgen(js_name=murckoScaffold)]
     pub fn murcko_scaffold(&self) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .murcko_scaffold()
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(OperationError::from_rust)
     }
     #[cfg(feature = "cap-hashing")]
     #[wasm_bindgen(js_name=netScaffold)]
     pub fn net_scaffold(&self) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .net_scaffold()
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(OperationError::from_rust)
     }
     #[cfg(feature = "cap-hashing")]
     #[wasm_bindgen(js_name=murckoDecompose)]
     pub fn murcko_decompose(&self) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .murcko_decompose()
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(OperationError::from_rust)
     }
     #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=withAssignedRings)]
     pub fn with_assigned_rings(&self) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .with_assigned_rings()
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(OperationError::from_rust)
     }
     #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=assignRings_)]
     pub fn assign_rings_(&mut self) -> Result<(), JsValue> {
-        self.0.assign_rings_().map_err(OperationError::from_rust)
+        self.edit()?
+            .apply(|m| m.assign_rings_())
+            .map_err(OperationError::from_rust)
     }
     #[cfg(feature = "cap-rings")]
     #[wasm_bindgen(js_name=withAssignedRingFamilies)]
@@ -68,10 +78,12 @@ impl Molecule {
         &self,
         params: Option<crate::RingSearchParamsInput>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         crate::RingSearchParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .with_assigned_ring_families_with_params(params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(OperationError::from_rust)
         })
     }
@@ -82,18 +94,20 @@ impl Molecule {
         params: Option<crate::RingSearchParamsInput>,
     ) -> Result<(), JsValue> {
         crate::RingSearchParams::with_input(params.as_ref(), |params| {
-            self.0
-                .assign_ring_families_with_params_(params)
+            self.edit()?
+                .apply(|m| m.assign_ring_families_with_params_(params))
                 .map_err(OperationError::from_rust)
         })
     }
     #[cfg(feature = "cap-hydrogens")]
     #[wasm_bindgen(js_name=withHydrogens)]
     pub fn with_hydrogens(&self, params: Option<AddHsParamsInput>) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         AddHsParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .with_hydrogens_with_params(params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(OperationError::from_rust)
         })
     }
@@ -101,8 +115,8 @@ impl Molecule {
     #[wasm_bindgen(js_name=addHydrogens_)]
     pub fn add_hydrogens_(&mut self, params: Option<AddHsParamsInput>) -> Result<(), JsValue> {
         AddHsParams::with_input(params.as_ref(), |params| {
-            self.0
-                .add_hydrogens_with_params_(params)
+            self.edit()?
+                .apply(|m| m.add_hydrogens_with_params_(params))
                 .map_err(OperationError::from_rust)
         })
     }
@@ -112,10 +126,12 @@ impl Molecule {
         &self,
         params: Option<RemoveHsParamsInput>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         RemoveHsParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .without_hydrogens_with_params(params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(OperationError::from_rust)
         })
     }
@@ -126,8 +142,8 @@ impl Molecule {
         params: Option<RemoveHsParamsInput>,
     ) -> Result<(), JsValue> {
         RemoveHsParams::with_input(params.as_ref(), |params| {
-            self.0
-                .remove_hydrogens_with_params_(params)
+            self.edit()?
+                .apply(|m| m.remove_hydrogens_with_params_(params))
                 .map_err(OperationError::from_rust)
         })
     }
@@ -137,10 +153,12 @@ impl Molecule {
         &self,
         params: Option<KekulizeParamsInput>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         KekulizeParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .with_kekulized_bonds_with_params(params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(OperationError::from_rust)
         })
     }
@@ -148,8 +166,8 @@ impl Molecule {
     #[wasm_bindgen(js_name=kekulizeBonds_)]
     pub fn kekulize_bonds_(&mut self, params: Option<KekulizeParamsInput>) -> Result<(), JsValue> {
         KekulizeParams::with_input(params.as_ref(), |params| {
-            self.0
-                .kekulize_bonds_with_params_(params)
+            self.edit()?
+                .apply(|m| m.kekulize_bonds_with_params_(params))
                 .map_err(OperationError::from_rust)
         })
     }
@@ -159,10 +177,12 @@ impl Molecule {
         &self,
         params: Option<StructureTagParamsInput>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         StructureTagParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .with_chiral_tags_from_structure_with_params(params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(OperationError::from_rust)
         })
     }
@@ -173,8 +193,8 @@ impl Molecule {
         params: Option<StructureTagParamsInput>,
     ) -> Result<(), JsValue> {
         StructureTagParams::with_input(params.as_ref(), |params| {
-            self.0
-                .assign_chiral_tags_from_structure_with_params_(params)
+            self.edit()?
+                .apply(|m| m.assign_chiral_tags_from_structure_with_params_(params))
                 .map_err(OperationError::from_rust)
         })
     }
@@ -184,8 +204,10 @@ impl Molecule {
         &self,
         params: Option<crate::RingSearchParamsInput>,
     ) -> Result<RingSearchResult, JsValue> {
+        let native_mol = self.native()?;
+
         crate::RingSearchParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .symmetrized_sssr_with_params(params)
                 .map(RingSearchResult)
                 .map_err(OperationError::from_rust)

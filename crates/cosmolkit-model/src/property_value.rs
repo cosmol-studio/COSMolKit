@@ -1,9 +1,9 @@
-//! Canonical detached atom and bond property values.
+//! Canonical values shared by molecule, atom and bond property stores.
 
 use crate::PropertyText;
 use std::collections::BTreeMap;
 
-/// The modeled source value kinds supported by atom and bond properties.
+/// The exact kind of a stored property value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PropertyValueKind {
     String,
@@ -13,9 +13,10 @@ pub enum PropertyValueKind {
     StringVector,
     Double,
     Bool,
+    UIntVector,
 }
 
-/// A canonical detached atom or bond property value.
+/// A detached property value with its original numeric or textual kind.
 #[derive(Debug)]
 pub enum PropertyValue {
     String(PropertyText),
@@ -25,6 +26,7 @@ pub enum PropertyValue {
     StringVector(Vec<PropertyText>),
     Double(f64),
     Bool(bool),
+    UIntVector(Vec<u32>),
 }
 
 impl Clone for PropertyValue {
@@ -51,9 +53,9 @@ impl Clone for PropertyValue {
         // RDKit✔️✔️:     case RDTypeTag::VecIntTag:
         // RDKit✔️✔️:       dest.value.vi = new std::vector<int>(*src.value.vi);
         // RDKit✔️✔️:       break;
-        // RDKit❌❌:     case RDTypeTag::VecUnsignedIntTag:
-        // RDKit❌❌:       dest.value.vu = new std::vector<unsigned int>(*src.value.vu);
-        // RDKit❌❌:       break;
+        // RDKit✔️✔️:     case RDTypeTag::VecUnsignedIntTag:
+        // RDKit✔️✔️:       dest.value.vu = new std::vector<unsigned int>(*src.value.vu);
+        // RDKit✔️✔️:       break;
         // RDKit✔️✔️:     case RDTypeTag::VecStringTag:
         // RDKit✔️✔️:       dest.value.vs = new std::vector<std::string>(*src.value.vs);
         // RDKit✔️✔️:       break;
@@ -78,9 +80,9 @@ impl Clone for PropertyValue {
         // RDKit✔️✔️:       case RDTypeTag::VecIntTag:
         // RDKit✔️✔️:         delete value.vi;
         // RDKit✔️✔️:         break;
-        // RDKit❌❌:       case RDTypeTag::VecUnsignedIntTag:
-        // RDKit❌❌:         delete value.vu;
-        // RDKit❌❌:         break;
+        // RDKit✔️✔️:       case RDTypeTag::VecUnsignedIntTag:
+        // RDKit✔️✔️:         delete value.vu;
+        // RDKit✔️✔️:         break;
         // RDKit✔️✔️:       case RDTypeTag::VecStringTag:
         // RDKit✔️✔️:         delete value.vs;
         // RDKit✔️✔️:         break;
@@ -102,6 +104,7 @@ impl Clone for PropertyValue {
             Self::Int(value) => Self::Int(*value),
             Self::UInt(value) => Self::UInt(*value),
             Self::IntVector(value) => Self::IntVector(value.clone()),
+            Self::UIntVector(value) => Self::UIntVector(value.clone()),
             Self::StringVector(value) => Self::StringVector(value.clone()),
             Self::Double(value) => Self::Double(*value),
             Self::Bool(value) => Self::Bool(*value),
@@ -116,6 +119,7 @@ impl PartialEq for PropertyValue {
             (Self::Int(left), Self::Int(right)) => left == right,
             (Self::UInt(left), Self::UInt(right)) => left == right,
             (Self::IntVector(left), Self::IntVector(right)) => left == right,
+            (Self::UIntVector(left), Self::UIntVector(right)) => left == right,
             (Self::StringVector(left), Self::StringVector(right)) => left == right,
             (Self::Double(left), Self::Double(right)) => left.to_bits() == right.to_bits(),
             (Self::Bool(left), Self::Bool(right)) => left == right,
@@ -185,6 +189,16 @@ impl From<u32> for PropertyValue {
 impl From<Vec<i32>> for PropertyValue {
     fn from(value: Vec<i32>) -> Self {
         Self::IntVector(value)
+    }
+}
+
+impl From<Vec<u32>> for PropertyValue {
+    fn from(value: Vec<u32>) -> Self {
+        // RDKit✔️🔝:   inline RDValue(const std::vector<unsigned int> &v)
+        // RDKit✔️🔝:       : value(new std::vector<unsigned int>(v)),
+        // RDKit✔️🔝:         type(RDTypeTag::VecUnsignedIntTag) {}
+        // The caller transfers an owned buffer; the const-reference constructor copies it.
+        Self::UIntVector(value)
     }
 }
 
@@ -265,6 +279,7 @@ impl PropertyValue {
             Self::Int(_) => PropertyValueKind::Int,
             Self::UInt(_) => PropertyValueKind::UInt,
             Self::IntVector(_) => PropertyValueKind::IntVector,
+            Self::UIntVector(_) => PropertyValueKind::UIntVector,
             Self::StringVector(_) => PropertyValueKind::StringVector,
             Self::Double(_) => PropertyValueKind::Double,
             Self::Bool(_) => PropertyValueKind::Bool,
@@ -551,6 +566,21 @@ impl PropertyValue {
         match self {
             Self::IntVector(value) => Ok(value),
             _ => Err(self.wrong_kind(PropertyValueKind::IntVector)),
+        }
+    }
+
+    /// Borrow the unsigned 32-bit elements in stored order; reject any other kind.
+    pub fn as_uint_vector(&self) -> Result<&[u32], PropertyValueError> {
+        // RDKit✔️✔️: inline std::vector<unsigned int> &rdvalue_cast<std::vector<unsigned int> &>(
+        // RDKit✔️✔️:     RDValue_cast_t v) {
+        // RDKit✔️✔️:   if (rdvalue_is<std::vector<unsigned int>>(v)) {
+        // RDKit✔️✔️:     return *v.ptrCast<std::vector<unsigned int>>();
+        // RDKit✔️✔️:   }
+        // RDKit✔️✔️:   throw std::bad_any_cast();
+        // RDKit✔️✔️: }
+        match self {
+            Self::UIntVector(value) => Ok(value),
+            _ => Err(self.wrong_kind(PropertyValueKind::UIntVector)),
         }
     }
 
@@ -866,9 +896,9 @@ impl PropertyStore {
         // RDKit✔️✔️:       case RDTypeTag::VecIntTag:
         // RDKit✔️✔️:         delete value.vi;
         // RDKit✔️✔️:         break;
-        // RDKit❌❌:       case RDTypeTag::VecUnsignedIntTag:
-        // RDKit❌❌:         delete value.vu;
-        // RDKit❌❌:         break;
+        // RDKit✔️✔️:       case RDTypeTag::VecUnsignedIntTag:
+        // RDKit✔️✔️:         delete value.vu;
+        // RDKit✔️✔️:         break;
         // RDKit❌❌:       case RDTypeTag::VecStringTag:
         // RDKit❌❌:         delete value.vs;
         // RDKit❌❌:         break;
@@ -1028,9 +1058,9 @@ impl PropertyStore {
         // RDKit✔️✔️:       case RDTypeTag::VecIntTag:
         // RDKit✔️✔️:         delete value.vi;
         // RDKit✔️✔️:         break;
-        // RDKit❌❌:       case RDTypeTag::VecUnsignedIntTag:
-        // RDKit❌❌:         delete value.vu;
-        // RDKit❌❌:         break;
+        // RDKit✔️✔️:       case RDTypeTag::VecUnsignedIntTag:
+        // RDKit✔️✔️:         delete value.vu;
+        // RDKit✔️✔️:         break;
         // RDKit✔️✔️:       case RDTypeTag::VecStringTag:
         // RDKit✔️✔️:         delete value.vs;
         // RDKit✔️✔️:         break;
@@ -1254,9 +1284,9 @@ impl PropertyStore {
         // RDKit✔️✔️:     case RDTypeTag::VecIntTag:
         // RDKit✔️✔️:       dest.value.vi = new std::vector<int>(*src.value.vi);
         // RDKit✔️✔️:       break;
-        // RDKit❌❌:     case RDTypeTag::VecUnsignedIntTag:
-        // RDKit❌❌:       dest.value.vu = new std::vector<unsigned int>(*src.value.vu);
-        // RDKit❌❌:       break;
+        // RDKit✔️✔️:     case RDTypeTag::VecUnsignedIntTag:
+        // RDKit✔️✔️:       dest.value.vu = new std::vector<unsigned int>(*src.value.vu);
+        // RDKit✔️✔️:       break;
         // RDKit✔️✔️:     case RDTypeTag::VecStringTag:
         // RDKit✔️✔️:       dest.value.vs = new std::vector<std::string>(*src.value.vs);
         // RDKit✔️✔️:       break;

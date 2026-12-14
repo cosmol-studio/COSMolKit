@@ -21,6 +21,22 @@ Importing the package initializes WASM automatically in browsers and Node.js.
 Native objects retain Rust ownership and copy-on-write behavior.
 Params accept typed options or parameter instances; invalid inputs throw typed errors.
 
+Charge parent normally disconnects metals before choosing a fragment and neutralizing it.
+With `skipStandardize: true`, sodium in this example stays attached until the final cleanup:
+
+```typescript
+import { molFromSmiles } from "@cosmol-studio/cosmolkit";
+
+const salt = molFromSmiles("CO[Na]");
+const parent = salt.withChargeParent();
+const lateCut = salt.withChargeParent({ skipStandardize: true });
+console.log(parent.toSmiles());  // CO
+console.log(lateCut.toSmiles()); // C[O-].[Na+]
+lateCut.free();
+parent.free();
+salt.free();
+```
+
 Choose CoordGen explicitly for a stored 2D layout; the default remains RDKit:
 
 ```typescript

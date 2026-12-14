@@ -84,8 +84,8 @@ fn canonical_public_signatures_and_defaults_compile() {
     let _: fn(&Molecule) -> Result<Molecule, OperationError> = Molecule::with_kekulized_bonds;
     let _: for<'a, 'b> fn(&'a Molecule, &'b KekulizeParams) -> Result<Molecule, OperationError> =
         Molecule::with_kekulized_bonds_with_params;
-    let _: fn(&mut Molecule) -> Result<(), OperationError> = Molecule::kekulize_bonds_;
-    let _: for<'a, 'b> fn(&'a mut Molecule, &'b KekulizeParams) -> Result<(), OperationError> =
+    let _: fn(Molecule) -> Result<Molecule, OperationError> = Molecule::kekulize_bonds_;
+    let _: for<'a, 'b> fn(Molecule, &'b KekulizeParams) -> Result<Molecule, OperationError> =
         Molecule::kekulize_bonds_with_params_;
     assert_eq!(
         KekulizeParams::default(),
@@ -290,16 +290,16 @@ fn parameterized_and_inplace_forms_match_their_frozen_semantics() {
     );
 
     let mut short = source.clone();
-    short.kekulize_bonds_().unwrap();
+    short = short.kekulize_bonds_().unwrap();
     assert_eq!(short, default_output);
     let mut explicit = source.clone();
-    explicit.kekulize_bonds_with_params_(&keep_flags).unwrap();
+    explicit = explicit.kekulize_bonds_with_params_(&keep_flags).unwrap();
     assert_eq!(explicit, expected);
     assert_eq!(source, aromatic_molecule(6));
 }
 
 #[test]
-fn typed_algorithm_failure_is_atomic_for_value_and_inplace_wrappers() {
+fn typed_algorithm_failure_preserves_other_owners_for_both_call_forms() {
     let source = aromatic_molecule(5);
     let snapshot = source.clone();
     let value_error = source.with_kekulized_bonds().unwrap_err();
@@ -311,14 +311,14 @@ fn typed_algorithm_failure_is_atomic_for_value_and_inplace_wrappers() {
     assert!(value_error.source().is_some());
     assert_eq!(source, snapshot);
 
-    let mut target = source.clone();
-    let observer = target.clone();
-    let inplace_error = target.kekulize_bonds_().unwrap_err();
+    let target = source.clone();
+
+    let inplace_error = target.clone().kekulize_bonds_().unwrap_err();
     assert_eq!(inplace_error, value_error);
     assert_eq!(target, source);
-    assert!(std::ptr::eq(target.topology(), observer.topology()));
-    coordinate_views::assert_shared_coordinates(&target, &observer);
-    assert!(std::ptr::eq(target.properties(), observer.properties()));
+    assert!(std::ptr::eq(target.topology(), source.topology()));
+    coordinate_views::assert_shared_coordinates(&target, &source);
+    assert!(std::ptr::eq(target.properties(), source.properties()));
     assert_eq!(
         target.property("_CIPComputed"),
         Some(&cosmolkit::PropertyValue::from("true"))

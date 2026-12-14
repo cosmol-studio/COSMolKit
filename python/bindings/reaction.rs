@@ -940,7 +940,7 @@ mod tests {
             let scope = PyDict::new(py);
             scope.set_item("reaction", reaction)?;
             scope.set_item("Params", py.get_type::<SubstructMatchParams>())?;
-            scope.set_item("mol", Py::new(py, crate::native::Molecule { inner: ck::Molecule::from_smiles("CCC").unwrap() })?)?;
+            scope.set_item("mol", Py::new(py, crate::native::Molecule {inner:Some(ck::Molecule::from_smiles("CCC").unwrap())})?)?;
             scope.set_item("query", Py::new(py, QueryGraph::from_rust(ck::parse_smarts("C").unwrap()))?)?;
             scope.set_item("native_default", native_default)?;
             scope.set_item("native_configured", native_configured.match_params().max_matches)?;

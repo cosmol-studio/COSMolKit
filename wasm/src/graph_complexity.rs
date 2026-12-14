@@ -98,9 +98,11 @@ impl Molecule {
         distance_matrix: Option<Ts<GraphDistanceRows>>,
         force: Option<Ts<input::BoolInput>>,
     ) -> Result<f64, JsValue> {
+        let native_mol = self.native()?;
+
         let rows = distance_matrix.map(input::decode).transpose()?;
         let force = force.map(input::read::<bool>).transpose()?.unwrap_or(false);
-        self.0
+        native_mol
             .balaban_j_with_params(rows.as_ref().map(|r| r.0.as_slice()), force)
             .map_err(GraphComplexityError::from_rust)
     }
@@ -120,6 +122,8 @@ impl Molecule {
         force: Option<Ts<input::BoolInput>>,
         method: Option<BertzMethodInput>,
     ) -> Result<f64, JsValue> {
+        let native_mol = self.native()?;
+
         let cutoff = cutoff.map(input::read::<u32>).transpose()?.unwrap_or(100);
         let rows = distance_matrix.map(input::decode).transpose()?;
         let force = force.map(input::read::<bool>).transpose()?.unwrap_or(true);
@@ -127,7 +131,7 @@ impl Molecule {
             .map(ck::BertzMethod::input)
             .transpose()?
             .unwrap_or_default();
-        self.0
+        native_mol
             .bertz_ct_with_params(cutoff, rows.as_ref().map(|r| r.0.as_slice()), force, method)
             .map_err(GraphComplexityError::from_rust)
     }
@@ -135,7 +139,9 @@ impl Molecule {
     /// Bertz complexity with default distances/cutoff and an explicit method.
     #[wasm_bindgen(js_name = bertzCtWithMethod)]
     pub fn bertz_ct_with_method(&self, method: BertzMethodInput) -> Result<f64, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .bertz_ct_with_method(ck::BertzMethod::input(method)?)
             .map_err(GraphComplexityError::from_rust)
     }

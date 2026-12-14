@@ -100,6 +100,15 @@ pub fn main() -> Result<()> {
             Some("BiomedSciAI/r-BRICS@03938c2fd0f16abfcb7c197d4544a23c86a4b530".into())
         } else if task == "decompose_recap" {
             Some("recap-direct-relations-indexed-v1".into())
+        } else if matches!(
+            task,
+            "disconnect_metals"
+                | "normalize_functional_groups"
+                | "cleanup"
+                | "fragment_parent"
+                | "charge_parent"
+        ) {
+            Some("standardization-pair-owned-errors-v2".into())
         } else {
             crate::inchi::TASKS
                 .iter()

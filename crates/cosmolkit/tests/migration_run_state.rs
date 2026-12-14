@@ -185,13 +185,9 @@ fn source_shape_keeps_state_cache_and_cow_install_private() {
     ] {
         assert!(source.contains(shared_block));
     }
-    // Finalization borrows the transaction so Drop can restore its owned
-    // receiver on failure. Commit authority still stays inside this runtime.
-    assert!(context.contains("let replacement = self.finish_value()?;"));
-    assert_eq!(context.matches("fn finish_value(&mut self)").count(), 1);
-    assert!(!context.contains("pub(crate) fn finish_value"));
-    assert!(!context.contains("pub(super) fn finish_value"));
-    assert!(context.contains("*target = replacement;"));
+    // Consuming calls publish only the result of the private finalizer.
+    assert_eq!(context.matches("pub(super) fn finish(").count(), 1);
+    assert!(!context.contains("pub(crate) fn finish("));
     assert!(!source.contains("pub struct MoleculeState"));
     assert!(!source.contains("pub state:"));
     assert!(!source.contains("pub derived_cache:"));

@@ -27,7 +27,7 @@ fn indexed_transition_accepts_independent_block_authority() {
             (MoleculeOpKind::Weak, MappingRequirement::None),
         ] {
             let mut declaration = *spec(
-                "with_bond_replaced",
+                "example_indexed_edit",
                 MoleculeOpOutput::Single,
                 BlockAccess::new(read, write),
                 effects(
@@ -39,9 +39,33 @@ fn indexed_transition_accepts_independent_block_authority() {
                 CipStatePolicy::IndexedGraphSourceTransition,
             );
             declaration.kind = kind;
-            declaration.requires_mapping = mapping;
-            OpParts::<EffectsAccess>::validate_effect_contract(Box::leak(Box::new(declaration)))
-                .unwrap();
+            let check = |output, requires_mapping| {
+                OpParts::<EffectsAccess>::validate_effect_contract(Box::leak(Box::new(
+                    MoleculeOpSpec {
+                        output,
+                        requires_mapping,
+                        ..declaration
+                    },
+                )))
+            };
+            check(MoleculeOpOutput::Single, mapping).unwrap();
+            assert!(matches!(
+                check(MoleculeOpOutput::Multiple, mapping),
+                Err(OperationError::CipStateContract { .. })
+            ));
+            for invalid in [
+                MappingRequirement::None,
+                MappingRequirement::Required,
+                MappingRequirement::Identity,
+                MappingRequirement::Reconstruction,
+            ] {
+                if invalid != mapping {
+                    assert!(matches!(
+                        check(MoleculeOpOutput::Single, invalid),
+                        Err(OperationError::CipStateContract { .. })
+                    ));
+                }
+            }
         }
     }
 }
@@ -325,11 +349,11 @@ fn update_and_clear_change_only_declared_cache_bits() {
         CipStatePolicy::Preserve,
     );
     let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-    let mut cache = parts.checkout_derived_cache_runtime().unwrap();
+    let mut cache = std::mem::take(parts.blocks_runtime().unwrap().derived_cache.write());
     cache.install_valence_assignment(
         cosmolkit_core::assign_valence(source.topology(), &Default::default()).unwrap(),
     );
-    parts.install_derived_cache_runtime(cache).unwrap();
+    parts.blocks_runtime().unwrap().derived_cache.replace(cache);
     parts
         .mark_cache_updated_runtime(DerivedState::VALENCE)
         .unwrap();
@@ -495,7 +519,7 @@ fn preserve_only_borrow_proof_and_commit_keep_cache_storage() {
                 ));
             }
             assert!(matches!(
-                parts.checkout_derived_cache_runtime(),
+                parts.ensure_write_access(BlockSet::DERIVED_CACHE, "derived_cache"),
                 Err(OperationError::AccessDenied {
                     block: "derived_cache",
                     ..
@@ -510,7 +534,8 @@ fn preserve_only_borrow_proof_and_commit_keep_cache_storage() {
                 Err(OperationError::DerivedEffectContract { .. })
             ));
             assert_eq!(parts.effect_trace, EffectTrace::default());
-            let mut coordinates = parts.checkout_coordinates_runtime().unwrap();
+            let mut coordinates =
+                std::mem::take(parts.blocks_runtime().unwrap().coordinates.write());
             coordinates
                 .conformers_3d
                 .push(cosmolkit_model::Conformer3D::new(
@@ -518,7 +543,11 @@ fn preserve_only_borrow_proof_and_commit_keep_cache_storage() {
                     vec![[1.0, 2.0, 3.0]; 2],
                     true,
                 ));
-            parts.install_coordinates_runtime(coordinates).unwrap();
+            parts
+                .blocks_runtime()
+                .unwrap()
+                .coordinates
+                .replace(coordinates);
             assert!(matches!(
                 parts.validate_effect_completion(),
                 Err(OperationError::DerivedEffectContract {
@@ -586,7 +615,8 @@ fn preserve_only_cache_inspection_borrows_installed_values_and_rejects_checkout(
         CipStatePolicy::Preserve,
     );
     let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-    let cache = parts.checkout_derived_cache_runtime().unwrap();
+    let cache = std::mem::take(parts.blocks_runtime().unwrap().derived_cache.write());
+    parts.derived_cache = WorkingBlock::CheckedOut;
     assert!(matches!(
         parts.current_cache_candidate(),
         Err(OperationError::BlockCheckedOut {
@@ -594,7 +624,7 @@ fn preserve_only_cache_inspection_borrows_installed_values_and_rejects_checkout(
             ..
         })
     ));
-    parts.install_derived_cache_runtime(cache).unwrap();
+    parts.derived_cache = WorkingBlock::Installed(cache);
     let WorkingBlock::Installed(stored) = &parts.derived_cache else {
         panic!("installed cache expected")
     };
@@ -637,10 +667,12 @@ fn preservation_requires_an_objective_supported_proof() {
         .unwrap();
 
     let mut changed = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-    let properties = changed.checkout_properties_runtime().unwrap();
+    let properties = std::mem::take(changed.blocks_runtime().unwrap().properties.write());
     changed
-        .install_properties_runtime(properties.with_name("changed"))
-        .unwrap();
+        .blocks_runtime()
+        .unwrap()
+        .properties
+        .replace(properties.with_name("changed"));
     assert!(matches!(
         changed.prove_preserved_runtime(DerivedState::RINGS, PreservationProof::UnchangedInput),
         Err(OperationError::DerivedEffectContract {
@@ -791,7 +823,7 @@ fn unchanged_input_proof_preserves_nan_bits_and_rejects_real_coordinate_changes(
     ] {
         for mutation in 0..5 {
             let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-            let mut candidate = parts.checkout_coordinates_runtime().unwrap();
+            let mut candidate = std::mem::take(parts.blocks_runtime().unwrap().coordinates.write());
             match mutation {
                 0 => {}
                 1 => {
@@ -806,7 +838,11 @@ fn unchanged_input_proof_preserves_nan_bits_and_rejects_real_coordinate_changes(
                 }
                 _ => unreachable!(),
             }
-            parts.install_coordinates_runtime(candidate).unwrap();
+            parts
+                .blocks_runtime()
+                .unwrap()
+                .coordinates
+                .replace(candidate);
             let result = parts.prove_preserved_runtime(DerivedState::COORDINATES, proof);
             if mutation == 0 {
                 result.unwrap();
@@ -853,7 +889,7 @@ fn sanitize_coordinate_proof_accepts_orientation_but_rejects_rewiring_and_new_id
     );
     for (id, begin, end, allowed) in [(0, 1, 0, true), (0, 2, 0, false), (1, 1, 0, false)] {
         let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-        let mut candidate = parts.checkout_topology_runtime().unwrap();
+        let mut candidate = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
         candidate.bonds[0] = Bond::from_spec(
             BondId::new(id),
             BondSpec::new(AtomId::new(begin), AtomId::new(end), BondOrder::Dative),
@@ -862,7 +898,8 @@ fn sanitize_coordinate_proof_accepts_orientation_but_rejects_rewiring_and_new_id
         // rejection must come from changed identity, not malformed adjacency.
         candidate.adjacency =
             cosmolkit_model::AdjacencyList::from_topology(candidate.atoms.len(), &candidate.bonds);
-        let installation = parts.install_topology_runtime(candidate);
+        parts.blocks_runtime().unwrap().topology.replace(candidate);
+        let installation = parts.validate_candidate_invariants();
         if id != 0 {
             // Row identity is rejected by structural validation even before
             // a preservation proof can inspect the candidate.
@@ -914,7 +951,7 @@ fn preservation_without_contracts_records_effects_without_inspecting_blocks() {
         CipStatePolicy::Preserve,
     );
     let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-    let _coordinates = parts.checkout_coordinates_runtime().unwrap();
+    parts.coordinates = WorkingBlock::CheckedOut;
     // A diagnostic would inspect this checked-out block and return an error.
     // Default-mode bookkeeping neither reads it nor allocates a snapshot.
     parts
@@ -968,13 +1005,17 @@ fn mmff_preservation_keeps_cow_and_coordinate_bits_in_both_modes() {
     );
     for mutation in 0..4 {
         let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-        let topology = parts.checkout_topology_runtime().unwrap();
-        parts.install_topology_runtime(topology).unwrap();
-        let properties = parts.checkout_properties_runtime().unwrap();
-        parts.install_properties_runtime(properties).unwrap();
-        let cache = parts.checkout_derived_cache_runtime().unwrap();
-        parts.install_derived_cache_runtime(cache).unwrap();
-        let mut coordinates = parts.checkout_coordinates_runtime().unwrap();
+        let topology = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
+        parts.blocks_runtime().unwrap().topology.replace(topology);
+        let properties = std::mem::take(parts.blocks_runtime().unwrap().properties.write());
+        parts
+            .blocks_runtime()
+            .unwrap()
+            .properties
+            .replace(properties);
+        let cache = std::mem::take(parts.blocks_runtime().unwrap().derived_cache.write());
+        parts.blocks_runtime().unwrap().derived_cache.replace(cache);
+        let mut coordinates = std::mem::take(parts.blocks_runtime().unwrap().coordinates.write());
         match mutation {
             0 => {}
             1 => {
@@ -991,7 +1032,11 @@ fn mmff_preservation_keeps_cow_and_coordinate_bits_in_both_modes() {
             .flatten()
             .map(|x| x.to_bits())
             .collect();
-        parts.install_coordinates_runtime(coordinates).unwrap();
+        parts
+            .blocks_runtime()
+            .unwrap()
+            .coordinates
+            .replace(coordinates);
         parts
             .prove_preserved_runtime(
                 DerivedState::COORDINATES,
@@ -1044,8 +1089,12 @@ fn completion_reports_each_missing_category_then_accepts_all() {
     );
     let source = molecule();
     let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-    let properties = parts.checkout_properties_runtime().unwrap();
-    parts.install_properties_runtime(properties).unwrap();
+    let properties = std::mem::take(parts.blocks_runtime().unwrap().properties.write());
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .properties
+        .replace(properties);
     assert!(matches!(
         parts.validate_effect_completion(),
         Err(OperationError::DerivedEffectContract {
@@ -1130,9 +1179,9 @@ fn cip_preserve_accepts_equal_state_and_rejects_changed_observable_state() {
     unchanged.apply_cip_policy_runtime().unwrap();
 
     let mut changed = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-    let mut topology = changed.checkout_topology_runtime().unwrap();
+    let mut topology = std::mem::take(changed.blocks_runtime().unwrap().topology.write());
     topology.atoms[0].set_prop("_CIPCode", "S").unwrap();
-    changed.install_topology_runtime(topology).unwrap();
+    changed.blocks_runtime().unwrap().topology.replace(topology);
     assert_eq!(
         changed.apply_cip_policy_runtime(),
         Err(OperationError::CipStateContract {
@@ -1238,7 +1287,7 @@ fn cip_assignment_proof_preserves_unowned_typed_property_state_and_order() {
             )
             .unwrap();
             let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-            let mut candidate = parts.checkout_topology_runtime().unwrap();
+            let mut candidate = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
             macro_rules! edit {
                 ($row:expr) => {{
                     let row = $row;
@@ -1273,7 +1322,7 @@ fn cip_assignment_proof_preserves_unowned_typed_property_state_and_order() {
             } else {
                 edit!(&mut candidate.atoms[0]);
             }
-            parts.install_topology_runtime(candidate).unwrap();
+            parts.blocks_runtime().unwrap().topology.replace(candidate);
             let result = parts.prove_preserved_runtime(
                 DerivedState::RINGS,
                 PreservationProof::CipLabelAssignment,
@@ -1345,17 +1394,25 @@ fn cip_assign_requires_exact_operation_authority_and_assignment_evidence() {
         })
     ));
     let mut assigned = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-    let mut properties = assigned.checkout_properties_runtime().unwrap();
+    let mut properties = std::mem::take(assigned.blocks_runtime().unwrap().properties.write());
     // CIPLabeler.cpp installs a BoolTag true, not the text "true".
     properties.set_computed_prop("_CIPComputed", true).unwrap();
-    assigned.install_properties_runtime(properties).unwrap();
+    assigned
+        .blocks_runtime()
+        .unwrap()
+        .properties
+        .replace(properties);
     assigned.apply_cip_policy_runtime().unwrap();
     let mut wrong_type = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-    let mut properties = wrong_type.checkout_properties_runtime().unwrap();
+    let mut properties = std::mem::take(wrong_type.blocks_runtime().unwrap().properties.write());
     properties
         .set_computed_prop("_CIPComputed", "true")
         .unwrap();
-    wrong_type.install_properties_runtime(properties).unwrap();
+    wrong_type
+        .blocks_runtime()
+        .unwrap()
+        .properties
+        .replace(properties);
     assert!(matches!(
         wrong_type.apply_cip_policy_runtime(),
         Err(OperationError::CipStateContract { .. })
@@ -1386,9 +1443,14 @@ fn cip_assignment_selection_and_completion_check_actual_candidate_state() {
             for marker in [None, Some(false), Some(true)] {
                 let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
                 if let Some(value) = marker {
-                    let mut properties = parts.checkout_properties_runtime().unwrap();
+                    let mut properties =
+                        std::mem::take(parts.blocks_runtime().unwrap().properties.write());
                     properties.set_computed_prop("_CIPComputed", value).unwrap();
-                    parts.install_properties_runtime(properties).unwrap();
+                    parts
+                        .blocks_runtime()
+                        .unwrap()
+                        .properties
+                        .replace(properties);
                 }
                 let atoms: Vec<_> = if full {
                     source
@@ -1425,13 +1487,13 @@ fn cip_assignment_selection_and_completion_check_actual_candidate_state() {
     }
     for bond_row in [false, true] {
         let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-        let mut topology = parts.checkout_topology_runtime().unwrap();
+        let mut topology = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
         if bond_row {
             topology.bonds[0].set_prop("_CIPCode", "E").unwrap();
         } else {
             topology.atoms[1].set_prop("_CIPCode", "R").unwrap();
         }
-        parts.install_topology_runtime(topology).unwrap();
+        parts.blocks_runtime().unwrap().topology.replace(topology);
         assert!(matches!(
             parts.validate_cip_assignment_runtime(&[AtomId::new(0)], &[], Completed),
             Err(OperationError::CipStateContract {
@@ -1442,9 +1504,13 @@ fn cip_assignment_selection_and_completion_check_actual_candidate_state() {
         ));
     }
     let mut uncomputed = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-    let mut properties = uncomputed.checkout_properties_runtime().unwrap();
+    let mut properties = std::mem::take(uncomputed.blocks_runtime().unwrap().properties.write());
     properties.set_prop("_CIPComputed", true).unwrap();
-    uncomputed.install_properties_runtime(properties).unwrap();
+    uncomputed
+        .blocks_runtime()
+        .unwrap()
+        .properties
+        .replace(properties);
     assert!(
         uncomputed
             .validate_cip_assignment_runtime(&[], &[], Completed)
@@ -1815,7 +1881,7 @@ fn stereo_cleanup_proof_allows_only_exact_ring_partner_deletion() {
         )
         .unwrap();
         let mut parts = OpParts::<EffectsAccess>::new(&source, operation).unwrap();
-        let mut candidate = parts.checkout_topology_runtime().unwrap();
+        let mut candidate = std::mem::take(parts.blocks_runtime().unwrap().topology.write());
         match change {
             0 => {
                 candidate.atoms[0].clear_prop("_ringStereoAtoms").unwrap();
@@ -1855,7 +1921,7 @@ fn stereo_cleanup_proof_allows_only_exact_ring_partner_deletion() {
             }
             _ => unreachable!(),
         }
-        parts.install_topology_runtime(candidate).unwrap();
+        parts.blocks_runtime().unwrap().topology.replace(candidate);
         let result =
             parts.prove_preserved_runtime(DerivedState::RINGS, PreservationProof::StereoCleanup);
         if change == 0 {

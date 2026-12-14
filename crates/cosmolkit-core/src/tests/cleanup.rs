@@ -30,6 +30,18 @@ fn topology(atom_specs: Vec<AtomSpec>, bond_specs: Vec<BondSpec>) -> TopologyBlo
     TopologyBlock::try_from_parts(atoms, bonds, vec![], vec![]).unwrap()
 }
 
+fn assert_topology_eq_ignoring_source_valence_facts(
+    actual: &TopologyBlock,
+    expected: &TopologyBlock,
+) {
+    let mut actual = actual.clone();
+    let mut expected = expected.clone();
+    for atom in actual.atoms.iter_mut().chain(expected.atoms.iter_mut()) {
+        atom.set_source_valence_facts(cosmolkit_model::SourceAtomValenceFacts::UNINITIALIZED);
+    }
+    assert_eq!(actual, expected);
+}
+
 fn params(charge_normalization: bool, organometallics: bool) -> CleanupParams {
     CleanupParams {
         charge_normalization,
@@ -46,6 +58,24 @@ fn nitro() -> TopologyBlock {
             bond(1, 3, BondOrder::Double),
         ],
     )
+}
+
+#[test]
+fn organometallic_scan_stops_at_an_unreadable_explicit_valence() {
+    let mut input = topology(
+        vec![
+            atom(6).with_no_implicit(true).with_explicit_hydrogens(128),
+            atom(6),
+        ],
+        vec![],
+    );
+    assert!(matches!(cleanup_in_place(&mut input, &params(false, true)),
+        Err(CleanupError::Valence(crate::ValenceError::ExplicitValenceCacheNotInitialized { atom })) if atom == AtomId::new(0)));
+    assert_eq!(input.atoms[0].source_valence_facts().explicit_valence, -128);
+    assert_eq!(
+        input.atoms[1].source_valence_facts(),
+        cosmolkit_model::SourceAtomValenceFacts::UNINITIALIZED
+    );
 }
 
 fn nitrogen_metal(candidate_atomic_number: u8) -> TopologyBlock {
@@ -248,7 +278,10 @@ fn nitrogen_cleanup_uses_first_neighbor_and_preserves_all_unrelated_state() {
     expected.atoms[1].set_formal_charge(1);
     expected.atoms[2].set_formal_charge(-1);
     expected.bonds[1].set_order(BondOrder::Single);
-    assert_eq!(result, expected);
+    assert_topology_eq_ignoring_source_valence_facts(&result, &expected);
+    assert_eq!(result.atoms[1].source_valence_facts().explicit_valence, 4);
+    assert_eq!(result.atoms[1].source_valence_facts().implicit_valence, -1);
+    assert_eq!(result.atoms[2].source_valence_facts().explicit_valence, -1);
     assert_eq!(input, snapshot);
     assert_eq!(result.atoms[3].formal_charge(), 0);
     assert_eq!(result.bonds[2].order(), BondOrder::Double);
@@ -297,7 +330,10 @@ fn nitrogen_second_pass_handles_n_triple_n_in_both_row_directions() {
     assert_eq!(reversed_result.bonds[0].order(), BondOrder::Double);
 
     let isolated = topology(vec![atom(7), atom(7)], vec![bond(0, 1, BondOrder::Triple)]);
-    assert_eq!(cleanup(&isolated, &params(true, false)).unwrap(), isolated);
+    assert_topology_eq_ignoring_source_valence_facts(
+        &cleanup(&isolated, &params(true, false)).unwrap(),
+        &isolated,
+    );
 }
 
 #[test]
@@ -345,6 +381,17 @@ fn phosphorus_positive_case_and_all_source_gates_are_exact() {
     let result = cleanup(&positive, &params(true, false)).unwrap();
     assert_eq!(result.atoms[0].formal_charge(), 1);
     assert_eq!(result.atoms[1].formal_charge(), -1);
+    assert_eq!(
+        (
+            result.atoms[0].source_valence_facts().explicit_valence,
+            result.atoms[0].source_valence_facts().implicit_valence,
+        ),
+        (4, -1)
+    );
+    assert_eq!(
+        result.atoms[1].source_valence_facts(),
+        cosmolkit_model::SourceAtomValenceFacts::UNINITIALIZED
+    );
     assert_eq!(result.bonds[0].order(), BondOrder::Single);
     assert_eq!(result.bonds[1].order(), BondOrder::Double);
 
@@ -404,9 +451,9 @@ fn phosphorus_positive_case_and_all_source_gates_are_exact() {
         precharged,
         two_double_oxygens_fail_the_valence_five_gate,
     ] {
-        assert_eq!(
-            cleanup(&unchanged, &params(true, false)).unwrap(),
-            unchanged
+        assert_topology_eq_ignoring_source_valence_facts(
+            &cleanup(&unchanged, &params(true, false)).unwrap(),
+            &unchanged,
         );
     }
 }
@@ -425,8 +472,21 @@ fn chlorine_bromine_and_iodine_cover_valence_three_five_and_seven() {
             let result = cleanup(&input, &params(true, false)).unwrap();
 
             assert_eq!(result.atoms[0].formal_charge(), double_oxygen_count as i8);
+            assert_eq!(
+                result.atoms[0].source_valence_facts().explicit_valence,
+                (double_oxygen_count + 1) as i8
+            );
+            assert_eq!(result.atoms[0].source_valence_facts().implicit_valence, -1);
             for oxygen in 1..=double_oxygen_count {
                 assert_eq!(result.atoms[oxygen].formal_charge(), -1);
+                assert_eq!(
+                    result.atoms[oxygen].source_valence_facts().explicit_valence,
+                    1
+                );
+                assert_eq!(
+                    result.atoms[oxygen].source_valence_facts().implicit_valence,
+                    -1
+                );
                 assert_eq!(result.bonds[oxygen - 1].order(), BondOrder::Single);
             }
             assert_eq!(result.atoms[double_oxygen_count + 1].formal_charge(), 0);
@@ -457,7 +517,10 @@ fn halogen_precharge_nonoxygen_neighbor_and_all_single_forms_are_no_ops() {
             ],
         ),
     ] {
-        assert_eq!(cleanup(&input, &params(true, false)).unwrap(), input);
+        assert_topology_eq_ignoring_source_valence_facts(
+            &cleanup(&input, &params(true, false)).unwrap(),
+            &input,
+        );
     }
 }
 
@@ -512,9 +575,9 @@ fn charge_effective_element_aromatic_degree_four_and_no_dative_gates_hold() {
         ],
     );
     for unchanged in [n_plus, non_positive_effective] {
-        assert_eq!(
-            cleanup(&unchanged, &params(false, true)).unwrap(),
-            unchanged
+        assert_topology_eq_ignoring_source_valence_facts(
+            &cleanup(&unchanged, &params(false, true)).unwrap(),
+            &unchanged,
         );
     }
 
@@ -539,9 +602,9 @@ fn charge_effective_element_aromatic_degree_four_and_no_dative_gates_hold() {
     );
     let mut non_aromatic = aromatic.clone();
     non_aromatic.atoms[0].set_aromatic(false);
-    assert_eq!(
-        cleanup(&non_aromatic, &params(false, true)).unwrap(),
-        non_aromatic
+    assert_topology_eq_ignoring_source_valence_facts(
+        &cleanup(&non_aromatic, &params(false, true)).unwrap(),
+        &non_aromatic,
     );
 
     for no_dative_element in [1, 2, 9, 10] {
@@ -554,7 +617,10 @@ fn charge_effective_element_aromatic_degree_four_and_no_dative_gates_hold() {
                 bond(0, 4, BondOrder::Single),
             ],
         );
-        assert_eq!(cleanup(&input, &params(false, true)).unwrap(), input);
+        assert_topology_eq_ignoring_source_valence_facts(
+            &cleanup(&input, &params(false, true)).unwrap(),
+            &input,
+        );
     }
 }
 
@@ -666,7 +732,10 @@ fn sequential_ligands_observe_dative_counts_from_earlier_conversions() {
 fn no_work_fast_path_avoids_ranking_but_required_ranking_propagates_protocol_debt() {
     let atrop_spec = bond(0, 1, BondOrder::Single).with_stereo(BondStereo::AtropCw);
     let no_work = topology(vec![atom(6), atom(6)], vec![atrop_spec.clone()]);
-    assert_eq!(cleanup(&no_work, &params(false, true)).unwrap(), no_work);
+    assert_topology_eq_ignoring_source_valence_facts(
+        &cleanup(&no_work, &params(false, true)).unwrap(),
+        &no_work,
+    );
 
     let mut needs_ranking = nitrogen_metal(26);
     let offset = needs_ranking.atoms.len();
@@ -712,5 +781,8 @@ fn malformed_topology_is_distinct_from_an_other_order_bond() {
     );
 
     let other = topology(vec![atom(6), atom(6)], vec![bond(0, 1, BondOrder::Other)]);
-    assert_eq!(cleanup(&other, &params(false, true)).unwrap(), other);
+    assert_topology_eq_ignoring_source_valence_facts(
+        &cleanup(&other, &params(false, true)).unwrap(),
+        &other,
+    );
 }

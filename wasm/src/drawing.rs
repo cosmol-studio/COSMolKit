@@ -200,7 +200,9 @@ impl Molecule {
         width: Option<Ts<input::U32Input>>,
         height: Option<Ts<input::U32Input>>,
     ) -> Result<String, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .to_svg(
                 width.map(input::read::<u32>).transpose()?.unwrap_or(300),
                 height.map(input::read::<u32>).transpose()?.unwrap_or(300),
@@ -213,7 +215,9 @@ impl Molecule {
         width: Option<Ts<input::U32Input>>,
         height: Option<Ts<input::U32Input>>,
     ) -> Result<Vec<u8>, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .to_png(
                 width.map(input::read::<u32>).transpose()?.unwrap_or(300),
                 height.map(input::read::<u32>).transpose()?.unwrap_or(300),

@@ -54,15 +54,9 @@ fn no_effect_scoped_callback_retains_every_arc_and_error_leaves_complete_slots()
     let source = source();
     let spec = Box::leak(Box::new(operation()));
     let mut parts = OpParts::<Probe>::new(&source, spec).unwrap();
-    let (answer, changed) = parts
-        .stage_topology_properties_runtime(|topology, properties, _cache| {
-            assert!(matches!(topology, Cow::Borrowed(_)));
-            assert!(matches!(properties, Cow::Borrowed(_)));
-            Ok((17, None))
-        })
-        .unwrap();
-    assert_eq!(answer, 17);
-    assert!(!changed);
+    let blocks = parts.blocks_runtime().unwrap();
+    assert!(std::ptr::eq(blocks.topology.read(), source.topology()));
+    assert!(std::ptr::eq(blocks.properties.read(), source.properties()));
     let output = parts.finish().unwrap();
     assert!(Arc::ptr_eq(
         &source.topology_arc_runtime(),
@@ -81,26 +75,18 @@ fn no_effect_scoped_callback_retains_every_arc_and_error_leaves_complete_slots()
         &output.derived_cache_arc_runtime()
     ));
     let mut parts = OpParts::<Probe>::new(&source, spec).unwrap();
-    let error = parts
-        .stage_topology_properties_runtime::<()>(|topology, properties, _| {
-            let mut candidate = topology.into_owned();
-            candidate.atoms[0].set_prop("probe", "local").unwrap();
-            let mut candidate_properties = properties.into_owned();
-            candidate_properties.set_prop("probe", "local").unwrap();
-            Err(OperationError::Algorithm {
-                operation: "probe",
-                detail: "source failure".into(),
-            })
-        })
-        .unwrap_err();
-    assert!(matches!(error, OperationError::Algorithm { .. }));
-    parts.ensure_complete_blocks().unwrap();
-    let untouched = parts.finish().unwrap();
-    assert_eq!(untouched, source);
-    assert!(Arc::ptr_eq(
-        &source.derived_cache_arc_runtime(),
-        &untouched.derived_cache_arc_runtime()
-    ));
+    let mut blocks = parts.blocks_runtime().unwrap();
+    blocks.topology.write().atoms[0]
+        .set_prop("probe", "local")
+        .unwrap();
+    blocks
+        .properties
+        .write()
+        .set_prop("probe", "local")
+        .unwrap();
+    drop(parts);
+    assert!(source.properties().prop("probe").is_none());
+    assert!(source.topology().atoms[0].prop("probe").is_none());
 }
 
 #[test]
@@ -110,13 +96,17 @@ fn new_exact_method_still_requires_computed_assignment_evidence() {
     let spec = Box::leak(Box::new(operation()));
     for state in [None, Some(false), Some(true)] {
         let mut parts = OpParts::<Probe>::new(&source, spec).unwrap();
-        let mut properties = parts.checkout_properties_runtime().unwrap();
+        let mut properties = std::mem::take(parts.blocks_runtime().unwrap().properties.write());
         if let Some(value) = state {
             properties
                 .set_prop("_CIPComputed", if value { "1" } else { "0" })
                 .unwrap();
         }
-        parts.install_properties_runtime(properties).unwrap();
+        parts
+            .blocks_runtime()
+            .unwrap()
+            .properties
+            .replace(properties);
         assert!(matches!(
             parts.apply_cip_policy_runtime(),
             Err(OperationError::CipStateContract {
@@ -126,9 +116,13 @@ fn new_exact_method_still_requires_computed_assignment_evidence() {
         ));
     }
     let mut parts = OpParts::<Probe>::new(&source, spec).unwrap();
-    let mut properties = parts.checkout_properties_runtime().unwrap();
+    let mut properties = std::mem::take(parts.blocks_runtime().unwrap().properties.write());
     // Successful assignment installs BoolTag true, not a string projection.
     properties.set_computed_prop("_CIPComputed", true).unwrap();
-    parts.install_properties_runtime(properties).unwrap();
+    parts
+        .blocks_runtime()
+        .unwrap()
+        .properties
+        .replace(properties);
     parts.apply_cip_policy_runtime().unwrap();
 }

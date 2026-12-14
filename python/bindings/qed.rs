@@ -203,26 +203,34 @@ impl QedWeights {
 impl Molecule {
     /// Calculate QED components after removing hydrogens on a copy.
     fn qed_properties(&self, py: Python<'_>) -> PyResult<QedProperties> {
-        py.detach(|| self.inner.qed_properties())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.qed_properties())
             .map(|inner| QedProperties { inner })
             .map_err(DescriptorReadError::from_rust)
     }
 
     /// Count hydrogen-bond acceptors with QED's SMARTS.
     fn qed_hba(&self, py: Python<'_>) -> PyResult<u32> {
-        py.detach(|| self.inner.qed_hba())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.qed_hba())
             .map_err(DescriptorReadError::from_rust)
     }
 
     /// Count SSSR rings after applying QED's aliphatic-ring deletion rule.
     fn qed_aromatic_ring_count(&self, py: Python<'_>) -> PyResult<u32> {
-        py.detach(|| self.inner.qed_aromatic_ring_count())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.qed_aromatic_ring_count())
             .map_err(DescriptorReadError::from_rust)
     }
 
     /// Count distinct matching QED structural-alert rules.
     fn qed_structural_alert_count(&self, py: Python<'_>) -> PyResult<u32> {
-        py.detach(|| self.inner.qed_structural_alert_count())
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.qed_structural_alert_count())
             .map_err(DescriptorReadError::from_rust)
     }
 }

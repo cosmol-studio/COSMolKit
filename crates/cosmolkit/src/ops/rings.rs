@@ -50,9 +50,10 @@ pub(crate) fn assign_rings_impl() -> Result<(), OperationError> {
     // captured BEFORE the value is moved into the derived cache.
     #[cfg(test)]
     crate::ops::cow_tests::ring_live_probe::record_install(&rings);
-    let mut cache = parts.checkout_derived_cache()?;
+    let mut blocks = parts.blocks()?;
+    let cache = blocks.derived_cache.write();
     cache.install_ring_info(rings);
-    parts.install_derived_cache(cache)?;
+
     parts.clear_cache(DerivedState::RING_FAMILIES)?;
     parts.mark_cache_updated(DerivedState::RINGS)?;
     parts.prove_preserved(
@@ -133,9 +134,10 @@ pub(crate) fn assign_ring_families_impl(
             expected: topology.bonds.len(),
         });
     }
-    let mut cache = parts.checkout_derived_cache()?;
+    let mut blocks = parts.blocks()?;
+    let cache = blocks.derived_cache.write();
     cache.install_ring_family_info(families);
-    parts.install_derived_cache(cache)?;
+
     parts.mark_cache_updated(DerivedState::RING_FAMILIES)?;
     parts.prove_preserved(
         DerivedState::RINGS

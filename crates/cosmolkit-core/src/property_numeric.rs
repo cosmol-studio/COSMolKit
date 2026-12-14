@@ -1,5 +1,5 @@
 //! Source arithmetic reads for canonical property values.
-use cosmolkit_model::{PropertyText, PropertyValue, PropertyValueKind};
+use cosmolkit_model::{Atom, PropertyText, PropertyValue, PropertyValueKind};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PropertyIntReadError {
@@ -21,6 +21,19 @@ pub enum PropertyIntReadError {
         #[source]
         source: UIntLexicalReadError,
     },
+}
+
+/// Read a native unsigned map or a signed source dictionary map, preserving explicit zero.
+#[doc(hidden)]
+pub fn source_atom_map_number(atom: &Atom) -> Result<Option<i64>, PropertyIntReadError> {
+    if let Some(value) = atom.atom_map() {
+        return Ok(Some(i64::from(value)));
+    }
+    // RDKit✔️✔️:     int mapno = 0;
+    // RDKit✔️✔️:     getPropIfPresent(common_properties::molAtomMapNumber, mapno);
+    atom.prop("molAtomMapNumber")
+        .map(|value| property_value_to_int(value).map(i64::from))
+        .transpose()
 }
 
 #[doc(hidden)]

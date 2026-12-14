@@ -102,8 +102,10 @@ impl Molecule {
     /// Whether any selected PAINS rule matches; defaults to A, B and C.
     #[wasm_bindgen(js_name = hasPains)]
     pub fn has_pains(&self, params: Option<PainsParamsInput>) -> Result<bool, JsValue> {
+        let native_mol = self.native()?;
+
         PainsParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .has_pains_with_params(params)
                 .map_err(PainsError::from_rust)
         })
@@ -115,8 +117,10 @@ impl Molecule {
         &self,
         params: Option<PainsParamsInput>,
     ) -> Result<Option<PainsMatch>, JsValue> {
+        let native_mol = self.native()?;
+
         PainsParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .first_pains_match_with_params(params)
                 .map(|found| found.map(PainsMatch))
                 .map_err(PainsError::from_rust)
@@ -129,8 +133,10 @@ impl Molecule {
         &self,
         params: Option<PainsParamsInput>,
     ) -> Result<Vec<PainsMatch>, JsValue> {
+        let native_mol = self.native()?;
+
         PainsParams::with_input(params.as_ref(), |params| {
-            self.0
+            native_mol
                 .pains_matches_with_params(params)
                 .map(|found| found.into_iter().map(PainsMatch).collect())
                 .map_err(PainsError::from_rust)

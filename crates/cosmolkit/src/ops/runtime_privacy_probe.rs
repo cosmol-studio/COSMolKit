@@ -41,14 +41,9 @@ fn audit_definitions() {
 fn cip_cow_allowed(
     parts: &mut OpParts<'_, crate::WithCipLabelsAccess>,
 ) -> Result<(), OperationError> {
-    let _ = parts.stage_topology_properties_cow(|topology, properties, cache| {
-        let _ = cache.valid_states();
-        Ok(((), Some((topology, properties))))
-    })?;
-    let _ = parts.stage_topology_properties_cow(|topology, mut properties, _cache| {
-        properties.to_mut();
-        Ok(((), Some((topology, properties))))
-    })?;
+    let mut blocks = parts.blocks()?;
+    let _ = blocks.topology.read();
+    let _ = blocks.properties.write();
     #[cfg(feature = "op-contracts")]
     parts.apply_cip_assignment_policy(
         &[],
@@ -84,64 +79,26 @@ fn cip_assignment_runtime_private(parts: &mut OpParts<'_, crate::WithCipLabelsAc
     let _ = parts.validate_cip_assignment_runtime();
 }
 
-#[cfg(cosmolkit_runtime_privacy_case = "cip_cow_missing_writes")]
-fn cip_cow_missing_writes(parts: &mut OpParts<'_, PreserveCacheReadProbeAccess>) {
-    let _ = parts.stage_topology_properties_cow(|topology, properties, _cache| {
-        Ok(((), Some((topology, properties))))
-    });
-}
-
-#[cfg(cosmolkit_runtime_privacy_case = "cip_cow_runtime_private")]
-fn cip_cow_runtime_private(parts: &mut OpParts<'_, crate::WithCipLabelsAccess>) {
-    let _ = parts.stage_topology_properties_cow_runtime(|topology, properties, _cache| {
-        Ok(((), Some((topology, properties))))
-    });
-}
-
 #[cfg(cosmolkit_runtime_privacy_case = "cip_cow_borrow_escape")]
-fn cip_cow_borrow_escape(parts: &mut OpParts<'_, crate::WithCipLabelsAccess>) {
-    let _ = parts.stage_topology_properties_cow(|topology, properties, _cache| {
-        let std::borrow::Cow::Borrowed(value) = topology else {
-            unreachable!()
-        };
-        Ok((value, Some((std::borrow::Cow::Borrowed(value), properties))))
-    });
+fn cip_cow_borrow_escape(
+    parts: &mut OpParts<'_, crate::WithCipLabelsAccess>,
+) -> &'static mut cosmolkit_model::MoleculeProperties {
+    parts.blocks().unwrap().properties.write()
 }
 
 #[cfg(cosmolkit_runtime_privacy_case = "atom_code_cow_allowed")]
 fn atom_code_cow_allowed(
     parts: &mut OpParts<'_, crate::WithAtomPairAtomCodeAccess>,
 ) -> Result<(), OperationError> {
-    let _ = parts.stage_topology_properties(|topology, properties, cache| {
-        let _ = (
-            topology.atoms.len(),
-            properties.prop("user"),
-            cache.valid_states(),
-        );
-        Ok(((), None))
-    })?;
+    let _ = parts.blocks()?.topology.read();
     Ok(())
 }
 
-#[cfg(cosmolkit_runtime_privacy_case = "atom_code_cow_missing_writes")]
-fn atom_code_cow_missing_writes(parts: &mut OpParts<'_, PreserveCacheReadProbeAccess>) {
-    let _ = parts.stage_topology_properties(|_topology, _properties, _cache| Ok(((), None)));
-}
-
-#[cfg(cosmolkit_runtime_privacy_case = "atom_code_cow_runtime_private")]
-fn atom_code_cow_runtime_private(parts: &mut OpParts<'_, crate::WithAtomPairAtomCodeAccess>) {
-    let _ =
-        parts.stage_topology_properties_runtime(|_topology, _properties, _cache| Ok(((), None)));
-}
-
 #[cfg(cosmolkit_runtime_privacy_case = "atom_code_cow_borrow_escape")]
-fn atom_code_cow_borrow_escape(parts: &mut OpParts<'_, crate::WithAtomPairAtomCodeAccess>) {
-    let _ = parts.stage_topology_properties(|topology, _properties, _cache| {
-        let std::borrow::Cow::Borrowed(topology) = topology else {
-            unreachable!()
-        };
-        Ok((topology, None))
-    });
+fn atom_code_cow_borrow_escape(
+    parts: &mut OpParts<'_, crate::WithAtomPairAtomCodeAccess>,
+) -> &'static cosmolkit_model::TopologyBlock {
+    parts.blocks().unwrap().topology.read()
 }
 
 // Complete the compile-only lazy operation declared in the probe registry.
@@ -158,8 +115,7 @@ pub(crate) fn preserve_cache_read_probe_impl(
     parts: &mut OpParts<'_, PreserveCacheReadProbeAccess>,
 ) -> Result<(), OperationError> {
     let _ = parts.derived_cache()?.valid_states();
-    let coordinates = parts.checkout_coordinates()?;
-    parts.install_coordinates(coordinates)?;
+    let _ = parts.blocks()?.coordinates.write();
     parts.prove_preserved(
         crate::DerivedState::RINGS,
         crate::PreservationProof::CoordinateOnly,
@@ -170,8 +126,7 @@ pub(crate) fn preserve_cache_read_probe_impl(
 pub(crate) fn preserve_cache_none_probe_impl(
     parts: &mut OpParts<'_, PreserveCacheNoneProbeAccess>,
 ) -> Result<(), OperationError> {
-    let coordinates = parts.checkout_coordinates()?;
-    parts.install_coordinates(coordinates)?;
+    let _ = parts.blocks()?.coordinates.write();
     parts.prove_preserved(
         crate::DerivedState::RINGS,
         crate::PreservationProof::CoordinateOnly,
@@ -181,13 +136,15 @@ pub(crate) fn preserve_cache_none_probe_impl(
 
 #[cfg(cosmolkit_runtime_privacy_case = "preserve_forbidden")]
 fn preserve_read_grants_no_mutation(parts: &mut OpParts<'_, PreserveCacheReadProbeAccess>) {
-    let _ = parts.transform_mapped_blocks(|_, _, _| unreachable!());
-    let _ = parts.checkout_derived_cache();
-    let _ = parts.install_derived_cache(crate::molecule::DerivedCacheBlock::default());
+    let _ = parts.blocks().unwrap().derived_cache.write();
+    parts
+        .blocks()
+        .unwrap()
+        .derived_cache
+        .replace(Default::default());
     let _ = parts.clear_cache(crate::DerivedState::RINGS);
     let _ = parts.mark_cache_updated(crate::DerivedState::RINGS);
     let _ = parts.read_derived_cache_runtime();
-    let _ = parts.checkout_derived_cache_runtime();
     let _ = parts.prove_preserved_runtime(
         crate::DerivedState::RINGS,
         crate::PreservationProof::CoordinateOnly,
@@ -280,22 +237,11 @@ fn pending_cannot_be_used_twice(pending: crate::PendingMolecule<super::Potential
 fn declaration_generated_capabilities_are_visible(
     parts: &mut OpParts<'_, WithHydrogensAccess>,
 ) -> Result<(), OperationError> {
-    parts.transform_mapped_blocks(|t, c, p| {
-        Ok((
-            t.clone(),
-            c.clone(),
-            p.clone(),
-            cosmolkit_model::TopologyMapping::identity(t.atoms.len(), t.bonds.len()),
-        ))
-    })?;
-    let topology = parts.checkout_topology()?;
-    parts.install_topology(topology)?;
-    let coordinates = parts.checkout_coordinates()?;
-    parts.install_coordinates(coordinates)?;
-    let properties = parts.checkout_properties()?;
-    parts.install_properties(properties)?;
-    let cache = parts.checkout_derived_cache()?;
-    parts.install_derived_cache(cache)?;
+    let mut blocks = parts.blocks()?;
+    let _ = blocks.topology.write();
+    blocks.coordinates.replace(Default::default());
+    let _ = blocks.properties.read();
+    let _ = blocks.derived_cache.write();
     parts.record_topology_mapping(cosmolkit_model::TopologyMapping::identity(0, 0))?;
 
     parts.clear_cache(crate::DerivedState::RINGS)?;
@@ -309,16 +255,8 @@ fn unauthorized_generated_method_is_hidden(parts: &OpParts<'_, WithHydrogensAcce
 
 #[cfg(cosmolkit_runtime_privacy_case = "forbidden")]
 fn unrestricted_single_output_primitives_are_hidden(parts: &mut OpParts<'_, WithHydrogensAccess>) {
-    let _ = parts.transform_mapped_blocks_runtime(|_, _, _| unreachable!());
+    let _ = parts.blocks_runtime();
     let _ = parts.read_properties_runtime();
-    let _ = parts.checkout_topology_runtime();
-    let _ = parts.checkout_coordinates_runtime();
-    let _ = parts.checkout_properties_runtime();
-    let _ = parts.checkout_derived_cache_runtime();
-    let _ = OpParts::<WithHydrogensAccess>::install_topology_runtime;
-    let _ = OpParts::<WithHydrogensAccess>::install_coordinates_runtime;
-    let _ = OpParts::<WithHydrogensAccess>::install_properties_runtime;
-    let _ = OpParts::<WithHydrogensAccess>::install_derived_cache_runtime;
 }
 
 #[cfg(cosmolkit_runtime_privacy_case = "forbidden")]
@@ -339,16 +277,13 @@ fn runtime_fields_are_hidden(parts: &OpParts<'_, WithHydrogensAccess>) {
     let _ = &parts.coordinates;
     let _ = &parts.properties;
     let _ = &parts.derived_cache;
-    let _ = &parts.in_place_target;
 }
 
 #[cfg(cosmolkit_runtime_privacy_case = "forbidden")]
 fn wrapper_owned_lifecycle_is_hidden() {
     let _ = OpParts::<WithHydrogensAccess>::new;
-    let _ = OpParts::<WithHydrogensAccess>::new_in_place;
+    let _ = OpParts::<WithHydrogensAccess>::from_owned;
     let _ = OpParts::<WithHydrogensAccess>::finish;
-    let _ = OpParts::<WithHydrogensAccess>::abort_in_place;
-    let _ = OpParts::<WithHydrogensAccess>::finish_in_place;
     let _ = MultiOutputOpParts::<WithHydrogensAccess>::new;
     let _ = MultiOutputOpParts::<WithHydrogensAccess>::finish;
 }
@@ -357,8 +292,7 @@ fn wrapper_owned_lifecycle_is_hidden() {
 fn sanitize_declaration_generated_capabilities_are_visible(
     parts: &mut OpParts<'_, SanitizeAccess>,
 ) -> Result<(), OperationError> {
-    let topology = parts.checkout_topology()?;
-    parts.install_topology(topology)?;
+    let _ = parts.blocks()?.topology.write();
     parts.clear_cache(
         crate::DerivedState::RINGS
             .union(crate::DerivedState::RING_FAMILIES)
@@ -381,47 +315,41 @@ fn sanitize_unauthorized_generated_methods_are_hidden(parts: &mut OpParts<'_, Sa
     let _ = parts.coordinates();
     let _ = parts.properties();
     let _ = parts.derived_cache();
-    let _ = parts.checkout_coordinates();
-    let _ = parts.install_coordinates(cosmolkit_model::CoordinateBlock::default());
 }
 
 #[cfg(cosmolkit_runtime_privacy_case = "sanitize_forbidden")]
 fn sanitize_unrestricted_runtime_and_lifecycle_are_hidden(parts: &mut OpParts<'_, SanitizeAccess>) {
     let _ = parts.read_topology_runtime();
     let _ = parts.read_properties_runtime();
-    let _ = parts.checkout_topology_runtime();
-    let _ = parts.install_topology_runtime(cosmolkit_model::TopologyBlock::default());
     let _ = &parts.spec;
     let _ = &parts.source;
     let _ = &parts.topology;
     let _ = &parts.coordinates;
     let _ = &parts.properties;
     let _ = &parts.derived_cache;
-    let _ = &parts.in_place_target;
     let _ = OpParts::<SanitizeAccess>::new;
-    let _ = OpParts::<SanitizeAccess>::new_in_place;
+    let _ = OpParts::<SanitizeAccess>::from_owned;
     let _ = OpParts::<SanitizeAccess>::finish;
-    let _ = OpParts::<SanitizeAccess>::abort_in_place;
-    let _ = OpParts::<SanitizeAccess>::finish_in_place;
 }
 
 #[cfg(cosmolkit_runtime_privacy_case = "scoped_cow_allowed")]
 fn scoped_cow_allowed(
     parts: &mut OpParts<'_, super::WithAtomReplacedAccess>,
 ) -> Result<(), OperationError> {
-    parts.edit_topology(|_| Ok(()), |_, ()| Ok(()))
+    let _ = parts.blocks()?.topology.write();
+    Ok(())
 }
 
 #[cfg(cosmolkit_runtime_privacy_case = "scoped_cow_forbidden")]
 fn scoped_cow_forbidden(parts: &mut OpParts<'_, PreserveCacheNoneProbeAccess>) {
-    let _ = parts.edit_topology(|_| Ok(()), |_, ()| Ok(()));
-    let _ = parts.edit_topology_runtime(|_| Ok(()), |_, ()| Ok(()));
+    let _ = parts.blocks().unwrap().topology.write();
+    let _ = parts.blocks_runtime();
     let _ = crate::ops::RuntimeWritePermit(());
 }
 
 #[cfg(cosmolkit_runtime_privacy_case = "scoped_cow_narrow")]
 fn scoped_cow_narrow(parts: &mut OpParts<'_, super::WithAtomReplacedAccess>) {
-    let _ = parts.checkout_coordinates();
-    let _ = parts.checkout_properties();
-    let _ = parts.edit_mapped_blocks(|_, _, _| Ok(()), |_, _, _, ()| unreachable!());
+    let mut blocks = parts.blocks().unwrap();
+    let _ = blocks.coordinates.write();
+    blocks.properties.replace(Default::default());
 }

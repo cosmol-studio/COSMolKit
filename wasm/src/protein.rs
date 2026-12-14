@@ -152,7 +152,7 @@ impl Protein {
         BioMoleculeParams::with_input(params.as_ref(), |p| {
             self.0
                 .to_molecule_with_params(p)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(crate::bio_conversion_errors::BioMoleculeError::from_rust)
         })
     }

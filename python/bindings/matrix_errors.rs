@@ -86,9 +86,7 @@ mod tests {
             let native = builder.build().unwrap();
             let molecule = Py::new(
                 py,
-                Molecule {
-                    inner: native.clone(),
-                },
+                Molecule {inner:Some(native.clone())},
             )?;
             let kwargs = PyDict::new(py);
             kwargs.set_item("use_atom_weights", true)?;

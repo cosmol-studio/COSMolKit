@@ -21,8 +21,126 @@ fn input(s: &str) -> (SmilesRecord, RingInfo, ValenceAssignment) {
     (record, rings, valence)
 }
 
+#[test]
+fn default_metal_disconnection_preserves_reference_charge_and_bond_rows() {
+    // RDKit 2026.09.3, MetalDisconnector::disconnect. Bond IDs refer to
+    // the input rows, including the ring closure after the exocyclic O–Na.
+    let cases: &[(&str, &[i8], &[usize], Option<usize>)] = &[
+        ("C=N[Na]", &[0, 0, 0], &[0], None),
+        ("C=C[Cu]", &[0, 0, 0], &[0], None),
+        ("C=[CH][Cu]", &[0, 0, 0], &[0], None),
+        ("CO[Na]", &[0, -1, 1], &[0], None),
+        ("O->[Na]", &[0, 0], &[], None),
+        ("[Na]O[Na]", &[1, -2, 1], &[], None),
+        ("[Cu]OC[Cu]", &[1, -1, -1, 1], &[1], None),
+        ("C[Mg]Br", &[0, 0, 0], &[0, 1], Some(0)),
+        (
+            "c1ccccc1O[Na]",
+            &[0, 0, 0, 0, 0, 0, -1, 1],
+            &[0, 1, 2, 3, 4, 5, 7],
+            None,
+        ),
+        (
+            "[Cu]c1ccccc1",
+            &[0, 0, 0, 0, 0, 0, 0],
+            &[0, 1, 2, 3, 4, 5, 6],
+            Some(1),
+        ),
+    ];
+    for &(smiles, charges, bonds, n_rings) in cases {
+        let (mut m, initial_rings, valence) = input(smiles);
+        // All retained property rows must follow the same indexed cut as the graph.
+        for bond in &mut m.topology.bonds {
+            bond.set_computed_prop("sourceRow", bond.id().index() as i32)
+                .unwrap();
+        }
+        let mut rings = Some(initial_rings);
+        let mut valence = Some(valence);
+        let outcome = disconnect_metals(
+            &mut m.topology,
+            &m.coordinates,
+            rings.as_ref(),
+            &mut valence,
+        );
+        outcome.result.unwrap();
+        if outcome.rings_invalidated {
+            rings = None;
+        }
+        assert_eq!(
+            m.topology
+                .atoms
+                .iter()
+                .map(|a| a.formal_charge())
+                .collect::<Vec<_>>(),
+            charges,
+            "{smiles}"
+        );
+        let origins: Vec<_> = m
+            .topology
+            .bonds
+            .iter()
+            .map(|b| b.prop("sourceRow"))
+            .collect();
+        let expected: Vec<_> = bonds
+            .iter()
+            .map(|&i| cosmolkit_model::PropertyValue::Int(i as i32))
+            .collect();
+        assert_eq!(
+            origins,
+            expected.iter().map(Some).collect::<Vec<_>>(),
+            "{smiles}"
+        );
+        assert_eq!(rings.as_ref().map(|r| r.num_rings()), n_rings, "{smiles}");
+    }
+}
+
 fn subset(indices: &[usize]) -> FragmentRetention {
     FragmentRetention::Subset(indices.iter().map(|&i| AtomId::new(i)).collect())
+}
+
+#[test]
+fn initialized_transform_edits_only_the_first_site_in_each_input() {
+    use cosmolkit_reaction::{
+        ReactionInput, apply_first_transform, initialize_reaction, parse_smirks,
+    };
+
+    // RDKit's built-in sulfoxide normalization. The second site and the
+    // disconnected spectator retain their indices and charges.
+    let rule = parse_smirks("[!O:1][S+0;X3:2](=[O:3])[!O:4]>>[*:1][S+1:2]([O-:3])[*:4]").unwrap();
+    let rule = initialize_reaction(&rule, &Default::default()).unwrap();
+    for (smiles, expected) in [
+        ("CS(=O)C.CS(=O)C.N", Some(&[0, 1, -1, 0, 0, 0, 0, 0, 0][..])),
+        ("[Na+].CS(=O)C", Some(&[1, 0, 1, -1, 0][..])),
+        ("N", None),
+    ] {
+        let (m, rings, valence) = input(smiles);
+        let outcome = apply_first_transform(
+            &rule,
+            ReactionInput {
+                topology: &m.topology,
+                coordinates: &m.coordinates,
+                properties: &m.properties,
+                rings: Some(&rings),
+                valence: Some(&valence),
+            },
+        )
+        .unwrap();
+        assert_eq!(outcome.changed, expected.is_some());
+        assert_eq!(
+            outcome
+                .change
+                .as_ref()
+                .map(|(topology, _)| {
+                    topology
+                        .atoms
+                        .iter()
+                        .map(|a| a.formal_charge())
+                        .collect::<Vec<_>>()
+                })
+                .as_deref(),
+            expected
+        );
+    }
 }
 
 fn choose(policy: LargestFragmentChooser, s: &str) -> FragmentRetention {

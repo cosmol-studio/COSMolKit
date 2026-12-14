@@ -5,11 +5,11 @@ use cosmolkit_macros::mol_op_body;
 #[mol_op_body(with_3d_conformer, parts)]
 pub(crate) fn with_3d_conformer_impl(params: &crate::EmbedParams) -> Result<(), OperationError> {
     let mut run_params = params.clone();
-    let mut coordinates = parts.checkout_coordinates()?;
+    let mut blocks = parts.blocks()?;
     let generated = cosmolkit_conformer::generate_conformers(
-        parts.topology()?,
-        &coordinates,
-        parts.properties()?,
+        blocks.topology,
+        blocks.coordinates.read(),
+        blocks.properties,
         1,
         &mut run_params,
         crate::conformer_projection::concrete_pruning_query,
@@ -22,14 +22,14 @@ pub(crate) fn with_3d_conformer_impl(params: &crate::EmbedParams) -> Result<(), 
         .map_err(OperationError::from)
         .and_then(|generated| {
             install_embedding_coordinates(
-                &mut coordinates,
+                blocks.coordinates.write(),
                 generated.clear_existing,
                 generated.conformers,
                 params.optimize_conf_with_id,
             )?;
             Ok((generated.conf_ids, generated.termination))
         });
-    parts.install_coordinates(coordinates)?;
+    blocks.coordinates.write().complete_coordinate_dimension();
     let (conf_ids, termination) = metadata?;
     parts.clear_cache(DerivedState::STEREO.union(DerivedState::DRAWING))?;
     parts.prove_preserved(
@@ -50,11 +50,11 @@ pub(crate) fn with_3d_conformer_result_impl(
     params: &crate::EmbedParams,
 ) -> Result<crate::conformer::EmbedConformerReport, OperationError> {
     let mut run_params = params.clone();
-    let mut coordinates = parts.checkout_coordinates()?;
+    let mut blocks = parts.blocks()?;
     let generated = cosmolkit_conformer::generate_conformers(
-        parts.topology()?,
-        &coordinates,
-        parts.properties()?,
+        blocks.topology,
+        blocks.coordinates.read(),
+        blocks.properties,
         1,
         &mut run_params,
         crate::conformer_projection::concrete_pruning_query,
@@ -67,14 +67,14 @@ pub(crate) fn with_3d_conformer_result_impl(
         .map_err(OperationError::from)
         .and_then(|generated| {
             install_embedding_coordinates(
-                &mut coordinates,
+                blocks.coordinates.write(),
                 generated.clear_existing,
                 generated.conformers,
                 params.optimize_conf_with_id,
             )?;
             Ok((generated.conf_ids, generated.termination))
         });
-    parts.install_coordinates(coordinates)?;
+    blocks.coordinates.write().complete_coordinate_dimension();
     let (conf_ids, termination) = metadata?;
     parts.clear_cache(DerivedState::STEREO.union(DerivedState::DRAWING))?;
     parts.prove_preserved(
@@ -100,11 +100,11 @@ pub(crate) fn with_3d_conformers_impl(
     params: &crate::EmbedParams,
 ) -> Result<(), OperationError> {
     let mut run_params = params.clone();
-    let mut coordinates = parts.checkout_coordinates()?;
+    let mut blocks = parts.blocks()?;
     let generated = cosmolkit_conformer::generate_conformers(
-        parts.topology()?,
-        &coordinates,
-        parts.properties()?,
+        blocks.topology,
+        blocks.coordinates.read(),
+        blocks.properties,
         num_confs,
         &mut run_params,
         crate::conformer_projection::concrete_pruning_query,
@@ -117,14 +117,14 @@ pub(crate) fn with_3d_conformers_impl(
         .map_err(OperationError::from)
         .and_then(|generated| {
             install_embedding_coordinates(
-                &mut coordinates,
+                blocks.coordinates.write(),
                 generated.clear_existing,
                 generated.conformers,
                 params.optimize_conf_with_id,
             )?;
             Ok((generated.conf_ids, generated.termination))
         });
-    parts.install_coordinates(coordinates)?;
+    blocks.coordinates.write().complete_coordinate_dimension();
     let (conf_ids, termination) = metadata?;
     parts.clear_cache(DerivedState::STEREO.union(DerivedState::DRAWING))?;
     parts.prove_preserved(
@@ -146,11 +146,11 @@ pub(crate) fn with_3d_conformers_result_impl(
     params: &crate::EmbedParams,
 ) -> Result<crate::conformer::EmbedConformerReport, OperationError> {
     let mut run_params = params.clone();
-    let mut coordinates = parts.checkout_coordinates()?;
+    let mut blocks = parts.blocks()?;
     let generated = cosmolkit_conformer::generate_conformers(
-        parts.topology()?,
-        &coordinates,
-        parts.properties()?,
+        blocks.topology,
+        blocks.coordinates.read(),
+        blocks.properties,
         num_confs,
         &mut run_params,
         crate::conformer_projection::concrete_pruning_query,
@@ -163,14 +163,14 @@ pub(crate) fn with_3d_conformers_result_impl(
         .map_err(OperationError::from)
         .and_then(|generated| {
             install_embedding_coordinates(
-                &mut coordinates,
+                blocks.coordinates.write(),
                 generated.clear_existing,
                 generated.conformers,
                 params.optimize_conf_with_id,
             )?;
             Ok((generated.conf_ids, generated.termination))
         });
-    parts.install_coordinates(coordinates)?;
+    blocks.coordinates.write().complete_coordinate_dimension();
     let (conf_ids, termination) = metadata?;
     parts.clear_cache(DerivedState::STEREO.union(DerivedState::DRAWING))?;
     parts.prove_preserved(

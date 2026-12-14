@@ -106,34 +106,27 @@ fn generated_reports_execute_once_and_survive_only_successful_commit() {
                 Self { molecule, report }
             }
         }
-        struct OpParts<'a> { target: Option<&'a mut Molecule>, value: usize, events: Rc<RefCell<Vec<&'static str>>>, fail: bool }
-        impl<'a> OpParts<'a> {
+        struct OpParts { value: usize, events: Rc<RefCell<Vec<&'static str>>>, fail: bool }
+        impl OpParts {
             fn new(mol: &Molecule, _: &Spec) -> Result<Self, OperationError> {
                 mol.events.borrow_mut().push("new");
                 if mol.value == 999 { return Err(OperationError::New); }
-                Ok(Self { target: None, value: mol.value, events: mol.events.clone(), fail: false })
+                Ok(Self { value: mol.value, events: mol.events.clone(), fail: false })
             }
-            fn new_in_place(mol: &'a mut Molecule, _: &Spec) -> Result<Self, OperationError> {
+            fn from_owned(mol: Molecule, _: &Spec) -> Result<Self, OperationError> {
                 mol.events.borrow_mut().push("new-inplace");
                 if mol.value == 999 { return Err(OperationError::New); }
-                Ok(Self { value: mol.value, events: mol.events.clone(), target: Some(mol), fail: false })
+                Ok(Self { value: mol.value, events: mol.events, fail: false })
             }
             fn finish(self) -> Result<Molecule, OperationError> {
                 self.events.borrow_mut().push("finish");
                 if self.fail { return Err(OperationError::Finish); }
                 Ok(Molecule { value: self.value, events: self.events })
             }
-            fn finish_in_place(self) -> Result<(), OperationError> {
-                self.events.borrow_mut().push("finish-inplace");
-                if self.fail { return Err(OperationError::Finish); }
-                self.target.unwrap().value = self.value;
-                Ok(())
-            }
-            fn abort_in_place(self) { self.events.borrow_mut().push("abort"); }
         }
         mod operations {
             use super::*;
-            pub fn body(parts: &mut OpParts<'_>, amount: usize, mode: u8) -> Result<Report, OperationError> {
+            pub fn body(parts: &mut OpParts, amount: usize, mode: u8) -> Result<Report, OperationError> {
                 parts.events.borrow_mut().push("body");
                 parts.value += amount;
                 if mode == 1 { return Err(OperationError::Body); }
@@ -150,32 +143,33 @@ fn generated_reports_execute_once_and_survive_only_successful_commit() {
             assert_eq!(&*mol.events.borrow(), &["new", "body", "finish"]);
             drop(report);
             mol.events.borrow_mut().clear();
-            let report = mol.report_default_(4).unwrap();
+            let (mol,report) = mol.report_default_(4).unwrap();
             assert_eq!((mol.value, report.value), (14, 14));
-            assert_eq!(&*mol.events.borrow(), &["new-inplace", "body", "finish-inplace"]);
+            assert_eq!(&*mol.events.borrow(), &["new-inplace", "body", "finish"]);
             drop(report);
             let mut mol = molecule();
             let out: Molecule = mol.position_default(5).unwrap();
             assert_eq!((mol.value, out.value), (10, 15));
             assert_eq!(&*mol.events.borrow(), &["new", "body", "finish", "drop-report"]);
             mol.events.borrow_mut().clear();
-            let report = mol.position_default_(7).unwrap();
+            let (mol,report) = mol.position_default_(7).unwrap();
             assert_eq!((mol.value, report.value), (17, 17));
-            assert_eq!(&*mol.events.borrow(), &["new-inplace", "body", "finish-inplace"]);
+            assert_eq!(&*mol.events.borrow(), &["new-inplace", "body", "finish"]);
             drop(report);
             for mode in [1, 2] {
                 for inplace in [false, true] {
                     for scalar in [false, true] {
                         let mut mol = molecule();
-                        let error = if inplace {
+                        let events = mol.events.clone();
+                    let error = if inplace {
                             if scalar { mol.position_(3, mode).err() } else { mol.report_(3, mode).err() }
                         } else if scalar { mol.position(3, mode).err() } else { mol.report(3, mode).err() };
                         assert_eq!(error, Some(if mode == 1 { OperationError::Body } else { OperationError::Finish }));
-                        assert_eq!(mol.value, 10);
+
                         let mut expected = vec![if inplace { "new-inplace" } else { "new" }, "body"];
-                        if mode == 1 && inplace { expected.push("abort"); }
-                        if mode == 2 { expected.extend([if inplace { "finish-inplace" } else { "finish" }, "drop-report"]); }
-                        assert_eq!(*mol.events.borrow(), expected);
+
+                        if mode == 2 { expected.extend(["finish", "drop-report"]); }
+                        assert_eq!(*events.borrow(), expected);
                     }
                 }
             }
@@ -185,26 +179,29 @@ fn generated_reports_execute_once_and_survive_only_successful_commit() {
             assert_eq!(&*mol.events.borrow(), &["new", "body", "finish", "convert"]);
             drop(canonical);
             mol.events.borrow_mut().clear();
+            let events=mol.events.clone();
             let canonical: CanonicalResult = mol.canonical_default_(7).unwrap();
-            assert_eq!((mol.value, canonical.molecule.value, canonical.report.value), (17, 17, 17));
-            assert!(Rc::ptr_eq(&mol.events, &canonical.molecule.events));
-            assert_eq!(&*mol.events.borrow(), &["new-inplace", "body", "finish-inplace", "convert"]);
+            assert_eq!((canonical.molecule.value, canonical.report.value), (17, 17));
+            assert!(Rc::ptr_eq(&events, &canonical.molecule.events));
+            assert_eq!(&*events.borrow(), &["new-inplace", "body", "finish", "convert"]);
             drop(canonical);
             for mode in [1, 2] {
                 for inplace in [false, true] {
                     let mut mol = molecule();
+                    let events = mol.events.clone();
                     let error = if inplace { mol.canonical_(3, mode).err() } else { mol.canonical(3, mode).err() };
                     assert!(error == Some(if mode == 1 { OperationError::Body } else { OperationError::Finish }));
-                    assert_eq!(mol.value, 10);
-                    assert!(!mol.events.borrow().contains(&"convert"));
+
+                    assert!(!events.borrow().contains(&"convert"));
                 }
             }
             for inplace in [false, true] {
                 let mut mol = molecule(); mol.value = 999;
-                let error = if inplace { mol.report_(1, 0).err() } else { mol.report(1, 0).err() };
+                let events = mol.events.clone();
+                    let error = if inplace { mol.report_(1, 0).err() } else { mol.report(1, 0).err() };
                 assert_eq!(error, Some(OperationError::New));
-                assert_eq!(mol.value, 999);
-                assert_eq!(mol.events.borrow().len(), 1);
+
+                assert_eq!(events.borrow().len(), 1);
             }
         }
     "#;

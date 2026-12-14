@@ -88,7 +88,9 @@ pub use topology::{SourceBondBatchMasks, SourceBondNeighbors, add_source_bond_or
 pub use topology::{SourceBatchCommitState, batch_remove_bonds_source, commit_batch_edit_source};
 
 #[doc(hidden)]
-pub use topology::{remove_indexed_atom, replace_source_bond, source_bond_between_atoms};
+pub use topology::{
+    remove_indexed_atom, remove_source_bond, replace_source_bond, source_bond_between_atoms,
+};
 
 #[doc(hidden)]
 pub use topology::add_source_bond_value;
@@ -104,3 +106,34 @@ pub use source_ring_info::SourceRingInfo;
 
 #[doc(hidden)]
 pub use sgroup::remove_source_groups_referencing_bond;
+
+/// Algorithms request a write only after they find a change. The caller owns storage.
+#[doc(hidden)]
+pub trait EditBlock<T> {
+    fn read(&self) -> &T;
+    fn write(&mut self) -> &mut T;
+    fn replace(&mut self, value: T);
+}
+impl<T: Clone> EditBlock<T> for std::borrow::Cow<'_, T> {
+    fn read(&self) -> &T {
+        self
+    }
+    fn write(&mut self) -> &mut T {
+        self.to_mut()
+    }
+    fn replace(&mut self, value: T) {
+        *self = std::borrow::Cow::Owned(value);
+    }
+}
+
+impl EditBlock<TopologyBlock> for TopologyBlock {
+    fn read(&self) -> &Self {
+        self
+    }
+    fn write(&mut self) -> &mut Self {
+        self
+    }
+    fn replace(&mut self, value: Self) {
+        *self = value;
+    }
+}

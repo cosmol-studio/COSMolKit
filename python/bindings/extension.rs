@@ -64,7 +64,7 @@ pub fn _mol_from_smiles_params(
         &defaults
     };
     ck::Molecule::from_smiles_with_params(text, effective)
-        .map(|inner| Molecule { inner })
+        .map(|inner| Molecule { inner: Some(inner) })
         .map_err(crate::errors::SmilesError::from_rust)
 }
 
@@ -93,7 +93,7 @@ pub fn _mol_from_smiles_keywords(
         replacements,
     );
     ck::Molecule::from_smiles_with_params(text, &value)
-        .map(|inner| Molecule { inner })
+        .map(|inner| Molecule { inner: Some(inner) })
         .map_err(crate::errors::SmilesError::from_rust)
 }
 
@@ -189,7 +189,7 @@ impl crate::indexing::Collection for MoleculeBatch {
     fn item(&self, _py: Python<'_>, index: usize) -> PyResult<Self::Item> {
         Ok(match self.inner.get(index) {
             Some(ck::BatchRecord::Molecule(inner)) => Some(Molecule {
-                inner: inner.clone(),
+                inner: Some(inner.clone()),
             }),
             Some(ck::BatchRecord::Error(_)) => None,
             None => return Err(pyo3::exceptions::PyIndexError::new_err(index)),
@@ -1285,7 +1285,7 @@ impl MoleculeBatch {
         let records = records
             .into_iter()
             .map(|v| crate::batch_calls::native_record(py, v))
-            .collect();
+            .collect::<PyResult<_>>()?;
         py.detach(|| ck::MoleculeBatch::from_records(records, errors))
             .map(|inner| Self { inner })
             .map_err(crate::batch_errors::BatchValidationError::from_rust)
@@ -1367,7 +1367,7 @@ impl MoleculeBatch {
         self.inner
             .to_list()
             .into_iter()
-            .map(|value| value.map(|inner| Molecule { inner }))
+            .map(|value| value.map(|inner| Molecule { inner:Some(inner) }))
             .collect()
     }
     /// Return a new batch containing only valid molecule records in their original order.
@@ -1469,9 +1469,9 @@ mod batch_owner_tests {
             for (actual, original) in values.iter().zip(&expected) {
                 match (actual, original) {
                     (Some(actual), Some(original)) => {
-                        assert_eq!(actual.borrow(py).inner, *original);
+                        assert_eq!(actual.borrow(py).inner.as_ref().unwrap(), &*original);
                         assert!(std::ptr::eq(
-                            actual.borrow(py).inner.topology(),
+                            actual.borrow(py).inner.as_ref().unwrap().topology(),
                             original.topology()
                         ));
                     }

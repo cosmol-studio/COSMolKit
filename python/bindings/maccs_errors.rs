@@ -70,7 +70,7 @@ mod tests {
             let expected = native.fingerprint_maccs_with_params(&ck::MaccsFingerprintParams { n_bits: 200 }).unwrap_err();
             let message = expected.to_string();
             let ck::MaccsFingerprintError::UnsupportedOption { option, reason } = expected else { panic!("native unsupported width expected") };
-            let molecule = Py::new(py, crate::native::Molecule { inner: native })?;
+            let molecule = Py::new(py, crate::native::Molecule {inner:Some(native)})?;
             let keywords = pyo3::types::PyDict::new(py);
             keywords.set_item("n_bits", 200)?;
             let error = molecule.bind(py).call_method("fingerprint_maccs", (), Some(&keywords)).unwrap_err();
@@ -80,7 +80,7 @@ mod tests {
             assert_eq!(error.value(py).getattr("reason")?.extract::<String>()?, reason);
             assert!(error.value(py).getattr("source")?.is_none());
             assert!(error.value(py).setattr("reason", "different").is_err());
-            assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+            assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
 
             // Each wrapped category is an explicit native source, even when
             // that child's own source is absent. It must not be skipped as if

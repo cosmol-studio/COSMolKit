@@ -306,7 +306,7 @@ impl Protein {
             Some(params) => self.inner.to_molecule_with_params(&params),
             None => self.inner.to_molecule(),
         })
-        .map(|inner| crate::native::Molecule { inner })
+        .map(|inner| crate::native::Molecule { inner: Some(inner) })
         .map_err(crate::bio_molecule_conversion::BioMoleculeError::from_rust)
     }
     #[doc = r#"{"role":"overload","target":"Protein.to_molecule"}"#]

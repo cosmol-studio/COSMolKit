@@ -78,6 +78,34 @@ pub struct SmilesWriteOutput {
     pub bond_order: Vec<BondId>,
 }
 
+impl SmilesWriteOutput {
+    /// Record this traversal in source molecule indices and return the emitted SMILES.
+    #[doc(hidden)]
+    pub fn record_order(
+        self,
+        properties: &mut cosmolkit_model::MoleculeProperties,
+    ) -> Result<PropertyText, SmilesParseError> {
+        fn unsigned_order(rows: impl Iterator<Item = usize>) -> Result<Vec<u32>, SmilesParseError> {
+            rows.map(|index| {
+                u32::try_from(index).map_err(|_| {
+                    SmilesParseError::WriterCanonicalInvariant(
+                        "output order index exceeds unsigned int",
+                    )
+                })
+            })
+            .collect()
+        }
+
+        // RDKit✔️✔️:   mol.setProp(common_properties::_smilesAtomOutputOrder, atomOrdering, true);
+        // RDKit✔️✔️:   mol.setProp(common_properties::_smilesBondOutputOrder, bondOrdering, true);
+        let atoms = unsigned_order(self.atom_order.into_iter().map(AtomId::index))?;
+        let bonds = unsigned_order(self.bond_order.into_iter().map(BondId::index))?;
+        properties.set_computed_prop("_smilesAtomOutputOrder", atoms)?;
+        properties.set_computed_prop("_smilesBondOutputOrder", bonds)?;
+        Ok(self.text)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FragmentWriteOutput {
     text: PropertyText,
@@ -173,6 +201,38 @@ pub fn write_smiles_with_params<'record>(
 ) -> Result<PropertyText, SmilesParseError> {
     let record = record.into();
     write_smiles_output(record, params, false).map(|output| output.text)
+}
+
+/// Write the default canonical SMILES and record its traversal on the detached molecule.
+#[doc(hidden)]
+pub fn write_smiles_recording_order(
+    topology: &TopologyBlock,
+    coordinates: &cosmolkit_model::CoordinateBlock,
+    properties: &mut cosmolkit_model::MoleculeProperties,
+    rings: Option<&cosmolkit_core::RingInfo>,
+) -> Result<PropertyText, SmilesParseError> {
+    let output = write_smiles_output(
+        crate::SmilesRecordView {
+            topology,
+            coordinates,
+            properties,
+            rings,
+        },
+        &SmilesWriteParams::default(),
+        false,
+    )?;
+    // RDKit✔️✔️:   if (!mol.getNumAtoms()) {
+    // RDKit✔️✔️:     return "";
+    // RDKit✔️✔️:   }
+    if topology.atoms.is_empty() {
+        return Ok(output.text);
+    }
+    // RDKit✔️✔️:   mol.setProp(common_properties::_smilesAtomOutputOrder, flattenedAtomOrdering,
+    // RDKit✔️✔️:               true);
+    // RDKit✔️✔️:   mol.setProp(common_properties::_smilesBondOutputOrder, flattenedBondOrdering,
+    // RDKit✔️✔️:               true);
+    // RDKit✔️✔️:   return result;
+    output.record_order(properties)
 }
 
 /// Writes SMILES with source random-traversal behavior when `do_random` is
@@ -1051,25 +1111,16 @@ fn write_smiles_output_with_random_stream<'record>(
     // canonicalization on a private molecule copy. Keep the detached record
     // immutable and make those same temporary changes on this working block.
     let mut topology = record.topology.clone();
-    let original_atom_maps = if params.canonical && params.ignore_atom_map_numbers {
-        let original = topology
-            .atoms
-            .iter()
-            .map(|atom| atom.atom_map().filter(|map| *map != 0))
-            .collect::<Vec<_>>();
-        // BEGIN RDKIT CPP FUNCTION SmilesWrite::detail::MolToSmiles map setup
-        // RDKit✔️✔️:       if (params.canonical && params.ignoreAtomMapNumbers) {
-        // RDKit✔️✔️:         atomMapNums[atom->getIdx()] = atom->getAtomMapNum();
+    let ignore_maps = params.canonical && params.ignore_atom_map_numbers;
+    if ignore_maps {
         // RDKit✔️✔️:         atom->setAtomMapNum(0);
-        // RDKit✔️✔️:       }
-        // END RDKIT CPP FUNCTION SmilesWrite::detail::MolToSmiles map setup
         for atom in &mut topology.atoms {
             atom.set_atom_map(None);
+            if atom.prop("molAtomMapNumber").is_some() {
+                atom.clear_prop("molAtomMapNumber")?;
+            }
         }
-        Some(original)
-    } else {
-        None
-    };
+    }
     let source_valence = if doing_cx_smiles || !params.include_dative_bonds {
         Some(
             cosmolkit_core::assign_valence_with_options_for_topology(
@@ -1370,6 +1421,24 @@ fn write_smiles_output_with_random_stream<'record>(
         Vec::new()
     };
     for (component_index, component) in components.iter().enumerate() {
+        // Numeric reads can fail. Read only the current component's saved maps,
+        // before ranking it, even though the private stereo copy is already map-free.
+        let original_atom_maps = if ignore_maps {
+            // RDKit✔️✔️:       if (params.canonical && params.ignoreAtomMapNumbers) {
+            // RDKit✔️✔️:         atomMapNums[atom->getIdx()] = atom->getAtomMapNum();
+            Some(
+                component
+                    .iter()
+                    .map(|&index| {
+                        cosmolkit_core::source_atom_map_number(&record.topology.atoms[index])
+                            .map(Option::unwrap_or_default)
+                            .map_err(SmilesParseError::WriterInt)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        } else {
+            None
+        };
         if params.canonical {
             let mut policy = canonical_rank::CanonicalRankPolicy::default();
             policy.include_chirality = params.isomeric_smiles;
@@ -1396,7 +1465,7 @@ fn write_smiles_output_with_random_stream<'record>(
         // before constructing that fragment's SMILES. Keep the source rows
         // mapped to their saved values. Later components are disjoint, so their
         // own source rows remain map-cleared until their ranking is complete.
-        if let Some(original_atom_maps) = original_atom_maps.as_ref() {
+        if let Some(original_atom_maps) = original_atom_maps {
             // BEGIN RDKIT CPP FUNCTION SmilesWrite::detail::MolToSmiles map restoration
             // RDKit✔️✔️:       if (params.ignoreAtomMapNumbers) {
             // RDKit✔️✔️:         for (auto atom : tmol->atoms()) {
@@ -1405,8 +1474,19 @@ fn write_smiles_output_with_random_stream<'record>(
             // RDKit✔️✔️:       }
             // END RDKIT CPP FUNCTION SmilesWrite::detail::MolToSmiles map restoration
             // Source map number zero clears the map property on restoration.
-            for source_atom in component {
-                topology.atoms[*source_atom].set_atom_map(original_atom_maps[*source_atom]);
+            for (source_atom, number) in component.iter().zip(original_atom_maps) {
+                // RDKit✔️✔️:     PRECONDITION(
+                // RDKit✔️✔️:         !strict || (mapno >= 0 && mapno < 1000),
+                // RDKit✔️✔️:         "atom map number out of range [0..1000], use strict=false to override");
+                // Native u32 labels outside the source's int domain are copied losslessly.
+                if let Ok(mapno) = i32::try_from(number)
+                    && !(0..1000).contains(&mapno)
+                {
+                    return Err(SmilesParseError::WriterCanonicalInvariant(
+                        "atom map number out of range [0..1000] during map restoration",
+                    ));
+                }
+                topology.atoms[*source_atom].set_atom_map((number != 0).then_some(number as u32));
             }
         }
         if params.kekule {
@@ -1428,11 +1508,11 @@ fn write_smiles_output_with_random_stream<'record>(
             // and project core Kekulize's atom/bond fields and complete
             // valence cache back to the private full-topology copy.
             let fragment = &mut kekulize_fragments[component_index];
-            if let Some(original_atom_maps) = original_atom_maps.as_ref() {
+            if ignore_maps {
                 for (local_index, source_atom) in fragment.source_atoms.iter().copied().enumerate()
                 {
                     fragment.topology.atoms[local_index]
-                        .set_atom_map(original_atom_maps[source_atom.index()]);
+                        .set_atom_map(topology.atoms[source_atom.index()].atom_map());
                 }
             }
             let kekulized = kekulize_writer_fragment(
@@ -5575,7 +5655,7 @@ fn atom_text(
             true
         } else if params.isomeric_smiles && (atom.isotope().is_some() || !chirality.is_empty()) {
             true
-        } else if atom.atom_map().is_some() {
+        } else if atom.atom_map().is_some() || atom.prop("molAtomMapNumber").is_some() {
             true
         } else {
             let default_valences = cosmolkit_core::rdkit_valence_list(atom.atomic_number())
@@ -5648,7 +5728,9 @@ fn atom_text(
         }
         charge => output.extend_bytes((&charge.to_string()).as_ref()),
     }
-    if let Some(atom_map) = atom.atom_map() {
+    if let Some(atom_map) =
+        cosmolkit_core::source_atom_map_number(atom).map_err(SmilesParseError::WriterInt)?
+    {
         output.push_byte(b':');
         output.extend_bytes((&atom_map.to_string()).as_ref());
     }

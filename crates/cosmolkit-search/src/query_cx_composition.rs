@@ -164,27 +164,38 @@ pub fn compose_query_cx_templates(
                 })
                 .map_err(SmartsWriteError::CxCoordinateSource)
         })?;
-        if !output.source_orders_written {
-            // Generic modeled RDValue tags cannot masquerade as UInt vectors.
-            // The first source read is atom order; insertion already happened.
-            return Err(SmartsWriteError::CxOutputOrderPropertyType {
-                template,
-                property: "_smilesAtomOutputOrder",
-            });
-        }
-        for row in &output.atom_order {
-            let row = u32::try_from(row.index()).map_err(|_| SmartsWriteError::CxRowCount {
-                kind: "atom output order",
-                count: row.index(),
-            })?;
-            atom_order.push(AtomId::new(row.wrapping_add(atom_offset) as usize));
-        }
-        for row in &output.bond_order {
-            let row = u32::try_from(row.index()).map_err(|_| SmartsWriteError::CxRowCount {
-                kind: "bond output order",
-                count: row.index(),
-            })?;
-            bond_order.push(BondId::new(row.wrapping_add(bond_offset) as usize));
+        if output.source_orders_written {
+            for row in &output.atom_order {
+                let row = u32::try_from(row.index()).map_err(|_| SmartsWriteError::CxRowCount {
+                    kind: "atom output order",
+                    count: row.index(),
+                })?;
+                atom_order.push(AtomId::new(row.wrapping_add(atom_offset) as usize));
+            }
+            for row in &output.bond_order {
+                let row = u32::try_from(row.index()).map_err(|_| SmartsWriteError::CxRowCount {
+                    kind: "bond output order",
+                    count: row.index(),
+                })?;
+                bond_order.push(BondId::new(row.wrapping_add(bond_offset) as usize));
+            }
+        } else {
+            let stored_order = |property: &'static str| match query.prop(property) {
+                Some(PropertyValue::UIntVector(rows)) => Ok(rows),
+                _ => Err(SmartsWriteError::CxOutputOrderPropertyType { template, property }),
+            };
+            let previous_atoms = stored_order("_smilesAtomOutputOrder")?;
+            let previous_bonds = stored_order("_smilesBondOutputOrder")?;
+            atom_order.extend(
+                previous_atoms
+                    .iter()
+                    .map(|row| AtomId::new(row.wrapping_add(atom_offset) as usize)),
+            );
+            bond_order.extend(
+                previous_bonds
+                    .iter()
+                    .map(|row| BondId::new(row.wrapping_add(bond_offset) as usize)),
+            );
         }
     }
     let mut graph = QueryGraph::from_parts(
@@ -965,6 +976,15 @@ mod vector_cx_composition_source_tests {
                 ..
             })
         ));
+        q.set_prop("_smilesAtomOutputOrder", PropertyValue::UIntVector(vec![0]))
+            .unwrap();
+        assert!(matches!(
+            compose_query_cx_templates(&[(&q, &o)], F::NONE),
+            Err(SmartsWriteError::CxOutputOrderPropertyType {
+                property: "_smilesBondOutputOrder",
+                ..
+            })
+        ));
         q.atom_mut(0)
             .unwrap()
             .set_prop("_ringStereoAtoms", PropertyValue::UInt(3))
@@ -973,6 +993,45 @@ mod vector_cx_composition_source_tests {
             compose_query_cx_templates(&[(&q, &o)], F::NONE),
             Err(SmartsWriteError::CxAtomPropertyKind { .. })
         ));
+    }
+    #[test]
+    fn stored_order_unsigned_vectors_preserve_offsets_wrapping_and_writer_precedence() {
+        let mut a = QueryGraph::from_parts(
+            graph(2).atoms().to_vec(),
+            vec![QueryBond::new(
+                BondId::new(0),
+                BondSpec::new(AtomId::new(0), AtomId::new(1), BondOrder::Single),
+            )],
+            [],
+            vec![],
+            vec![],
+            vec![],
+        )
+        .unwrap();
+        a.set_prop("_smilesAtomOutputOrder", PropertyValue::IntVector(vec![]))
+            .unwrap();
+        a.set_prop("_smilesBondOutputOrder", PropertyValue::IntVector(vec![]))
+            .unwrap();
+        let mut ao = output(&a);
+        ao.atom_order = vec![AtomId::new(1), AtomId::new(0)];
+        let mut b = graph(0);
+        b.set_prop(
+            "_smilesAtomOutputOrder",
+            PropertyValue::UIntVector(vec![u32::MAX, 0, 0]),
+        )
+        .unwrap();
+        b.set_prop(
+            "_smilesBondOutputOrder",
+            PropertyValue::UIntVector(vec![u32::MAX, 2, 2]),
+        )
+        .unwrap();
+        let mut bo = output(&b);
+        bo.source_orders_written = false;
+        let c = graph(1);
+        let r = compose_query_cx_templates(&[(&a, &ao), (&b, &bo), (&c, &output(&c))], F::NONE)
+            .unwrap();
+        assert_eq!(r.atom_order, [1, 0, 1, 2, 2, 2].map(AtomId::new));
+        assert_eq!(r.bond_order, [0, 0, 3, 3].map(BondId::new));
     }
     #[test]
     fn flags_off_still_insert_all_mixed_conformers_and_duplicate_ids() {

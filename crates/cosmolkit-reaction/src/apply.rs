@@ -1016,6 +1016,22 @@ pub fn apply_reaction(
     apply_reaction_source(reaction, input, params)
 }
 
+/// Apply an initialized molecular transform at its first matching site,
+/// retaining atoms outside the matched template.
+#[doc(hidden)]
+pub fn apply_first_transform(
+    reaction: &Reaction,
+    input: ReactionInput<'_>,
+) -> Result<ReactionApplyChanges, ReactionApplyError> {
+    apply_reaction_source(
+        reaction,
+        input,
+        &ReactionApplyParams {
+            remove_unmatched_atoms: false,
+        },
+    )
+}
+
 fn apply_reaction_source(
     reaction: &Reaction,
     input: ReactionInput<'_>,

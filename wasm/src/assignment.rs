@@ -12,7 +12,9 @@ impl Molecule {
     #[cfg(feature = "cap-stereo")]
     #[wasm_bindgen(getter,js_name=cipComputed)]
     pub fn cip_computed(&self) -> Result<bool, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .cip_computed()
             .map_err(crate::model_errors::PropertyValueError::from_rust)
     }
@@ -37,8 +39,8 @@ ck::__ck_configuration_PotentialStereoParams!(
     { PotentialStereoParams }
 );
 macro_rules! assignments{($(($params:ident,$input:ident,$with:ident,$js:ident,$native:ident,$set:ident,$setjs:ident,$nativeset:ident)),+)=>{#[wasm_bindgen]impl Molecule{$(
- #[wasm_bindgen(js_name=$js)]pub fn $with(&self,params:Option<$input>)->Result<Self,JsValue>{$params::with_input(params.as_ref(),|p|self.0.$native(p).map(Self).map_err(OperationError::from_rust))}
- #[wasm_bindgen(js_name=$setjs)]pub fn $set(&mut self,params:Option<$input>)->Result<(),JsValue>{$params::with_input(params.as_ref(),|p|self.0.$nativeset(p).map_err(OperationError::from_rust))}
+ #[wasm_bindgen(js_name=$js)]pub fn $with(&self,params:Option<$input>)->Result<Self,JsValue>{$params::with_input(params.as_ref(),|p|self.native()?.$native(p).map(Self::from).map_err(OperationError::from_rust))}
+ #[wasm_bindgen(js_name=$setjs)]pub fn $set(&mut self,params:Option<$input>)->Result<(),JsValue>{$params::with_input(params.as_ref(),|p|self.edit()?.run(|m|m.$nativeset(p).map(|m|(m,()))).map_err(OperationError::from_rust))}
 )+}};}
 #[cfg(feature = "cap-valence")]
 assignments!((
@@ -79,15 +81,19 @@ impl Molecule {
     #[cfg(feature = "cap-radicals")]
     #[wasm_bindgen(js_name=withAssignedRadicals)]
     pub fn with_assigned_radicals(&self) -> Result<Self, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .with_assigned_radicals()
-            .map(Self)
+            .map(Self::from)
             .map_err(OperationError::from_rust)
     }
     #[cfg(feature = "cap-radicals")]
     #[wasm_bindgen(js_name=assignRadicals_)]
     pub fn assign_radicals(&mut self) -> Result<(), JsValue> {
-        self.0.assign_radicals_().map_err(OperationError::from_rust)
+        self.edit()?
+            .apply(|m| m.assign_radicals_())
+            .map_err(OperationError::from_rust)
     }
     #[cfg(feature = "cap-stereo")]
     #[wasm_bindgen(js_name=potentialStereo)]
@@ -95,8 +101,10 @@ impl Molecule {
         &self,
         params: Option<PotentialStereoParamsInput>,
     ) -> Result<PotentialStereoResult, JsValue> {
+        let native_mol = self.native()?;
+
         PotentialStereoParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .potential_stereo_with_params(p)
                 .map(PotentialStereoResult)
                 .map_err(OperationError::from_rust)
@@ -273,7 +281,10 @@ mod potential_values {
         }
         #[wasm_bindgen(getter,js_name=cleanedMolecule)]
         pub fn cleaned_molecule(&self) -> Option<Molecule> {
-            self.0.cleaned_molecule.as_ref().map(|m| Molecule(m.copy()))
+            self.0
+                .cleaned_molecule
+                .as_ref()
+                .map(|m| Molecule::from(m.copy()))
         }
     }
 }
@@ -357,9 +368,10 @@ impl Molecule {
         &self,
         params: Option<AtomRankParamsInput>,
     ) -> Result<Ts<fields::IndexArray>, JsValue> {
+        let native_mol = self.native()?;
+
         AtomRankParams::with_input(params.as_ref(), |p| {
-            let v = self
-                .0
+            let v = native_mol
                 .canonical_atom_ranks_with_params(p)
                 .map_err(CanonicalRankError::from_rust)?;
             Vec::<usize>::get(NativeField::owned(v))
@@ -385,9 +397,10 @@ impl Molecule {
         atom_symbols: Option<Ts<fields::TextArray>>,
         params: Option<AtomRankParamsInput>,
     ) -> Result<Ts<fields::FloatArray>, JsValue> {
+        let native_mol = self.native()?;
+
         AtomRankParams::with_input(params.as_ref(), |p| {
-            let v = self
-                .0
+            let v = native_mol
                 .canonical_atom_ranks_in_fragment_with_params(
                     &Vec::<usize>::input(atoms)?
                         .into_iter()

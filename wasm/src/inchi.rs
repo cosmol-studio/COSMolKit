@@ -132,14 +132,16 @@ impl Molecule {
         let text = input::read::<String>(text)?;
         InchiReadParams::with_input(params.as_ref(), |p| {
             ck::Molecule::from_inchi_with_params(&text, p)
-                .map(Self)
+                .map(Self::from)
                 .map_err(InchiError::from_rust)
         })
     }
     #[wasm_bindgen(js_name=toInchi)]
     pub fn to_inchi(&self, params: Option<InchiWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         InchiWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_inchi_with_params(p)
                 .map_err(InchiError::from_rust)
         })
@@ -149,8 +151,10 @@ impl Molecule {
         &self,
         params: Option<InchiWriteParamsInput>,
     ) -> Result<InchiResult, JsValue> {
+        let native_mol = self.native()?;
+
         InchiWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_inchi_result_with_params(p)
                 .map(InchiResult)
                 .map_err(InchiError::from_rust)
@@ -158,8 +162,10 @@ impl Molecule {
     }
     #[wasm_bindgen(js_name=toInchiKey)]
     pub fn to_inchi_key(&self, params: Option<InchiWriteParamsInput>) -> Result<String, JsValue> {
+        let native_mol = self.native()?;
+
         InchiWriteParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .to_inchi_key_with_params(p)
                 .map_err(InchiError::from_rust)
         })

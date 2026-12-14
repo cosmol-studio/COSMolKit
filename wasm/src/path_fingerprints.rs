@@ -298,8 +298,10 @@ impl Molecule {
         &self,
         params: Option<LayeredFingerprintParamsInput>,
     ) -> Result<Fingerprint, JsValue> {
+        let native_mol = self.native()?;
+
         LayeredFingerprintParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .fingerprint_layered_with_params(p)
                 .map(Fingerprint)
                 .map_err(LayeredFingerprintError::from_rust)
@@ -310,8 +312,10 @@ impl Molecule {
         &self,
         params: Option<LayeredFingerprintParamsInput>,
     ) -> Result<LayeredFingerprintResult, JsValue> {
+        let native_mol = self.native()?;
+
         LayeredFingerprintParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .fingerprint_layered_with_output_with_params(p)
                 .map(LayeredFingerprintResult)
                 .map_err(LayeredFingerprintError::from_rust)
@@ -322,8 +326,10 @@ impl Molecule {
         &self,
         params: Option<TopologicalFingerprintParamsInput>,
     ) -> Result<Fingerprint, JsValue> {
+        let native_mol = self.native()?;
+
         TopologicalFingerprintParams::with_input(params.as_ref(), |p| {
-            self.0
+            native_mol
                 .fingerprint_topological_with_params(p)
                 .map(Fingerprint)
                 .map_err(TopologicalFingerprintError::from_rust)
@@ -335,9 +341,11 @@ impl Molecule {
         params: Option<TopologicalFingerprintParamsInput>,
         additional_output: Option<TopologicalFingerprintOutputRequestInput>,
     ) -> Result<TopologicalFingerprintResult, JsValue> {
+        let native_mol = self.native()?;
+
         TopologicalFingerprintParams::with_input(params.as_ref(), |p| {
             TopologicalFingerprintOutputRequest::with_input(additional_output.as_ref(), |r| {
-                self.0
+                native_mol
                     .fingerprint_topological_with_output_with_params(p, *r)
                     .map(TopologicalFingerprintResult)
                     .map_err(TopologicalFingerprintError::from_rust)

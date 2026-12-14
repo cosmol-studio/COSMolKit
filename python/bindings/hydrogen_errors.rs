@@ -1,4 +1,4 @@
-//! Exact hydrogen error fields; only four native variants have source edges.
+//! Exact hydrogen error fields and typed projections for every native source edge.
 use crate::error_framework::{Source, error_projection};
 use crate::metadata_values::SdfPropertyListTarget;
 use crate::model_edit_errors::{
@@ -21,7 +21,13 @@ pub(crate) type HydrogenSource = Source<
         crate::error_framework::ErrorObject<AtomPropertyError>,
         Source<
             crate::error_framework::ErrorObject<BondValueError>,
-            crate::error_framework::ErrorObject<MoleculePropertyError>,
+            Source<
+                crate::error_framework::ErrorObject<MoleculePropertyError>,
+                Source<
+                    crate::error_framework::ErrorObject<ValenceError>,
+                    crate::error_framework::ErrorObject<SanitizeError>,
+                >,
+            >,
         >,
     >,
 >;
@@ -42,6 +48,8 @@ error_projection!(HydrogenError, HydrogenErrorKind, ck::HydrogenError, "hydrogen
     ck::HydrogenError::BondProperty(value) => Some(BondValueError::from_rust(value.clone())),
     ck::HydrogenError::AtomProperty(value) => Some(AtomPropertyError::from_rust(value.clone())),
     ck::HydrogenError::InvalidProperty(value) => Some(MoleculePropertyError::from_rust(value.clone())),
+    ck::HydrogenError::Valence(value) => Some(ValenceError::from_rust(value.clone())),
+    ck::HydrogenError::Sanitize(value) => Some(SanitizeError::from_rust(value.clone())),
     ck::HydrogenError::InvalidTopology(_) | ck::HydrogenError::InvalidCoordinates(_)
     | ck::HydrogenError::TopologyEdit(_) | ck::HydrogenError::InvalidMapping(_)
     | ck::HydrogenError::InvalidQueryState(_) | ck::HydrogenError::InvalidPropertyList { .. }
@@ -49,8 +57,7 @@ error_projection!(HydrogenError, HydrogenErrorKind, ck::HydrogenError, "hydrogen
     | ck::HydrogenError::InvalidAdditionPlan { .. } | ck::HydrogenError::InvalidRemovalCandidate { .. }
     | ck::HydrogenError::MissingSourceState { .. } | ck::HydrogenError::ValenceAssignmentLength { .. }
     | ck::HydrogenError::ExplicitHydrogenOverflow { .. } | ck::HydrogenError::InvalidStereoTransition { .. }
-    | ck::HydrogenError::CoordinatePlacement { .. } | ck::HydrogenError::Valence(_)
-    | ck::HydrogenError::Sanitize(_) => None,
+    | ck::HydrogenError::CoordinatePlacement { .. } => None,
 }, source = Option<HydrogenSource>, methods = {
     #[getter]
     #[doc = "Atom identifier implicated in the failure. Applies to HydrogenError.OnlyOnAtomOutOfRange, HydrogenError.InvalidRemovalCandidate, HydrogenError.ExplicitHydrogenOverflow. None when this payload is absent."] fn atom(&self) -> Option<usize> { match self.inner {
@@ -120,7 +127,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn native_hydrogen_rejection_and_source_free_sanitize_payload_keep_their_shape() {
+    fn hydrogen_failures_preserve_native_causes_and_payloads() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
             let source = ck::Molecule::from_smiles("C").unwrap();
@@ -152,9 +159,16 @@ mod tests {
                 bits: 1 << 20,
                 unknown_bits: 1 << 20,
             });
-            assert!(native.source().is_none());
+            assert!(native
+                .source()
+                .is_some_and(|source| source.is::<ck::SanitizeError>()));
             let error = HydrogenError::from_rust(native);
-            assert!(error.cause(py).is_none());
+            let cause = error.value(py).getattr("__cause__")?;
+            assert!(cause.is_instance(
+                <SanitizeError as crate::error_framework::ExceptionPayload>::exception_type(py)?
+                    .as_any()
+            )?);
+            assert!(cause.is(&error.value(py).getattr("source")?));
             let payload = error.value(py).getattr("sanitize")?;
             assert!(payload.is_instance(<SanitizeError as crate::error_framework::ExceptionPayload>::exception_type(py).expect("error backend").as_any())?);
             assert_eq!(payload.getattr("bits")?.extract::<u32>()?, 1 << 20);

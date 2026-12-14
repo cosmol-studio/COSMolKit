@@ -101,7 +101,9 @@ impl Molecule {
     #[cfg(feature = "cap-valence")]
     #[wasm_bindgen(js_name=hasValenceViolation)]
     pub fn has_valence_violation(&self, atom: Ts<input::IndexInput>) -> Result<bool, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .has_valence_violation(ck::AtomId::new(input::read::<usize>(atom)?))
             .map_err(crate::valence_errors::ValenceError::from_rust)
     }
@@ -112,7 +114,9 @@ impl Molecule {
         bond: Ts<input::IndexInput>,
         key: Ts<input::TextInput>,
     ) -> Result<Option<String>, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .bond_property_string(
                 ck::BondId::new(input::read::<usize>(bond)?),
                 &input::read::<String>(key)?,
@@ -128,7 +132,9 @@ impl Molecule {
         &self,
         recalculate: Option<Ts<input::BoolInput>>,
     ) -> Result<Vec<AtomMetadata>, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .atom_metadata(
                 recalculate
                     .map(input::read::<bool>)

@@ -162,7 +162,8 @@ pub(crate) fn with_uff_optimized_impl(
     UffOptimizationResult<crate::PendingMolecule<super::WithUffOptimizedAccess>>,
     OperationError,
 > {
-    let mut coordinates = parts.checkout_coordinates()?;
+    let mut blocks = parts.blocks()?;
+    let coordinates = blocks.coordinates.write();
     let outcome = (|| {
         let rows = &coordinates.conformers_3d;
         let selected = match params.conformer_id {
@@ -174,8 +175,8 @@ pub(crate) fn with_uff_optimized_impl(
                 UffOptimizationError::operation(Failure::MissingConformer(params.conformer_id))
             })?
             .id();
-        let topology = parts.topology()?;
-        let cache = parts.derived_cache()?;
+        let topology = blocks.topology;
+        let cache = blocks.derived_cache;
         let valence = cache
             .valence_assignment()
             .ok_or(OperationError::InvalidDerivedCache {
@@ -209,10 +210,10 @@ pub(crate) fn with_uff_optimized_impl(
         // publishes the temporary ring assignment. Only coordinates use COW.
         cosmolkit_forcefields::optimize_uff_single_prepared(
             topology,
-            &mut coordinates,
+            coordinates,
             valence,
             rings,
-            parts.properties()?,
+            blocks.properties,
             cosmolkit_forcefields::UffSingleOptions {
                 conformer_id: id,
                 max_iterations: params.max_iterations,
@@ -224,7 +225,7 @@ pub(crate) fn with_uff_optimized_impl(
     })();
     // Restore the checked-out block before propagating the domain failure.
     // An error aborts the value transaction; no candidate becomes live.
-    parts.install_coordinates(coordinates)?;
+    coordinates.complete_coordinate_dimension();
     let outcome = outcome?;
     parts.prove_preserved(
         DerivedState::RINGS
@@ -274,10 +275,11 @@ pub(crate) fn with_uff_optimized_conformers_impl(
     // runtime's coordinate-block write-checkout/COW clone above. The owner
     // constructs one field and reuses its O(A) position-handle Vec; this result
     // conversion does not copy chemistry, coordinate rows, or contributions.
-    let mut coordinates = parts.checkout_coordinates()?;
+    let mut blocks = parts.blocks()?;
+    let coordinates = blocks.coordinates.write();
     let conformers = (|| {
-        let topology = parts.topology()?;
-        let cache = parts.derived_cache()?;
+        let topology = blocks.topology;
+        let cache = blocks.derived_cache;
         let valence = cache
             .valence_assignment()
             .ok_or(OperationError::InvalidDerivedCache {
@@ -311,10 +313,10 @@ pub(crate) fn with_uff_optimized_conformers_impl(
         // publishes neither a recomputed assignment nor temporary cache state.
         cosmolkit_forcefields::optimize_uff_conformers_prepared(
             topology,
-            &mut coordinates,
+            coordinates,
             valence,
             rings,
-            parts.properties()?,
+            blocks.properties,
             cosmolkit_forcefields::UffConformerOptions {
                 num_threads: params.num_threads,
                 max_iterations: params.max_iterations,
@@ -326,7 +328,7 @@ pub(crate) fn with_uff_optimized_conformers_impl(
     })();
     // Restore the checked-out block before propagating the domain failure.
     // An error aborts the value transaction; no candidate becomes live.
-    parts.install_coordinates(coordinates)?;
+    coordinates.complete_coordinate_dimension();
     let conformers = conformers?;
     parts.prove_preserved(
         DerivedState::RINGS

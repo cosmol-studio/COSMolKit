@@ -64,7 +64,7 @@ impl MappedSubgraph {
     /// Each read yields an independently editable and releasable handle.
     #[wasm_bindgen(getter)]
     pub fn molecule(&self) -> Molecule {
-        Molecule(self.0.molecule().clone())
+        Molecule::from(self.0.molecule().clone())
     }
     #[wasm_bindgen(getter)]
     pub fn mapping(&self) -> SubgraphMapping {
@@ -99,44 +99,48 @@ impl Molecule {
     /// Apply a complete new-to-old permutation to atom and coordinate rows. Bonds retain their row order. Returns a new molecule; this molecule is unchanged.
     #[wasm_bindgen(js_name=withAtomsRenumbered)]
     pub fn with_atoms_renumbered(&self, order: Ts<IndexArray>) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .with_atoms_renumbered(
                 &Vec::<usize>::input(order)?
                     .into_iter()
                     .map(ck::AtomId::new)
                     .collect::<Vec<_>>(),
             )
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(OperationError::from_rust)
     }
 
     /// Apply a complete new-to-old permutation to atom and coordinate rows. Bonds retain their row order. Changes this molecule.
     #[wasm_bindgen(js_name=renumberAtoms_)]
     pub fn renumber_atoms_(&mut self, order: Ts<IndexArray>) -> Result<(), JsValue> {
-        self.0
-            .renumber_atoms_(
-                &Vec::<usize>::input(order)?
-                    .into_iter()
-                    .map(ck::AtomId::new)
-                    .collect::<Vec<_>>(),
-            )
+        let order = &Vec::<usize>::input(order)?
+            .into_iter()
+            .map(ck::AtomId::new)
+            .collect::<Vec<_>>();
+        self.edit()?
+            .apply(|m| m.renumber_atoms_(order))
             .map_err(OperationError::from_rust)
     }
 
     /// Remove an atom and its incident bonds; surviving rows stay in source order. Returns a new molecule; this molecule is unchanged.
     #[wasm_bindgen(js_name=withoutAtom)]
     pub fn without_atom(&self, atom: Ts<input::IndexInput>) -> Result<Molecule, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .without_atom(ck::AtomId::new(input::read(atom)?))
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(OperationError::from_rust)
     }
 
     /// Remove an atom and its incident bonds; surviving rows stay in source order. Changes this molecule.
     #[wasm_bindgen(js_name=removeAtom_)]
     pub fn remove_atom_(&mut self, atom: Ts<input::IndexInput>) -> Result<(), JsValue> {
-        self.0
-            .remove_atom_(ck::AtomId::new(input::read(atom)?))
+        let index = ck::AtomId::new(input::read(atom)?);
+        self.edit()?
+            .apply(|m| m.remove_atom_(index))
             .map_err(OperationError::from_rust)
     }
 
@@ -148,8 +152,10 @@ impl Molecule {
         replacement: AtomSpecInput,
         preserve_props: Option<Ts<input::BoolInput>>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         AtomSpec::with_ref(&replacement, |replacement| {
-            self.0
+            native_mol
                 .with_atom_replaced(
                     ck::AtomId::new(input::read(atom)?),
                     replacement,
@@ -158,7 +164,7 @@ impl Molecule {
                         .transpose()?
                         .unwrap_or(false),
                 )
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(OperationError::from_rust)
         })
     }
@@ -172,15 +178,13 @@ impl Molecule {
         preserve_props: Option<Ts<input::BoolInput>>,
     ) -> Result<(), JsValue> {
         AtomSpec::with_ref(&replacement, |replacement| {
-            self.0
-                .replace_atom_(
-                    ck::AtomId::new(input::read(atom)?),
-                    replacement,
-                    preserve_props
-                        .map(input::read)
-                        .transpose()?
-                        .unwrap_or(false),
-                )
+            let index = ck::AtomId::new(input::read(atom)?);
+            let preserve_props = preserve_props
+                .map(input::read)
+                .transpose()?
+                .unwrap_or(false);
+            self.edit()?
+                .apply(|m| m.replace_atom_(index, replacement, preserve_props))
                 .map_err(OperationError::from_rust)
         })
     }
@@ -194,8 +198,10 @@ impl Molecule {
         preserve_props: Option<Ts<input::BoolInput>>,
         keep_sgroups: Option<Ts<input::BoolInput>>,
     ) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         BondSpec::with_ref(&replacement, |replacement| {
-            self.0
+            native_mol
                 .with_bond_replaced(
                     ck::BondId::new(input::read(bond)?),
                     replacement,
@@ -205,7 +211,7 @@ impl Molecule {
                         .unwrap_or(false),
                     keep_sgroups.map(input::read).transpose()?.unwrap_or(true),
                 )
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(OperationError::from_rust)
         })
     }
@@ -220,16 +226,14 @@ impl Molecule {
         keep_sgroups: Option<Ts<input::BoolInput>>,
     ) -> Result<(), JsValue> {
         BondSpec::with_ref(&replacement, |replacement| {
-            self.0
-                .replace_bond_(
-                    ck::BondId::new(input::read(bond)?),
-                    replacement,
-                    preserve_props
-                        .map(input::read)
-                        .transpose()?
-                        .unwrap_or(false),
-                    keep_sgroups.map(input::read).transpose()?.unwrap_or(true),
-                )
+            let index = ck::BondId::new(input::read(bond)?);
+            let preserve_props = preserve_props
+                .map(input::read)
+                .transpose()?
+                .unwrap_or(false);
+            let keep_sgroups = keep_sgroups.map(input::read).transpose()?.unwrap_or(true);
+            self.edit()?
+                .apply(|m| m.replace_bond_(index, replacement, preserve_props, keep_sgroups))
                 .map_err(OperationError::from_rust)
         })
     }
@@ -237,10 +241,12 @@ impl Molecule {
     /// Append the other graph without an inter-molecular bond. Match coordinate sets by dimension and ID. Returns a new molecule; this molecule is unchanged.
     #[wasm_bindgen(js_name=withMoleculeAppended)]
     pub fn with_molecule_appended(&self, right: MoleculeInput) -> Result<Molecule, JsValue> {
+        let native_mol = self.native()?;
+
         Molecule::with_ref(&right, |right| {
-            self.0
+            native_mol
                 .with_molecule_appended(right)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(OperationError::from_rust)
         })
     }
@@ -249,8 +255,8 @@ impl Molecule {
     #[wasm_bindgen(js_name=insertMolecule_)]
     pub fn insert_molecule_(&mut self, right: MoleculeInput) -> Result<(), JsValue> {
         Molecule::with_ref(&right, |right| {
-            self.0
-                .insert_molecule_(right)
+            self.edit()?
+                .apply(|m| m.insert_molecule_(right))
                 .map_err(OperationError::from_rust)
         })
     }
@@ -262,9 +268,11 @@ impl Molecule {
         selection: SubgraphSelectionInput,
         params: Option<SubgraphExtractionParamsInput>,
     ) -> Result<MappedSubgraph, JsValue> {
+        let native_mol = self.native()?;
+
         SubgraphSelection::with_ref(&selection, |s| {
             SubgraphExtractionParams::with_input(params.as_ref(), |p| {
-                self.0
+                native_mol
                     .extract_subgraph_with_params(s, p)
                     .map(MappedSubgraph)
                     .map_err(OperationError::from_rust)
@@ -289,8 +297,8 @@ impl Molecule {
     ) -> Result<SubgraphMapping, JsValue> {
         SubgraphSelection::with_ref(&selection, |s| {
             SubgraphExtractionParams::with_input(params.as_ref(), |p| {
-                self.0
-                    .retain_subgraph_with_params_(s, p)
+                self.edit()?
+                    .run(|m| m.retain_subgraph_with_params_(s, p))
                     .map(SubgraphMapping)
                     .map_err(OperationError::from_rust)
             })

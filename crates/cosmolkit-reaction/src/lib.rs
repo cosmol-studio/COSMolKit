@@ -60,7 +60,7 @@ mod run_params;
 pub use run_params::{ReactionRunParams, ReactionSingleRunParams};
 mod runner;
 #[doc(hidden)]
-pub use runner::{run_reactant, run_reactants};
+pub use runner::{run_reactant, run_reactants, run_transform_products};
 
 mod apply_params;
 pub use apply_params::ReactionApplyParams;
@@ -68,7 +68,7 @@ mod apply_error;
 pub use apply_error::ReactionApplyError;
 mod apply;
 #[doc(hidden)]
-pub use apply::{ReactionApplyChanges, apply_reaction};
+pub use apply::{ReactionApplyChanges, apply_first_transform, apply_reaction};
 
 mod write_params;
 pub use write_params::ReactionWriteParams;

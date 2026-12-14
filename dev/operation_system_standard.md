@@ -64,8 +64,7 @@ topology mapping
 Truly read-only accessors are outside this system.
 
 BioStructure and Protein use the lighter `bio_structure_ops!` design in
-[BIO architecture](./bio_architecture.md). They share the in-place failure
-and COW principles below. BIO uses fixed-length writes and typed replacement
+[BIO architecture](./bio_architecture.md). BIO uses fixed-length writes and typed replacement
 sets with compile-time access control. Molecule write-back tracing, derived
 cache contracts and runtime permission accounting remain specific to Molecule.
 
@@ -110,7 +109,8 @@ PARITY_MATRIX
 
 Do not maintain parallel handwritten operation lists, support matrices, invariant matrices, or parity tables.
 
-Any public mutation-capable API must be traceable to a registered `MoleculeOpSpec`, unless it is explicitly documented as a non-operation internal helper.
+Each public mutation must be traceable to a registered `MoleculeOpSpec` or
+to the ordered registered steps of a [composite method](#composite-methods).
 
 ---
 
@@ -233,7 +233,7 @@ current ownership is:
 | `access` | marker-specific generated capabilities and module privacy; additional strict runtime access checks |
 | `derived_effects` | strict cache APIs, preservation proofs, and `finish()` trace validation |
 | `requires_mapping` | strict `finish()` validation of the mapping artifact |
-| `semantic_preconditions` | `OpParts::new` / `new_in_place` entry validation in strict and default release builds |
+| `semantic_preconditions` | `OpParts::new` / `from_owned` entry validation in strict and default release builds |
 | `status` | one operation declaration, generated method metadata and inherited binding contract; never a runtime permission |
 | `parity` / `parity_profile` | macro-generated `PARITY_MATRIX`; separate parity tests and CI must provide behavioral evidence |
 | `io_roundtrip` | registry metadata only today; operation-specific tests are required but are not selected by a universal field-driven runner |
@@ -314,16 +314,17 @@ Weak operations may begin and commit `topology` only when atom and bond tables r
 
 The canonical transaction shapes are defined in
 [Crate Architecture, Parent Operation Flow](./crate_architecture.md#5-parent-operation-flow).
-The generated wrapper owns transaction creation, finalization, and abort;
-the operation body uses only generated marker-specific capabilities to
-extract or read authorized values, call the unique domain owner, stage results,
-and record mappings and effects. It cannot construct or commit a live molecule.
+Generated wrappers own the receiver, call the registered body and validate
+the result before publication. Each body obtains its declared blocks through
+`parts.blocks()?` and delegates chemistry to the domain owner.
 
-Read and write access to a write-owned block use the same local working value,
-not an independent read view. Every required block must be returned through
-the authorized lifecycle before a fallible return. Scoped mutation restores
-runtime-owned blocks on both success and error; raw checkout/install helpers
-are not an escape hatch for operation bodies.
+### Composite methods
+
+An ordinary `impl Molecule` may sequence registered operations. Cleanup passes
+the molecule through hydrogen removal, metal disconnection, normalization,
+reionization and stereo assignment in upstream order. Each step owns the edit.
+Passing precomputed receiver blocks into an installation-only operation
+bypasses access checks and COW.
 
 ### Multiple-output lifecycle
 
@@ -344,91 +345,46 @@ molecule and its shared peers throughout iteration and after failure.
 
 ### In-place execution and failure semantics
 
-Eligible value and in-place entry points share one registered implementation.
-The in-place form may reuse uniquely owned storage; shared blocks require COW
-to preserve other values. Algorithm-internal copies remain the algorithm's
-responsibility, not a promise eliminated by the operation wrapper.
+The value form borrows `&self` and starts with shared blocks. The Rust
+trailing-underscore form consumes `self`. Both call the same body. Success
+returns the molecule, together with any report. Failure returns the typed
+error and drops the working state. A caller that needs the original on
+failure uses the value form.
 
-The general in-place guarantee is basic failure safety, not rollback:
-
-- A returned error may leave completed partial changes in the receiver.
-- Internal block storage must be complete and structurally usable; checked-out,
-  placeholder, or default replacement blocks must not escape.
-- Storage completeness does not imply successful sanitization, kekulization,
-  or stereochemistry assignment. The error remains visible.
-- Affected derived state must be invalidated or updated under the contract.
-- Do not keep a full old `Molecule` or clone writable blocks solely for rollback.
-
-Fallible operation bodies use generated scoped mutation capabilities. A raw
-begin/check-out value cannot cross a fallible return without its corresponding
-return of ownership. Runtime cleanup and unwind behavior remain framework
-responsibilities; domain algorithms do not gain abort authority.
-
-Callers needing source-preserving failure semantics use the value form.
-An operation may guarantee stronger atomicity when its fallible work precedes
-mutation, but that does not redefine the general in-place contract.
-
-Contract validation in in-place mode uses only the lightweight old-state fields
-it needs, not a full old molecule that forces shared ownership. Contract-only
-snapshots are compiled only with `op-contracts`. Default release omits these
-snapshots and diagnostic preservation/access/edit/lifecycle assertions, not
-required correctness or compile-time capability boundaries.
-
-Eligible declarations use `inplace: true` and, when needed, an explicit
-`inplace_method`. Naming is governed by the public API standard; neither form
-exposes mutable storage.
-
----
+Python and JavaScript keep their in-place syntax. They validate arguments
+before taking the native value. Success puts the result back into the same
+wrapper. A native edit error invalidates that wrapper and later access raises
+`ReferenceError`. Other owners remain usable.
 
 ## 9. OpParts
 
-The runtime boundary is `ops::runtime::{context,multiple,registry}` inside
-`cosmolkit`. Operation bodies live outside that semantic module subtree and
-receive marker-specialized capabilities generated from their declaration.
-Physical file placement alone is not a Rust privacy boundary.
+The registry projects access to topology, coordinates, properties and derived
+cache independently. A missing permission exposes no data. A read permission
+provides a shared reference. A write permission grants these operations on
+one current block.
 
-The runtime owns COW, access enforcement, mapping artifacts, derived-state
-tracking, validation, and finalization. It contains no chemistry or
-operation-specific algorithm. Domain crates receive explicit detached values,
-slices, or assignments, never `Molecule`, `OpParts`, runtime views, or commit
-authority.
+| Call | Effect |
+|---|---|
+| `read()` | Borrow the current value without copying it. |
+| `write()` | Reuse unique storage or detach once on the first shared write. |
+| `replace(value)` | Move in a complete replacement without cloning the old value. |
 
-Bodies cannot reach runtime fields, unrestricted read/write primitives, or
-constructor/finish/abort methods. Helpers cannot recover a raw molecule or
-broader capability than the declaration grants. Real-module compile-pass and
-compile-fail tests must enforce this boundary in default and strict builds.
-
----
+The runtime owns permissions, mapping validation, cache effects and finalization.
+A strong edit records its mapping or reconstruction evidence. A weak edit
+preserves row identity. Domain crates receive data and never acquire the live
+molecule or authority to publish it.
 
 ## 10. Copy-On-Write
 
-`OpParts::new()` must be cheap.
-
-It may clone the top-level molecule wrapper and share internal blocks through `Arc` or equivalent COW storage.
-
-It must not eagerly deep-clone topology, coordinates, properties, conformers, or caches.
-
-Within one operation, each write-owned block should be materialized at most once
-unless a source-backed or memory-bound reason is documented.
-
-Release optimization must not bypass `OpParts`, skip required remap, or weaken invalidation.
-
----
+Read before modifying a block when the algorithm can decide to leave it alone.
+Use `replace` for a newly built product. Keep validation snapshots behind
+`op-contracts`. Strict and release builds execute the same domain algorithm.
 
 ## 11. Authorized Block Lifecycle
 
-The operation declaration generates the accessible read/write surface.
-A block declared `none` has no capability; a read-owned block cannot be
-mutated; a write-owned block is inspected and changed through the same
-authorized working value. Concrete generated extraction/staging APIs follow
-the architecture's capability projection, not an independent handwritten list.
-
-Block lifecycle machinery remains internal, materializes only write-owned
-blocks, and keeps access enforcement, COW and finalization under runtime control.
-A strong operation supplies its required mapping or validated reconstruction
-origins. A weak operation preserves row identity. The domain owner computes
-row changes and detached mappings, while the thin body stages them and records
-the required artifacts. No separate edit-category label is declared or recorded.
+The private runtime creates each working set. Operation bodies can borrow it
+only within the call. Real-module compile tests exercise allowed access,
+forbidden writes and escaping borrows.
 
 ---
 

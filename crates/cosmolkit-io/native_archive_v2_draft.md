@@ -112,15 +112,12 @@ Property keys/values that admit raw bytes must use byte-preserving wire types,
 not lossy UTF-8 conversions. Preserve scalar/vector distinctions, presence
 versus absence, sparse records, and floating-point bits where required.
 
-The current model admits UTF-8 `String` values, including embedded NUL, not
-arbitrary invalid UTF-8. Atom/bond wire keys and string values are byte vectors;
-conversion rejects invalid UTF-8 rather than replacing bytes. This implementation
-does not introduce a new runtime text/property model. Molecule properties remain
-the current model's string values; atom/bond/SDF-list values retain the modeled
-`String`, `Int(i32)`, `UInt(u32)`, `IntVector(Vec<i32>)`, `Double(f64)`, and
-`Bool` variants. Floating-point payloads are stored as integer bit patterns.
-An extension of the model's admitted value types needs explicit wire conversion
-and tests; changing this format alone does not implement those model types.
+Molecule, atom and bond property records preserve counted text as bytes,
+including embedded NUL and non-UTF-8 sequences. The value tags, in wire order,
+are `String` (0), `Int(i32)` (1), `UInt(u32)` (2), `IntVector(Vec<i32>)` (3),
+`Double(f64)` (4, stored as bits), `Bool` (5), `StringVector` (6), and
+`UIntVector(Vec<u32>)` (7). Readers that predate tag 7 can still read records
+using only the earlier tags; they reject records containing the new one.
 
 The derived record owns cache payloads, cache extents, initialization/quality,
 and validity metadata. Put each authoritative datum in exactly one block;

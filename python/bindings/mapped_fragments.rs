@@ -31,7 +31,7 @@ impl MappedFragment {
     #[getter]
     fn molecule(&self) -> Molecule {
         Molecule {
-            inner: self.inner.molecule().clone(),
+            inner: Some(self.inner.molecule().clone()),
         }
     }
 
@@ -48,7 +48,9 @@ impl Molecule {
         py: Python<'_>,
         params: &ck::FragmentExtractionParams,
     ) -> PyResult<Vec<MappedFragment>> {
-        py.detach(|| self.inner.fragments_with_atom_mapping_with_params(params))
+        let native_mol = self.native()?;
+
+        py.detach(|| native_mol.fragments_with_atom_mapping_with_params(params))
             .map(|parts| {
                 parts
                     .into_iter()

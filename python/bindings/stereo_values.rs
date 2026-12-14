@@ -204,8 +204,8 @@ impl PotentialStereoResult {
         atom_ranks: Vec<u32>,
         ring_relations: Vec<RingStereoRelation>,
         cleaned_molecule: Option<&Molecule>,
-    ) -> Self {
-        Self {
+    ) -> PyResult<Self> {
+        Ok(Self {
             inner: ck::PotentialStereoResult {
                 stereo: stereo.into_iter().map(|value| value.inner).collect(),
                 atom_ranks,
@@ -213,9 +213,11 @@ impl PotentialStereoResult {
                     .into_iter()
                     .map(|value| value.inner)
                     .collect(),
-                cleaned_molecule: cleaned_molecule.map(|value| value.inner.clone()),
+                cleaned_molecule: cleaned_molecule
+                    .map(|value| value.native().cloned())
+                    .transpose()?,
             },
-        }
+        })
     }
     #[getter]
     /// Independent list of identified potential stereochemical elements.
@@ -249,6 +251,6 @@ impl PotentialStereoResult {
             .cleaned_molecule
             .as_ref()
             .cloned()
-            .map(|inner| Molecule { inner })
+            .map(|inner| Molecule { inner: Some(inner) })
     }
 }

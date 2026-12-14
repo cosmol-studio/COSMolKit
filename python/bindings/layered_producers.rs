@@ -92,8 +92,8 @@ mod tests {
                 let native = ck::Molecule::from_smiles(text).unwrap();
                 let before = native.to_binary().unwrap();
                 let count = native.num_atoms();
-                let molecule = Py::new(py, Molecule { inner: native })?;
-                let expected = molecule.borrow(py).inner.fingerprint_layered().unwrap();
+                let molecule = Py::new(py, Molecule {inner:Some(native)})?;
+                let expected = molecule.borrow(py).inner.as_ref().unwrap().fingerprint_layered().unwrap();
                 exact(
                     py,
                     molecule
@@ -104,7 +104,7 @@ mod tests {
                 );
                 let expected_result = molecule
                     .borrow(py)
-                    .inner
+                    .inner.as_ref().unwrap()
                     .fingerprint_layered_with_output()
                     .unwrap();
                 let default_result = molecule
@@ -146,7 +146,7 @@ mod tests {
                     let original_params = native_params.clone();
                     let expected = molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .fingerprint_layered_with_output_with_params(&native_params)
                         .unwrap();
                     let expected_query = ck::fingerprint_layered_query_with_output_with_params(
@@ -262,23 +262,21 @@ mod tests {
                         assert_eq!(counts, expected.atom_counts);
                     }
                 }
-                assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 drop(molecule);
                 assert_eq!(default_result.borrow(py).inner, expected_result);
             }
             assert_eq!(query.borrow(py).inner(), &query_before);
             let molecule = Py::new(
                 py,
-                Molecule {
-                    inner: ck::Molecule::from_smiles("CCO").unwrap(),
-                },
+                Molecule {inner:Some(ck::Molecule::from_smiles("CCO").unwrap())},
             )?;
             // The native unrooted linear branch uses atom selection as bond
             // indices (layered.rs LayeredFingerprintParams.branched_paths).
             // Keep its actual failure as well as the rooted success above.
             let expected = molecule
                 .borrow(py)
-                .inner
+                .inner.as_ref().unwrap()
                 .fingerprint_layered_with_params(&ck::LayeredFingerprintParams {
                     branched_paths: false,
                     ..Default::default()

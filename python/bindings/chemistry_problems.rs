@@ -120,10 +120,10 @@ mod tests {
                 )
                 .unwrap();
                 let before = native.to_binary().unwrap();
-                let molecule = Py::new(py, crate::native::Molecule { inner: native })?;
+                let molecule = Py::new(py, crate::native::Molecule {inner:Some(native)})?;
                 let expected = molecule
                     .borrow(py)
-                    .inner
+                    .inner.as_ref().unwrap()
                     .detect_chemistry_problems()
                     .unwrap();
                 let report = molecule
@@ -186,7 +186,7 @@ mod tests {
                     )?;
                     let expected = molecule
                         .borrow(py)
-                        .inner
+                        .inner.as_ref().unwrap()
                         .detect_chemistry_problems_with_params(&params.borrow(py).to_rust(py)?)
                         .unwrap();
                     let kwargs = pyo3::types::PyDict::new(py);
@@ -220,7 +220,7 @@ mod tests {
                             .is_err()
                     );
                 }
-                assert_eq!(molecule.borrow(py).inner.to_binary().unwrap(), before);
+                assert_eq!(molecule.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(), before);
                 drop(molecule);
                 assert_eq!(report.borrow(py).inner, expected);
             }

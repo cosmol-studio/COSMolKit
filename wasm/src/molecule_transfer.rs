@@ -107,7 +107,9 @@ impl Molecule {
     /// Includes topology, metadata and all coordinates, but not derived caches.
     #[wasm_bindgen(js_name = toTransferBinary)]
     pub fn to_transfer_binary(&self) -> Result<js_sys::Uint8Array, JsValue> {
-        self.0
+        let native_mol = self.native()?;
+
+        native_mol
             .to_transfer_binary()
             .map(|bytes| js_sys::Uint8Array::from(bytes.as_slice()))
             .map_err(MoleculeTransferError::from_rust)
@@ -119,7 +121,7 @@ impl Molecule {
     pub fn from_transfer_binary(data: Ts<input::BytesInput>) -> Result<Molecule, JsValue> {
         let data = input::read::<Vec<u8>>(data)?;
         ck::Molecule::from_transfer_binary(&data)
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(MoleculeTransferError::from_rust)
     }
 }

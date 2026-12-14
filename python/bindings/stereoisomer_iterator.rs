@@ -36,7 +36,7 @@ impl StereoisomerIterator {
         let native = &mut *inner;
         with_random_bits_errors(|| py.detach(|| native.next()))?
             .transpose()
-            .map(|value| value.map(|inner| Molecule { inner }))
+            .map(|value| value.map(|inner| Molecule { inner: Some(inner) }))
             .map_err(OperationError::from_rust)
     }
     fn __next__(&self, py: Python<'_>) -> PyResult<Option<Molecule>> {
@@ -70,6 +70,7 @@ pub(crate) fn enumerate(
     molecule: &Molecule,
     options: Option<Py<StereoisomerOptions>>,
 ) -> PyResult<StereoisomerIterator> {
+    let molecule = molecule.native()?;
     let (inner, source_owner) = match options {
         Some(options) => {
             let (options, owner) = {
@@ -78,18 +79,14 @@ pub(crate) fn enumerate(
             };
             (
                 with_random_bits_errors(|| {
-                    py.detach(|| {
-                        molecule
-                            .inner
-                            .enumerate_stereoisomers_with_options(&options)
-                    })
+                    py.detach(|| molecule.enumerate_stereoisomers_with_options(&options))
                 })?
                 .map_err(OperationError::from_rust)?,
                 owner,
             )
         }
         None => (
-            with_random_bits_errors(|| py.detach(|| molecule.inner.enumerate_stereoisomers()))?
+            with_random_bits_errors(|| py.detach(|| molecule.enumerate_stereoisomers()))?
                 .map_err(OperationError::from_rust)?,
             None,
         ),
@@ -106,6 +103,7 @@ pub(crate) fn with_random_bits(
     options: Py<StereoisomerOptions>,
     callback: RandomBitsCallback,
 ) -> PyResult<StereoisomerIterator> {
+    let molecule = molecule.native()?;
     let (options, source_owner) = {
         let options = options.borrow(py);
         (options.inner.clone(), options.random_source(py))
@@ -113,11 +111,7 @@ pub(crate) fn with_random_bits(
     let callback_owner = StereoisomerRandomSource::from_random_bits(py, callback)?;
     let provider = StereoisomerRandomSource::provider(callback_owner.bind(py))?;
     let inner = with_random_bits_errors(|| {
-        py.detach(|| {
-            molecule
-                .inner
-                .enumerate_stereoisomers_with_random_bits(&options, provider)
-        })
+        py.detach(|| molecule.enumerate_stereoisomers_with_random_bits(&options, provider))
     })?
     .map_err(OperationError::from_rust)?;
     Ok(StereoisomerIterator {
@@ -147,7 +141,7 @@ mod tests {
             module.add_class::<StereoisomerRandomSource>()?;
             let locals=PyDict::new(py);
             locals.set_item("api",module)?;
-            locals.set_item("molecule",Py::new(py,Molecule{inner:native})?)?;
+            locals.set_item("molecule",Py::new(py,Molecule{inner:Some(native)})?)?;
             locals.set_item("before",before)?;
             locals.set_item("expected",expected)?;
             py.run(c_str!(r#"

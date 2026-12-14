@@ -26,7 +26,7 @@ def test_native_conformer_errors_precede_weight_validation(operation):
         else:
             params = ck.AlignmentParameters(probe_conformer_id=999, atom_map=mapping, weights=[1.])
             if operation == "write":
-                molecule.align_to_with_params_(molecule.copy(), params)
+                molecule.copy().align_to_with_params_(molecule, params)
             else:
                 molecule.alignment_transform_to_with_params(molecule, params)
     cause = error.value.__cause__ if operation == "write" else error.value
@@ -58,7 +58,7 @@ def test_empty_optional_sequences_are_not_silently_normalized_to_none(operation)
             error_type = ck.AlignmentError
         else:
             calls = (molecule.with_alignment_to, molecule.with_alignment_to_with_params,
-                     molecule.align_to_, molecule.align_to_with_params_)
+                     molecule.copy().align_to_, molecule.copy().align_to_with_params_)
             error_type = ck.OperationError
         reference = molecule.copy()
         for call in calls:
@@ -116,7 +116,7 @@ def test_empty_optional_sequences_are_not_silently_normalized_to_none(operation)
         params = ck.ConformerAlignmentParameters(weights=[])
         assert params.weights == ()
         for call in (molecule.with_aligned_conformers, molecule.with_aligned_conformers_with_params,
-                     molecule.align_conformers_, molecule.align_conformers_with_params_):
+                     molecule.copy().align_conformers_, molecule.copy().align_conformers_with_params_):
             with pytest.raises(ck.OperationError) as caught:
                 call(params)
             assert caught.value.__cause__.variant.name == "WeightCountMismatch"

@@ -179,9 +179,9 @@ mod tests {
             ] {
                 let before=snapshot(&receiver)?;
                 let actual=receiver.bind(py).call_method0("to_molecule")?.extract::<Py<Molecule>>()?;
-                assert_eq!(actual.borrow(py).inner.to_binary().unwrap(),expected_default.to_binary().unwrap());
+                assert_eq!(actual.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(),expected_default.to_binary().unwrap());
                 for actual in [receiver.bind(py).call_method1("to_molecule",(&params,))?,receiver.bind(py).call_method("to_molecule",(),Some(&kwargs))?,receiver.bind(py).call_method1("to_molecule_with_params",(&params,))?] {
-                    assert_eq!(actual.extract::<Py<Molecule>>()?.borrow(py).inner.to_binary().unwrap(),expected_configured.to_binary().unwrap());
+                    assert_eq!(actual.extract::<Py<Molecule>>()?.borrow(py).inner.as_ref().unwrap().to_binary().unwrap(),expected_configured.to_binary().unwrap());
                 }
                 assert!(receiver.bind(py).call_method("to_molecule",(&params,),Some(&kwargs)).unwrap_err().is_instance_of::<pyo3::exceptions::PyTypeError>(py));
                 assert_eq!(snapshot(&receiver)?,before);

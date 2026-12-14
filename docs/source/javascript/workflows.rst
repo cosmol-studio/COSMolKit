@@ -558,10 +558,9 @@ Both operations retain existing CIP labels. For example, neutralizing
 its stored S label remains. Reassess stereochemistry before using these labels
 as descriptors of the product.
 
-The in-place methods are ``reionize_()`` and ``uncharge_()``. If either method
-fails to read an atom's valence, or reionization fails a strict valence check,
-the receiver keeps the atom edits and valence values computed before the error.
-The value-returning methods leave their source intact.
+Use ``reionize_()`` or ``uncharge_()`` to edit the receiver. A native edit
+failure throws the original error and invalidates the wrapper. Further access
+throws ``ReferenceError``. Use the value-returning methods to keep the input.
 
 BRICS and RECAP decomposition
 -----------------------------

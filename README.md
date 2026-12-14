@@ -86,10 +86,10 @@ npm install @cosmol-studio/cosmolkit
 
 ## Core Concepts
 
-- **Value-style molecules:** methods such as `with_hydrogens()`,
-  `without_hydrogens()`, `with_kekulized_bonds()`, and `with_2d_coordinates()` return new molecule values, keeping topology-changing operations explicit and preventing derived chemistry state from being silently invalidated.
-- **Explicit mutation:** in-place `Molecule` operations always end with `_`.
-  The trailing underscore has no other public `Molecule` meaning.
+- **Value methods** such as `with_hydrogens()` return a new molecule and keep the input.
+- **Molecule edits** ending in `_` consume the Rust value. Use the returned molecule,
+  as in `let mol = mol.add_hydrogens_()?;`. Python and JavaScript update the wrapper
+  on success and invalidate it on a native edit error.
 - **Explicit errors:** invalid input and unsupported behavior are surfaced as
   errors instead of silent fallbacks.
 - **Batch-native processing:** `MoleculeBatch` keeps input order, supports
@@ -103,10 +103,7 @@ npm install @cosmol-studio/cosmolkit
 
 ### Value-Style Transformations
 
-Normal molecule operations return new objects and do not mutate their inputs.
-This follows the same explicit-dataflow direction as modern dataframe libraries:
-users can reason about each transformation as a new value while COSMolKit can
-share unchanged internal storage efficiently.
+Molecules share unchanged storage until an edit requires a copy.
 
 ```python
 import cosmolkit as ck

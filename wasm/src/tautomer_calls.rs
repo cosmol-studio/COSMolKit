@@ -95,7 +95,7 @@ pub fn canonical_tautomer_from_molecules(molecules: crate::Molecules) -> Result<
     let molecules = Vec::<ck::Molecule>::input(molecules)?;
     callback::run(|| {
         ck::canonical_tautomer_from_molecules(&molecules)
-            .map(Molecule)
+            .map(Molecule::from)
             .map_err(crate::operation_errors::OperationError::from_rust)
     })
 }
@@ -109,7 +109,7 @@ pub fn canonical_tautomer_from_molecules_with_params(
     TautomerParams::with_input(Some(&params), |params| {
         callback::run(|| {
             ck::canonical_tautomer_from_molecules_with_params(&molecules, params)
-                .map(Molecule)
+                .map(Molecule::from)
                 .map_err(crate::operation_errors::OperationError::from_rust)
         })
     })
@@ -181,7 +181,7 @@ impl TautomerEnumeration {
             .0
             .get(input::read::<usize>(index)?)
             .cloned()
-            .map(Molecule))
+            .map(Molecule::from))
     }
     #[wasm_bindgen(getter,js_name=modifiedAtoms)]
     pub fn modified_atoms(&self) -> Result<Ts<crate::fields::IndexArray>, JsValue> {
@@ -222,7 +222,7 @@ impl TautomerEnumeration {
             callback::run(|| {
                 self.0
                     .canonical_tautomer_with_params(p)
-                    .map(Molecule)
+                    .map(Molecule::from)
                     .map_err(crate::operation_errors::OperationError::from_rust)
             })
         })
@@ -242,9 +242,11 @@ impl Molecule {
         &self,
         params: Option<TautomerParamsInput>,
     ) -> Result<TautomerEnumeration, JsValue> {
+        let native_mol = self.native()?;
+
         TautomerParams::with_input(params.as_ref(), |p| {
             callback::run(|| {
-                self.0
+                native_mol
                     .enumerate_tautomers_with_params(p)
                     .map(|value| TautomerEnumeration(Rc::new(value)))
                     .map_err(crate::operation_errors::OperationError::from_rust)
@@ -260,11 +262,13 @@ impl Molecule {
     }
     #[wasm_bindgen(js_name=canonicalTautomer)]
     pub fn canonical_tautomer(&self, params: Option<TautomerParamsInput>) -> Result<Self, JsValue> {
+        let native_mol = self.native()?;
+
         TautomerParams::with_input(params.as_ref(), |p| {
             callback::run(|| {
-                self.0
+                native_mol
                     .canonical_tautomer_with_params(p)
-                    .map(Self)
+                    .map(Self::from)
                     .map_err(crate::operation_errors::OperationError::from_rust)
             })
         })
@@ -295,7 +299,7 @@ impl TautomerEntries {
             let key = crate::property_errors::text(key)?;
             let tuple = js_sys::Array::of2(
                 &JsValue::from(key),
-                &JsValue::from(Molecule(molecule.clone())),
+                &JsValue::from(Molecule::from(molecule.clone())),
             );
             *index += 1;
             Ok::<_, JsValue>(Some(js_sys::Object::freeze(&tuple).into()))
@@ -314,7 +318,7 @@ impl TautomerIter {
             let value = owner
                 .get(*index)
                 .cloned()
-                .map(|m| JsValue::from(Molecule(m)));
+                .map(|m| JsValue::from(Molecule::from(m)));
             if value.is_some() {
                 *index += 1;
             }

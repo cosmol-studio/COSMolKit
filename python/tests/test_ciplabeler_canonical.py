@@ -49,5 +49,5 @@ def test_recursion_limit_errors_are_structured_and_do_not_mutate_source() -> Non
     )
     before = molecule.to_binary()
     with pytest.raises(ValueError, match="Max Iterations Exceeded"):
-        molecule.assign_cip_labels_with_options_(cosmolkit.CipLabelOptions(max_recursive_iterations=1))
+        molecule.copy().assign_cip_labels_with_options_(cosmolkit.CipLabelOptions(max_recursive_iterations=1))
     assert molecule.to_binary() == before

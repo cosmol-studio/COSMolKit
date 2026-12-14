@@ -160,13 +160,13 @@ mod tests {
             let probe = Py::new(
                 py,
                 Molecule {
-                    inner: probe_native,
+                    inner: Some(probe_native),
                 },
             )?;
             let reference = Py::new(
                 py,
                 Molecule {
-                    inner: reference_native,
+                    inner: Some(reference_native),
                 },
             )?;
 
@@ -174,8 +174,8 @@ mod tests {
                 ($name:ident, $alias:ident, $params:ident) => {{
                     let expected = probe
                         .borrow(py)
-                        .inner
-                        .$name(&reference.borrow(py).inner)
+                        .native()?
+                        .$name(reference.borrow(py).native()?)
                         .unwrap();
                     let actual = probe
                         .bind(py)
@@ -189,8 +189,8 @@ mod tests {
                     };
                     let expected = probe
                         .borrow(py)
-                        .inner
-                        .$alias(&reference.borrow(py).inner, &native)
+                        .native()?
+                        .$alias(reference.borrow(py).native()?, &native)
                         .unwrap();
                     let params = Py::new(py, $params::from_rust(py, native)?)?;
                     let kwargs = PyDict::new(py);
@@ -244,8 +244,8 @@ mod tests {
                 ($name:ident, $alias:ident, $params:ident) => {{
                     let expected = probe
                         .borrow(py)
-                        .inner
-                        .$name(&reference.borrow(py).inner)
+                        .native()?
+                        .$name(reference.borrow(py).native()?)
                         .unwrap();
                     assert_eq!(
                         probe
@@ -261,8 +261,8 @@ mod tests {
                     };
                     let expected = probe
                         .borrow(py)
-                        .inner
-                        .$alias(&reference.borrow(py).inner, &native)
+                        .native()?
+                        .$alias(reference.borrow(py).native()?, &native)
                         .unwrap();
                     let params = Py::new(py, $params::from_rust(py, native)?)?;
                     let kwargs = PyDict::new(py);
@@ -315,6 +315,8 @@ mod tests {
                 let expected = probe
                     .borrow(py)
                     .inner
+                    .as_ref()
+                    .unwrap()
                     .all_conformer_best_rmsds_with_params(&native)
                     .unwrap();
                 let params = Py::new(py, AllConformerRmsdParameters::from_rust(py, native)?)?;
@@ -437,9 +439,24 @@ mod tests {
                     .getattr("source")?
                     .is(&error.value(py).getattr("__cause__")?)
             );
-            assert_eq!(probe.borrow(py).inner.to_binary().unwrap(), before_probe);
             assert_eq!(
-                reference.borrow(py).inner.to_binary().unwrap(),
+                probe
+                    .borrow(py)
+                    .inner
+                    .as_ref()
+                    .unwrap()
+                    .to_binary()
+                    .unwrap(),
+                before_probe
+            );
+            assert_eq!(
+                reference
+                    .borrow(py)
+                    .inner
+                    .as_ref()
+                    .unwrap()
+                    .to_binary()
+                    .unwrap(),
                 before_reference
             );
             drop(probe);

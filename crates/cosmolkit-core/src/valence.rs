@@ -1481,6 +1481,26 @@ pub(crate) fn update_source_property_cache(
     Ok(())
 }
 
+/// Refresh non-strictly if any atom needs a cache update, retaining partial writes on failure.
+#[doc(hidden)]
+pub fn update_source_property_cache_if_needed(
+    topology: &mut TopologyBlock,
+) -> Result<(), ValenceError> {
+    // RDKit✔️✔️: bool ROMol::needsUpdatePropertyCache() const {
+    // RDKit✔️✔️:   for (const auto atom : atoms()) {
+    // RDKit✔️✔️:     if (atom->needsUpdatePropertyCache()) {
+    // RDKit✔️✔️:       return true;
+    // RDKit✔️✔️:     }
+    // RDKit✔️✔️:   }
+    // RDKit✔️✔️:   // there is no test for bonds yet since they do not obtain a valence property
+    // RDKit✔️✔️:   return false;
+    // RDKit✔️✔️: }
+    if topology.atoms.iter().any(source_atom_needs_cache_update) {
+        update_source_property_cache(topology, false)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn source_atom_needs_cache_update(atom: &Atom) -> bool {
     // BEGIN RDKIT CPP FUNCTION Atom::needsUpdatePropertyCache complete source
     // RDKit✔️✔️: bool Atom::needsUpdatePropertyCache() const {

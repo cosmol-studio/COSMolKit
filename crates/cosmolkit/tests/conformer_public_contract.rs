@@ -61,11 +61,12 @@ fn manual_replacement_selects_actual_id_and_preserves_other_rows_and_2d() {
     assert!(!value.conformers_3d()[1].is_3d());
     preserved_other_blocks(&value, &source);
     let mut inplace = source.clone();
-    inplace
+    inplace = inplace
         .set_3d_coordinates_with_params_(coords, &replace(9))
         .unwrap();
     assert_eq!(inplace, value);
     let error = inplace
+        .clone()
         .set_3d_coordinates_with_params_(vec![[0.0; 3]; 3], &replace(0))
         .unwrap_err();
     assert_eq!(
@@ -88,13 +89,11 @@ fn manual_append_only_and_clear_preserve_independent_dimension() {
     assert_eq!(appended.num_3d_conformers(), 3);
     assert_eq!(appended.conformers_3d()[2].id(), 10);
     preserved_other_blocks(&appended, &source);
-    let mut inplace = source.clone();
-    assert_eq!(
-        inplace
-            .add_3d_conformer_with_params_(coords.clone(), &flags(true))
-            .unwrap(),
-        2
-    );
+    let inplace = source.clone();
+    let (inplace, index) = inplace
+        .add_3d_conformer_with_params_(coords.clone(), &flags(true))
+        .unwrap();
+    assert_eq!(index, 2);
     assert_eq!(inplace, appended);
     let only = source
         .with_only_3d_conformer_with_params(coords.clone(), &flags(false))
@@ -103,17 +102,15 @@ fn manual_append_only_and_clear_preserve_independent_dimension() {
     assert_eq!(only.conformers_3d()[0].id(), 0);
     assert!(!only.conformers_3d()[0].is_3d());
     preserved_other_blocks(&only, &source);
-    assert_eq!(
-        inplace
-            .set_only_3d_conformer_with_params_(coords, &flags(false))
-            .unwrap(),
-        0
-    );
+    let (mut inplace, index) = inplace
+        .set_only_3d_conformer_with_params_(coords, &flags(false))
+        .unwrap();
+    assert_eq!(index, 0);
     assert_eq!(inplace, only);
     let cleared = source.with_cleared_3d_conformers().unwrap();
     assert_eq!(cleared.num_3d_conformers(), 0);
     preserved_other_blocks(&cleared, &source);
-    inplace.clear_3d_conformers_().unwrap();
+    inplace = inplace.clear_3d_conformers_().unwrap();
     assert_eq!(inplace, cleared);
     assert_eq!(source.num_3d_conformers(), 2);
 }
@@ -121,9 +118,11 @@ fn manual_append_only_and_clear_preserve_independent_dimension() {
 #[test]
 fn manual_invalid_rows_nonfinite_and_id_overflow_are_atomic() {
     let source = fixture();
-    let mut inplace = source.clone();
+    let inplace = source.clone();
     assert!(matches!(
-        inplace.add_3d_conformer_with_params_(vec![[0.0; 3]; 2], &flags(true)),
+        inplace
+            .clone()
+            .add_3d_conformer_with_params_(vec![[0.0; 3]; 2], &flags(true)),
         Err(OperationError::CoordinateInput(
             CoordinateInputError::RowCount {
                 expected: 3,
@@ -134,7 +133,9 @@ fn manual_invalid_rows_nonfinite_and_id_overflow_are_atomic() {
     ));
     assert_eq!(inplace, source);
     assert!(matches!(
-        inplace.set_only_3d_conformer_with_params_(vec![[f64::NAN, 0.0, 0.0]; 3], &flags(true)),
+        inplace
+            .clone()
+            .set_only_3d_conformer_with_params_(vec![[f64::NAN, 0.0, 0.0]; 3], &flags(true)),
         Err(OperationError::CoordinateInput(
             CoordinateInputError::NonFinite {
                 row: 0,
@@ -145,7 +146,9 @@ fn manual_invalid_rows_nonfinite_and_id_overflow_are_atomic() {
     ));
     assert_eq!(inplace, source);
     assert!(matches!(
-        inplace.set_3d_coordinates_with_params_(vec![[0.0, f64::INFINITY, 0.0]; 3], &replace(4)),
+        inplace
+            .clone()
+            .set_3d_coordinates_with_params_(vec![[0.0, f64::INFINITY, 0.0]; 3], &replace(4)),
         Err(OperationError::CoordinateInput(
             CoordinateInputError::NonFinite {
                 row: 0,
@@ -165,9 +168,11 @@ fn manual_invalid_rows_nonfinite_and_id_overflow_are_atomic() {
         source.properties().clone(),
     )
     .unwrap();
-    let mut retained = overflow.clone();
+    let retained = overflow.clone();
     assert!(matches!(
-        retained.add_3d_conformer_with_params_(vec![[0.0; 3]; 3], &flags(true)),
+        retained
+            .clone()
+            .add_3d_conformer_with_params_(vec![[0.0; 3]; 3], &flags(true)),
         Err(OperationError::CoordinateInput(
             CoordinateInputError::ConformerIdOverflow { max_id: usize::MAX }
         ))
@@ -192,16 +197,11 @@ fn canonical_reports_append_ids_copy_params_and_commit_inplace_after_validation(
     assert_eq!(value.params().failures.len(), 15);
     assert!(params.failures.is_empty());
     preserved_other_blocks(value.molecule(), &source);
-    let mut inplace = source.clone();
+    let inplace = source.clone();
     let report = inplace
         .embed_3d_conformer_result_with_params_(&params)
         .unwrap();
-    assert_eq!(inplace, value.molecule);
-    assert_eq!(report.molecule(), &inplace);
-    assert!(std::ptr::eq(
-        report.molecule().topology(),
-        inplace.topology()
-    ));
+    assert_eq!(report.molecule(), &value.molecule);
     let multiple = source
         .with_3d_conformers_result_with_params(3, &params)
         .unwrap();
@@ -213,15 +213,16 @@ fn canonical_reports_append_ids_copy_params_and_commit_inplace_after_validation(
         cosmolkit::EmbedTermination::Completed
     );
     assert_eq!(multiple.molecule().num_3d_conformers(), 5);
-    let mut inplace = source.clone();
+    let inplace = source.clone();
     let report = inplace
         .embed_3d_conformers_result_with_params_(3, &params)
         .unwrap();
-    assert_eq!(report.molecule(), &inplace);
+    let inplace = report.into_molecule();
     assert_eq!(inplace, multiple.molecule);
     let before = inplace.clone();
     params.et_version = 99;
     let error = inplace
+        .clone()
         .embed_3d_conformer_result_with_params_(&params)
         .unwrap_err();
     assert!(matches!(error, OperationError::Conformer(_)));
@@ -235,23 +236,25 @@ fn all_generation_value_inplace_forms_and_bounds_query_are_real() {
     let params = seeded();
     let value = source.with_3d_conformer_with_params(&params).unwrap();
     let mut inplace = source.clone();
-    inplace.embed_3d_conformer_with_params_(&params).unwrap();
+    inplace = inplace.embed_3d_conformer_with_params_(&params).unwrap();
     assert_eq!(inplace, value);
     let value = source.with_3d_conformers_with_params(2, &params).unwrap();
     let mut inplace = source.clone();
-    inplace
+    inplace = inplace
         .embed_3d_conformers_with_params_(2, &params)
         .unwrap();
     assert_eq!(inplace, value);
     assert_eq!(source.with_3d_conformer().unwrap().num_3d_conformers(), 1);
     let mut inplace = source.clone();
-    inplace.embed_3d_conformer_().unwrap();
+    inplace = inplace.embed_3d_conformer_().unwrap();
     assert_eq!(inplace.num_3d_conformers(), 1);
     assert_eq!(source.with_3d_conformers(2).unwrap().num_3d_conformers(), 2);
-    inplace.embed_3d_conformers_(2).unwrap();
+    inplace = inplace.embed_3d_conformers_(2).unwrap();
     assert_eq!(inplace.num_3d_conformers(), 2);
     assert!(source.with_3d_conformer_result().unwrap().ok());
-    assert!(inplace.embed_3d_conformer_result_().unwrap().ok());
+    let embedded = inplace.embed_3d_conformer_result_().unwrap();
+    assert!(embedded.ok());
+    let inplace = embedded.into_molecule();
     assert_eq!(
         source
             .with_3d_conformers_result(2)

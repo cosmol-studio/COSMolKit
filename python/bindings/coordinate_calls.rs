@@ -61,11 +61,12 @@ pub(crate) fn with_layout(
     py: Python<'_>,
     params: Option<&ck::Coordinate2DParams>,
 ) -> PyResult<crate::native::Molecule> {
+    let molecule = molecule.native()?;
     py.detach(|| match params {
-        Some(params) => molecule.inner.with_2d_coordinates_with_params(params),
-        None => molecule.inner.with_2d_coordinates(),
+        Some(params) => molecule.with_2d_coordinates_with_params(params),
+        None => molecule.with_2d_coordinates(),
     })
-    .map(|inner| crate::native::Molecule { inner })
+    .map(|inner| crate::native::Molecule { inner: Some(inner) })
     .map_err(crate::operation_errors::OperationError::from_rust)
 }
 pub(crate) fn add_layout(
@@ -73,9 +74,10 @@ pub(crate) fn add_layout(
     py: Python<'_>,
     params: Option<&ck::Coordinate2DParams>,
 ) -> PyResult<()> {
+    let edit = molecule.edit()?;
     py.detach(|| match params {
-        Some(params) => molecule.inner.add_2d_coordinates_with_params_(params),
-        None => molecule.inner.add_2d_coordinates_(),
+        Some(params) => edit.apply(|m| m.add_2d_coordinates_with_params_(params)),
+        None => edit.apply(|m| m.add_2d_coordinates_()),
     })
     .map_err(crate::operation_errors::OperationError::from_rust)
 }
@@ -127,8 +129,8 @@ mod tests {
             locals.set_item("layout",layout.to_binary().unwrap())?;
             locals.set_item("positions",positions.to_binary().unwrap())?;
             locals.set_item("layout_params",Py::new(py,Coordinate2DParams::from_rust(py, options)?)?)?;
-            locals.set_item("shared",Py::new(py,Molecule {inner:molecule.clone()})?)?;
-            locals.set_item("peer",Py::new(py,Molecule {inner:molecule.clone()})?)?;
+            locals.set_item("shared",Py::new(py,Molecule {inner:Some(molecule.clone())})?)?;
+            locals.set_item("peer",Py::new(py,Molecule {inner:Some(molecule.clone())})?)?;
             py.run(c_str!(r#"
 def fresh(): return api.Molecule.from_binary(bytes(before))
 families = [
@@ -193,7 +195,7 @@ for inplace in [False,True]:
     assert (source if inplace else result).num_3d_conformers==0
     if not inplace: assert bytes(source.to_binary())==bytes(before)
 source=fresh()
-try: source.set_3d_coordinates_([[0.0,0.0]])
+try: source.copy().set_3d_coordinates_([[0.0,0.0]])
 except api.CoordinateInputError as error:
     assert error.variant == api.CoordinateInputErrorKind.RowCount
     assert error.dimension == '3D' and error.expected == 3 and error.actual == 1

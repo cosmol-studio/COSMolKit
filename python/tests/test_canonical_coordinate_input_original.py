@@ -104,10 +104,10 @@ def test_3d_coordinate_in_place_api_returns_conformer_ids_and_validates_input():
     assert np.allclose(xyz(mol), replacement)
 
     with pytest.raises(ValueError, match="ConformerRowCount|row count mismatch"):
-        mol.add_3d_conformer_([[0.0, 0.0, 0.0]])
+        mol.copy().add_3d_conformer_([[0.0, 0.0, 0.0]])
 
     with pytest.raises(ValueError, match="no 3D conformer with id 7"):
-        mol.set_3d_coordinates_with_params_(replacement, cosmolkit.Replace3DCoordinatesParams(conformer_id=7))
+        mol.copy().set_3d_coordinates_with_params_(replacement, cosmolkit.Replace3DCoordinatesParams(conformer_id=7))
 
     with pytest.raises(ValueError, match="shape"):
         mol.with_added_3d_conformer([[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]])
