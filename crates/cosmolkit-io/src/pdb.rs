@@ -1108,7 +1108,7 @@ fn pdb_atom_line(
     atom: &Atom,
     point: Option<[f64; 3]>,
     element_counts: &mut BTreeMap<u8, u32>,
-) -> PropertyText {
+) -> Result<PropertyText, PdbWriteError> {
     // RDKit❗✔️: std::string GetPDBAtomLine(const Atom *atom, const Conformer *conf,
     // RDKit❗✔️:                            std::map<unsigned int, unsigned int> &elem) {
     // RDKit❗✔️:   PRECONDITION(atom, "bad atom");
@@ -1274,7 +1274,15 @@ fn pdb_atom_line(
         line.extend_bytes(b" UNL     1    ");
     }
     let point = point.unwrap_or([0.0; 3]);
-    line.extend_bytes(format!("{:>8.3}{:>8.3}{:>8.3}", point[0], point[1], point[2]).as_bytes());
+    // Intentional CK safeguard beyond RDKit: each PDB coordinate must
+    // fit eight columns after rounding, or subsequent fields move right.
+    let xyz = format!("{:>8.3}{:>8.3}{:>8.3}", point[0], point[1], point[2]);
+    if xyz.len() != 3 * 8 {
+        return Err(PdbWriteError::Unsupported {
+            feature: "coordinates exceeding the PDB 8.3 field",
+        });
+    }
+    line.extend_bytes(xyz.as_bytes());
     if let Some(info) = atom.pdb_residue_info() {
         line.extend_bytes(
             format!("{:>6.2}{:>6.2}", info.occupancy(), info.temp_factor()).as_bytes(),
@@ -1295,7 +1303,7 @@ fn pdb_atom_line(
     } else {
         line.extend_bytes(b"  ");
     }
-    line
+    Ok(line)
 }
 
 fn pdb_bond_lines(
@@ -1389,7 +1397,7 @@ fn pdb_body(
     atom_count: &mut usize,
     ter_count: &mut usize,
     conect_count: &mut usize,
-) -> PropertyText {
+) -> Result<PropertyText, PdbWriteError> {
     // RDKit❗✔️: std::string MolToPDBBody(const ROMol &mol, const Conformer *conf,
     // RDKit❗✔️:                          unsigned int flavor, unsigned int &atm_count,
     // RDKit❗✔️:                          unsigned int &ter_count, unsigned int &conect_count) {
@@ -1439,7 +1447,7 @@ fn pdb_body(
             atom,
             conformer.map(|c| c.point(atom.id().index())),
             &mut element_counts,
-        );
+        )?;
         output.extend_bytes(last.as_bytes());
         output.push_byte(b'\n');
         *atom_count += 1;
@@ -1464,7 +1472,7 @@ fn pdb_body(
             );
         }
     }
-    output
+    Ok(output)
 }
 
 fn selected_conformers(
@@ -1831,7 +1839,7 @@ fn write_selected_pdb(
                     &mut atom_count,
                     &mut ter_count,
                     &mut conect_count,
-                ))
+                )?)
                     .as_ref(),
             );
             output.extend_bytes(("ENDMDL\n").as_ref());
@@ -1845,7 +1853,7 @@ fn write_selected_pdb(
                 &mut atom_count,
                 &mut ter_count,
                 &mut conect_count,
-            ))
+            )?)
                 .as_ref(),
         );
     }

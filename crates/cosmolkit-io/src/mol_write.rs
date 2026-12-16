@@ -642,10 +642,13 @@ fn should_auto_upgrade_to_v3000(
         || molecule.num_bonds() > 999
         || molecule.substance_groups().len() > 999
         || !molecule.stereo_groups().is_empty()
+        // Intentional CK safeguard beyond RDKit: a fourth map digit would
+        // shift the inversion and exact-change fields in a V2000 atom row.
+        || molecule.atoms().iter().any(|atom| atom.atom_map().is_some_and(|map| map > 999))
         || selected.coords.as_deref().is_some_and(|rows| {
             rows.iter()
                 .flatten()
-                .any(|value| *value <= MIN_V2000_COORD || *value >= MAX_V2000_COORD)
+                .any(|&value| !fits_v2000_coordinate(value))
         })
 }
 
@@ -1316,7 +1319,6 @@ fn render_v2000(
         conformer: writer_conformer(&molecule.coordinates, selected),
     };
     validate_v2000_writer_subset(molecule, params.include_stereo, stereo_context)?;
-    validate_v2000_coordinate_range(selected.coords.as_deref())?;
     let chiral_flag = molfile_chiral_flag(molecule)?;
 
     let mut out = PropertyText::new();
@@ -1589,20 +1591,14 @@ fn validate_v3000_stereo_groups(molecule: &MolWriteContext<'_>) -> Result<(), Mo
     Ok(())
 }
 
-fn validate_v2000_coordinate_range(coords: Option<&[[f64; 3]]>) -> Result<(), MolWriteError> {
-    let Some(coords) = coords else {
-        return Ok(());
-    };
-    for coord in coords {
-        for value in coord {
-            if *value >= MAX_V2000_COORD || *value <= MIN_V2000_COORD {
-                return Err(MolWriteError::Value(
-                    "V2000 atom positions must be > -100000 and < 1000000".to_string(),
-                ));
-            }
-        }
+fn fits_v2000_coordinate(value: f64) -> bool {
+    // Intentional CK safeguard beyond RDKit: four-place rounding can carry
+    // into an extra digit. Only the last unit at either end needs formatting.
+    if value <= MIN_V2000_COORD || value >= MAX_V2000_COORD {
+        return false;
     }
-    Ok(())
+    (MIN_V2000_COORD + 1.0..=MAX_V2000_COORD - 1.0).contains(&value)
+        || format!("{value:.4}").len() <= 10
 }
 
 fn molfile_info_line(
@@ -1781,14 +1777,8 @@ fn molfile_info_line(
     // remain distinct from source implicit selection and literal RDKit text.
     // Cost: one O(1) flag branch and one header string allocation; selected XYZ
     // copying elsewhere remains an O(A) cost over source borrowed storage.
-    let label = selected
-        .coords
-        .as_ref()
-        .map(|_| if selected.is_3d { "3D" } else { "2D" });
-    if let Some(label) = label {
-        let mut line = format!("  {:>8}{:>10}", "COSMolKit", "");
-        line.push_str(label);
-        return Ok(line.into());
+    if selected.coords.is_some() {
+        return Ok(crate::sdf::generated_mol_info(Some(selected.is_3d)));
     }
     if let Some(info) = molecule.prop("_MolFileInfo") {
         return Ok(crate::sdf::model_string_property(info)?);
@@ -1796,8 +1786,7 @@ fn molfile_info_line(
     if let Some(info) = molecule.prop("_MolFileInfoLine") {
         return Ok(crate::sdf::model_string_property(info)?);
     }
-    let mut line = format!("  {:>8}{:>10}", "COSMolKit", "");
-    Ok(line.into())
+    Ok(crate::sdf::generated_mol_info(None))
 }
 
 fn v2000_atom_line(

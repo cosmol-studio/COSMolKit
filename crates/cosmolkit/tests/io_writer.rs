@@ -18,6 +18,83 @@ fn charged_isotope_molecule() -> Molecule {
 }
 
 #[test]
+fn fixed_width_writers_preserve_neighbors_at_rounding_boundaries() {
+    for (map, x, version) in [
+        (999, 99999.9999, "V2000"),
+        (999, -9999.9999, "V2000"),
+        (1000, 0.0, "V3000"),
+        (1, 99999.99996, "V3000"),
+        (1, -9999.99996, "V3000"),
+    ] {
+        let mut builder = MoleculeBuilder::new();
+        builder.add_atom(AtomSpec::new(Element::C).with_atom_map(map));
+        let point = [x, 1.25, 2.5];
+        builder.add_3d_conformer(vec![point]).unwrap();
+        let mol = builder.build().unwrap();
+        let sdf = mol.to_sdf().unwrap();
+        assert!(sdf.lines().nth(3).unwrap().ends_with(version));
+        let restored = Molecule::from_sdf(&sdf).unwrap();
+        assert_eq!(restored.topology().atoms[0].atom_map(), Some(map));
+        assert_eq!(restored.conformers_3d()[0].coordinates()[0], point);
+    }
+
+    for axis in 0..3 {
+        for value in [9999.999, -999.999, 9999.9996, -999.9996, 10000.0, -1000.0] {
+            let mut point = [1.25, 2.5, 3.75];
+            point[axis] = value;
+            let mut builder = MoleculeBuilder::new();
+            builder.add_atom(AtomSpec::new(Element::C));
+            builder.add_3d_conformer(vec![point]).unwrap();
+            let pdb = builder.build().unwrap().to_pdb();
+            if (-999.999..=9999.999).contains(&value) {
+                let restored = Molecule::from_pdb(&pdb.unwrap()).unwrap();
+                assert_eq!(restored.conformers_3d()[0].coordinates()[0], point);
+            } else {
+                assert!(matches!(
+                    pdb,
+                    Err(MolecularIoError::PdbWrite(
+                        PdbWriteError::Unsupported { .. }
+                    ))
+                ));
+            }
+        }
+    }
+}
+
+#[test]
+fn mol_and_sdf_dimension_columns_preserve_flat_3d_conformers() {
+    let mut builder = Molecule::from_smiles("CC").unwrap().to_builder();
+    builder
+        .add_3d_conformer(vec![[0.0; 3], [1.0, 0.0, 0.0]])
+        .unwrap();
+    let flat = builder.build().unwrap();
+    for format in [SdfFormat::V2000, SdfFormat::V3000] {
+        let params = MolBlockWriteParams {
+            format,
+            ..Default::default()
+        };
+        let layout = canonical_2d(&ethene_molecule(), format).unwrap();
+        assert_eq!(&layout.lines().nth(1).unwrap()[20..], "2D");
+        let mol = flat.to_mol_with_params(&params).unwrap();
+        let sdf = flat.to_sdf_3d_with_params(&params).unwrap();
+        for text in [&mol, &sdf] {
+            assert_eq!(&text.lines().nth(1).unwrap()[20..], "3D");
+        }
+        for restored in [
+            Molecule::from_mol(&mol).unwrap(),
+            Molecule::from_sdf(&sdf).unwrap(),
+        ] {
+            assert_eq!(restored.num_3d_conformers(), 1);
+            assert!(restored.conformers_3d()[0].is_3d());
+            assert_eq!(
+                restored.conformers_3d()[0].coordinates(),
+                flat.conformers_3d()[0].coordinates()
+            );
+        }
+    }
+}
+
+#[test]
 fn molblock_writer_rejects_out_of_range_effective_atomic_number_like_rdkit() {
     let molecule = Molecule::from_smiles(
         "[C+9]([F])([F])([F])([F])([F])([F])([F])([F])([F])([F])([F])([F])[F]",
@@ -57,7 +134,7 @@ fn sodium_chloride_molecule() -> Molecule {
 fn zbo_extension_molecule() -> Molecule {
     let mut builder = MoleculeBuilder::new()
         .with_name("zbo".into())
-        .with_property("_MolFileInfoLine".into(), "  COSMolKit          2D".into())
+        .with_property("_MolFileInfoLine".into(), "    COSMol          2D".into())
         .unwrap();
     let carbon = builder.add_atom(
         AtomSpec::new(Element::C)
@@ -210,7 +287,7 @@ fn mol_to_v2000_block_writes_basic_topology_coordinates_and_properties() {
 
     let block = canonical_v2000(&molecule).unwrap();
 
-    assert!(block.starts_with("charged\n  COSMolKit          2D\n\n"));
+    assert!(block.starts_with("charged\n    COSMol          2D\n\n"));
     assert!(block.contains("  1  0  0  0  0  0  0  0  0  0999 V2000\n"));
     assert!(block.contains("    1.2500   -2.5000    0.0000 C   0"));
     assert!(block.contains("M  CHG  1   1  -1\n"));
@@ -540,7 +617,7 @@ fn molblock_write_params_route_v2000_and_sdf_record_paths() {
     let block = canonical_mol(&molecule, &params).unwrap();
     let record = canonical_sdf(&molecule, &params).unwrap();
 
-    assert!(block.contains("  COSMolKit          2D\n"));
+    assert!(block.contains("    COSMol          2D\n"));
     assert!(record.ends_with(">  <ID>  \ncmpd-1\n\n$$$$\n"));
 }
 
@@ -897,7 +974,7 @@ fn mol_to_v2000_block_writes_rgroup_pxa_and_zero_bond_extensions() {
 
     let block = canonical_v2000(&molecule).unwrap();
 
-    assert!(block.starts_with("zbo\n  COSMolKit          2D\n\n"));
+    assert!(block.starts_with("zbo\n    COSMol          2D\n\n"));
     assert!(block.contains("M  RGP  1   2   7\n"));
     assert!(block.contains("M  ZBO  1   1   0\n"));
     assert!(block.contains("M  HYD  2   1   3   2   0\n"), "{block}");
@@ -1001,7 +1078,7 @@ fn mol_to_v3000_block_writes_basic_ctab_atom_bond_blocks() {
 
     let block = canonical_2d(&molecule, SdfFormat::V3000).unwrap();
 
-    assert!(block.starts_with("v3000\n  COSMolKit          2D\n\n"));
+    assert!(block.starts_with("v3000\n    COSMol          2D\n\n"));
     assert!(block.contains("  0  0  0  0  0  0  0  0  0  0999 V3000\n"));
     assert!(block.contains("M  V30 BEGIN CTAB\n"));
     assert!(block.contains("M  V30 COUNTS 2 1 0 0 1\n"));
@@ -1225,7 +1302,7 @@ fn mol_to_v2000_block_infers_wedge_from_chiral_tag_without_coordinates() {
     )
     .unwrap();
 
-    assert!(block.starts_with("no-coords-wedge\n  COSMolKit          2D\n\n"));
+    assert!(block.starts_with("no-coords-wedge\n    COSMol          2D\n\n"));
     // Pinned RDKit 2026.03.1 prepareMol generates a temporary 2D conformer.
     // Same ordered C(C)(N)(O)F RWMol, central CHI_TETRAHEDRAL_CW,
     // MolToMolBlock(kekulize=False): exact atom rows and wedge code below.
@@ -1283,7 +1360,7 @@ fn mol_to_v2000_block_infers_dash_from_chiral_tag_ccw_without_coordinates() {
     )
     .unwrap();
 
-    assert!(block.starts_with("no-coords-dash\n  COSMolKit          2D\n\n"));
+    assert!(block.starts_with("no-coords-dash\n    COSMol          2D\n\n"));
     // Same pinned native construction as CW, but CHI_TETRAHEDRAL_CCW:
     // exact same generated atom rows, first bond stereo code 6, not 0.
     let lines: Vec<_> = block.lines().collect();

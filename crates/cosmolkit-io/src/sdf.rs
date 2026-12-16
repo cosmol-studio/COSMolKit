@@ -9049,11 +9049,23 @@ pub(super) fn format_v2000_atom_line(
     // Source snprintf observes c_str() up to NUL, pads %3s to a byte width,
     // and emits at most 127 bytes into dest[128]. Raw symbols never decode.
     let symbol = symbol.split(|&byte| byte == 0).next().unwrap_or_default();
+    // Intentional CK safeguard beyond RDKit: fixed V2000 output cannot
+    // upgrade here. Reject overflow before emitting a shifted atom row.
+    if atom.atom_map().is_some_and(|map| map > 999) {
+        return Err(SdfWriteError::Atom(
+            "atom map exceeds the V2000 three-column field",
+        ));
+    }
     let mut output: PropertyText = format!(
         "{:>10.4}{:>10.4}{:>10.4} ",
         coordinate[0], coordinate[1], coordinate[2]
     )
     .into();
+    if output.len() != 3 * 10 + 1 {
+        return Err(SdfWriteError::Atom(
+            "coordinate exceeds the V2000 10.4 field",
+        ));
+    }
     for _ in symbol.len()..3 {
         output.push_byte(b' ');
     }
@@ -9194,6 +9206,17 @@ fn append_v2000_atom_properties(output: &mut PropertyText, topology: &TopologyBl
     // END RDKIT CPP FUNCTION
 }
 
+// MDL line 2 has two initials, eight program bytes and ten date bytes.
+// The dimension starts at byte 20, as in RDKit MolFileParser.cpp.
+pub(crate) fn generated_mol_info(is_3d: Option<bool>) -> PropertyText {
+    let label = match is_3d {
+        Some(true) => "3D",
+        Some(false) => "2D",
+        None => "",
+    };
+    format!("  {:>8}{:10}{label}", "COSMol", "").into()
+}
+
 pub fn write_v2000_detached(
     topology: &TopologyBlock,
     coordinates: &CoordinateBlock,
@@ -9241,7 +9264,14 @@ pub fn write_v2000_detached(
         .prop("_MolFileInfo")
         .map(model_string_property)
         .transpose()?
-        .unwrap_or_else(|| "  COSMolKit".into());
+        .unwrap_or_else(|| {
+            let dimension = coordinates
+                .conformers_3d
+                .first()
+                .map(|conf| conf.is_3d())
+                .or_else(|| coordinates.conformers_2d.first().map(|_| false));
+            generated_mol_info(dimension)
+        });
     let comments = properties
         .prop("_MolFileComments")
         .map(model_string_property)
@@ -10071,6 +10101,25 @@ mod tests {
                     .expect("source text property must have String tag"),
             )
         })
+    }
+
+    #[test]
+    fn fixed_v2000_rejects_overflow_without_a_format_fallback() {
+        use super::{SdfWriteError, v2000_writer_atom_line};
+        use cosmolkit_model::{Atom, Element};
+        let atom = |map| {
+            Atom::from_spec(
+                AtomId::new(0),
+                cosmolkit_model::AtomSpec::new(Element::C).with_atom_map(map),
+            )
+        };
+        assert!(v2000_writer_atom_line(&atom(999), [99999.9999, -9999.9999, 0.0]).is_ok());
+        for (map, x) in [(1000, 0.0), (1, 99999.99996), (1, -9999.99996)] {
+            assert!(matches!(
+                v2000_writer_atom_line(&atom(map), [x, 1.25, 2.5]),
+                Err(SdfWriteError::Atom(_))
+            ));
+        }
     }
 
     #[test]

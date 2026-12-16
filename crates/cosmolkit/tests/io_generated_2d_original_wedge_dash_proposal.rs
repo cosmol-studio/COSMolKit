@@ -43,7 +43,7 @@ fn mol_to_v2000_block_infers_wedge_from_chiral_tag_without_coordinates() {
     .unwrap();
 
     println!("generated_original_complete_block={block:?}\n{block}");
-    assert!(block.starts_with("no-coords-wedge\n  COSMolKit          2D\n\n"));
+    assert!(block.starts_with("no-coords-wedge\n    COSMol          2D\n\n"));
     // The C-methyl bond (atom 1 → 2, added first) has the lowest atomic
     // number (6 vs 7/8/9) so pick_bond_to_wedge scores it lowest.
     // TetrahedralCw → BeginWedge → stereo code 1.
@@ -95,7 +95,7 @@ fn mol_to_v2000_block_infers_dash_from_chiral_tag_ccw_without_coordinates() {
     .unwrap();
 
     println!("generated_original_complete_block={block:?}\n{block}");
-    assert!(block.starts_with("no-coords-dash\n  COSMolKit          2D\n\n"));
+    assert!(block.starts_with("no-coords-dash\n    COSMol          2D\n\n"));
     let has_dash = block
         .lines()
         .any(|l| l.starts_with("  1  2") && l.len() >= 12 && l[10..12].trim() == "6");
