@@ -57,7 +57,11 @@ class DocumentationWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "node_modules").symlink_to(DOCS / "node_modules", target_is_directory=True)
-            (root / "sample.ts").write_text('''
+            # Match the flat TypeDoc input in docs/source/conf.py. Sphinx
+            # creates output directories beside conf.py before TypeDoc runs.
+            sources = root / "types"
+            sources.mkdir()
+            (sources / "sample.ts").write_text('''
 export class Example {
     constructor(options?: { enabled: boolean } | null) {}
     choose(required: string | undefined, optional?: number): void {}
@@ -71,7 +75,7 @@ export class FactoryOnly {
 }
 export default function initialize(): void {}
 ''')
-            (root / "index.ts").write_text("export * from './sample.js';\n")
+            (sources / "index.ts").write_text("export * from './sample.js';\n")
             hook = (DOCS / "sphinx-js.config.ts").read_text().replace(
                 'new URL("../target/docs-js-package/enums.rst", import.meta.url)',
                 f'new URL({json.dumps((root / "enums.rst").as_uri())})',
@@ -79,13 +83,13 @@ export default function initialize(): void {}
             (root / "sphinx-js.config.ts").write_text(hook)
             (root / "tsconfig.json").write_text(json.dumps({
                 "compilerOptions": {"target": "ES2022", "strict": True},
-                "include": ["index.ts"],
+                "include": ["types/index.ts"],
             }))
             (root / "conf.py").write_text(
                 f"import sys\nsys.path.insert(0, {str(DOCS)!r})\n"
                 "extensions = ['sphinx_js', 'api_layout']\n"
-                "js_language = 'typescript'\njs_source_path = 'index.ts'\n"
-                "root_for_relative_js_paths = '.'\n"
+                "js_language = 'typescript'\njs_source_path = 'types/index.ts'\n"
+                "root_for_relative_js_paths = 'types'\n"
                 "jsdoc_tsconfig_path = 'tsconfig.json'\n"
                 f"ts_sphinx_js_config = {str(root / 'sphinx-js.config.ts')!r}\n"
                 "exclude_patterns = ['enums.rst', 'html', 'doctrees']\n"
