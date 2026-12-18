@@ -1,11 +1,50 @@
 //! Ownership conversion at the CK/independent RDL boundary. The large source
 //! buffers move once; later cycle queries borrow the CK snapshot directly.
 
+use std::sync::{Arc, Mutex};
+
 use cosmolkit_model::ring_decomposition::{
     RingComponent, RingCycleFamily, RingDecomposition, RingEdge, RingFamily, RingGraph,
 };
 use cosmolkit_ringdecomposer::persistence::CycleFamilyView;
-use cosmolkit_ringdecomposer::{CycleComponentAccess, EdgeId};
+use cosmolkit_ringdecomposer::{CycleComponentAccess, EdgeId, Graph, RingDecomposerError};
+
+#[derive(Default)]
+pub(crate) struct DecompositionCache {
+    last: Mutex<Option<Arc<RingDecomposition>>>,
+}
+
+// The graph builder assigns edge IDs and appends adjacency entries in insertion
+// order. The ordered edges and vertex count (including isolates) determine both.
+fn same_graph(saved: &RingGraph, graph: &Graph) -> bool {
+    saved.node_count() == graph.node_count()
+        && saved.edge_count() == graph.edge_count()
+        && saved
+            .edges()
+            .iter()
+            .zip(graph.edges())
+            .all(|(a, b)| (a.id, a.from(), a.to()) == (b.id().index(), b.from(), b.to()))
+}
+
+pub(super) fn decompose(
+    graph: Graph,
+    cache: Option<&DecompositionCache>,
+) -> Result<Arc<RingDecomposition>, RingDecomposerError> {
+    // Concurrent callers can calculate independently rather than wait for a slot.
+    let slot = cache.and_then(|cache| cache.last.try_lock().ok());
+    if let Some(Some(previous)) = slot.as_deref()
+        && same_graph(&previous.graph, &graph)
+    {
+        return Ok(Arc::clone(previous));
+    }
+    let result = Arc::new(into_model(
+        cosmolkit_ringdecomposer::RingDecomposition::calculate(graph)?,
+    ));
+    if let Some(mut slot) = slot {
+        *slot = Some(Arc::clone(&result));
+    }
+    Ok(result)
+}
 
 fn graph(graph: cosmolkit_ringdecomposer::Graph) -> RingGraph {
     let graph = graph.into_state();

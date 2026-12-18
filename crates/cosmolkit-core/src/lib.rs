@@ -248,7 +248,7 @@ pub use sanitize::{
 pub(crate) use sanitize::{PropertyCacheAssignment, PropertyCacheParams, assign_property_cache};
 #[doc(hidden)]
 pub use sanitize::{
-    source_kekulize_preserving_aromatic_flags, source_sanitize_attempt,
+    SanitizeWorkspace, source_kekulize_preserving_aromatic_flags, source_sanitize_attempt,
     source_update_property_cache,
 };
 

@@ -1668,6 +1668,7 @@ fn symmetrize_sssr_from_context(
         true,
         include_dative_bonds,
         include_hydrogen_bonds,
+        None,
     )?;
     Ok(info)
 }
@@ -1680,6 +1681,16 @@ pub fn symmetrized_sssr_with_existing(
     recalculate_families: bool,
     params: &RingSearchParams,
 ) -> Result<(), RingFindingError> {
+    symmetrized_sssr_with_cache(topology, source, recalculate_families, params, None)
+}
+
+pub(crate) fn symmetrized_sssr_with_cache(
+    topology: &TopologyBlock,
+    source: &mut RingInfo,
+    recalculate_families: bool,
+    params: &RingSearchParams,
+    cache: Option<&rdl_state::DecompositionCache>,
+) -> Result<(), RingFindingError> {
     // RDKit✔️✔️: ringInfo->reset(recalcSSSR);
     // RDKit✔️✔️: ringInfo->initialize(FIND_RING_TYPE_SYMM_SSSR);
     // Detached transport only; runtime still owns validity and installation.
@@ -1691,6 +1702,7 @@ pub fn symmetrized_sssr_with_existing(
         recalculate_families,
         params.include_dative_bonds,
         params.include_hydrogen_bonds,
+        cache,
     )
 }
 
@@ -1700,6 +1712,7 @@ fn symmetrize_sssr_source_context(
     recalculate_families: bool,
     include_dative_bonds: bool,
     include_hydrogen_bonds: bool,
+    cache: Option<&rdl_state::DecompositionCache>,
 ) -> Result<(), RingFindingError> {
     // RDKit✔️✔️: auto ringInfo = mol.getRingInfo();
     // RDKit✔️✔️: if (ringInfo->isInitialized()) {
@@ -1732,6 +1745,7 @@ fn symmetrize_sssr_source_context(
             info,
             include_dative_bonds,
             include_hydrogen_bonds,
+            cache,
         )?;
     }
     for ring in info.atom_relevant_cycles()? {
@@ -2036,6 +2050,7 @@ fn find_sssr_reference_from_context(
         source_rings,
         include_dative_bonds,
         include_hydrogen_bonds,
+        None,
     )?;
     let decomposition = source_rings
         .decomposition
@@ -2245,6 +2260,7 @@ pub fn renumber_ring_state(
             result,
             params.include_dative_bonds,
             params.include_hydrogen_bonds,
+            None,
         )?;
     }
     Ok((remapped, rebuilt))
@@ -2338,6 +2354,7 @@ pub fn find_ring_families_from_parts(
         &mut info,
         include_dative_bonds,
         include_hydrogen_bonds,
+        None,
     )?;
     Ok(info)
 }
@@ -2348,6 +2365,7 @@ fn find_ring_families_into(
     info: &mut RingInfo,
     include_dative_bonds: bool,
     include_hydrogen_bonds: bool,
+    cache: Option<&rdl_state::DecompositionCache>,
 ) -> Result<(), RingFindingError> {
     // BEGIN RDKIT CPP FUNCTION MolOps::findRingFamilies
     // RDKit✔️✔️: void findRingFamilies(const ROMol &mol, bool includeDativeBonds,
@@ -2398,9 +2416,9 @@ fn find_ring_families_into(
     }
     // RDKit✔️✔️:   }
     // RDKit✔️✔️:   RDL_data *urfdata = RDL_calculate(graph);
-    let decomposition = Arc::new(rdl_state::into_model(
-        cosmolkit_ringdecomposer::RingDecomposition::calculate(graph)?,
-    ));
+    // Only the RDL result is graph-specific. Map edges to this molecule's
+    // bond indices even when another molecule supplied the same RDL graph.
+    let decomposition = rdl_state::decompose(graph, cache)?;
     let relevant_cycle_count = checked_relevant_cycle_count(
         decomposition.relevant_cycle_count(),
         decomposition.urfs().len(),
@@ -5458,6 +5476,36 @@ mod source586_sssr_tests {
                 (2, 0, order),
             ],
         )
+    }
+
+    #[test]
+    fn repeated_sanitization_shares_only_the_ordered_ring_graph() {
+        use BondOrder::{Double, Single, Zero};
+        let workspace = crate::SanitizeWorkspace::default();
+        let params = crate::SanitizeParams {
+            operations: crate::SanitizeOperations::SYMM_RINGS,
+        };
+        let run = |n, edges: &[_]| {
+            let topology = graph(n, edges);
+            let fresh = crate::sanitize_topology(&topology, &params).unwrap();
+            let result = workspace.sanitize(topology, &params).unwrap();
+            assert_eq!(result, fresh);
+            result.final_rings.unwrap().decomposition.unwrap()
+        };
+
+        let ring = [(0, 1, Single), (1, 2, Single), (2, 0, Single), (2, 3, Zero)];
+        let mut shifted = ring;
+        shifted[0].2 = Double;
+        shifted.rotate_right(1);
+        // Same active edges, different bond IDs and valence.
+        let first = run(4, &ring);
+        assert!(Arc::ptr_eq(&first, &run(4, &shifted)));
+
+        shifted.swap(1, 2);
+        run(4, &shifted);
+        run(5, &shifted);
+        shifted[1].1 = 3;
+        run(5, &shifted);
     }
 
     #[test]
