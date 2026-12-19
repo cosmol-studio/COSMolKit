@@ -90,34 +90,11 @@ macro_rules! enum_protocol {
                         ))),
                     }
                 }
-                fn __reduce__<'py>(
-                    &self,
-                    py: pyo3::Python<'py>,
-                ) -> (pyo3::Bound<'py, pyo3::types::PyType>, (isize,)) {
-                    (py.get_type::<Self>(), (*self as isize,))
-                }
                 $($($method)*)?
             });
     };
     (custom $name:ident, $members:tt, methods = {$($method:item)*}) => {
-        $crate::enums::enum_protocol!(@emit $name, $members, {
-            // Custom constructors need not accept numeric discriminants.
-            // Canonical members already exist on the public class; no new
-            // reconstruction entrypoint or parallel member table is needed.
-            fn __reduce__<'py>(
-                &self,
-                py: pyo3::Python<'py>,
-            ) -> pyo3::PyResult<(
-                $crate::enums::EnumMemberLookup,
-                (pyo3::Bound<'py, pyo3::types::PyType>, &'static str),
-            )> {
-                use pyo3::types::PyAnyMethods;
-                let getattr = py.import("builtins")?.getattr("getattr")?
-                    .extract::<$crate::enums::EnumMemberLookup>()?;
-                Ok((getattr, (py.get_type::<Self>(), self.name())))
-            }
-            $($method)*
-        });
+        $crate::enums::enum_protocol!(@emit $name, $members, {$($method)*});
     };
     (@emit $name:ident, {$($variant:ident => ($canonical:expr, [$($alias:ident),*])),+ $(,)?}, {$($method:item)*}) => {
         impl $crate::enums::EnumMembers for $name {
@@ -147,6 +124,19 @@ macro_rules! enum_protocol {
             #[classattr]
             fn values() -> $crate::enums::Values<Self> {
                 $crate::enums::Values(std::marker::PhantomData)
+            }
+            // Declaration order can change between releases. Restore by canonical name.
+            fn __reduce__<'py>(
+                &self,
+                py: pyo3::Python<'py>,
+            ) -> pyo3::PyResult<(
+                $crate::enums::EnumMemberLookup,
+                (pyo3::Bound<'py, pyo3::types::PyType>, &'static str),
+            )> {
+                use pyo3::types::PyAnyMethods;
+                let getattr = py.import("builtins")?.getattr("getattr")?
+                    .extract::<$crate::enums::EnumMemberLookup>()?;
+                Ok((getattr, (py.get_type::<Self>(), self.name())))
             }
             fn __hash__(&self, py: pyo3::Python<'_>) -> pyo3::PyResult<isize> {
                 use pyo3::{IntoPyObject, types::PyAnyMethods};

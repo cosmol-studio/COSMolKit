@@ -231,11 +231,10 @@ Element, data-bearing variants, bit flags and non-exhaustive native wrappers
 retain their own representation rather than being coerced into closed enums.
 
 Payload-free enums share pickle reconstruction through `enum_protocol!`.
-Ordinary constructors restore `(public_type, (numeric_value,))`, retaining
-their existing invalid-value rejection. Explicit custom constructors restore
-the canonical class member through `getattr(public_type, member_name)` without
-changing accepted constructor inputs. Roundtrips preserve type and value, not
-object identity. No per-enum pickle mapping or stub patch is maintained.
+All constructors share the same reconstruction rule. Pickle restores the
+canonical member through `getattr(public_type, member_name)` so reordering
+members preserves their meaning. Older numeric pickles still invoke the
+integer constructor and may resolve to a different member after reordering.
 
 ## Callbacks
 

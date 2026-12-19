@@ -1,9 +1,16 @@
 from pathlib import Path
+import pickle
 import struct
 
 import cosmolkit
 import numpy as np
 import pytest
+
+
+def test_enum_pickle_uses_canonical_name():
+    for member in (cosmolkit.Coordinate2DErrorKind.InvalidTopology, cosmolkit.CipDescriptor.r):
+        assert member.__reduce__() == (getattr, (type(member), member.name))
+        assert pickle.loads(pickle.dumps(member)) == member
 
 
 def assert_coordinate_rows_match_atoms(mol: cosmolkit.Molecule) -> None:
