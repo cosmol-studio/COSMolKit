@@ -49,9 +49,9 @@ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
 name = "block-buffer"
-version = "0.12.2"
+version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
 dependencies = [
  "hybrid-array",
 ]
@@ -139,7 +139,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "cosmolkit"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-alignment",
  "cosmolkit-batch",
@@ -169,7 +169,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-alignment"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-macros",
@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-batch"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-io",
  "cosmolkit-macros",
@@ -193,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-bio"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "compact_str",
  "cosmolkit-macros",
@@ -205,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-conformer"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-alignment",
  "cosmolkit-core",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-core"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-macros",
  "cosmolkit-model",
@@ -238,7 +238,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-cx"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-model",
@@ -246,7 +246,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-depict"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-macros",
@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-descriptors"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-fingerprints",
@@ -277,7 +277,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-fingerprints"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-macros",
@@ -290,7 +290,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-forcefields"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-io",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-inchi"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "bytemuck",
  "cosmolkit",
@@ -316,7 +316,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-io"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "compact_str",
  "cosmolkit-bio",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-macros"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-model"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-types",
  "serde_json",
@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-py"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit",
  "num-bigint",
@@ -389,7 +389,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-reaction"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-cx",
@@ -403,14 +403,14 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-ringdecomposer"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "cosmolkit-search"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-cx",
@@ -426,7 +426,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-smiles"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-cx",
@@ -438,7 +438,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-standardize"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-macros",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-stereo"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-conformer",
  "cosmolkit-core",
@@ -466,7 +466,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-tautomer"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "cosmolkit-core",
  "cosmolkit-macros",
@@ -481,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "cosmolkit-types"
-version = "0.6.6-rc.6"
+version = "0.6.6"
 dependencies = [
  "hashify",
  "serde",
@@ -744,9 +744,9 @@ dependencies = [
 
 [[package]]
 name = "generator"
-version = "0.8.14"
+version = "0.8.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f4c75492d92a9ef4d26223a3d35070a9a652e5ad0c8bec7af0fdea63797c344"
+checksum = "9fea034181078c31c063a33da129bf8e36b8f9fbcf1441f5136e9c627a4c99a4"
 dependencies = [
  "libc",
  "log",
@@ -852,9 +852,9 @@ dependencies = [
 
 [[package]]
 name = "inventory"
-version = "0.3.25"
+version = "0.3.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6928282826c822ad91bf1c9a1cb90a30ba1c26770749929b4656cd6be829cd7c"
+checksum = "5e1441be27a32db5bbd5cc938e6f105fb6b3b89a00b89640c85faed43d1287fe"
 dependencies = [
  "rustversion",
 ]
@@ -878,9 +878,9 @@ dependencies = [
 
 [[package]]
 name = "kurbo"
-version = "0.13.1"
+version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b60dfc32f652b926df6192e55525b16d186c69d47876c3ead4da5cc9f8450e2"
+checksum = "d81955189231c3ba88324091588384f55ff31b2b651958892675a852cc0237ed"
 dependencies = [
  "arrayvec",
  "euclid",
@@ -931,9 +931,9 @@ checksum = "2604dd126bb14f13fb5d1bd6a66155079cb9fa655b37f875b3a742c705dbed17"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libm"
@@ -1369,9 +1369,9 @@ dependencies = [
 
 [[package]]
 name = "rustc-hash"
-version = "2.1.4"
+version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustix"
@@ -1527,9 +1527,9 @@ dependencies = [
 
 [[package]]
 name = "smallvec"
-version = "1.16.6"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "stable_deref_trait"
@@ -1705,9 +1705,9 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tracing"
-version = "0.1.44"
+version = "0.1.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 dependencies = [
  "pin-project-lite",
  "tracing-core",
@@ -1735,9 +1735,9 @@ dependencies = [
 
 [[package]]
 name = "tracing-subscriber"
-version = "0.3.23"
+version = "0.3.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319"
+checksum = "9e98ad6ef3fc67ef03a0d0907ced80cb96de58862a9bcca4cb7b97405178c213"
 dependencies = [
  "matchers",
  "nu-ansi-term",
@@ -1988,9 +1988,9 @@ dependencies = [
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.9"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
 
 [[package]]
 name = "zmij"

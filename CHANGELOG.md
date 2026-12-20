@@ -33,11 +33,83 @@ fails when that tag's changelog section is missing or empty.
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-20
+
+### Changed
+
+- Rust `Molecule` edits ending in `_` now consume `self` and return the edited
+  molecule on success, along with any report. In Python and JavaScript, a
+  failed native in-place edit invalidates the receiver.
+- Rust atom and bond selections and match mappings now use `AtomId` and
+  `BondId`. Python and JavaScript continue to use integer indices.
+- Updated the RDKit reference to 2026.09.3. Default Ipc and AvgIpc calculations
+  now use its symmetric eigensolver. `IpcMethod::ExactPolynomial` remains available.
+- Molecule archives now preserve stored atom valence. Current readers accept
+  earlier archives. Older readers reject molecule schema 2. Transfers require
+  matching layouts.
+- Python enum pickles now store canonical member names. Older numeric pickles
+  can resolve to different members after reordering. To migrate saved enums,
+  read them with the original version and export their type and member names.
+- CoordGen uses stable atom indices to break ordering ties. Layouts that
+  previously depended on memory addresses may change.
+
 ### Added
 
+- Molecule standardization in Rust, Python and JavaScript. Choose the largest
+  fragment, remove matching fragments, disconnect metals, normalize functional
+  groups, reionize or uncharge sites. Run cleanup or generate fragment and
+  charge parents with typed errors identifying the failed stage.
+- Chemical Component Dictionary (CCD) readers in all three languages. Look up
+  components, inspect CIF columns and convert entries to molecules with
+  coordinates, stereochemistry and sanitization diagnostics.
+- Expand biological assemblies with `BioStructure::with_assembly` and apply
+  Cartesian transforms to structures and proteins.
+- Generate 2D layouts and assign wedged bonds directly on query graphs while
+  preserving predicates and 3D conformers. Molecules and query graphs can
+  select an existing 2D conformer for wedging without a MOL file round trip.
+- Most-common-isotope lookup on elements in Rust, Python and JavaScript.
+- Rust fingerprints support bit iteration, dense vectors, bit strings and
+  packed words. `DenseMatrix` supports row slices, row iteration, tuple
+  indexing and moving out the underlying values.
+- Rust callers can borrow or consume `PropertyText` as checked UTF-8, take
+  ownership of molecules from results and SDF records, and pass native paths
+  to file APIs without converting them to UTF-8.
 - Unsigned 32-bit vector properties in Rust, Python and JavaScript. Rust code
   that matches every `PropertyValue` or `PropertyValueKind` variant must handle
-  `UIntVector`. Older archive readers reject molecules that use the new value kind.
+  `UIntVector`.
+
+### Fixed
+
+- MOL and SDF writers place the dimension marker in columns 21–22, including
+  for flat 3D conformers. Automatic format selection switches to V3000 when
+  atom maps or rounded coordinates overflow. Forced V2000 and PDB output
+  reject fields that cannot fit.
+- Preserved long mmCIF residue names when reading and transferring structures.
+- Corrected tetrahedral ligand orientation when topology ranks differ from
+  neighbor order. Stereo perception now accepts sparse ring membership tables.
+- CXSMILES honors atom maps during canonical ranking and writing. Strict
+  parsing rejects out-of-range enhanced stereo group members. Fragment and
+  reaction SMILES writers retain traversal order for indexed annotations.
+- Graph edits remap surviving SGroup bond references and remove the whole
+  `XBCORR` pair when either bond is deleted. Scaffold extraction and reactions
+  keep SDF property rows aligned even when a new bond replaces an old one.
+- Aligned calculated valence, bond contributions and sanitization error
+  messages with RDKit. Avalon ring fingerprints follow the platform's random
+  number sequence on Linux, macOS and Windows.
+- Corrected feature gates for custom Rust and WASM builds, including binding
+  methods, batch operations and nested errors.
+
+### Performance
+
+- Molecule edits reuse uniquely owned blocks and avoid copying blocks that
+  will be replaced. Protein projections share unchanged structure data.
+- Reduced temporary allocations during ETKDG torsion matching by skipping
+  unused match outputs and query copies.
+
+Thanks to [@isty2e](https://github.com/isty2e) for contributing fragment
+selection, charge standardization and cleanup operations!
+
+Full comparison: [v0.6.5...v0.6.6](https://github.com/cosmol-studio/COSMolKit/compare/v0.6.5...v0.6.6)
 
 ## [0.6.5] - 2026-12-02
 
