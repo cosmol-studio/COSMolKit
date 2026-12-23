@@ -56,3 +56,9 @@ inside a `BEGIN RDL C FUNCTION ...` / `END RDL C FUNCTION ...` frame.
 - [COSMolKit Web Tools](https://tools.cosmol.org/tools) — browser-based molecular format conversion, SVG depiction, conformer generation, InChI/InChIKey conversion, and molecular property calculation.
 - [cosmolkit-ringdecomposer on crates.io](https://crates.io/crates/cosmolkit-ringdecomposer) — Rust package releases.
 - [COSMolKit Rust crate directory](https://crates.io/crates/cosmolkit#rust-crates) — the public molecule API and related algorithm packages.
+
+## COSMol Ecosystem
+
+Explore [COSMol Viewer](https://github.com/cosmol-studio/COSMol-viewer) for 3D molecular visualization,
+[COSMol](https://github.com/cosmol-studio/COSMol) for protein–ligand docking and virtual screening,
+and [COSMol Platform](https://platform.cosmol.net/) for online docking powered by COSMolKit.

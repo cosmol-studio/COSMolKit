@@ -651,3 +651,9 @@ COSMolKit uses the split-crate architecture: `cosmolkit` owns the public
 values and algorithms. Users import the public chemistry API from `cosmolkit`,
 not implementation crates. See the repository architecture and public API
 design documents for ownership, contracts and feature selection.
+
+## COSMol Ecosystem
+
+Explore [COSMol Viewer](https://github.com/cosmol-studio/COSMol-viewer) for 3D molecular visualization,
+[COSMol](https://github.com/cosmol-studio/COSMol) for protein–ligand docking and virtual screening,
+and [COSMol Platform](https://platform.cosmol.net/) for online docking powered by COSMolKit.

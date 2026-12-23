@@ -249,8 +249,9 @@ fn optional_dependencies_and_io_branches_stay_independent() {
 }
 
 #[test]
-fn enabled_registry_rows_use_capability_names_not_bundle_names() {
+fn registry_rows_use_enabled_features_not_bundle_names() {
     let enabled = [
+        ("ctrl-c", cfg!(feature = "ctrl-c")),
         ("cap-alignment", cfg!(feature = "cap-alignment")),
         ("cap-batch", cfg!(feature = "cap-batch")),
         ("cap-reaction", cfg!(feature = "cap-reaction")),
@@ -283,21 +284,15 @@ fn enabled_registry_rows_use_capability_names_not_bundle_names() {
         ("cap-sanitize", cfg!(feature = "cap-sanitize")),
     ];
     for row in cosmolkit::BINDING_CONTRACT {
-        if row.feature.starts_with("cap-") {
-            assert!(
-                enabled.contains(&(row.feature, true)),
-                "{}",
-                row.semantic_id
-            );
-        } else {
-            assert!(
-                matches!(row.feature, "runtime" | "metadata"),
-                "{}",
-                row.feature
-            );
-        }
+        assert!(
+            matches!(row.feature, "runtime" | "metadata") || enabled.contains(&(row.feature, true)),
+            "{}: {}",
+            row.semantic_id,
+            row.feature
+        );
     }
     for row in cosmolkit::SUPPORT_MATRIX {
+        assert!(row.feature.name.starts_with("cap-"));
         assert!(enabled.contains(&(row.feature.name, true)));
     }
 }

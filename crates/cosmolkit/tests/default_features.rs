@@ -1,6 +1,16 @@
 #[test]
-fn default_selects_full() {
-    assert!(include_str!("../Cargo.toml").contains("default = [\"full\"]"));
+fn default_selects_full_and_ctrl_c_independently() {
+    let manifest: toml::Value = toml::from_str(include_str!("../Cargo.toml")).unwrap();
+    let features = |name: &str| {
+        manifest["features"][name]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(features("default"), ["full", "ctrl-c"].into());
+    assert!(!features("full").contains("ctrl-c"));
 }
 
 #[cfg(feature = "full")]

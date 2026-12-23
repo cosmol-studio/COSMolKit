@@ -64,3 +64,9 @@ graph with stored coordinates, retaining its atom and bond predicates.
 
 [API and examples](https://kit.cosmol.org/javascript/api) ·
 [Build and development](https://github.com/cosmol-studio/COSMolKit/blob/main/wasm/dev.md) · [Binding contract](https://github.com/cosmol-studio/COSMolKit/blob/main/wasm/BINDING_CONTRACT.md)
+
+## COSMol Ecosystem
+
+Explore [COSMol Viewer](https://github.com/cosmol-studio/COSMol-viewer) for 3D molecular visualization,
+[COSMol](https://github.com/cosmol-studio/COSMol) for protein–ligand docking and virtual screening,
+and [COSMol Platform](https://platform.cosmol.net/) for online docking powered by COSMolKit.

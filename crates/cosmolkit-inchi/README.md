@@ -165,3 +165,9 @@ Official engine and RDKit adapter source frames remain separately attributed.
 Every source-backed Rust function retains its complete C/C++ source frame and
 two-axis reproduction marker according to
 [`../../dev/source_reproduction_protocol.md`](../../dev/source_reproduction_protocol.md).
+
+## COSMol Ecosystem
+
+Explore [COSMol Viewer](https://github.com/cosmol-studio/COSMol-viewer) for 3D molecular visualization,
+[COSMol](https://github.com/cosmol-studio/COSMol) for protein–ligand docking and virtual screening,
+and [COSMol Platform](https://platform.cosmol.net/) for online docking powered by COSMolKit.

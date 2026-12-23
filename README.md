@@ -348,3 +348,9 @@ COSMolKit includes Rust ports of code and algorithms from:
 COSMolKit is licensed under the [MIT License](LICENSE). Vendored sources and
 externally derived test fixtures retain their upstream copyright and license
 terms as documented beside those files.
+
+## COSMol Ecosystem
+
+Explore [COSMol Viewer](https://github.com/cosmol-studio/COSMol-viewer) for 3D molecular visualization,
+[COSMol](https://github.com/cosmol-studio/COSMol) for protein–ligand docking and virtual screening,
+and [COSMol Platform](https://platform.cosmol.net/) for online docking powered by COSMolKit.
