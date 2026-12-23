@@ -674,6 +674,9 @@ pub fn element_info(element: Element) -> ElementInfo {
     cosmolkit_core::element_info(element)
 }
 
+#[cfg(feature = "ctrl-c")]
+pub use cosmolkit_core::source_control_c::{disable_ctrl_c, enable_ctrl_c};
+
 /// Returns the crate version at compile time.
 #[must_use]
 pub fn version() -> &'static str {

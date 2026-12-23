@@ -1031,6 +1031,18 @@ pub mod native {
     };
 
     #[pyfunction]
+    /// Leave SIGINT to the host application. Call before starting native work.
+    fn disable_ctrl_c() {
+        ck::disable_ctrl_c();
+    }
+
+    #[pyfunction]
+    /// Restore default SIGINT handling for future CK calls while workers are idle.
+    fn enable_ctrl_c() {
+        ck::enable_ctrl_c();
+    }
+
+    #[pyfunction]
     /// Return the COSMolKit package version compiled into this extension.
     fn version() -> &'static str {
         ck::version()

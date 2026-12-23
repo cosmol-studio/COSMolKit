@@ -66,7 +66,7 @@ For a concise Rust-native cheminformatics overview, see <https://tools.cosmol.or
 
 ## Cargo features
 
-Default features enable `full`. Most users can keep the default or select
+Default features enable `full` and `ctrl-c`. Most users can keep the default or select
 plain-name bundles such as `core`, `bio`, or `fingerprints`:
 
 <!-- rust-install-version:start -->
@@ -129,8 +129,22 @@ defaults keeps `full` enabled. Cargo features are additive across dependencies.
 
 Each feature enables its APIs and their prerequisites. Sharing an implementation
 crate does not expose unrelated functionality or promise per-function compilation.
-Feature selection does not change an enabled operation's behavior or status.
+Chemical feature selection does not change an enabled operation's behavior or status.
 `op-contracts-strict` separately enables runtime and operation-contract checks.
+
+### Native SIGINT handling
+
+If your application manages SIGINT, use `default-features = false, features = ["full"]`
+to keep all chemistry without enabling `ctrl-c`. Check that other dependencies
+do not enable it through Cargo feature unification.
+
+With `ctrl-c` enabled, call `cosmolkit::disable_ctrl_c()` before starting workers
+to leave SIGINT handling to the host. Call `cosmolkit::enable_ctrl_c()` while
+workers are idle to restore the default policy for future calls. These functions
+only set library-wide policy. They do not install handlers or cancel running work.
+This applies to VF2 searches (including nested searches), CIP and conformer
+generation. The default policy still uses a shared previous-handler slot, so
+overlapping handlers can interfere with restoration.
 
 For exact bundle membership and registry rules, see
 [Cargo feature selection](https://github.com/cosmol-studio/COSMolKit/blob/main/dev/public_api_design.md#cargo-feature-selection).

@@ -51,7 +51,7 @@ jobs:
                   import tomllib
 
                   features = tomllib.loads(Path("crates/cosmolkit/Cargo.toml").read_text())["features"]
-                  controls = {"default", "runtime-invariants", "op-contracts", "op-contracts-strict"}
+                  controls = {"default", "ctrl-c", "runtime-invariants", "op-contracts", "op-contracts-strict"}
                   selected = [name for name in features if name not in controls]
                   for combination in os.environ["EXTRA_FEATURE_CHECKS"].split():
                       unknown = set(combination.split(",")) - features.keys()
