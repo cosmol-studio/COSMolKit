@@ -35,7 +35,7 @@ def shell_steps(workflow="coverage.yml"):
 class CoverageWorkflowTests(unittest.TestCase):
     def test_core_has_no_runtime_features_or_forwarders(self):
         core = tomllib.loads((ROOT / "crates/cosmolkit-core/Cargo.toml").read_text())
-        self.assertEqual(core.get("features", {}), {})
+        self.assertEqual(core["features"], {"ctrl-c": []})
         facade = tomllib.loads((ROOT / "crates/cosmolkit/Cargo.toml").read_text())
         self.assertEqual(
             facade["features"]["op-contracts-strict"],
@@ -72,7 +72,7 @@ class CoverageWorkflowTests(unittest.TestCase):
         self.assertLess(workflow.index("- name: Check leaf and composed features"), workflow.index("- name: Check WASM leaf and composed features"))
         features = tomllib.loads((ROOT / "crates/cosmolkit/Cargo.toml").read_text())["features"]
         self.assertEqual(len(selected), len(set(selected)))
-        controls = {"default", "runtime-invariants", "op-contracts", "op-contracts-strict"}
+        controls = {"default", "ctrl-c", "runtime-invariants", "op-contracts", "op-contracts-strict"}
         singles = {value for value in selected if "," not in value}
         self.assertEqual(singles, features.keys() - controls)
         self.assertTrue({name for name in features if name.startswith("cap-")} <= singles)

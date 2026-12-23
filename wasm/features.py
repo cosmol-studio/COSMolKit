@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parent
 
 def sync(write=False):
     source = tomllib.loads((ROOT.parent / "crates/cosmolkit/Cargo.toml").read_text())["features"]
+    # SIGINT handling belongs to native applications only.
+    source.pop("ctrl-c")
     lines = ["[features]", "# Generated from the Rust facade by features.py --write."]
     for name, edges in source.items():
         forwarded = ([] if name == "default" else [f"cosmolkit/{name}"])

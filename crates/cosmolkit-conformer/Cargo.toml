@@ -28,6 +28,8 @@ cosmolkit-alignment = { version = "0.6.6", path = "../cosmolkit-alignment" }
 cosmolkit-search = { version = "0.6.6", path = "../cosmolkit-search", default-features = false }
 
 [dev-dependencies]
+# Exercise the native SIGINT regressions even when testing this crate alone.
+cosmolkit-core = { version = "0.6.6", path = "../cosmolkit-core", features = ["ctrl-c"] }
 cosmolkit-model = { version = "0.6.6", path = "../cosmolkit-model", features = ["runtime-invariants", "op-contracts"] }
 cosmolkit-smiles = { version = "0.6.6", path = "../cosmolkit-smiles" }
 

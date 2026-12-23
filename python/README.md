@@ -27,6 +27,16 @@ array = mol.fingerprint_morgan().to_numpy()
 Non-mutating operations return new values. In-place molecule operations end
 in `_`; `mol.copy()` shares storage until a modification requires a copy.
 
+## Host-managed Ctrl+C
+
+Call `ck.disable_ctrl_c()` before starting workers to keep the application's
+SIGINT handler during substructure searches, including searches inside
+descriptors and tautomer enumeration. This also applies to CIP and conformer
+generation. Call `ck.enable_ctrl_c()` while workers are idle to restore the
+default behavior for subsequent calls. Both switches apply across threads.
+They do not cancel running calculations or guarantee immediate delivery of
+`KeyboardInterrupt`.
+
 ## Functional-group normalization
 
 Use whole-molecule normalization when atom indices matter. Fragment-by-fragment

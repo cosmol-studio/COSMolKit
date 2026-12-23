@@ -25,11 +25,12 @@ name = "avalon_api"
 required-features = ["cap-fingerprints", "cap-smiles"]
 
 [package.metadata.docs.rs]
-features = ["full"]
+features = ["full", "ctrl-c"]
 no-default-features = true
 
 [features]
-default = ["full"]
+default = ["full", "ctrl-c"]
+ctrl-c = ["cosmolkit-core/ctrl-c"]
 runtime-invariants = ["cosmolkit-model/runtime-invariants"]
 op-contracts = ["cosmolkit-model/op-contracts"]
 op-contracts-strict = ["runtime-invariants", "op-contracts"]

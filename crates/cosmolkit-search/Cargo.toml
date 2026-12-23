@@ -40,6 +40,8 @@ name = "migration_q_mcs"
 required-features = ["mcs"]
 
 [dev-dependencies]
+# Exercise the native SIGINT regressions even when testing this crate alone.
+cosmolkit-core = { version = "0.6.6", path = "../cosmolkit-core", features = ["ctrl-c"] }
 cosmolkit-model = { version = "0.6.6", path = "../cosmolkit-model", features = ["runtime-invariants", "op-contracts"] }
 # Native child-isolated source SIGINT regressions only.
 libc = "0.2"

@@ -15,6 +15,9 @@ documentation = "https://docs.rs/cosmolkit"
 name = "cosmolkit_core"
 path = "src/lib.rs"
 
+[features]
+ctrl-c = []
+
 [dependencies]
 cosmolkit-macros = { path = "../cosmolkit-macros", version = "0.6.6" }
 libc = "0.2"

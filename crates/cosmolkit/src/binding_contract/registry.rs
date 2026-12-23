@@ -5571,6 +5571,22 @@ binding_contract! {
             operation: none,
             signature: fn(&str) -> Option<&'static crate::ParityMatrixEntry>,
         },
+        #[cfg(feature = "ctrl-c")]
+        {
+            semantic_id: "module.disable_ctrl_c", item: callable, owner: module,
+            rust: crate::disable_ctrl_c, python: "disable_ctrl_c", javascript: "disableCtrlC",
+            feature: "ctrl-c", status: experimental, kind: module,
+            parameters: [], output: (), error: none,
+            state: read_only, operation: none, signature: fn(),
+        },
+        #[cfg(feature = "ctrl-c")]
+        {
+            semantic_id: "module.enable_ctrl_c", item: callable, owner: module,
+            rust: crate::enable_ctrl_c, python: "enable_ctrl_c", javascript: "enableCtrlC",
+            feature: "ctrl-c", status: experimental, kind: module,
+            parameters: [], output: (), error: none,
+            state: read_only, operation: none, signature: fn(),
+        },
         {
             semantic_id: "module.version",
             item: callable,
