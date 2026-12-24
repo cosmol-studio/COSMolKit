@@ -32,6 +32,12 @@ pub fn Home() -> Element {
                             Link { class: "docs-text-action", to: Route::Api { fragment: String::new() }, "Python API reference", span { aria_hidden: "true", "→" } }
                             Link { class: "docs-text-action", to: Route::JavaScriptApi { fragment: String::new() }, "JavaScript API reference", span { aria_hidden: "true", "→" } }
                         }
+                        p { class: "docs-platform",
+                            a { href: "https://platform.cosmol.net/", target: "_blank", rel: "noopener",
+                                "COSMol Platform", span { aria_hidden: "true", " ↗" }
+                            }
+                            " · Online protein–ligand docking powered by COSMolKit."
+                        }
                     }
                     aside { class: "docs-reading-path", aria_label: "Getting started",
                         p { class: "home-kicker", "GET STARTED WITH PYTHON" }

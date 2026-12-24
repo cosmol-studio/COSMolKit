@@ -69,6 +69,9 @@ a {
 .docs-primary-action:hover { background: #2c7cde; }
 .docs-text-action { display: inline-flex; align-items: center; gap: 12px; color: #9bc4fb; font-size: 12px; font-weight: 600; }
 .docs-text-action:hover { color: #fff; }
+.docs-platform { margin: 20px 0 0; color: #a4b3c7; font-size: 13px; line-height: 1.7; }
+.docs-platform a { color: #9bc4fb; font-weight: 600; white-space: nowrap; }
+.docs-platform a:hover { color: #fff; text-decoration: underline; }
 .docs-reading-path { border: 1px solid #2a3c54; border-radius: 8px; padding: 22px; background: #101e30; }
 .docs-reading-path > .home-kicker { margin-bottom: 12px; }
 .docs-start-link { display: flex; align-items: center; gap: 14px; padding: 16px 0; border-bottom: 1px solid #28384e; }

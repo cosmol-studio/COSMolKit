@@ -24,6 +24,7 @@ PROJECT_LINKS = {
     "https://pypi.org/project/cosmolkit/",
     "/",
     "https://tools.cosmol.org/",
+    "https://platform.cosmol.net/",
 }
 WEBSITE_JSON_LD = {
     "@context": "https://schema.org",

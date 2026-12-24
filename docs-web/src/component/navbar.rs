@@ -78,6 +78,7 @@ pub fn Navbar() -> Element {
                         ("Rust API", "https://docs.rs/cosmolkit/latest/cosmolkit/"),
                         ("Documentation", "/"),
                         ("Web tools", "https://tools.cosmol.org/"),
+                        ("Platform", "https://platform.cosmol.net/"),
                     ] {
                         a { class: "text-[#7ab5ff] no-underline hover:text-white", href, target: "_blank", rel: "noreferrer", "{label}" }
                     }
