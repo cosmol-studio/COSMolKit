@@ -83,6 +83,18 @@ impl Limits {
             bytes,
         })
     }
+
+    // Discarded replay records must not reduce the budget for the original DFS.
+    // Elapsed time, unlike storage, cannot be recovered on fallback.
+    pub fn speculative<T>(&self, attempt: impl FnOnce() -> Option<T>) -> Result<Option<T>, Error> {
+        let before = self.remaining.get();
+        let result = attempt();
+        if result.is_none() {
+            self.remaining.set(before);
+        }
+        self.check()?;
+        Ok(result)
+    }
 }
 
 #[cfg(test)]
@@ -90,6 +102,63 @@ mod tests {
     use super::*;
     use crate::{ResonanceMethod, ResonanceParams, ResonancePlan};
     use std::sync::Arc;
+
+    #[test]
+    fn only_accepted_replays_consume_the_remaining_budget() {
+        let limits = Limits::new(0);
+        let mut dfs = limits.workspace();
+        dfs.try_grow(8).unwrap();
+        assert!(dfs.try_grow(SEARCH_BYTES).is_none());
+        for accepted in [false, true] {
+            let result = limits
+                .speculative(|| {
+                    let mut diagram = limits.workspace();
+                    diagram.try_grow(8).unwrap();
+                    limits.charge(SEARCH_BYTES - 16, "replay").unwrap();
+                    if !accepted {
+                        diagram.try_grow(1)?;
+                    }
+                    Some(())
+                })
+                .unwrap();
+            assert_eq!(result.is_some(), accepted);
+        }
+        limits.charge(8, "next").unwrap();
+        assert!(matches!(
+            limits.charge(1, "next"),
+            Err(Error::ResourceLimit(_))
+        ));
+    }
+
+    #[test]
+    fn replay_shares_existing_distance_rows_and_releases_new_ones() {
+        let graph = cosmolkit_smiles::parse_smiles_complete_source("CCC", &Default::default())
+            .unwrap()
+            .topology;
+        let region = crate::graph::regions(&graph, &[true, true]).pop().unwrap();
+        let bytes = graph.atoms.len() * size_of::<u32>();
+        let limits = Limits::new(0);
+        limits.remaining.set(2 * bytes);
+        let cache = crate::graph::ChargeDistances::new(&graph, &region, &limits);
+        let visit = |rows: &crate::graph::ChargeDistances, i| {
+            rows.for_each_pair([(0, 1), (i, -1)].into_iter(), |_, d| {
+                assert_eq!(d, i as u32)
+            })
+        };
+        visit(&cache, 1).unwrap();
+        let replay = cache.clone();
+        visit(&replay, 1).unwrap();
+        visit(&replay, 2).unwrap();
+        assert!(matches!(visit(&cache, 2), Err(Error::ResourceLimit(_))));
+        drop(replay);
+        visit(&cache, 2).unwrap();
+        assert!(matches!(
+            limits.charge(1, "candidate"),
+            Err(Error::ResourceLimit(_))
+        ));
+        drop(cache);
+        limits.charge(2 * bytes, "next region").unwrap();
+    }
 
     #[test]
     fn a_single_drawing_does_not_require_dense_region_tables() {

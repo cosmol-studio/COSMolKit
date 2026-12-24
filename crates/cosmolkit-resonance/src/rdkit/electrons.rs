@@ -10,7 +10,7 @@ use std::collections::HashSet;
 // placement. A rejected first witness must still shadow later witnesses.
 pub(super) struct Collector {
     pub ranking: Ranking,
-    visited: HashSet<u64>,
+    pub(super) visited: HashSet<u64>,
     nonbonded: Vec<u8>,
     charges: Vec<i8>,
     active: Vec<usize>,
@@ -72,6 +72,17 @@ impl Collector {
             charges,
             active: Vec::new(),
         })
+    }
+
+    // Replay reuses the ranked prefix, but tracks only visits after it.
+    pub fn for_replay(&self) -> Self {
+        Self {
+            ranking: self.ranking.clone(),
+            visited: HashSet::new(),
+            nonbonded: vec![0; self.nonbonded.len()],
+            charges: vec![0; self.charges.len()],
+            active: Vec::new(),
+        }
     }
 
     pub fn visit(

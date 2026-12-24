@@ -221,6 +221,7 @@ pub(super) fn hash_metrics(values: [i32; 5]) -> u64 {
 
 // First insertion into an empty bucket puts that bucket at the front;
 // insertion into an occupied bucket prepends to just that bucket.
+#[derive(Clone)]
 pub(super) struct SourceMap<T> {
     buckets: Vec<Vec<(u64, T)>>,
     occupied: Vec<usize>,
@@ -234,6 +235,12 @@ impl<T> SourceMap<T> {
             occupied: Vec::new(),
             len: 0,
         }
+    }
+
+    pub fn clone_bytes(&self, payload_per_value: usize) -> usize {
+        size_of_val(self.buckets.as_slice())
+            + size_of_val(self.occupied.as_slice())
+            + self.len * (size_of::<(u64, T)>() + payload_per_value)
     }
 
     pub fn insert(&mut self, key: u64, value: T) -> bool {

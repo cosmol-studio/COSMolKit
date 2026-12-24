@@ -1,5 +1,6 @@
 mod balance;
 mod matching;
+mod replay;
 
 use super::{Group, electrons::Collector, rank::Ranked};
 use crate::limits::Workspace;
@@ -111,6 +112,7 @@ fn start<'g, 'a>(
         seed,
         cuts: None,
         storage,
+        paths_to_replay: 0,
     }
 }
 
@@ -122,6 +124,7 @@ pub(super) fn enumerate(group: &Group) -> Result<Vec<Ranked>, Error> {
         return Ok(collector.ranking.finish());
     }
     let mut search = start(group, state, seed, collector);
+    search.paths_to_replay = replay::checkpoint(group);
     Traversal::new(group.region.edges.len(), group.limits).run(&mut search)?;
     Ok(search.collector.ranking.finish())
 }
@@ -705,6 +708,7 @@ struct BondSearch<'g, 'a> {
     collector: Collector,
     cuts: Option<Cuts>,
     storage: Workspace<'a>,
+    paths_to_replay: u64,
 }
 
 impl Search for BondSearch<'_, '_> {
@@ -802,6 +806,15 @@ impl Search for BondSearch<'_, '_> {
         {
             return Ok(ControlFlow::Break(()));
         }
+        if self.paths_to_replay > 0 {
+            self.paths_to_replay -= 1;
+            if self.paths_to_replay == 0
+                && let Some(ranking) = self.group.limits.speculative(|| replay::attempt(self))?
+            {
+                self.collector.ranking = ranking;
+                return Ok(ControlFlow::Break(()));
+            }
+        }
         Ok(ControlFlow::Continue(()))
     }
 }
@@ -872,7 +885,8 @@ impl Cuts {
             .collect();
         Residual {
             boundary,
-            // Project only the decision key. Applying a choice still pays its real cost.
+            // Only project the decision key. Applying a choice still pays
+            // its real cost, including when replayed under another prefix.
             available: if plan.ample { 0 } else { state.available },
             allowance: state.allowance,
         }

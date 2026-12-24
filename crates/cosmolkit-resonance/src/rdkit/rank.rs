@@ -38,7 +38,7 @@ impl Level {
     }
 }
 
-#[derive(Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 struct Score {
     level: Level,
     charged_atoms: u32,
@@ -51,6 +51,7 @@ pub(super) struct ChargePattern {
     pub cation_beyond_n: bool,
 }
 
+#[derive(Clone)]
 pub(super) struct Ranked {
     pub charges: Vec<i8>,
     pub orders: Vec<u8>,
@@ -59,7 +60,7 @@ pub(super) struct Ranked {
     pattern: ChargePattern,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Preferences {
     minimum_missing: Option<u32>,
     without_separation: bool,
@@ -129,6 +130,7 @@ impl Preferences {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Ranking {
     kept: SourceMap<Ranked>,
     levels: HashMap<u64, usize>,
@@ -142,6 +144,13 @@ impl Ranking {
             levels: HashMap::new(),
             preferences: Preferences::default(),
         }
+    }
+
+    // Every kept form owns one charge per atom and one order per bond.
+    pub fn clone_bytes(&self, group: &Group) -> usize {
+        self.kept
+            .clone_bytes(group.region.atoms.len() + group.region.edges.len())
+            + self.levels.capacity() * size_of::<(u64, usize)>()
     }
 
     pub fn excludes_incomplete_and_separated(&self) -> bool {

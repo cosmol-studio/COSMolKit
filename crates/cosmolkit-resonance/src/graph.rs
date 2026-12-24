@@ -3,7 +3,7 @@ use crate::{
     limits::{Limits, Workspace},
 };
 use cosmolkit_model::{AtomId, BondId, BondOrder, TopologyBlock};
-use std::cell::OnceCell;
+use std::{cell::OnceCell, rc::Rc};
 
 pub(crate) const ORDERS: [BondOrder; 3] = [BondOrder::Single, BondOrder::Double, BondOrder::Triple];
 
@@ -104,11 +104,14 @@ struct DistanceRow<'a> {
     _storage: Workspace<'a>,
 }
 
+// Clones share populated rows and their reservations. A miss fills only
+// the requesting cache, so discarded replay cannot grow the DFS cache.
+#[derive(Clone)]
 pub(crate) struct ChargeDistances<'a> {
     graph: &'a TopologyBlock,
     atoms: &'a [AtomId],
     limits: &'a Limits,
-    rows: Vec<OnceCell<DistanceRow<'a>>>,
+    rows: Vec<OnceCell<Rc<DistanceRow<'a>>>>,
 }
 
 impl<'a> ChargeDistances<'a> {
@@ -117,7 +120,7 @@ impl<'a> ChargeDistances<'a> {
             graph,
             atoms: &region.atoms,
             limits,
-            rows: (0..region.atoms.len()).map(|_| OnceCell::new()).collect(),
+            rows: vec![OnceCell::new(); region.atoms.len()],
         }
     }
 
@@ -130,9 +133,11 @@ impl<'a> ChargeDistances<'a> {
             self.graph.atoms.len().saturating_mul(size_of::<u32>()),
             "charge distances",
         )?;
-        let row = cell.get_or_init(|| DistanceRow {
-            values: distances(self.graph, self.atoms[i].index()),
-            _storage: storage,
+        let row = cell.get_or_init(|| {
+            Rc::new(DistanceRow {
+                values: distances(self.graph, self.atoms[i].index()),
+                _storage: storage,
+            })
         });
         Ok(&row.values)
     }

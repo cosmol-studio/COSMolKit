@@ -215,6 +215,42 @@ fn equivalent_ring_matchings_do_not_merge_distinct_nitro_charges() {
 }
 
 #[test]
+fn amidine_linked_rings_keep_every_neutral_kekule_placement() {
+    let input = molecule(&format!("CN=C(N){}C", "c1ccc(cc1)N=C(N)".repeat(6)));
+    let supplier = rdkit::enumerate(
+        &input,
+        ResonanceParams {
+            kekule_all: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(supplier.len(), 64);
+
+    // The first C-C bond in each ring distinguishes its two placements.
+    let markers = [4, 13, 22, 31, 40, 49].map(|start| {
+        input
+            .bonds
+            .iter()
+            .position(|b| b.begin().index() == start && b.end().index() == start + 1)
+            .unwrap()
+    });
+    let mut seen = std::collections::HashSet::new();
+    for i in 0..supplier.len() {
+        let form = supplier.get(i).unwrap();
+        assert!(form.atoms.iter().all(|a| a.formal_charge() == 0));
+        let placement = markers.map(|j| form.bonds[j].order());
+        assert!(placement.iter().all(|b| matches!(b, Single | Double)));
+        assert!(seen.insert(placement));
+        if i == 0 {
+            assert_eq!(placement, [Double; 6]);
+        } else if i == supplier.len() - 1 {
+            assert_eq!(placement, [Single; 6]);
+        }
+    }
+}
+
+#[test]
 fn shared_branches_keep_every_combination_of_four_nitro_groups() {
     let input = molecule(&format!(
         "[O-][N+](=O){}",
