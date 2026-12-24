@@ -34,6 +34,7 @@ const BUNDLES: &[(&str, &[&str])] = &[
     ),
     ("fingerprints", &["cap-fingerprints", "cap-hashing"]),
     ("fragmentation", &["cap-fragmentation"]),
+    ("resonance", &["cap-resonance"]),
     ("standardization", &["cap-standardization"]),
     ("search", &["cap-search"]),
     ("reaction", &["cap-reaction"]),
@@ -54,6 +55,7 @@ const PREREQUISITES: &[(&str, &[&str])] = &[
     // Avalon converts through the molecular IO owner, without enabling depiction.
     ("cap-fingerprints", &["cap-io"]),
     ("cap-fragmentation", &["cap-transforms"]),
+    ("cap-resonance", &["cap-valence"]),
     ("cap-standardization", &["cap-transforms", "cap-sanitize"]),
     ("cap-search", &["cap-smiles"]),
     ("cap-serialization", &["cap-io"]),
@@ -176,6 +178,7 @@ fn bundle_and_capability_declarations_have_exact_membership() {
         "fingerprints",
         "conformer",
         "stereoisomers",
+        "resonance",
         "standardization",
         "inchi",
     ] {
@@ -265,6 +268,7 @@ fn registry_rows_use_enabled_features_not_bundle_names() {
         ("cap-inchi", cfg!(feature = "cap-inchi")),
         ("cap-io", cfg!(feature = "cap-io")),
         ("cap-fragmentation", cfg!(feature = "cap-fragmentation")),
+        ("cap-resonance", cfg!(feature = "cap-resonance")),
         ("cap-standardization", cfg!(feature = "cap-standardization")),
         ("cap-search", cfg!(feature = "cap-search")),
         ("cap-serialization", cfg!(feature = "cap-serialization")),

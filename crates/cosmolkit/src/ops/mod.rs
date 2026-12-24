@@ -175,6 +175,11 @@ pub use mmff_optimization::{
 #[cfg(feature = "cap-forcefields")]
 pub(crate) use runtime::registry::{WithMmffOptimizedAccess, WithMmffOptimizedConformersAccess};
 
+#[cfg(feature = "cap-resonance")]
+mod resonance;
+#[cfg(feature = "cap-resonance")]
+pub(crate) use runtime::registry::ResonanceStructureAccess;
+
 #[cfg(feature = "cap-tautomer")]
 mod tautomer;
 #[cfg(feature = "cap-tautomer")]

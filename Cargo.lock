@@ -155,6 +155,7 @@ dependencies = [
  "cosmolkit-macros",
  "cosmolkit-model",
  "cosmolkit-reaction",
+ "cosmolkit-resonance",
  "cosmolkit-search",
  "cosmolkit-smiles",
  "cosmolkit-standardize",

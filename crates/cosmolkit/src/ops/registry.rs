@@ -130,6 +130,13 @@ pub(crate) static CONFORMER_FEATURE: FeatureSpec = FeatureSpec {
     docs: "Source-backed distance geometry and independent 3D conformer storage.",
 };
 
+#[cfg(feature = "cap-resonance")]
+pub(crate) static RESONANCE_FEATURE: FeatureSpec = FeatureSpec {
+    name: "cap-resonance",
+    category: "chemistry",
+    docs: "Indexed resonance structures with fixed connectivity.",
+};
+
 #[cfg(feature = "cap-stereoisomers")]
 pub(crate) static STEREOISOMERS_FEATURE: FeatureSpec = FeatureSpec {
     name: "cap-stereoisomers",
@@ -516,6 +523,25 @@ molecule_ops! {
         feature: crate::ops::runtime::registry::SCAFFOLDS_FEATURE,
         parity: required_now, parity_profile: "murcko_decompose_rdkit_2026_03_6",
         io_roundtrip: false, invariant_profile: "scaffold_compacting_mapping_source_stereo_and_metadata",
+    }
+
+    #[cfg(feature = "cap-resonance")]
+    op resonance_structure(plan: &crate::resonance::SourcePlan, index: usize) {
+        method: resonance_structure, method_visibility: pub(crate),
+        error_type: crate::resonance::SlotError,
+        impl_fn: crate::ops::resonance::materialize,
+        domain: topology, kind: weak,
+        access: { read: [], write: [topology, properties, derived_cache] },
+        derived_effects: {
+            recompute: [valence], preserve: [coordinates],
+            invalidate: [rings, ring_families, aromaticity, stereo, drawing, fingerprint],
+            operation_defined: [],
+        },
+        cip_state: clear, requires_mapping: none,
+        feature: crate::ops::runtime::registry::RESONANCE_FEATURE,
+        parity: required_now, parity_profile: "resonance_supplier",
+        io_roundtrip: false,
+        invariant_profile: "weak_resonance_structure",
     }
 
     #[cfg(feature = "cap-stereoisomers")]

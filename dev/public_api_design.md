@@ -752,6 +752,7 @@ combined, and Cargo adds their selections together. `full` is the default.
 | `fingerprints` | `cap-fingerprints`, `cap-hashing`, `core` |
 | `search` | `cap-search`, `core` |
 | `fragmentation` | `cap-fragmentation`, `core` |
+| `resonance` | `cap-resonance`, `core` |
 | `reaction` | `cap-reaction`, `search` |
 | `stereoisomers` | `cap-stereoisomers`, `core` |
 | `depict` | `cap-depict`, `core` |

@@ -24,6 +24,9 @@ fn expected_feature_names() -> Vec<&'static str> {
     if cfg!(feature = "cap-hashing") {
         expected.push("cap-hashing");
     }
+    if cfg!(feature = "cap-resonance") {
+        expected.push("cap-resonance");
+    }
     if cfg!(feature = "cap-stereoisomers") {
         expected.push("cap-stereoisomers");
     }

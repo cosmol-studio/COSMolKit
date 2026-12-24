@@ -13,6 +13,11 @@ new NestedParams({child: params}).child.includeDativeBonds = true;
 const count: number = mol.symmetrizedSssr(params).numRings;
 mol.symmetrizedSssr({includeDativeBonds: true});
 mol.symmetrizedSssr();
+const resonance = mol.enumerateResonance({method: 'rdkit_compatible'});
+for (const slot of resonance) {
+    const typed: Molecule | null = slot;
+    const missing: typeof slot = null;
+}
 const matcher = new SubstructMatchParams({extraFinalCheck: (m, indices) => m.numAtoms > count && indices.length > 0});
 matcher.extraAtomCheck = (query: QueryGraph, queryAtom: import('cosmolkit').QueryAtom,
     target: Molecule, targetAtom: import('cosmolkit').Atom): boolean => target.numAtoms > 0;
