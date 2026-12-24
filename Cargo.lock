@@ -155,6 +155,7 @@ dependencies = [
  "cosmolkit-macros",
  "cosmolkit-model",
  "cosmolkit-reaction",
+ "cosmolkit-resonance",
  "cosmolkit-search",
  "cosmolkit-smiles",
  "cosmolkit-standardize",
@@ -399,6 +400,18 @@ dependencies = [
  "cosmolkit-smiles",
  "cosmolkit-types",
  "thiserror",
+]
+
+[[package]]
+name = "cosmolkit-resonance"
+version = "0.6.7-rc.1"
+dependencies = [
+ "cosmolkit-core",
+ "cosmolkit-macros",
+ "cosmolkit-model",
+ "cosmolkit-smiles",
+ "thiserror",
+ "web-time",
 ]
 
 [[package]]

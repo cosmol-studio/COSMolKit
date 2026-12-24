@@ -10,6 +10,7 @@ members = [
     "crates/cosmolkit-descriptors",
     "crates/cosmolkit-fingerprints",
     "crates/cosmolkit-stereo",
+    "crates/cosmolkit-resonance",
     "crates/cosmolkit-tautomer",
     "crates/cosmolkit-standardize",
     "crates/cosmolkit-conformer",

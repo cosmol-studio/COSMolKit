@@ -594,6 +594,8 @@ mod reaction_validation_values;
 mod reaction_values;
 #[cfg(feature = "cap-bio")]
 mod residue_values;
+#[cfg(feature = "cap-resonance")]
+mod resonance;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",

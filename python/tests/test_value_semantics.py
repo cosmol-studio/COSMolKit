@@ -952,6 +952,15 @@ def test_molecule_batch_progress_bar_is_value_style_and_overridable():
     assert prepared.to_smiles(progress_bar=False) == ["CCO", "CC"]
 
 
+def test_resonance_iterator_distinguishes_missing_slots_from_exhaustion():
+    molecule = cosmolkit.Molecule.from_smiles("[O-]C(=O)C.[O-]C(=O)C")
+    supplier = molecule.enumerate_resonance(max_structures=2)
+    assert next(supplier) is None
+    assert list(supplier) == [None, None]  # iter() rewinds the RDKit-style cursor.
+    with pytest.raises(StopIteration):
+        next(supplier)
+
+
 def test_molecule_batch_to_list_indexing_and_iteration_return_molecules_or_none():
     batch = cosmolkit.MoleculeBatch.from_smiles_list(["CCO", "C1CC", "CC"], errors="keep")
 

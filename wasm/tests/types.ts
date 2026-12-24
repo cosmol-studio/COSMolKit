@@ -6,13 +6,18 @@ sharedParams.copy().maxMatches = 17;
 // @ts-expect-error native shared views grant no writable configuration fields
 sharedParams.maxMatches = 17;
 for (const value of featureSpecs()) { const typed: FeatureSpec = value; }
-import {Molecule, QueryGraph, SubstructMatchParams, TautomerProgress, RingSearchParams, NestedParams, Selection, roundtrip, outcome, bytes, integer, raise, OperationError, RingFindingError, TemplateAttachmentOrderError, Element, ElementParseError} from 'cosmolkit';
+import {Molecule, ResonanceMethod, QueryGraph, SubstructMatchParams, TautomerProgress, RingSearchParams, NestedParams, Selection, roundtrip, outcome, bytes, integer, raise, OperationError, RingFindingError, TemplateAttachmentOrderError, Element, ElementParseError} from 'cosmolkit';
 const mol = new Molecule('C1CC1');
 const params = new RingSearchParams({includeDativeBonds: true});
 new NestedParams({child: params}).child.includeDativeBonds = true;
 const count: number = mol.symmetrizedSssr(params).numRings;
 mol.symmetrizedSssr({includeDativeBonds: true});
 mol.symmetrizedSssr();
+const resonance = mol.enumerateResonance({method: ResonanceMethod.RdkitCompatible});
+for (const slot of resonance) {
+    const typed: Molecule | null = slot;
+    const missing: typeof slot = null;
+}
 const matcher = new SubstructMatchParams({extraFinalCheck: (m, indices) => m.numAtoms > count && indices.length > 0});
 matcher.extraAtomCheck = (query: QueryGraph, queryAtom: import('cosmolkit').QueryAtom,
     target: Molecule, targetAtom: import('cosmolkit').Atom): boolean => target.numAtoms > 0;

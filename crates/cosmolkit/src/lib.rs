@@ -235,10 +235,23 @@ pub use morgan_reusable::{
 mod batch;
 #[doc(hidden)]
 pub mod ops;
+#[cfg(feature = "cap-resonance")]
+mod resonance;
 #[cfg(feature = "cap-io")]
 pub use cosmolkit_io::SdfReadError;
+#[cfg(feature = "cap-resonance")]
+#[doc(hidden)]
+pub use cosmolkit_resonance::{
+    __ck_configuration_ResonanceParams, __configuration_ResonanceParams,
+};
+#[cfg(feature = "cap-resonance")]
+pub use cosmolkit_resonance::{Error as ResonanceFailure, ResonanceMethod, ResonanceParams};
+#[cfg(feature = "cap-resonance")]
+pub(crate) use ops::ResonanceStructureAccess;
 #[cfg(feature = "cap-tautomer")]
 pub(crate) use ops::{WithAssignedSymmSssrAccess, WithInstalledTautomerScoreCacheAccess};
+#[cfg(feature = "cap-resonance")]
+pub use resonance::{ResonanceError, ResonanceSupplier};
 #[cfg(feature = "cap-io")]
 mod sdf;
 #[cfg(feature = "cap-batch")]

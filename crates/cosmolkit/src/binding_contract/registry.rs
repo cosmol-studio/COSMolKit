@@ -1022,6 +1022,58 @@ binding_contract! {
         #[cfg(feature="cap-forcefields")]
         {semantic_id:"Molecule.with_mmff_optimized_conformers_with_params",item:callable,owner:molecule,rust:crate::Molecule::with_mmff_optimized_conformers_with_params,python:"with_mmff_optimized_conformers_with_params",javascript:"withMmffOptimizedConformersWithParams",feature:"cap-forcefields",kind:instance,parameters:[{ name: params, type: &crate::MmffConformerOptimizationParams, default: required }],output:crate::MmffOptimizeMoleculeConfsResult,error:crate::OperationError,state:value_returning,operation:"with_mmff_optimized_conformers_with_params",signature:fn(&crate::Molecule, &crate::MmffConformerOptimizationParams) -> Result<crate::MmffOptimizeMoleculeConfsResult, crate::OperationError>,},
 
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"types.ResonanceMethod", item:type, owner:type_, rust:crate::ResonanceMethod, python:"ResonanceMethod", javascript:"ResonanceMethod", feature:"cap-resonance", status:experimental, role:parameter_selector, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"types.ResonanceParams", item:type, owner:type_, rust:crate::ResonanceParams, python:"ResonanceParams", javascript:"ResonanceParams", feature:"cap-resonance", status:experimental,
+            python_configuration: [
+                { name: method, python_type: "ResonanceMethod | builtins.str", default: "ResonanceMethod.RdkitCompatible" },
+                { name: kekule_all, python_type: "builtins.bool", default: "False" },
+                { name: max_structures, python_type: "builtins.int", default: "1000" },
+                { name: timeout, python_type: "builtins.int", default: "0" },
+                { name: allow_incomplete_octets, python_type: "typing.Optional[builtins.bool]", default: "None" },
+                { name: allow_charge_separation, python_type: "typing.Optional[builtins.bool]", default: "None" },
+                { name: unconstrained_cations, python_type: "typing.Optional[builtins.bool]", default: "None" },
+                { name: unconstrained_anions, python_type: "typing.Optional[builtins.bool]", default: "None" },
+            ], role:parameter, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"ResonanceParams.new", item:callable, owner:type_, rust:crate::ResonanceParams::new,
+          python:"__new__", javascript:"new", feature:"cap-resonance", status:experimental, kind:constructor,
+          parameters:[{name:method,type:crate::ResonanceMethod,default:crate::ResonanceMethod::RdkitCompatible}],
+          output:crate::ResonanceParams, error:none, state:value_returning, operation:none,
+          signature:fn(crate::ResonanceMethod) -> crate::ResonanceParams, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"types.ResonanceSupplier", item:type, owner:type_, rust:crate::ResonanceSupplier, python:"ResonanceSupplier", javascript:"ResonanceSupplier", feature:"cap-resonance", status:experimental, role:result, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"types.ResonanceFailure", item:type, owner:type_, rust:crate::ResonanceFailure, python:"ResonanceFailure", javascript:"ResonanceFailure", feature:"cap-resonance", status:experimental, role:error, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"types.ResonanceError", item:type, owner:type_, rust:crate::ResonanceError, python:"ResonanceError", javascript:"ResonanceError", feature:"cap-resonance", status:experimental, role:error, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"Molecule.enumerate_resonance", item:callable, owner:molecule, rust:crate::Molecule::enumerate_resonance, python:"enumerate_resonance", javascript:"enumerateResonance", feature:"cap-resonance", status:experimental, kind:instance, receiver:shared,
+          parameters:[], output:crate::ResonanceSupplier, error:crate::ResonanceError, state:read_only, operation:none,
+          signature:fn(&crate::Molecule) -> Result<crate::ResonanceSupplier, crate::ResonanceError>,
+          python_keywords:{parameters:"ResonanceParams.new",target:"Molecule.enumerate_resonance_with_params"}, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"Molecule.enumerate_resonance_with_params", item:callable, owner:molecule, rust:crate::Molecule::enumerate_resonance_with_params, python:"enumerate_resonance_with_params", javascript:"enumerateResonanceWithParams", feature:"cap-resonance", status:experimental, kind:instance, receiver:shared,
+          parameters:[{name:params,type:&crate::ResonanceParams,default:required}], output:crate::ResonanceSupplier, error:crate::ResonanceError, state:read_only, operation:none,
+          signature:for<'a, 'b> fn(&'a crate::Molecule, &'b crate::ResonanceParams) -> Result<crate::ResonanceSupplier, crate::ResonanceError>, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"ResonanceSupplier.len", javascript_property:getter, item:callable, owner:type_, rust:crate::ResonanceSupplier::len, python:"len", python_property:getter, javascript:"len", feature:"cap-resonance", status:experimental, kind:instance, receiver:shared,
+          parameters:[], output:usize, error:none, state:read_only, operation:none, signature:fn(&crate::ResonanceSupplier) -> usize, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"ResonanceSupplier.is_empty", javascript_property:getter, item:callable, owner:type_, rust:crate::ResonanceSupplier::is_empty, python:"is_empty", python_property:getter, javascript:"isEmpty", feature:"cap-resonance", status:experimental, kind:instance, receiver:shared,
+          parameters:[], output:bool, error:none, state:read_only, operation:none, signature:fn(&crate::ResonanceSupplier) -> bool, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"ResonanceSupplier.truncated", javascript_property:getter, item:callable, owner:type_, rust:crate::ResonanceSupplier::truncated, python:"truncated", python_property:getter, javascript:"truncated", feature:"cap-resonance", status:experimental, kind:instance, receiver:shared,
+          parameters:[], output:Option<bool>, error:none, state:read_only, operation:none, signature:fn(&crate::ResonanceSupplier) -> Option<bool>, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"ResonanceSupplier.get", item:callable, owner:type_, rust:crate::ResonanceSupplier::get, python:"get", javascript:"get", feature:"cap-resonance", status:experimental, kind:instance, receiver:shared,
+          parameters:[{name:index,type:usize,default:required}], output:Option<crate::Molecule>, error:crate::ResonanceError, state:value_returning, operation:none,
+          signature:fn(&crate::ResonanceSupplier, usize) -> Result<Option<crate::Molecule>, crate::ResonanceError>, },
+        #[cfg(feature="cap-resonance")]
+        { semantic_id:"ResonanceSupplier.reset", item:callable, owner:type_, rust:crate::ResonanceSupplier::reset, python:"reset", javascript:"reset", feature:"cap-resonance", status:experimental, kind:instance, receiver:mutable,
+          parameters:[], output:(), error:none, state:in_place, operation:none, signature:fn(&mut crate::ResonanceSupplier) -> (), },
+
         #[cfg(feature="cap-tautomer")]
         { semantic_id:"default_tautomer_score_terms", item:callable, owner:module, rust:crate::default_tautomer_score_terms, python:"default_tautomer_score_terms", javascript:"defaultTautomerScoreTerms", feature:"cap-tautomer", status:experimental, kind:module,
           parameters:[], output:&'static [crate::TautomerScoreTerm], error:none, state:value_returning, operation:none,

@@ -42,6 +42,7 @@ full = [
     "descriptors",
     "fingerprints",
     "fragmentation",
+    "resonance",
     "standardization",
     "inchi",
     "search",
@@ -63,6 +64,7 @@ tautomer = ["cap-tautomer", "search"]
 conformer = ["cap-conformer", "cap-confseq", "cap-alignment", "cap-forcefields", "core"]
 fingerprints = ["cap-fingerprints", "cap-hashing", "core"]
 fragmentation = ["cap-fragmentation", "core"]
+resonance = ["cap-resonance", "core"]
 standardization = ["cap-standardization", "core"]
 search = ["cap-search", "core"]
 reaction = ["cap-reaction", "search"]
@@ -96,6 +98,7 @@ cap-serialization = ["cap-io", "cosmolkit-io/binary"]
 cap-smiles = ["dep:cosmolkit-smiles", "dep:cosmolkit-core"]
 cap-stereo = ["dep:cosmolkit-core", "dep:cosmolkit-stereo"]
 cap-stereoisomers = ["dep:cosmolkit-conformer", "dep:cosmolkit-forcefields", "dep:cosmolkit-alignment", "dep:cosmolkit-search", "dep:cosmolkit-core", "dep:cosmolkit-stereo", "cosmolkit-stereo/enumeration", "dep:cosmolkit-smiles", "dep:num-bigint", "cap-stereo"]
+cap-resonance = ["dep:cosmolkit-resonance", "cap-valence"]
 cap-tautomer = ["dep:cosmolkit-tautomer", "dep:cosmolkit-core", "cap-search"]
 cap-valence = ["dep:cosmolkit-core"]
 cap-radicals = ["dep:cosmolkit-core"]
@@ -124,6 +127,7 @@ cosmolkit-io = { version = "0.6.7-rc.1", path = "../cosmolkit-io", optional = tr
 cosmolkit-search = { version = "0.6.7-rc.1", path = "../cosmolkit-search", optional = true, default-features = false }
 cosmolkit-smiles = { version = "0.6.7-rc.1", path = "../cosmolkit-smiles", optional = true }
 cosmolkit-stereo = { version = "0.6.7-rc.1", path = "../cosmolkit-stereo", optional = true, default-features = false }
+cosmolkit-resonance = { version = "0.6.7-rc.1", path = "../cosmolkit-resonance", optional = true }
 cosmolkit-tautomer = { version = "0.6.7-rc.1", path = "../cosmolkit-tautomer", optional = true }
 cosmolkit-standardize = { version = "0.6.7-rc.1", path = "../cosmolkit-standardize", optional = true }
 

@@ -172,6 +172,7 @@ mod reaction_writer;
 #[path = "../framework/representation.rs"]
 mod representation;
 mod residue_values;
+mod resonance;
 #[path = "../framework/retained_error.rs"]
 mod retained_error;
 mod ring_errors;
@@ -517,6 +518,11 @@ pub mod native {
     };
     #[pymodule_export]
     use super::reaction_writer::{ReactionWriteError, ReactionWriteErrorKind};
+    #[pymodule_export]
+    use super::resonance::{
+        ResonanceError, ResonanceErrorKind, ResonanceFailure, ResonanceFailureKind,
+        ResonanceMethod, ResonanceParams, ResonanceSupplier,
+    };
     #[pymodule_export]
     use super::scaffold_errors::{ScaffoldError, ScaffoldErrorKind};
     #[pymodule_export]

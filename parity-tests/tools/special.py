@@ -3,7 +3,7 @@ import json
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Literal, TypeAlias, TypedDict
+from typing import Literal, NotRequired, TypeAlias, TypedDict
 from rdkit import Chem
 from rdkit.Chem import AllChem, rdFMCS
 from rdkit.Chem.MolStandardize import rdMolStandardize as standardize
@@ -13,7 +13,7 @@ from chemistry import JsonValue, charge_state, state
 
 TASKS = {"coordgen_upstream", "pains_upstream", "tetrahedral_geometry", "structure_tags", "tautomer_focused", "tautomer_long_conjugated", "mmff_builtin",
          "fragment_policy_cases", "ccd_cases", "bio_assembly",
-         "charge_policy_cases",
+         "charge_policy_cases", "resonance_supplier",
          "forcefield_properties", "mcs_upstream", "mcs_jnk1", "bio_mmcif_switches", "conformer_fixed19", "conformer_library", "molalign_focused", "forcefield_optimizers"}
 
 ReferenceValue: TypeAlias = (
@@ -495,8 +495,61 @@ def _charge_policy_case(row: _ChargePolicyInput) -> list[JsonValue] | None:
     return [before, state(mol), charge_state(product)]
 
 
+class _ResonanceCaseParams(TypedDict, total=False):
+    kekule_all: bool
+    max_structures: int
+    allow_incomplete_octets: bool
+    allow_charge_separation: bool
+    unconstrained_cations: bool
+    unconstrained_anions: bool
+
+
+class _ResonanceCase(TypedDict):
+    case: str
+    smiles: str
+    atom_order: NotRequired[list[int]]
+    params: NotRequired[_ResonanceCaseParams]
+
+
+def _resonance_supplier(row: _ResonanceCase) -> ReferenceValue:
+    mol = Chem.MolFromSmiles(row["smiles"])
+    if mol is None:
+        return None
+    if "atom_order" in row:
+        mol = Chem.RenumberAtoms(mol, row["atom_order"])
+
+    if "params" in row:
+        params = row["params"]
+        flags = 0
+        if params.get("kekule_all"):
+            flags |= int(Chem.ResonanceFlags.KEKULE_ALL)
+        if params.get("allow_incomplete_octets"):
+            flags |= int(Chem.ResonanceFlags.ALLOW_INCOMPLETE_OCTETS)
+        if params.get("allow_charge_separation"):
+            flags |= int(Chem.ResonanceFlags.ALLOW_CHARGE_SEPARATION)
+        if params.get("unconstrained_cations"):
+            flags |= int(Chem.ResonanceFlags.UNCONSTRAINED_CATIONS)
+        if params.get("unconstrained_anions"):
+            flags |= int(Chem.ResonanceFlags.UNCONSTRAINED_ANIONS)
+        if "max_structures" in params:
+            supplier = Chem.ResonanceMolSupplier(mol, flags, params["max_structures"])
+        else:
+            supplier = Chem.ResonanceMolSupplier(mol, flags)
+    else:
+        supplier = Chem.ResonanceMolSupplier(mol)
+
+    # Indexed reads retain failed slots even if native iteration stops at a null molecule.
+    slots: list[ReferenceValue] = []
+    for index in range(len(supplier)):
+        form = supplier[index]
+        slots.append(None if form is None else state(form))
+    return slots
+
+
 def observe(task: str, text: str) -> ReferenceValue:
     row = json.loads(text)
+    if task == "resonance_supplier":
+        return _resonance_supplier(row)
     if task == "fragment_policy_cases": return _fragment_policy_case(row)
     if task == "charge_policy_cases": return _charge_policy_case(row)
     if task == "coordgen_upstream": return coordgen(row)

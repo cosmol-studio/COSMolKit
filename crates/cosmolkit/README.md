@@ -23,6 +23,8 @@ full
 │   └── core
 ├── fragmentation
 │   └── core
+├── resonance
+│   └── core
 ├── standardization
 │   └── core
 ├── fingerprints
@@ -85,6 +87,7 @@ cosmolkit = { version = "0.6.7-rc.1", default-features = false, features = ["cor
 | `fingerprints` | Fingerprints and molecular hashing |
 | `search` | SMARTS and substructure search |
 | `fragmentation` | BRICS, regular r-BRICS and RECAP decomposition |
+| `resonance` | Indexed resonance structures with fixed atom connectivity |
 | `standardization` | Representative fragment selection and removal of whole components by SMARTS |
 | `reaction` | SMIRKS, reaction templates and execution, including search and SMILES |
 | `depict` | 2D layout and depiction |
@@ -324,6 +327,28 @@ includes the separate `reBRICS` post-processing step.
 `mol.decompose_recap()?` returns a product graph with `root()`, `parents(key)`,
 `children(key)` and `leaves()`. Shared products retain all direct parents.
 Unknown keys return `RecapLookupError`; a root without products has no leaves.
+
+With the `resonance` bundle, `mol.enumerate_resonance()?` takes a snapshot
+of a sanitized, non-query molecule and builds each structure on access.
+If parsing skipped sanitization, sanitize first. Enumeration reads existing
+conjugation flags and can miss contributors when those flags are absent.
+The default method, `ResonanceMethod::RdkitCompatible`, follows
+RDKit supplier order, which can depend on atom numbering. `supplier.get(i)?`
+returns `None` for a failed RDKit slot. With `RdkitLike` or `RmgLike`, a
+drawing that cannot be built returns an error with its index. In either case,
+you can still read later slots.
+
+Use `mol.enumerate_resonance_with_params(&params)?` to choose a method, keep
+distinct Kekulé placements with `kekule_all`, or change the default limit of
+1000 slots. For `RdkitLike` and `RmgLike`, `supplier.truncated()` tells you
+whether the limit omitted drawings. Renumbering atoms can change which ones
+you get. The RDKit-compatible method applies the limit during search, so
+`truncated()` returns `None`. The slot limit alone does not bound search memory.
+`timeout` sets a cooperative search deadline in seconds (zero disables it).
+
+Rust iteration resumes at the current slot. Call `reset()` to start over.
+In Python, `iter(supplier)` rewinds the shared cursor. JavaScript iterator
+handles share the current cursor. Use `reset()` to start over.
 
 ## Chemical Component Dictionary
 

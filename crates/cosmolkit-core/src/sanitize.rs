@@ -15,6 +15,7 @@ use cosmolkit_types::Hybridization;
 
 use crate::aromaticity::assign_default_aromaticity_with_cached_valence;
 use crate::cleanup::{cleanup_charges, cleanup_in_place, cleanup_organometallics};
+use crate::rings::rdl_state::DecompositionCache;
 use crate::{
     AromaticityError, AtropisomerError, CleanupError, CleanupParams, ConjugationError,
     HybridizationAssignment, HybridizationError, KekulizeError, KekulizeParams, RadicalError,
@@ -776,7 +777,7 @@ pub fn sanitize_topology_with_query_state(
     params: &SanitizeParams,
     query_state: Option<QueryStateRef<'_>>,
 ) -> Result<SanitizeAssignment, SanitizeError> {
-    sanitize_owned_topology_with_query_state(topology.clone(), params, query_state)
+    sanitize_owned(topology.clone(), params, query_state, None)
 }
 
 /// Sanitize one owned detached construction attempt without copying its graph.
@@ -785,18 +786,44 @@ pub fn sanitize_owned_topology(
     topology: TopologyBlock,
     params: &SanitizeParams,
 ) -> Result<SanitizeAssignment, SanitizeError> {
-    sanitize_owned_topology_with_query_state(topology, params, None)
+    sanitize_owned(topology, params, None, None)
 }
 
-pub(crate) fn sanitize_owned_topology_with_query_state(
+/// Scratch space for independent detached sanitizations. Only the last ring
+/// decomposition is retained, keyed by the graph passed to the decomposer.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct SanitizeWorkspace {
+    decompositions: DecompositionCache,
+}
+
+impl SanitizeWorkspace {
+    /// Run every selected stage with fresh molecule state for this attempt.
+    pub fn sanitize(
+        &self,
+        topology: TopologyBlock,
+        params: &SanitizeParams,
+    ) -> Result<SanitizeAssignment, SanitizeError> {
+        sanitize_owned(topology, params, None, Some(&self.decompositions))
+    }
+}
+
+fn sanitize_owned(
     mut working: TopologyBlock,
     params: &SanitizeParams,
     query_state: Option<QueryStateRef<'_>>,
+    cache: Option<&DecompositionCache>,
 ) -> Result<SanitizeAssignment, SanitizeError> {
     let operations = params.operations;
     let mut rings = None;
-    let (valence, aromatic_ring_count) =
-        sanitize_in_place(&mut working, &mut rings, None, operations, query_state)?;
+    let (valence, aromatic_ring_count) = sanitize_in_place(
+        &mut working,
+        &mut rings,
+        None,
+        operations,
+        query_state,
+        cache,
+    )?;
     let (final_valence, non_strict_valence) = if operations.contains(SanitizeOperations::PROPERTIES)
     {
         (Some(valence), None)
@@ -863,7 +890,7 @@ pub fn source_sanitize_attempt(
     // RDKit✔️✔️:     bond->clearComputedProps();
     // RDKit✔️✔️:   }
     // RDKit✔️✔️: }
-    sanitize_in_place(topology, rings, Some(properties), operations, None).map(|_| ())
+    sanitize_in_place(topology, rings, Some(properties), operations, None, None).map(|_| ())
 }
 
 /// Python Chem.Kekulize defaults, distinct from the internal sanitize pass.
@@ -931,6 +958,7 @@ pub fn sanitize_in_place_with_source_state(
         Some(properties),
         params.operations,
         query_state,
+        None,
     )
     .map(|(valence, _)| valence)
 }
@@ -941,6 +969,7 @@ fn sanitize_in_place(
     mut properties: Option<&mut MoleculeProperties>,
     operations: SanitizeOperations,
     query_state: Option<QueryStateRef<'_>>,
+    cache: Option<&DecompositionCache>,
 ) -> Result<(ValenceAssignment, Option<usize>), SanitizeError> {
     #[cfg(test)]
     if operations == (SanitizeOperations::SET_CONJUGATION | SanitizeOperations::SET_HYBRIDIZATION) {
@@ -1148,11 +1177,12 @@ fn sanitize_in_place(
                 working.bonds.len(),
             )
         });
-        crate::symmetrized_sssr_with_existing(
+        crate::rings::symmetrized_sssr_with_cache(
             working,
             ring_state,
             false,
             &RingSearchParams::default(),
+            cache,
         )
         .map_err(|source| SanitizeError::Rings {
             stage: SanitizeStage::SymmRings,

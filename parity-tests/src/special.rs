@@ -18,6 +18,7 @@ pub const TASKS: &[(&str, &str)] = &[
     ("conformer_library", "special"),
     ("tautomer_focused", "special"),
     ("tautomer_long_conjugated", "special"),
+    ("resonance_supplier", "special"),
     ("mmff_builtin", "special"),
     ("forcefield_properties", "special"),
     ("mcs_upstream", "special"),
@@ -40,6 +41,7 @@ pub fn input(task: &str) -> Option<&'static str> {
         "conformer_library" => Some("testdata/special/conformer_library.jsonl"),
         "tautomer_focused" => Some("testdata/special/tautomer_focused.jsonl"),
         "tautomer_long_conjugated" => Some("testdata/special/tautomer_long_conjugated.jsonl"),
+        "resonance_supplier" => Some("testdata/special/resonance_supplier.jsonl"),
         "mmff_builtin" => Some("testdata/special/mmff_builtin.jsonl"),
         "forcefield_properties" => Some("testdata/special/forcefield_properties.jsonl"),
         "mcs_upstream" => Some("testdata/special/mcs_upstream.jsonl"),
@@ -61,6 +63,8 @@ pub fn profiles(task: &str) -> Vec<Json> {
         crate::bio::ccd_profile(task)
     } else if task == "charge_policy_cases" {
         json!({"result":"indexed_charge_outcome_v4"})
+    } else if task == "resonance_supplier" {
+        json!({"result":"ordered_indexed_slots_v1"})
     } else {
         json!({"result":"complete_fixed_case_v1"})
     }]
@@ -453,7 +457,61 @@ fn charge_policy_case(row: &Json) -> Result<Vec<u8>> {
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResonanceCaseParams {
+    kekule_all: Option<bool>,
+    max_structures: Option<u32>,
+    allow_incomplete_octets: Option<bool>,
+    allow_charge_separation: Option<bool>,
+    unconstrained_cations: Option<bool>,
+    unconstrained_anions: Option<bool>,
+}
+
+fn resonance_supplier(row: &Json) -> Result<Vec<u8>> {
+    let smiles = row["smiles"].as_str().ok_or("missing resonance SMILES")?;
+    let mut mol = match Molecule::from_smiles(smiles) {
+        Ok(mol) => mol,
+        Err(error) => return Ok(tasks::parse_failure(&error)),
+    };
+    if let Some(order) = row.get("atom_order") {
+        let order: Vec<usize> = serde_json::from_value(order.clone())?;
+        let order: Vec<_> = order.into_iter().map(AtomId::new).collect();
+        mol = mol.with_atoms_renumbered(&order)?;
+    }
+    let supplier = match row.get("params") {
+        Some(params) => {
+            let case: ResonanceCaseParams = serde_json::from_value(params.clone())?;
+            let defaults = ResonanceParams::default();
+            mol.enumerate_resonance_with_params(&ResonanceParams {
+                kekule_all: case.kekule_all.unwrap_or(defaults.kekule_all),
+                max_structures: case.max_structures.unwrap_or(defaults.max_structures),
+                allow_incomplete_octets: case.allow_incomplete_octets,
+                allow_charge_separation: case.allow_charge_separation,
+                unconstrained_cations: case.unconstrained_cations,
+                unconstrained_anions: case.unconstrained_anions,
+                ..defaults
+            })?
+        }
+        None => mol.enumerate_resonance()?,
+    };
+
+    // Record holes at their original indices; an unexpected error is not a hole.
+    let slots = (0..supplier.len())
+        .map(|index| {
+            Ok(supplier
+                .get(index)?
+                .as_ref()
+                .map_or(Value::Null, crate::chemistry::state))
+        })
+        .collect::<Result<_>>()?;
+    Ok(tasks::success(Value::List(slots)))
+}
+
 fn observe(task: &str, row: &Json) -> Result<Vec<u8>> {
+    if task == "resonance_supplier" {
+        return resonance_supplier(row);
+    }
     if task == "ccd_cases" {
         return crate::bio::ccd_observe(row["case"].as_str().ok_or("missing CCD case")?, row, None);
     }

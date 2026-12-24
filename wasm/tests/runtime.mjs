@@ -213,4 +213,13 @@ iterator.free();
 for (const value of sharedCursor) assert.ok(value instanceof ck.FeatureSpec);
 assert.deepEqual(sharedCursor.next(), {done: true, value: undefined});
 assert.deepEqual(sharedCursor.next(), {done: true, value: undefined});
-console.log('runtime: 7 protocol groups passed');
+
+// Capping the two tied RDKit groups leaves two in-range, unmaterializable slots.
+const resonanceInput = ck.Molecule.fromSmiles('[O-]C(=O)C.[O-]C(=O)C');
+const resonance = resonanceInput.enumerateResonance({maxStructures: 2});
+resonanceInput.free();
+assert.deepEqual(resonance.next(), {done: false, value: null});
+assert.deepEqual([...resonance], [null]);
+assert.deepEqual(resonance.next(), {done: true, value: undefined});
+resonance.free();
+console.log('runtime: 8 protocol groups passed');

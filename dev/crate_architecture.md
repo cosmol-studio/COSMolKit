@@ -344,8 +344,8 @@ crate-level ownership boundaries.
 Feature selection follows two distinct layers:
 
 - User bundles have plain names: `core`, `bio`, `descriptors`, `tautomer`,
-  `conformer`, `fingerprints`, `fragmentation`, `standardization`, `search`, `reaction`, `depict`, `inchi`,
-  `stereoisomers`, and `full`. User documentation
+  `conformer`, `fingerprints`, `fragmentation`, `resonance`, `standardization`,
+  `search`, `reaction`, `depict`, `inchi`, `stereoisomers`, and `full`. User documentation
   presents these names and included functionality, not internal capability gates.
 - Advanced capability selectors always start with `cap-`, such as
   `cap-smiles`, `cap-kekulize`, or `cap-conformer`. Each gates its own public

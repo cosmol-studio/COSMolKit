@@ -21,65 +21,13 @@ fn compact(text: &str) -> String {
 }
 
 fn expected_feature_names() -> Vec<&'static str> {
-    let mut expected = Vec::new();
-    if cfg!(feature = "cap-transforms") {
-        expected.push("cap-transforms");
-    }
-    if cfg!(feature = "cap-standardization") {
-        expected.push("cap-standardization");
-    }
-    if cfg!(feature = "cap-hashing") {
-        expected.push("cap-hashing");
-    }
-    if cfg!(feature = "cap-stereoisomers") {
-        expected.push("cap-stereoisomers");
-    }
-    if cfg!(feature = "cap-reaction") {
-        expected.push("cap-reaction");
-    }
-    if cfg!(feature = "cap-alignment") {
-        expected.push("cap-alignment");
-    }
-    if cfg!(feature = "cap-conformer") {
-        expected.push("cap-conformer");
-    }
-    if cfg!(feature = "cap-tautomer") {
-        expected.push("cap-tautomer");
-    }
-    if cfg!(feature = "cap-forcefields") {
-        expected.push("cap-forcefields");
-    }
-    if cfg!(feature = "cap-fingerprints") {
-        expected.push("cap-fingerprints");
-    }
-    if cfg!(feature = "cap-sanitize") {
-        expected.push("cap-sanitize");
-    }
-    if cfg!(feature = "cap-kekulize") {
-        expected.push("cap-kekulize");
-    }
-    if cfg!(feature = "cap-aromaticity") {
-        expected.push("cap-aromaticity");
-    }
-    if cfg!(feature = "cap-valence") {
-        expected.push("cap-valence");
-    }
-    if cfg!(feature = "cap-radicals") {
-        expected.push("cap-radicals");
-    }
-    if cfg!(feature = "cap-rings") {
-        expected.push("cap-rings");
-    }
-    if cfg!(feature = "cap-stereo") {
-        expected.push("cap-stereo");
-    }
-    if cfg!(feature = "cap-hydrogens") {
-        expected.push("cap-hydrogens");
-    }
-    if cfg!(feature = "cap-depict") {
-        expected.push("cap-depict");
-    }
-    expected
+    // The public iterator follows the first occurrence of each feature in the support matrix.
+    let mut seen = std::collections::HashSet::new();
+    SUPPORT_MATRIX
+        .iter()
+        .map(|entry| entry.feature.name)
+        .filter(|name| seen.insert(*name))
+        .collect()
 }
 
 fn canonical_operation_methods() -> Vec<&'static str> {
