@@ -245,7 +245,7 @@ pub use cosmolkit_resonance::{
     __ck_configuration_ResonanceParams, __configuration_ResonanceParams,
 };
 #[cfg(feature = "cap-resonance")]
-pub use cosmolkit_resonance::{ResonanceMethod, ResonanceParams};
+pub use cosmolkit_resonance::{Error as ResonanceFailure, ResonanceMethod, ResonanceParams};
 #[cfg(feature = "cap-resonance")]
 pub(crate) use ops::ResonanceStructureAccess;
 #[cfg(feature = "cap-tautomer")]

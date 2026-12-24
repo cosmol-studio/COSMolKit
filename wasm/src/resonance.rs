@@ -1,71 +1,21 @@
 use crate::{
     Molecule,
-    errors::enum_error,
-    fields::Field,
+    errors::{child, enum_error},
     input, iterator,
+    kekulize_errors::KekulizeError,
+    model_errors::AtomPropertyError,
     operation_errors::OperationError,
+    sanitize_errors::SanitizeError,
     storage::{NativeField, ReadonlyValue},
+    valence_errors::ValenceError,
 };
 use cosmolkit as ck;
 use tsify::Ts;
 use wasm_bindgen::{JsCast, prelude::*};
 
-/// Numeric method returned by parameter reads. Inputs also accept snake_case spellings.
-#[wasm_bindgen]
-#[derive(Clone, Copy)]
-pub enum ResonanceMethod {
-    RdkitCompatible,
-    RdkitLike,
-    RmgLike,
-}
-
-const _: () = {
-    assert!(ResonanceMethod::RdkitCompatible as u32 == ck::ResonanceMethod::RdkitCompatible as u32);
-    assert!(ResonanceMethod::RdkitLike as u32 == ck::ResonanceMethod::RdkitLike as u32);
-    assert!(ResonanceMethod::RmgLike as u32 == ck::ResonanceMethod::RmgLike as u32);
-};
-
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(typescript_type = "ResonanceMethod | string")]
-    pub type ResonanceMethodInput;
-}
-
-impl Field for ck::ResonanceMethod {
-    type Input = ResonanceMethodInput;
-    // The generated options field uses the property's type. At runtime reads
-    // always return the numeric enum, while writes accept either input form.
-    type Output = ResonanceMethodInput;
-
-    fn input(value: Self::Input) -> Result<Self, JsValue> {
-        Self::decode(value.as_ref())
-    }
-
-    fn decode(value: &JsValue) -> Result<Self, JsValue> {
-        if value.is_string() {
-            return String::decode(value)?
-                .parse()
-                .map_err(|message: &'static str| js_sys::TypeError::new(message).into());
-        }
-        match u32::decode(value)? {
-            value if value == ResonanceMethod::RdkitCompatible as u32 => Ok(Self::RdkitCompatible),
-            value if value == ResonanceMethod::RdkitLike as u32 => Ok(Self::RdkitLike),
-            value if value == ResonanceMethod::RmgLike as u32 => Ok(Self::RmgLike),
-            _ => Err(js_sys::TypeError::new("unknown ResonanceMethod value").into()),
-        }
-    }
-
-    fn get(value: NativeField<Self>) -> Result<Self::Output, JsValue> {
-        value.read(|method| {
-            let method = match method {
-                Self::RdkitCompatible => ResonanceMethod::RdkitCompatible,
-                Self::RdkitLike => ResonanceMethod::RdkitLike,
-                Self::RmgLike => ResonanceMethod::RmgLike,
-            };
-            JsValue::from(method).unchecked_into()
-        })
-    }
-}
+crate::enums::enum_value!(ResonanceMethod, "ResonanceMethod" {
+    RdkitCompatible = "rdkit_compatible", RdkitLike = "rdkit_like", RmgLike = "rmg_like"
+});
 
 ck::__ck_configuration_ResonanceParams!(crate::project_parameters, ck::ResonanceParams, {}, {
     ResonanceParams
@@ -73,8 +23,8 @@ ck::__ck_configuration_ResonanceParams!(crate::project_parameters, ck::Resonance
 
 #[wasm_bindgen]
 impl Molecule {
-    /// Search a sanitized, non-query molecule. The default is "rdkit_compatible".
-    /// Omit charge and octet flags for "rmg_like". Renumbering atoms can change
+    /// Search a sanitized, non-query molecule. The default is ResonanceMethod.RdkitCompatible.
+    /// Omit charge and octet flags for ResonanceMethod.RmgLike. Renumbering atoms can change
     /// which drawings fit under maxStructures (default 1000). The timeout in
     /// seconds applies only to search; zero disables it.
     #[wasm_bindgen(js_name = enumerateResonance)]
@@ -86,12 +36,12 @@ impl Molecule {
         match params.as_ref() {
             None => molecule
                 .enumerate_resonance()
-                .map(ResonanceSupplier)
+                .map(|supplier| ResonanceSupplier(NativeField::owned(supplier)))
                 .map_err(ResonanceError::from_rust),
             Some(params) => ResonanceParams::with_input(Some(params), |params| {
                 molecule
                     .enumerate_resonance_with_params(params)
-                    .map(ResonanceSupplier)
+                    .map(|supplier| ResonanceSupplier(NativeField::owned(supplier)))
                     .map_err(ResonanceError::from_rust)
             }),
         }
@@ -105,7 +55,7 @@ impl Molecule {
 /// The supplier does not reassign bond stereochemistry for each drawing.
 /// A double bond that becomes single can retain its original E/Z annotation.
 #[wasm_bindgen]
-pub struct ResonanceSupplier(ck::ResonanceSupplier);
+pub struct ResonanceSupplier(NativeField<ck::ResonanceSupplier>);
 
 #[wasm_bindgen]
 pub struct ResonanceIterator(NativeField<ck::ResonanceSupplier>);
@@ -135,47 +85,46 @@ fn project_iteration(
 #[wasm_bindgen]
 impl ResonanceSupplier {
     #[wasm_bindgen(getter)]
-    pub fn len(&self) -> usize {
-        self.0.len()
+    pub fn len(&self) -> Result<usize, JsValue> {
+        self.0.read(ck::ResonanceSupplier::len)
     }
 
     #[wasm_bindgen(getter, js_name = isEmpty)]
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+    pub fn is_empty(&self) -> Result<bool, JsValue> {
+        self.0.read(ck::ResonanceSupplier::is_empty)
     }
 
-    /// Whether the cap omitted drawings, or null for "rdkit_compatible",
-    /// where the limit also affects the search.
+    /// Null for the RDKit-compatible search where the cap also affects selection.
     #[wasm_bindgen(getter)]
-    pub fn truncated(&self) -> ResonanceTruncation {
-        self.0
-            .truncated()
+    pub fn truncated(&self) -> Result<ResonanceTruncation, JsValue> {
+        Ok(self
+            .0
+            .read(ck::ResonanceSupplier::truncated)?
             .map_or(JsValue::NULL, JsValue::from)
-            .unchecked_into()
+            .unchecked_into())
     }
 
     /// Returns null for an in-range slot the RDKit-compatible method could not materialize.
     pub fn get(&self, index: Ts<input::IndexInput>) -> Result<ResonanceSlot, JsValue> {
+        let index = input::read::<usize>(index)?;
         self.0
-            .get(input::read::<usize>(index)?)
+            .read(|supplier| supplier.get(index))?
             .map(|slot| project_slot(slot).unchecked_into())
             .map_err(ResonanceError::from_rust)
     }
 
-    pub fn reset(&mut self) {
-        self.0.reset();
+    pub fn reset(&self) -> Result<(), JsValue> {
+        self.0.write(ck::ResonanceSupplier::reset)
     }
 
-    pub fn next(&mut self) -> Result<ResonanceIteration, JsValue> {
-        project_iteration(self.0.next())
+    pub fn next(&self) -> Result<ResonanceIteration, JsValue> {
+        project_iteration(self.0.write(Iterator::next)?)
     }
 
-    /// Each new traversal starts at slot zero without moving the supplier's cursor.
+    /// Iterator handles share the supplier cursor. Call reset() to rewind.
     #[wasm_bindgen(js_name = "[Symbol.iterator]")]
     pub fn iterator(&self) -> ResonanceIterator {
-        let mut supplier = self.0.clone();
-        supplier.reset();
-        ResonanceIterator(NativeField::owned(supplier))
+        ResonanceIterator(self.0.clone())
     }
 }
 
@@ -193,24 +142,84 @@ impl ResonanceIterator {
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(typescript_type = "OperationError")]
+    #[wasm_bindgen(typescript_type = "ResonanceFailure | OperationError")]
     #[derive(Clone)]
-    pub type ResonanceRuntimeCause;
-    #[wasm_bindgen(typescript_type = "OperationError | string")]
     pub type ResonanceErrorSource;
+    #[wasm_bindgen(
+        typescript_type = "ValenceError | KekulizeError | SanitizeError | AtomPropertyError"
+    )]
+    #[derive(Clone)]
+    pub type ResonanceFailureSource;
 }
 
-fn runtime_cause(owner: &ReadonlyValue<ck::ResonanceError>) -> Option<ResonanceRuntimeCause> {
-    match owner.as_ref() {
-        ck::ResonanceError::Runtime { .. } => Some(
-            OperationError::from_owner(owner.child(|error| match error {
-                ck::ResonanceError::Runtime { source, .. } => source,
-                _ => unreachable!("immutable native error variant"),
-            }))
-            .unchecked_into(),
-        ),
-        _ => None,
+fn failure_source(owner: &ReadonlyValue<ck::ResonanceFailure>) -> Option<ResonanceFailureSource> {
+    use ck::ResonanceFailure as F;
+    Some(match owner.as_ref() {
+        F::Valence(_) => child!(owner, F::Valence, ValenceError),
+        F::Kekulize(_) => child!(owner, F::Kekulize, KekulizeError),
+        F::Sanitize(_) => child!(owner, F::Sanitize, SanitizeError),
+        F::Properties(_) => child!(owner, F::Properties, AtomPropertyError),
+        _ => return None,
+    })
+}
+
+enum_error!(ResonanceFailure, ResonanceFailureKind, ck::ResonanceFailure, {
+    InvalidOptions => ck::ResonanceFailure::InvalidOptions(_),
+    Timeout => ck::ResonanceFailure::Timeout,
+    ResourceLimit => ck::ResonanceFailure::ResourceLimit(_),
+    Valence => ck::ResonanceFailure::Valence(_),
+    Kekulize => ck::ResonanceFailure::Kekulize(_),
+    Sanitize => ck::ResonanceFailure::Sanitize(_),
+    Properties => ck::ResonanceFailure::Properties(_),
+    BondOrder => ck::ResonanceFailure::BondOrder(_),
+    Range => ck::ResonanceFailure::Range(_),
+    Infeasible => ck::ResonanceFailure::Infeasible,
+    Drift => ck::ResonanceFailure::Drift(_),
+    Index => ck::ResonanceFailure::Index(_),
+    EmptyDepth => ck::ResonanceFailure::EmptyDepth,
+}, {
+    #[wasm_bindgen(getter)]
+    pub fn reason(&self) -> Option<String> {
+        use ck::ResonanceFailure::*;
+        match *self.inner.as_ref() {
+            InvalidOptions(s) | ResourceLimit(s) | Range(s) | Drift(s) => Some(s.into()),
+            _ => None,
+        }
     }
+    #[wasm_bindgen(getter)]
+    pub fn bond(&self) -> Option<usize> {
+        match *self.inner.as_ref() { ck::ResonanceFailure::BondOrder(b) => Some(b.index()), _ => None }
+    }
+    #[wasm_bindgen(getter)]
+    pub fn index(&self) -> Option<usize> {
+        match *self.inner.as_ref() { ck::ResonanceFailure::Index(i) => Some(i), _ => None }
+    }
+    #[wasm_bindgen(getter)]
+    pub fn source(&self) -> Option<ResonanceFailureSource> {
+        failure_source(&self.inner)
+    }
+}, source = ResonanceFailureSource, cause = failure_source);
+
+fn resonance_source(owner: &ReadonlyValue<ck::ResonanceError>) -> Option<ResonanceErrorSource> {
+    use ck::ResonanceError::*;
+    Some(
+        match owner.as_ref() {
+            Runtime { .. } => OperationError::from_owner(owner.child(|e| match e {
+                Runtime { source, .. } => source,
+                _ => unreachable!(),
+            })),
+            Preparation(_) | Unsupported(_) | Materialization { .. } => {
+                ResonanceFailure::from_owner(owner.child(|e| match e {
+                    Preparation(source) | Unsupported(source) | Materialization { source, .. } => {
+                        source.as_ref()
+                    }
+                    _ => unreachable!(),
+                }))
+            }
+            _ => return None,
+        }
+        .unchecked_into(),
+    )
 }
 
 enum_error!(ResonanceError, ResonanceErrorKind, ck::ResonanceError, {
@@ -240,7 +249,6 @@ enum_error!(ResonanceError, ResonanceErrorKind, ck::ResonanceError, {
     pub fn reason(&self) -> Option<String> {
         match *self.inner {
             ck::ResonanceError::InvalidOptions(reason)
-            | ck::ResonanceError::Unsupported(reason)
             | ck::ResonanceError::ResourceLimit(reason) => Some(reason.into()),
             _ => None,
         }
@@ -248,11 +256,6 @@ enum_error!(ResonanceError, ResonanceErrorKind, ck::ResonanceError, {
 
     #[wasm_bindgen(getter)]
     pub fn source(&self) -> Option<ResonanceErrorSource> {
-        let source = match self.inner.as_ref() {
-            ck::ResonanceError::Preparation(source) => source.to_string(),
-            ck::ResonanceError::Materialization { source, .. } => source.to_string(),
-            _ => return runtime_cause(&self.inner).map(JsCast::unchecked_into),
-        };
-        Some(JsValue::from(source).unchecked_into())
+        resonance_source(&self.inner)
     }
-}, source = ResonanceRuntimeCause, cause = runtime_cause);
+}, source = ResonanceErrorSource, cause = resonance_source);

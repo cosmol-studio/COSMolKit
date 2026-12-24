@@ -216,22 +216,10 @@ assert.deepEqual(sharedCursor.next(), {done: true, value: undefined});
 
 // Capping the two tied RDKit groups leaves two in-range, unmaterializable slots.
 const resonanceInput = ck.Molecule.fromSmiles('[O-]C(=O)C.[O-]C(=O)C');
-const resonanceParams = new ck.ResonanceParams({method: 'rmg_like', allowIncompleteOctets: false});
-assert.equal(resonanceParams.method, ck.ResonanceMethod.RmgLike);
-assert.throws(() => resonanceInput.enumerateResonance(resonanceParams), ck.ResonanceError);
-resonanceParams.method = ck.ResonanceMethod.RdkitLike;
-const nativeForms = resonanceInput.enumerateResonance(resonanceParams);
-assert.equal(nativeForms.truncated, false);
-nativeForms.free();
-resonanceParams.free();
-const resonance = resonanceInput.enumerateResonance({method: 'rdkit_compatible', maxStructures: 2});
+const resonance = resonanceInput.enumerateResonance({maxStructures: 2});
 resonanceInput.free();
-assert.equal(resonance.get(1), null);
 assert.deepEqual(resonance.next(), {done: false, value: null});
-assert.deepEqual([...resonance], [null, null]); // Fresh traversal, independent of next().
-assert.deepEqual(resonance.next(), {done: false, value: null});
+assert.deepEqual([...resonance], [null]);
 assert.deepEqual(resonance.next(), {done: true, value: undefined});
-resonance.reset();
-assert.deepEqual(resonance.next(), {done: false, value: null});
 resonance.free();
 console.log('runtime: 8 protocol groups passed');

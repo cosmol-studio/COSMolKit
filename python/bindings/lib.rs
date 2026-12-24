@@ -520,7 +520,8 @@ pub mod native {
     use super::reaction_writer::{ReactionWriteError, ReactionWriteErrorKind};
     #[pymodule_export]
     use super::resonance::{
-        ResonanceError, ResonanceErrorKind, ResonanceMethod, ResonanceParams, ResonanceSupplier,
+        ResonanceError, ResonanceErrorKind, ResonanceFailure, ResonanceFailureKind,
+        ResonanceMethod, ResonanceParams, ResonanceSupplier,
     };
     #[pymodule_export]
     use super::scaffold_errors::{ScaffoldError, ScaffoldErrorKind};

@@ -11,7 +11,7 @@ pub enum ResonanceError {
     /// The requested flags are not defined for this method.
     InvalidOptions(&'static str),
     /// The input requires a bond type outside the method's domain.
-    Unsupported(&'static str),
+    Unsupported(Arc<Error>),
     /// The search deadline expired before the supplier was ready.
     Timeout,
     /// The search exceeded the intermediate storage budget.
@@ -45,7 +45,7 @@ impl ResonanceError {
             Error::InvalidOptions(reason) => Self::InvalidOptions(reason),
             Error::Timeout => Self::Timeout,
             Error::ResourceLimit(reason) => Self::ResourceLimit(reason),
-            Error::BondOrder(_) => Self::Unsupported("unsupported conjugated bond order"),
+            Error::BondOrder(_) => Self::Unsupported(Arc::new(error)),
             error => Self::Preparation(Arc::new(error)),
         }
     }
@@ -54,7 +54,8 @@ impl ResonanceError {
 impl fmt::Display for ResonanceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidOptions(reason) | Self::Unsupported(reason) => f.write_str(reason),
+            Self::InvalidOptions(reason) => f.write_str(reason),
+            Self::Unsupported(source) => fmt::Display::fmt(source, f),
             Self::Timeout => Error::Timeout.fmt(f),
             Self::ResourceLimit(what) => Error::ResourceLimit(what).fmt(f),
             Self::Index { index, len } => {
@@ -74,9 +75,9 @@ impl fmt::Display for ResonanceError {
 impl std::error::Error for ResonanceError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Preparation(source) | Self::Materialization { source, .. } => {
-                Some(source.as_ref())
-            }
+            Self::Unsupported(source)
+            | Self::Preparation(source)
+            | Self::Materialization { source, .. } => Some(source.as_ref()),
             Self::Runtime { source, .. } => Some(source),
             _ => None,
         }

@@ -1045,6 +1045,8 @@ binding_contract! {
         #[cfg(feature="cap-resonance")]
         { semantic_id:"types.ResonanceSupplier", item:type, owner:type_, rust:crate::ResonanceSupplier, python:"ResonanceSupplier", javascript:"ResonanceSupplier", feature:"cap-resonance", status:experimental, role:result, },
         #[cfg(feature="cap-resonance")]
+        { semantic_id:"types.ResonanceFailure", item:type, owner:type_, rust:crate::ResonanceFailure, python:"ResonanceFailure", javascript:"ResonanceFailure", feature:"cap-resonance", status:experimental, role:error, },
+        #[cfg(feature="cap-resonance")]
         { semantic_id:"types.ResonanceError", item:type, owner:type_, rust:crate::ResonanceError, python:"ResonanceError", javascript:"ResonanceError", feature:"cap-resonance", status:experimental, role:error, },
         #[cfg(feature="cap-resonance")]
         { semantic_id:"Molecule.enumerate_resonance", item:callable, owner:molecule, rust:crate::Molecule::enumerate_resonance, python:"enumerate_resonance", javascript:"enumerateResonance", feature:"cap-resonance", status:experimental, kind:instance, receiver:shared,

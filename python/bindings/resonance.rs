@@ -2,42 +2,81 @@
 use crate::arguments::{Argument, configuration_arguments};
 use crate::chemical_values::enum_value;
 use crate::configuration::FieldProjection;
-use crate::error_framework::{ErrorObject, error_projection};
+use crate::error_framework::{ErrorObject, Source, error_projection};
 use crate::indexing::{Integer, normalize};
+use crate::kekulize_errors::KekulizeError;
+use crate::model_edit_errors::AtomPropertyError;
 use crate::native::Molecule;
 use crate::operation_errors::OperationError;
 use crate::parameters::ContainerInput;
+use crate::sanitize_errors::SanitizeError;
+use crate::valence_errors::ValenceError;
 use cosmolkit as ck;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use std::error::Error;
 
-enum_value!(ResonanceMethod, input = ResonanceMethodInput, { RdkitCompatible, RdkitLike, RmgLike });
-
-#[derive(FromPyObject)]
-enum ResonanceMethodInput {
-    Enum(ResonanceMethod),
-    Name(String),
-}
-
-impl ResonanceMethodInput {
-    fn into_rust(self) -> PyResult<ck::ResonanceMethod> {
-        match self {
-            Self::Enum(value) => Ok(value.into()),
-            Self::Name(name) => name.parse().map_err(PyValueError::new_err),
-        }
-    }
-}
+enum_value!(ResonanceMethod, { RdkitCompatible, RdkitLike, RmgLike });
 
 ck::project_configuration!(ck::ResonanceParams);
+
+type FailureCause = Source<
+    ErrorObject<ValenceError>,
+    Source<
+        ErrorObject<KekulizeError>,
+        Source<ErrorObject<SanitizeError>, ErrorObject<AtomPropertyError>>,
+    >,
+>;
+
+error_projection!(ResonanceFailure, ResonanceFailureKind, ck::ResonanceFailure, "resonance", {
+    InvalidOptions(_), Timeout, ResourceLimit(_), Valence(_), Kekulize(_), Sanitize(_),
+    Properties(_), BondOrder(_), Range(_), Infeasible, Drift(_), Index(_), EmptyDepth,
+}, cause = |e: &ck::ResonanceFailure| match e {
+    ck::ResonanceFailure::Valence(v) => Some(ValenceError::from_rust(v.clone())),
+    ck::ResonanceFailure::Kekulize(v) => Some(KekulizeError::from_rust(v.clone())),
+    ck::ResonanceFailure::Sanitize(v) => Some(SanitizeError::from_rust(v.clone())),
+    ck::ResonanceFailure::Properties(v) => Some(AtomPropertyError::from_rust(v.clone())),
+    _ => None,
+}, source = Option<FailureCause>, methods = {
+    #[getter]
+    /// Bond with an unsupported conjugated order.
+    fn bond(&self) -> Option<usize> {
+        match self.inner { ck::ResonanceFailure::BondOrder(b) => Some(b.index()), _ => None }
+    }
+    #[getter]
+    /// Invalid slot requested from the search plan.
+    fn index(&self) -> Option<usize> {
+        match self.inner { ck::ResonanceFailure::Index(i) => Some(i), _ => None }
+    }
+    #[getter]
+    /// Native constraint or resource involved in the failure.
+    fn reason(&self) -> Option<&'static str> {
+        use ck::ResonanceFailure::*;
+        match self.inner { InvalidOptions(s) | ResourceLimit(s) | Range(s) | Drift(s) => Some(s), _ => None }
+    }
+});
 
 error_projection!(ResonanceError, ResonanceErrorKind, ck::ResonanceError, "resonance", {
     InvalidOptions(_), Unsupported(_), Timeout, ResourceLimit(_), Index { index, len },
     Preparation(_), Materialization { index, source }, Runtime { index, source },
 }, cause = |error: &ck::ResonanceError| match error {
+    ck::ResonanceError::Preparation(source) | ck::ResonanceError::Unsupported(source)
+    | ck::ResonanceError::Materialization { source, .. } => Some(ResonanceFailure::from_rust(source.as_ref().clone())),
     ck::ResonanceError::Runtime { source, .. } => Some(OperationError::from_rust(source.clone())),
     _ => None,
-}, source = Option<ErrorObject<OperationError>>, methods = {
+}, source = Option<Source<ErrorObject<ResonanceFailure>, ErrorObject<OperationError>>>, methods = {
+    #[getter]
+    /// Number of available slots for an out-of-range access.
+    fn len(&self) -> Option<usize> {
+        match self.inner { ck::ResonanceError::Index { len, .. } => Some(len), _ => None }
+    }
+    #[getter]
+    /// Invalid option or exhausted resource.
+    fn reason(&self) -> Option<&'static str> {
+        match self.inner {
+            ck::ResonanceError::InvalidOptions(s) | ck::ResonanceError::ResourceLimit(s) => Some(s),
+            _ => None,
+        }
+    }
     #[getter]
     /// Candidate slot index associated with the native failure, if any.
     fn index(&self) -> Option<usize> { self.inner.index() }
@@ -143,8 +182,8 @@ macro_rules! resonance_call {
         #[pymethods]
         impl Molecule {
             /// Search a sanitized, non-query molecule using a parameter object or field keywords.
-            /// Pass a ResonanceMethod member or "rdkit_compatible" (default), "rdkit_like",
-            /// or "rmg_like" as method. Omit charge and octet flags for "rmg_like".
+            /// Use a ResonanceMethod member (default: ResonanceMethod.RdkitCompatible).
+            /// Snake-case strings remain accepted. Omit charge and octet flags for RmgLike.
             /// Renumbering atoms can change which drawings fit under max_structures
             /// (default 1000). The timeout in seconds applies only to search; zero disables it.
             #[pyo3(signature = (params=Argument::Missing, *, $($field=Argument::Missing),+))]

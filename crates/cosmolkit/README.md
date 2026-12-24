@@ -329,7 +329,10 @@ includes the separate `reBRICS` post-processing step.
 Unknown keys return `RecapLookupError`; a root without products has no leaves.
 
 With the `resonance` bundle, `mol.enumerate_resonance()?` takes a snapshot
-of a sanitized, non-query molecule and builds each structure on access. It follows
+of a sanitized, non-query molecule and builds each structure on access.
+If parsing skipped sanitization, sanitize first. Enumeration reads existing
+conjugation flags and can miss contributors when those flags are absent.
+The default method, `ResonanceMethod::RdkitCompatible`, follows
 RDKit supplier order, which can depend on atom numbering. `supplier.get(i)?`
 returns `None` for a failed RDKit slot. With `RdkitLike` or `RmgLike`, a
 drawing that cannot be built returns an error with its index. In either case,
@@ -344,8 +347,8 @@ you get. The RDKit-compatible method applies the limit during search, so
 `timeout` sets a cooperative search deadline in seconds (zero disables it).
 
 Rust iteration resumes at the current slot. Call `reset()` to start over.
-In Python, `iter(supplier)` rewinds the shared cursor. In JavaScript, each
-`for...of` loop starts at the first slot with its own cursor.
+In Python, `iter(supplier)` rewinds the shared cursor. JavaScript iterator
+handles share the current cursor. Use `reset()` to start over.
 
 ## Chemical Component Dictionary
 

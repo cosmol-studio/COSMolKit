@@ -1,6 +1,6 @@
 use crate::{Error, fixed_h, limits::Limits, rdkit};
 use cosmolkit_model::TopologyBlock;
-use std::{str::FromStr, sync::Arc};
+use std::sync::Arc;
 
 /// Selection rules for fixed-connectivity resonance drawings.
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq)]
@@ -16,19 +16,6 @@ pub enum ResonanceMethod {
     /// Select fixed-H contributors by octet deviation, charge span and radical/bond sites.
     /// This uses RMG-inspired rules, not an RMG compatibility promise.
     RmgLike,
-}
-
-impl FromStr for ResonanceMethod {
-    type Err = &'static str;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "rdkit_compatible" => Ok(Self::RdkitCompatible),
-            "rdkit_like" => Ok(Self::RdkitLike),
-            "rmg_like" => Ok(Self::RmgLike),
-            _ => Err("expected rdkit_compatible, rdkit_like or rmg_like"),
-        }
-    }
 }
 
 /// Options for resonance enumeration.

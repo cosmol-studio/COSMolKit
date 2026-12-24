@@ -20,7 +20,7 @@ use cosmolkit_core as ck;
 use cosmolkit_model::{AtomPropertyError, BondId, TopologyBlock};
 use thiserror::Error;
 
-#[derive(Debug, Error)]
+#[derive(Clone, Debug, Error)]
 pub enum Error {
     #[error("{0}")]
     InvalidOptions(&'static str),
@@ -28,13 +28,13 @@ pub enum Error {
     Timeout,
     #[error("resonance search exceeded its storage budget for {0}")]
     ResourceLimit(&'static str),
-    #[error(transparent)]
+    #[error("{0}")]
     Valence(#[from] ck::ValenceError),
-    #[error(transparent)]
+    #[error("{0}")]
     Kekulize(#[from] ck::KekulizeError),
-    #[error(transparent)]
+    #[error("{0}")]
     Sanitize(#[from] ck::SanitizeError),
-    #[error(transparent)]
+    #[error("{0}")]
     Properties(#[from] AtomPropertyError),
     #[error("unsupported conjugated bond order at {0:?}")]
     BondOrder(BondId),
