@@ -1,0 +1,26 @@
+[package]
+name = "cosmolkit-resonance"
+description = "Resonance enumeration on detached molecular topologies"
+keywords = ["cheminformatics", "resonance", "molecules"]
+categories = ["science", "algorithms"]
+repository.workspace = true
+homepage.workspace = true
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+readme = "../cosmolkit/README.md"
+documentation = "https://docs.rs/cosmolkit"
+
+[lints]
+workspace = true
+
+[dependencies]
+cosmolkit-core = { version = "0.6.7-rc.1", path = "../cosmolkit-core" }
+cosmolkit-model = { version = "0.6.7-rc.1", path = "../cosmolkit-model" }
+cosmolkit-macros = { version = "0.6.7-rc.1", path = "../cosmolkit-macros" }
+thiserror = "2"
+web-time = "1.1"
+
+[dev-dependencies]
+cosmolkit-model = { version = "0.6.7-rc.1", path = "../cosmolkit-model", features = ["runtime-invariants", "op-contracts"] }
+cosmolkit-smiles = { version = "0.6.7-rc.1", path = "../cosmolkit-smiles" }

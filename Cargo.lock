@@ -402,6 +402,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "cosmolkit-resonance"
+version = "0.6.7-rc.1"
+dependencies = [
+ "cosmolkit-core",
+ "cosmolkit-macros",
+ "cosmolkit-model",
+ "cosmolkit-smiles",
+ "thiserror",
+ "web-time",
+]
+
+[[package]]
 name = "cosmolkit-ringdecomposer"
 version = "0.6.7-rc.1"
 dependencies = [
