@@ -1,6 +1,6 @@
 [package]
 name = "cosmolkit-wasm"
-version = "0.6.7-rc.1"
+version = "0.6.7-rc.2"
 description = "JavaScript and TypeScript bindings for COSMolKit"
 license = "MIT"
 repository = "https://github.com/cosmol-studio/COSMolKit"
@@ -20,7 +20,8 @@ wasm-opt = ["-O", "--enable-bulk-memory-opt", "--enable-nontrapping-float-to-int
 
 [features]
 # Generated from the Rust facade by features.py --write.
-default = ["full"]
+default = ["full", "browser-clock"]
+browser-clock = ["cosmolkit/browser-clock"]
 runtime-invariants = ["cosmolkit/runtime-invariants"]
 op-contracts = ["cosmolkit/op-contracts"]
 op-contracts-strict = ["cosmolkit/op-contracts-strict", "runtime-invariants", "op-contracts"]
@@ -52,7 +53,7 @@ cap-descriptors = ["cosmolkit/cap-descriptors"]
 cap-fingerprints = ["cosmolkit/cap-fingerprints", "cap-io"]
 cap-forcefields = ["cosmolkit/cap-forcefields"]
 cap-hashing = ["cosmolkit/cap-hashing"]
-cap-inchi = ["cosmolkit/cap-inchi"]
+cap-inchi = ["cosmolkit/cap-inchi", "browser-clock"]
 cap-io = ["cosmolkit/cap-io"]
 cap-matrices = ["cosmolkit/cap-matrices"]
 cap-transforms = ["cosmolkit/cap-transforms"]
@@ -76,7 +77,7 @@ registry-check = []
 protocol-tests = []
 
 [dependencies]
-cosmolkit = { version = "0.6.7-rc.1", path = "../crates/cosmolkit", default-features = false }
+cosmolkit = { version = "0.6.7-rc.2", path = "../crates/cosmolkit", default-features = false }
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3"
 tsify = { version = "=0.5.8", default-features = false, features = ["js"] }

@@ -24,6 +24,14 @@ impl SourceClock for i32 {
 pub(crate) struct LiveSourceClock;
 
 impl SourceClock for LiveSourceClock {
+    // Freestanding Wasm opt-out from Ameyanagi/COSMolKit fdd3b8e6.
+    // InchiClock maps this unavailable-clock sentinel to zero. The host owns timeouts.
+    #[cfg(all(target_family = "wasm", not(feature = "browser-clock")))]
+    fn sample(self) -> clock_t {
+        -1
+    }
+
+    #[cfg(any(not(target_family = "wasm"), feature = "browser-clock"))]
     fn sample(self) -> clock_t {
         // VERBATIM SOURCE FRAGMENT: ichicano.c113..119
         //     clock_t c = clock( );

@@ -12,6 +12,11 @@
 `cosmolkit-inchi` contains the pure Rust official IUPAC InChI engine and a
 separate RDKit-compatible molecular adapter.
 
+On WebAssembly the default `browser-clock` feature uses elapsed time. For a
+host without JavaScript, set `default-features = false` on `cosmolkit-inchi`.
+InChI then follows its unavailable-clock path, so the host must enforce time
+limits. Native builds use process CPU time with either setting.
+
 `engine::generate(engine::Input { atoms, stereo0d, options })` accepts borrowed
 official atom/stereo records and optional `CStr` options. It performs basic
 GetINCHI generation without toolkit callbacks, sanitization or Kekulé

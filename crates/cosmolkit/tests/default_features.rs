@@ -1,5 +1,5 @@
 #[test]
-fn default_selects_full_and_ctrl_c_independently() {
+fn default_selects_full_and_runtime_controls_independently() {
     let manifest: toml::Value = toml::from_str(include_str!("../Cargo.toml")).unwrap();
     let features = |name: &str| {
         manifest["features"][name]
@@ -9,8 +9,16 @@ fn default_selects_full_and_ctrl_c_independently() {
             .map(|value| value.as_str().unwrap())
             .collect::<std::collections::BTreeSet<_>>()
     };
-    assert_eq!(features("default"), ["full", "ctrl-c"].into());
+    assert_eq!(
+        features("default"),
+        ["full", "ctrl-c", "browser-clock"].into()
+    );
     assert!(!features("full").contains("ctrl-c"));
+    assert!(!features("full").contains("browser-clock"));
+    assert_eq!(
+        features("browser-clock"),
+        ["cosmolkit-inchi?/browser-clock"].into()
+    );
 }
 
 #[cfg(feature = "full")]

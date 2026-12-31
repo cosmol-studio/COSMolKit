@@ -9,7 +9,7 @@ The current chemistry reference is RDKit **2026.09.3** (Python distribution
 
 Public feature relationships.
 Each edge means that enabling the parent also exposes the child's public APIs.
-Default: `full` and `ctrl-c`.
+Default: `full`, `ctrl-c` and `browser-clock`.
 
 ```text
 full
@@ -69,12 +69,12 @@ For a concise Rust-native cheminformatics overview, see <https://tools.cosmol.or
 
 ## Cargo features
 
-Default features enable `full` and `ctrl-c`. Most users can keep the default or select
+Default features enable `full`, `ctrl-c` and `browser-clock`. Most users can keep the default or select
 plain-name bundles such as `core`, `bio`, or `fingerprints`:
 
 <!-- rust-install-version:start -->
 ```toml
-cosmolkit = { version = "0.6.7-rc.1", default-features = false, features = ["core", "bio"] }
+cosmolkit = { version = "0.6.7-rc.2", default-features = false, features = ["core", "bio"] }
 ```
 <!-- rust-install-version:end -->
 
@@ -142,6 +142,21 @@ Each feature enables its APIs and their prerequisites. Sharing an implementation
 crate does not expose unrelated functionality or promise per-function compilation.
 Chemical feature selection does not change an enabled operation's behavior or status.
 `op-contracts-strict` separately enables runtime and operation-contract checks.
+
+### InChI timing on WebAssembly
+
+For a freestanding `wasm32-unknown-unknown` module that converts SMILES to
+InChI without JavaScript, use `default-features = false` and
+`features = ["cap-smiles", "cap-inchi"]`. The host must enforce time limits
+because the InChI clock is unavailable. Other features can independently
+require JavaScript. Build browser and freestanding modules separately to
+avoid Cargo unifying their features.
+
+Rust browser clients that disable defaults should explicitly enable
+`browser-clock` to retain elapsed-time limits, even with `full` or `inchi`.
+This option only forwards to InChI when that dependency is selected.
+The npm packages with InChI already enable it. Native builds always use
+process CPU time.
 
 ### Native SIGINT handling
 

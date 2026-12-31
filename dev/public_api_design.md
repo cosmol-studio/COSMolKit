@@ -833,10 +833,16 @@ legitimately enable other capabilities. Check active resolved dependency edges
 rather than lockfile package presence. These switches do not promise
 per-function compilation inside an implementation crate.
 
+`browser-clock` is a default host option independent of `full`. Its weak
+`cosmolkit-inchi?/browser-clock` edge supplies elapsed time on Wasm only
+when InChI is selected. The JS binding enables it with `cap-inchi`, including
+presets built without defaults. Freestanding Wasm callers that omit the clock
+must enforce time limits in the host. Native InChI uses process CPU time.
+
 `runtime-invariants`, `op-contracts`, and `op-contracts-strict` are separate
 validation switches, not chemistry bundles.
-Feature selection changes availability, not an enabled function's semantics,
-operation authority or `FunctionStatus`.
+Chemistry features select API availability without changing an enabled
+function's semantics, operation authority or `FunctionStatus`.
 
 ### Instance receiver ownership
 
