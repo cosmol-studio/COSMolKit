@@ -75,7 +75,8 @@ mod fragment_descriptors;
 pub use cosmolkit_core::{DoubleLexicalReadErrorKind, SourceNumericStreamState};
 #[cfg(feature = "cap-descriptors")]
 pub use cosmolkit_core::{
-    GasteigerCharge, GasteigerChargeError, GasteigerChargeParamError, GasteigerChargeParams,
+    GasteigerCharge, GasteigerChargeError, GasteigerChargeInputError, GasteigerChargeParamError,
+    GasteigerChargeParams,
 };
 #[cfg(feature = "cap-layout")]
 pub use cosmolkit_depict::{

@@ -2,7 +2,7 @@
 //! GasteigerCharges.cpp: Copyright (C) 2003-2011 Greg Landrum and Rational Discovery LLC.
 //! GasteigerParams.cpp: Copyright (C) 2003-2006 Rational Discovery LLC. See LICENSE for BSD terms.
 
-use cosmolkit_model::{Hybridization, TopologyBlock};
+use cosmolkit_model::{AtomId, Hybridization, TopologyBlock};
 use thiserror::Error;
 
 use crate::{
@@ -123,6 +123,21 @@ pub enum GasteigerChargeError {
     },
 }
 
+/// Invalid per-call Gasteiger data or a failure during charge calculation.
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
+pub enum GasteigerChargeInputError {
+    #[error("Gasteiger {field} has {actual} rows; expected {expected} graph atoms")]
+    Length {
+        field: &'static str,
+        expected: usize,
+        actual: usize,
+    },
+    #[error("Gasteiger {field} contains a non-finite value at atom {atom:?}")]
+    NonFinite { field: &'static str, atom: AtomId },
+    #[error("Gasteiger charge calculation failed: {0}")]
+    Calculation(#[from] GasteigerChargeError),
+}
+
 /// Calculate ordered atom charges without modifying the supplied topology.
 ///
 /// The borrowed valence assignment is consulted only when at least one
@@ -132,7 +147,59 @@ pub fn gasteiger_charges(
     valence: Option<&ValenceAssignment>,
     params: &GasteigerChargeParams,
 ) -> Result<Vec<GasteigerCharge>, GasteigerChargeError> {
-    Ok(charge_columns(topology, valence, params)?.into_rows())
+    Ok(charge_columns(topology, valence, params, None, None)?.into_rows())
+}
+
+/// Calculate charges with optional graph-order coefficients and initial charges.
+/// Present coefficient rows replace table lookup, including in strict mode.
+pub fn gasteiger_charges_with_inputs(
+    topology: &TopologyBlock,
+    valence: Option<&ValenceAssignment>,
+    params: &GasteigerChargeParams,
+    atom_coefficients: Option<&[Option<[f64; 3]>]>,
+    initial_charges: Option<&[f64]>,
+) -> Result<Vec<GasteigerCharge>, GasteigerChargeInputError> {
+    let count = topology.atoms.len();
+    if let Some(rows) = atom_coefficients {
+        validate_rows("atom_coefficients", count, rows, |row| {
+            row.is_none_or(|abc| abc.into_iter().all(f64::is_finite))
+        })?;
+    }
+    if let Some(charges) = initial_charges {
+        validate_rows("initial_charges", count, charges, |charge| {
+            charge.is_finite()
+        })?;
+    }
+    Ok(charge_columns(
+        topology,
+        valence,
+        params,
+        atom_coefficients,
+        initial_charges,
+    )?
+    .into_rows())
+}
+
+fn validate_rows<T>(
+    field: &'static str,
+    expected: usize,
+    rows: &[T],
+    valid: impl Fn(&T) -> bool,
+) -> Result<(), GasteigerChargeInputError> {
+    if rows.len() != expected {
+        return Err(GasteigerChargeInputError::Length {
+            field,
+            expected,
+            actual: rows.len(),
+        });
+    }
+    if let Some(index) = rows.iter().position(|row| !valid(row)) {
+        return Err(GasteigerChargeInputError::NonFinite {
+            field,
+            atom: AtomId::new(index),
+        });
+    }
+    Ok(())
 }
 
 /// Return only the graph-atom charges for descriptors that do not use hydrogen sums.
@@ -141,7 +208,7 @@ pub fn gasteiger_atom_charges(
     valence: Option<&ValenceAssignment>,
     params: &GasteigerChargeParams,
 ) -> Result<Vec<f64>, GasteigerChargeError> {
-    Ok(charge_columns(topology, valence, params)?.atoms)
+    Ok(charge_columns(topology, valence, params, None, None)?.atoms)
 }
 
 #[derive(Default)]
@@ -167,6 +234,8 @@ fn charge_columns(
     topology: &TopologyBlock,
     valence: Option<&ValenceAssignment>,
     params: &GasteigerChargeParams,
+    atom_coefficients: Option<&[Option<[f64; 3]>]>,
+    initial_charges: Option<&[f64]>,
 ) -> Result<ChargeColumns, GasteigerChargeError> {
     // RDKit❗✔️: void computeGasteigerCharges(const ROMol &mol, std::vector<double> &charges,
     // RDKit❗✔️:                              int nIter, bool throwOnParamFailure) {
@@ -194,21 +263,18 @@ fn charge_columns(
         return Ok(ChargeColumns::default());
     }
 
-    let mut charges = vec![0.0; atom_count];
+    let mut charges = if let Some(initial) = initial_charges {
+        initial.to_vec()
+    } else {
+        let mut charges = vec![0.0; atom_count];
+        split_conjugated_formal_charges(topology, &mut charges);
+        charges
+    };
     let mut hydrogen_charges = vec![0.0; atom_count];
-
-    split_conjugated_formal_charges(topology, &mut charges);
 
     let mut atom_parameters = Vec::with_capacity(atom_count);
     let mut ionization_parameters = Vec::with_capacity(atom_count);
     for atom in &topology.atoms {
-        let element = rdkit_element_symbol(atom.atomic_number()).map_err(|source| {
-            GasteigerChargeError::ElementSymbol {
-                atomic_number: atom.atomic_number(),
-                source,
-            }
-        })?;
-        let mode = atom_mode(topology, atom.id().index());
         // RDKit❗✔️:     // if we get a unknown mode or element type the following will will throw an
         // RDKit❗✔️:     // exception
         // RDKit❗✔️:     atmPs.push_back(params->getParams(elem, mode, throwOnParamFailure));
@@ -221,7 +287,19 @@ fn charge_columns(
         // RDKit❗✔️:       ionX[idx] = atmPs[idx][0] + atmPs[idx][1] + atmPs[idx][2];
         // RDKit❗✔️:     }
         // RDKit❗✔️:   }
-        let parameter = resolve_parameters(element, mode, params.throw_on_param_failure)?;
+        let parameter =
+            if let Some(abc) = atom_coefficients.and_then(|rows| rows[atom.id().index()]) {
+                abc
+            } else {
+                let element = rdkit_element_symbol(atom.atomic_number()).map_err(|source| {
+                    GasteigerChargeError::ElementSymbol {
+                        atomic_number: atom.atomic_number(),
+                        source,
+                    }
+                })?;
+                let mode = atom_mode(topology, atom.id().index());
+                resolve_parameters(element, mode, params.throw_on_param_failure)?
+            };
         let ionization = if atom.atomic_number() == 1 {
             IONX_HYDROGEN
         } else {

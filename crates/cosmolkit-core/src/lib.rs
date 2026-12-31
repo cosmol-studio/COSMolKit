@@ -79,8 +79,9 @@ pub use fragments::{
     get_molecule_fragments,
 };
 pub use gasteiger::{
-    GasteigerCharge, GasteigerChargeError, GasteigerChargeParamError, GasteigerChargeParams,
-    gasteiger_atom_charges, gasteiger_charges,
+    GasteigerCharge, GasteigerChargeError, GasteigerChargeInputError, GasteigerChargeParamError,
+    GasteigerChargeParams, gasteiger_atom_charges, gasteiger_charges,
+    gasteiger_charges_with_inputs,
 };
 pub use scaffolds::{
     ScaffoldError, ScaffoldResult, murcko_decompose, murcko_scaffold, net_scaffold,

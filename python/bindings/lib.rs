@@ -339,7 +339,8 @@ pub mod native {
     use super::descriptor_errors::{
         DescriptorError, DescriptorErrorKind, DescriptorReadError, DescriptorReadErrorKind,
         DescriptorSearchCause, DescriptorSearchCauseKind, GasteigerChargeError,
-        GasteigerChargeErrorKind, GasteigerChargeParamError, GasteigerChargeParamErrorKind,
+        GasteigerChargeErrorKind, GasteigerChargeInputError, GasteigerChargeInputErrorKind,
+        GasteigerChargeParamError, GasteigerChargeParamErrorKind,
     };
     #[pymodule_export]
     use super::detached_values::{CoordinateBlock, SdfRecordMetadata};
@@ -8343,13 +8344,50 @@ pub mod native {
                 .map(|inner| LabuteAsaContributions { inner })
                 .map_err(DescriptorReadError::from_rust)
         }
-        #[pyo3(signature = (params=crate::arguments::Argument::Missing, *, iterations=crate::arguments::Argument::Missing, throw_on_param_failure=crate::arguments::Argument::Missing))]
-        /// Return detached per-atom charges and attached-hydrogen sums. Supply a settings object or keywords; defaults are 12 iterations and permissive parameter lookup.
+        #[pyo3(signature = (params=crate::arguments::Argument::Missing, *, iterations=crate::arguments::Argument::Missing, throw_on_param_failure=crate::arguments::Argument::Missing, atom_coefficients=None, initial_charges=None))]
+        /// Calculate detached per-atom charges and attached-hydrogen sums.
+        ///
+        /// Parameters
+        /// ----------
+        /// params : GasteigerChargeParams, optional
+        ///     Supply either settings or the iteration and lookup keywords.
+        /// iterations : int, optional
+        ///     Number of iterations from 0 through 2147483647 (default 12).
+        /// throw_on_param_failure : bool, optional
+        ///     Raise for missing table parameters (default False).
+        /// atom_coefficients : sequence, optional
+        ///     One finite (a, b, c) triple or None per graph atom, in graph order.
+        ///     None retains table lookup; a triple replaces it even in strict mode.
+        ///     Hydrogen keeps its fixed ionization parameter.
+        /// initial_charges : sequence of float, optional
+        ///     One finite starting charge per graph atom, replacing the formal-charge
+        ///     split without rescaling. Non-vertex hydrogens start at zero.
+        ///
+        /// Returns
+        /// -------
+        /// list of GasteigerCharge
+        ///     Graph-atom charges and sums for attached non-vertex hydrogens.
+        ///     Degenerate coefficients can produce non-finite results.
+        ///
+        /// Raises
+        /// ------
+        /// TypeError
+        ///     If params is supplied together with a configuration keyword.
+        /// GasteigerChargeParamError
+        ///     If the iteration count is out of range.
+        /// DescriptorReadError
+        ///     If the calculation fails, including a missing table entry in strict mode.
+        /// ValueError
+        ///     If a supplied coefficient row has a length other than three.
+        /// GasteigerChargeInputError
+        ///     If either per-atom input has the wrong number of rows or a non-finite value.
         fn gasteiger_charges(
             &self,
             params: crate::arguments::Argument<Option<PyRef<'_, GasteigerChargeParams>>>,
             iterations: crate::arguments::Argument<i64>,
             throw_on_param_failure: crate::arguments::Argument<bool>,
+            atom_coefficients: Option<Vec<Option<[f64; 3]>>>,
+            initial_charges: Option<Vec<f64>>,
         ) -> PyResult<Vec<GasteigerCharge>> {
             let has_iterations = iterations.is_supplied();
             let keyword_form = has_iterations || throw_on_param_failure.is_supplied();
@@ -8360,45 +8398,58 @@ pub mod native {
                 } else {
                     i64::from(ck::GasteigerChargeParams::default().iterations())
                 };
-                self._gasteiger_charges_keywords(iterations, throw_on_param_failure)
+                self._gasteiger_charges_keywords(
+                    iterations,
+                    throw_on_param_failure,
+                    atom_coefficients,
+                    initial_charges,
+                )
             } else {
-                self._gasteiger_charges_params(params.as_deref())
+                self._gasteiger_charges_params(
+                    params.as_deref(),
+                    atom_coefficients,
+                    initial_charges,
+                )
             }
         }
         #[doc = r#"{"role":"overload","target":"Molecule.gasteiger_charges"}"#]
-        #[pyo3(signature = (*, iterations=i64::from(ck::GasteigerChargeParams::default().iterations()), throw_on_param_failure=ck::GasteigerChargeParams::default().throw_on_param_failure()))]
+        #[pyo3(signature = (*, iterations=i64::from(ck::GasteigerChargeParams::default().iterations()), throw_on_param_failure=ck::GasteigerChargeParams::default().throw_on_param_failure(), atom_coefficients=None, initial_charges=None))]
         fn _gasteiger_charges_keywords(
             &self,
             iterations: i64,
             throw_on_param_failure: bool,
+            atom_coefficients: Option<Vec<Option<[f64; 3]>>>,
+            initial_charges: Option<Vec<f64>>,
         ) -> PyResult<Vec<GasteigerCharge>> {
             let params = GasteigerChargeParams::new(iterations, throw_on_param_failure)?;
-            self._gasteiger_charges_params(Some(&params))
+            self._gasteiger_charges_params(Some(&params), atom_coefficients, initial_charges)
         }
         #[doc = r#"{"role":"overload","target":"Molecule.gasteiger_charges"}"#]
-        #[pyo3(signature = (params=None))]
+        #[pyo3(signature = (params=None, *, atom_coefficients=None, initial_charges=None))]
         fn _gasteiger_charges_params(
             &self,
             params: Option<&GasteigerChargeParams>,
+            atom_coefficients: Option<Vec<Option<[f64; 3]>>>,
+            initial_charges: Option<Vec<f64>>,
         ) -> PyResult<Vec<GasteigerCharge>> {
-            let native_mol = self.native()?;
-
             let params = params.map(|p| p.inner).unwrap_or_default();
-            native_mol
-                .gasteiger_charges_with_params(&params)
+            self.native()?
+                .gasteiger_charges_with_inputs(
+                    &params,
+                    atom_coefficients.as_deref(),
+                    initial_charges.as_deref(),
+                )
                 .map(|rows| {
                     rows.into_iter()
                         .map(|inner| GasteigerCharge { inner })
                         .collect()
                 })
-                .map_err(DescriptorReadError::from_rust)
-        }
-        /// Return detached per-atom Gasteiger charges using a checked settings object.
-        fn gasteiger_charges_with_params(
-            &self,
-            params: &GasteigerChargeParams,
-        ) -> PyResult<Vec<GasteigerCharge>> {
-            self._gasteiger_charges_params(Some(params))
+                .map_err(|error| match error {
+                    ck::GasteigerChargeInputError::Calculation(source) => {
+                        DescriptorReadError::from_rust(source.into())
+                    }
+                    input => GasteigerChargeInputError::from_rust(input),
+                })
         }
         /// Compute the four graph-atom charge extrema with a single Gasteiger calculation.
         ///

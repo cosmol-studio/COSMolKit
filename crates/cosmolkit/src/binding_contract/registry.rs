@@ -11749,8 +11749,26 @@ binding_contract! {
         },
         #[cfg(feature = "cap-descriptors")]
         {
+            semantic_id: "GasteigerChargeParams.new", item: callable, owner: type_,
+            rust: crate::GasteigerChargeParams::new, python: "__new__", javascript: "new",
+            feature: "cap-descriptors", status: experimental, kind: constructor,
+            parameters: [
+                { name: iterations, type: i64, default: 12 },
+                { name: throw_on_param_failure, type: bool, default: false },
+            ],
+            output: crate::GasteigerChargeParams, error: crate::GasteigerChargeParamError,
+            state: value_returning, operation: none,
+            signature: fn(i64, bool) -> Result<crate::GasteigerChargeParams, crate::GasteigerChargeParamError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
             semantic_id: "types.GasteigerChargeError", item: type, owner: type_, rust: crate::GasteigerChargeError,
             python: "GasteigerChargeError", javascript: "GasteigerChargeError", feature: "cap-descriptors", status: experimental, role: error,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "types.GasteigerChargeInputError", item: type, owner: type_, rust: crate::GasteigerChargeInputError,
+            python: "GasteigerChargeInputError", javascript: "GasteigerChargeInputError", feature: "cap-descriptors", status: experimental, role: error,
         },
         #[cfg(feature = "cap-descriptors")]
         {
@@ -11820,16 +11838,20 @@ binding_contract! {
             kind: instance, parameters: [], output: Vec<crate::GasteigerCharge>, error: crate::DescriptorReadError,
             state: read_only, operation: none,
             signature: fn(&crate::Molecule) -> Result<Vec<crate::GasteigerCharge>, crate::DescriptorReadError>,
+            python_keywords: { parameters: "GasteigerChargeParams.new", target: "Molecule.gasteiger_charges_with_inputs" },
         },
         #[cfg(feature = "cap-descriptors")]
         {
-            semantic_id: "Molecule.gasteiger_charges_with_params", item: callable, owner: molecule,
-            rust: crate::Molecule::gasteiger_charges_with_params, python: "gasteiger_charges_with_params", javascript: "gasteigerChargesWithParams",
-            feature: "cap-descriptors", status: experimental,
-            kind: instance, parameters: [{ name: params, type: &crate::GasteigerChargeParams, default: required }],
-            output: Vec<crate::GasteigerCharge>, error: crate::DescriptorReadError,
-            state: read_only, operation: none,
-            signature: fn(&crate::Molecule, &crate::GasteigerChargeParams) -> Result<Vec<crate::GasteigerCharge>, crate::DescriptorReadError>,
+            semantic_id: "Molecule.gasteiger_charges_with_inputs", item: callable, owner: molecule,
+            rust: crate::Molecule::gasteiger_charges_with_inputs, python: "gasteiger_charges_with_inputs", javascript: "gasteigerChargesWithInputs",
+            feature: "cap-descriptors", status: experimental, kind: instance,
+            parameters: [
+                { name: params, type: &crate::GasteigerChargeParams, default: required },
+                { name: atom_coefficients, type: Option<&[Option<[f64; 3]>]>, default: none },
+                { name: initial_charges, type: Option<&[f64]>, default: none },
+            ],
+            output: Vec<crate::GasteigerCharge>, error: crate::GasteigerChargeInputError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule, &crate::GasteigerChargeParams, Option<&[Option<[f64; 3]>]>, Option<&[f64]>) -> Result<Vec<crate::GasteigerCharge>, crate::GasteigerChargeInputError>,
         },
         #[cfg(feature = "cap-descriptors")]
         {
