@@ -141,11 +141,16 @@ Reuse ``strict`` across molecules, or pass settings as keywords for one call:
 ``ethanol.gasteiger_charges(throw_on_param_failure=True)``. Passing both a
 parameter object and keywords raises ``TypeError``.
 
+``partial_charge_extrema()`` computes all four extrema in one call using
+the default parameters and only the graph atoms' own charges. Its
+``minimum_absolute`` and ``maximum_absolute`` are the smaller and larger
+magnitudes of the two signed extrema, ``minimum`` and ``maximum``.
+For example, ``minimum_absolute`` gives the same result as
+``min_abs_partial_charge()``.
+
 ``peoe_vsa()`` groups Labute atom surface areas by atom charge. An earlier
 call that explicitly recalculated the Labute areas without hydrogen
-contributions changes those areas. The four charge extrema use only the
-graph atoms' own charges; ``min_abs_partial_charge()`` is the smaller absolute
-value of the signed minimum and maximum.
+contributions changes those areas.
 
 Connectivity And Shape
 ----------------------

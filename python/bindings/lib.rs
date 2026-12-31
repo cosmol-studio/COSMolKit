@@ -373,7 +373,7 @@ pub mod native {
         SelectedSubstanceGroupCopyErrorKind, SubstanceGroupAtomList,
     };
     #[pymodule_export]
-    use super::gasteiger_values::{GasteigerCharge, GasteigerChargeParams};
+    use super::gasteiger_values::{GasteigerCharge, GasteigerChargeParams, PartialChargeExtrema};
     #[pymodule_export]
     use super::hydrogen_errors::{HydrogenError, HydrogenErrorKind};
     #[pymodule_export]
@@ -8399,6 +8399,24 @@ pub mod native {
             params: &GasteigerChargeParams,
         ) -> PyResult<Vec<GasteigerCharge>> {
             self._gasteiger_charges_params(Some(params))
+        }
+        /// Compute the four graph-atom charge extrema with a single Gasteiger calculation.
+        ///
+        /// Returns
+        /// -------
+        /// PartialChargeExtrema
+        ///     Signed minimum and maximum, and the smaller and larger magnitudes
+        ///     of those two values. Any NaN propagates to all four results.
+        ///
+        /// Raises
+        /// ------
+        /// DescriptorReadError
+        ///     If the default charge calculation fails.
+        fn partial_charge_extrema(&self) -> PyResult<PartialChargeExtrema> {
+            self.native()?
+                .partial_charge_extrema()
+                .map(|inner| PartialChargeExtrema { inner })
+                .map_err(DescriptorReadError::from_rust)
         }
         /// Return the maximum graph-atom Gasteiger charge.
         fn max_partial_charge(&self) -> PyResult<f64> {

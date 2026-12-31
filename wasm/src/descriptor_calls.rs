@@ -235,6 +235,35 @@ impl GasteigerCharge {
         self.0.attached_hydrogen_charge()
     }
 }
+
+#[wasm_bindgen]
+pub struct PartialChargeExtrema(cosmolkit::PartialChargeExtrema);
+
+#[wasm_bindgen]
+impl PartialChargeExtrema {
+    #[wasm_bindgen(getter, js_name = minimum)]
+    pub fn minimum(&self) -> f64 {
+        self.0.minimum()
+    }
+
+    #[wasm_bindgen(getter, js_name = maximum)]
+    pub fn maximum(&self) -> f64 {
+        self.0.maximum()
+    }
+
+    /// Smaller of the absolute values of the signed minimum and maximum.
+    #[wasm_bindgen(getter, js_name = minimumAbsolute)]
+    pub fn minimum_absolute(&self) -> f64 {
+        self.0.minimum_absolute()
+    }
+
+    /// Larger of the absolute values of the signed minimum and maximum.
+    #[wasm_bindgen(getter, js_name = maximumAbsolute)]
+    pub fn maximum_absolute(&self) -> f64 {
+        self.0.maximum_absolute()
+    }
+}
+
 #[wasm_bindgen]
 impl Molecule {
     #[wasm_bindgen(js_name=gasteigerCharges)]
@@ -260,6 +289,14 @@ impl Molecule {
         native_mol
             .gasteiger_charges_with_params(&params.0)
             .map(|rows| rows.into_iter().map(GasteigerCharge).collect())
+            .map_err(DescriptorReadError::from_rust)
+    }
+
+    #[wasm_bindgen(js_name = partialChargeExtrema)]
+    pub fn partial_charge_extrema(&self) -> Result<PartialChargeExtrema, JsValue> {
+        self.native()?
+            .partial_charge_extrema()
+            .map(PartialChargeExtrema)
             .map_err(DescriptorReadError::from_rust)
     }
 

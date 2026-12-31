@@ -3319,6 +3319,19 @@ impl Molecule {
         })
     }
 
+    /// Compute all four extrema of the default graph-atom charges in one calculation.
+    /// Any NaN charge gives four NaNs. An empty graph gives minimum 500,
+    /// maximum -500 and both magnitudes 500.
+    pub fn partial_charge_extrema(
+        &self,
+    ) -> Result<crate::PartialChargeExtrema, DescriptorReadError> {
+        cosmolkit_descriptors::partial_charge_extrema(
+            self.topology(),
+            self.derived_cache_runtime().valence_assignment(),
+        )
+        .map_err(|source| DescriptorReadError::Algorithm { source })
+    }
+
     /// Maximum graph-atom partial charge using source default parameters.
     pub fn max_partial_charge(&self) -> Result<f64, DescriptorReadError> {
         cosmolkit_descriptors::max_partial_charge(

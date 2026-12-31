@@ -61,8 +61,8 @@ pub use crippen::{CrippenTotals, crippen_totals};
 pub use crippen::{crippen_clogp, crippen_mr};
 pub use estate::{EStateExtrema, EStateVsaFamily, estate_indices};
 pub use gasteiger::{
-    max_abs_partial_charge, max_partial_charge, min_abs_partial_charge, min_partial_charge,
-    peoe_vsa,
+    PartialChargeExtrema, max_abs_partial_charge, max_partial_charge, min_abs_partial_charge,
+    min_partial_charge, partial_charge_extrema, peoe_vsa,
 };
 pub use ipc::{
     IpcError, IpcMatrixInput, IpcMethod, avg_ipc, avg_ipc_with_distance_matrix,

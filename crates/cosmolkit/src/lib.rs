@@ -100,7 +100,7 @@ pub use cosmolkit_descriptors::{
 #[cfg(feature = "cap-descriptors")]
 pub use cosmolkit_descriptors::{
     CrippenTotals, DescriptorError, DescriptorSearchCause, LabuteAsaContributions,
-    RotatableBondsOptions,
+    PartialChargeExtrema, RotatableBondsOptions,
 };
 #[cfg(feature = "cap-io")]
 pub use cosmolkit_io::{MolPostError, MolProcessingError};

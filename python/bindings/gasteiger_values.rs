@@ -68,3 +68,38 @@ impl GasteigerCharge {
         self.inner.attached_hydrogen_charge()
     }
 }
+
+crate::configuration::type_projection! {
+    value(eq)
+    /// Signed Gasteiger extrema and the extrema of their magnitudes.
+    pub struct PartialChargeExtrema {
+        pub(crate) inner: ck::PartialChargeExtrema,
+    }
+}
+
+#[pymethods]
+impl PartialChargeExtrema {
+    #[getter]
+    /// Smallest signed graph-atom charge.
+    fn minimum(&self) -> f64 {
+        self.inner.minimum()
+    }
+
+    #[getter]
+    /// Largest signed graph-atom charge.
+    fn maximum(&self) -> f64 {
+        self.inner.maximum()
+    }
+
+    #[getter]
+    /// Smaller magnitude of the signed minimum and maximum.
+    fn minimum_absolute(&self) -> f64 {
+        self.inner.minimum_absolute()
+    }
+
+    #[getter]
+    /// Larger magnitude of the signed minimum and maximum.
+    fn maximum_absolute(&self) -> f64 {
+        self.inner.maximum_absolute()
+    }
+}

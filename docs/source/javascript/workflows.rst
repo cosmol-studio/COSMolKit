@@ -191,6 +191,14 @@ charge from the charge on its attached hydrogen:
      ethanol.free();
    }
 
+``partialChargeExtrema()`` uses the default parameters and the graph atoms'
+own charges. It returns the signed ``minimum`` and ``maximum`` together with
+the smaller and larger of their magnitudes, ``minimumAbsolute`` and
+``maximumAbsolute``. For acetic acid (``CC(=O)O``), the signed extrema round
+to -0.481 and 0.300. This gives a ``minimumAbsolute`` of about 0.300, even
+though the charge closest to zero has a magnitude of just 0.034. Call
+``free()`` on the result when you finish reading it.
+
 ``bcut2d()`` returns eight numbers: the high and low eigenvalues for atomic
 mass, Gasteiger charge, Crippen logP and molar refractivity, in that order.
 ``avgIpc()`` reports the entropy of the graph's characteristic-polynomial

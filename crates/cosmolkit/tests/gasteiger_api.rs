@@ -154,13 +154,21 @@ fn extrema_and_vsa_preserve_finite_components_next_to_nan() {
         assert_eq!(mol.peoe_vsa_14().unwrap(), bins[13]);
     }
     let acid = parse("CC(=O)O");
+    let summary = acid.partial_charge_extrema().unwrap();
+    assert_eq!(summary.minimum(), acid.min_partial_charge().unwrap());
+    assert_eq!(summary.maximum(), acid.max_partial_charge().unwrap());
     assert_eq!(
-        acid.min_abs_partial_charge().unwrap(),
-        acid.max_partial_charge().unwrap().abs()
+        summary.minimum_absolute(),
+        acid.min_abs_partial_charge().unwrap()
     );
-    assert!((acid.min_partial_charge().unwrap() - -0.481434).abs() < 1e-6);
-    assert!((acid.max_partial_charge().unwrap() - 0.299685).abs() < 1e-6);
-    assert!((acid.max_abs_partial_charge().unwrap() - 0.481434).abs() < 1e-6);
+    assert_eq!(
+        summary.maximum_absolute(),
+        acid.max_abs_partial_charge().unwrap()
+    );
+    assert_eq!(summary.minimum_absolute(), summary.maximum().abs());
+    assert!((summary.minimum() - -0.481434).abs() < 1e-6);
+    assert!((summary.maximum() - 0.299685).abs() < 1e-6);
+    assert!((summary.maximum_absolute() - 0.481434).abs() < 1e-6);
     let empty = Molecule::new();
     assert_eq!(empty.max_partial_charge().unwrap(), -500.0);
     assert_eq!(empty.min_partial_charge().unwrap(), 500.0);
