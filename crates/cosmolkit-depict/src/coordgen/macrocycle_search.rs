@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 pub(super) struct MacrocycleBuilder {
     pub precision: f32,
     pub force_open: bool,
+    pub legacy_search: bool,
 }
 impl MacrocycleBuilder {
     pub fn score_path_restraints(
@@ -166,7 +167,8 @@ impl MacrocycleBuilder {
         // CoordGen❗✔️:     }
         // CoordGen❗✔️:     return coordinates;
         // CoordGen❗✔️: }
-        // Behavior/cost: same initial shapes even under forced-open, strict source thresholds, last found value (not sticky), source fallback and minimization flags. No set scorer substitute; this cyclic module stays unexposed until that actual dependency closes.
+        // CoordGen 3.0.2 search order, thresholds and last-batch fallback are
+        // preserved in legacy mode. Both modes share scoring and placement.
         let count = atoms.len() as i32;
         let mut p = Polyomino::default();
         p.build_with_vertices_n(count);
@@ -204,7 +206,12 @@ impl MacrocycleBuilder {
                     chosen_start = best_start;
                     chosen_score = best_score;
                     chosen = pols[best_p].clone();
-                    if best_score > acceptable {
+                    // Intentional CK improvement (Ameyanagi/COSMolKit c753835e).
+                    // A valid path only incurs penalties. Zero cannot be beaten,
+                    // and ties never replace the chosen shape. Upstream returns
+                    // before counting this match, so equivalent batches can bypass
+                    // the budget. A later failed batch can also overwrite found.
+                    if best_score > acceptable || (!self.legacy_search && best_score == 0) {
                         break;
                     }
                 }
@@ -364,6 +371,7 @@ impl MacrocycleBuilder {
             false,
             false,
         );
+        layout.builder.macrocycles.legacy_search = self.legacy_search;
         layout.find_fragments();
         layout.build_from_fragments(true);
         let old = &g.bonds[break_bond.0];
@@ -595,7 +603,8 @@ mod tests {
         assert_eq!(
             MacrocycleBuilder {
                 precision: 0.01,
-                force_open: false
+                force_open: false,
+                legacy_search: false,
             }
             .score_path_restraints(&restraints, &mut p, &path, &neighbors, 0),
             -460

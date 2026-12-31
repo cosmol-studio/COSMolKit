@@ -5857,6 +5857,7 @@ binding_contract! {
             {name:fixed,python_type:"builtins.bool",default:"False"},
             {name:treat_nonterminal_bonds_to_metal_as_zero_order,python_type:"builtins.bool",default:"False"},
             {name:template,python_type:"typing.Optional[CoordGenTemplate]",default:"None"},
+            {name:legacy_macrocycle_search,python_type:"builtins.bool",default:"False"},
           ],role:parameter,
         },
         #[cfg(feature = "cap-depict")]

@@ -217,6 +217,11 @@ Requires ``depict``. ``toSvg()`` returns markup without storing drawing
 coordinates back into the original molecule. Use ``with2dCoordinates()`` if
 you also need a molecule containing those coordinates.
 
+When using the CoordGen backend, the search stops at the first valid
+zero-penalty macrocycle shape. Set ``legacyMacrocycleSearch: true`` in
+``CoordGenParams`` to reproduce the older search and its fallback behavior.
+This can be very slow on large rings.
+
 .. code-block:: javascript
 
    const mol = ck.Molecule.fromSmiles("c1ccccc1O");

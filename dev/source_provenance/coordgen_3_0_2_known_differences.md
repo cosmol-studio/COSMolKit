@@ -1,4 +1,33 @@
-# CoordGen 3.0.2: known address-dependent layout differences
+# CoordGen 3.0.2 known layout differences
+
+## Macrocycle search (2026-12-31)
+
+CK intentionally accepts the first valid zero-penalty shape by default.
+See [CoordGen 3.0.2, CoordgenMacrocycleBuilder.cpp](https://github.com/schrodinger/coordgenlibs/blob/v3.0.2/CoordgenMacrocycleBuilder.cpp#L667-L697)
+and [Ameyanagi's ReShiki change](https://github.com/Ameyanagi/COSMolKit/commit/c753835e5bef582bb737c7a19819633df32dff76).
+The score starts at zero and only subtracts penalties. A tie cannot replace
+the chosen shape. Upstream returns from `matchPolyominoes` on zero before
+incrementing the candidate counter, while the outer loop requires a score
+strictly above a nonnegative threshold. Repeated perfect matches can therefore
+keep generating equivalent shapes without advancing the budget.
+
+The final coordinates can differ. A later batch with no valid shape sets
+`found` to false even after an earlier perfect match. The original search
+then opens the ring. The 13-membered Z/E/E regression in
+`crates/cosmolkit-depict/src/coordgen/adapter.rs` exercises this case.
+Set `CoordGenParams::legacy_macrocycle_search` to `true` for the old search.
+This preserves the existing CK atom ordering and does not reinstate pointer
+ordering. The parity adapter selects this mode for upstream comparisons.
+The existing comparison exemption below is unchanged.
+
+Local engine comparison on Linux x86-64 used 6,608 synthetic carbon rings
+of sizes 10 through 22. With edges numbered from zero, place double bonds
+at 0 and i (2 through floor(n/2)), optionally adding j (i+2 through n-2).
+Enumerate all E/Z assignments for these edges. Legacy mode reproduced the
+pre-change CK coordinate bits in all cases. Early exit changed 728 layouts,
+all of which previously lost a perfect match on a later batch. Both layouts
+preserved the requested double-bond sides in those 728 cases. These are
+engine-level comparisons, not a full RDKit or fused-ring parity claim.
 
 ## Approved comparison boundary
 

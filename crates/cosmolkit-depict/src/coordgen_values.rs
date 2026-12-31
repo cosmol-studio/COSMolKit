@@ -44,6 +44,10 @@ pub struct CoordGenParams {
     pub treat_nonterminal_bonds_to_metal_as_zero_order: bool,
     /// Optional detached template for substructure-matched layout; defaults to None.
     pub template: Option<CoordGenTemplate>,
+    /// Continue searching after a perfect macrocycle fit as in CoordGen 3.0.2.
+    /// Defaults to false. Legacy search can be extremely slow on large rings
+    /// and can discard an earlier fit if the final batch fails its constraints.
+    pub legacy_macrocycle_search: bool,
 }
 impl Default for CoordGenParams {
     fn default() -> Self {
@@ -64,6 +68,7 @@ impl Default for CoordGenParams {
             fixed: false,
             treat_nonterminal_bonds_to_metal_as_zero_order: false,
             template: None,
+            legacy_macrocycle_search: false,
         }
     }
 }

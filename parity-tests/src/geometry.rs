@@ -309,6 +309,7 @@ fn coordgen_setup(m: &Molecule, p: &Json) -> Result<(Coordinate2DParams, Value)>
             constrained: boolean(p, "constrained"),
             fixed: boolean(p, "fixed"),
             treat_nonterminal_bonds_to_metal_as_zero_order: boolean(p, "metal_zero_order"),
+            legacy_macrocycle_search: true,
             template: None,
         },
         ..Default::default()

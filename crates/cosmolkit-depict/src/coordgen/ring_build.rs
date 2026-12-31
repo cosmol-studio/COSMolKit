@@ -16,6 +16,7 @@ impl FragmentBuilder {
             macrocycles: MacrocycleBuilder {
                 precision,
                 force_open,
+                legacy_search: false,
             },
         }
     }

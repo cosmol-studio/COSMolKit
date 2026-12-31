@@ -725,6 +725,20 @@ mod tests {
         }
     }
     #[test]
+    fn perfect_macrocycle_fit_finishes_on_a_sixty_membered_ring() {
+        // ReShiki regression (Ameyanagi/COSMolKit c753835e). The first shape
+        // fits in every batch, leaving the upstream candidate counter at zero.
+        let (graph, component) = ring(60);
+        let mut engine = Engine::initialize(graph, component, 0.01, false, false, false, false);
+        assert!(engine.run_generate_coordinates());
+        assert_eq!(engine.prepared.reference_atoms.len(), 60);
+        for bond in &engine.graph.bonds {
+            let a = engine.graph.atoms[bond.start.0].coordinates;
+            let b = engine.graph.atoms[bond.end.0].coordinates;
+            assert!(((a - b).length() - super::super::maths::BOND_LENGTH).abs() < 0.02);
+        }
+    }
+    #[test]
     fn complete_macrocycle_and_recursive_forced_open_lifecycle() {
         for force_open in [false, true] {
             let (g, c) = ring(12);

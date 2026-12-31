@@ -246,6 +246,7 @@ pub(crate) fn generate(input: Input<'_>) -> Result<Output, AdapterError> {
         false,
         input.params.treat_nonterminal_bonds_to_metal_as_zero_order,
     );
+    engine.builder.macrocycles.legacy_search = input.params.legacy_macrocycle_search;
     let clean_pose = engine.run_generate_coordinates();
     let coordinates = export_coordinates(
         &engine,
@@ -557,6 +558,53 @@ mod tests {
         .unwrap();
         let p = generated.coordinates();
         assert!(((p[0][0] - p[1][0]).hypot(p[0][1] - p[1][1]) - 1.0).abs() < 0.001);
+    }
+    #[test]
+    fn macrocycle_perfect_fit_preserves_double_bond_constraints() {
+        // The first batch has a zero-penalty Z/E/E fit. The final batch
+        // has no valid fit, so CoordGen 3.0.2 falls back to opening the ring.
+        let stereo = [
+            (0, NativeBondStereo::Z),
+            (2, NativeBondStereo::E),
+            (5, NativeBondStereo::E),
+        ];
+        let edges: Vec<_> = (0..13)
+            .map(|i| {
+                let order = if stereo.iter().any(|&(b, _)| i == b) {
+                    BondOrder::Double
+                } else {
+                    BondOrder::Single
+                };
+                (i, (i + 1) % 13, order)
+            })
+            .collect();
+        let mut ring = topology(&[Element::C; 13], &edges);
+        for (i, tag) in stereo {
+            ring.bonds[i].set_stereo_atoms(Some([AtomId::new((i + 12) % 13), AtomId::new(i + 2)]));
+            ring.bonds[i].set_stereo(tag).unwrap();
+        }
+        let current = run(&ring, &BTreeMap::new(), &CoordGenParams::default());
+        let legacy = run(
+            &ring,
+            &BTreeMap::new(),
+            &CoordGenParams {
+                legacy_macrocycle_search: true,
+                ..Default::default()
+            },
+        );
+        assert_ne!(current.coordinates, legacy.coordinates);
+        let xy = current.coordinates;
+        for (i, tag) in stereo {
+            let [x, y] = xy[i];
+            let [u, v] = xy[i + 1];
+            let side = |[a, b]: [f64; 2]| (u - x) * (b - y) - (v - y) * (a - x);
+            let product = side(xy[(i + 12) % 13]) * side(xy[i + 2]);
+            assert!(if tag == NativeBondStereo::Z {
+                product > 0.0
+            } else {
+                product < 0.0
+            });
+        }
     }
     #[test]
     fn stereo_import_uses_first_two_of_complete_native_reference_vector() {

@@ -369,6 +369,12 @@ with the same value-returning or in-place coordinate operation:
 use the existing outer ``coordinate_map``; CoordGen options do not contain a
 second map. Existing 3D conformers are preserved.
 
+CoordGen stops at the first valid macrocycle shape with zero penalty.
+To reproduce the CoordGen 3.0.2 search for an existing drawing, set
+``options.coordgen.legacy_macrocycle_search = True``. The legacy search
+can be very slow on large rings. It can also fall back to opening a ring
+when a later batch fails its constraints, producing different coordinates.
+
 Capture an immutable in-memory template from a molecule with stored coordinates:
 
 .. code-block:: python
