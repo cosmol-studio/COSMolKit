@@ -2,7 +2,7 @@
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -331,7 +331,7 @@ fn cause(inner: &ck::OperationError) -> Option<OperationCause> {
         ck::OperationError::AtomCode(v) => {
             Some(crate::fingerprint_errors::AtomCodeError::from_rust(v.clone()).unchecked_into())
         }
-        #[cfg(feature = "cap-depict")]
+        #[cfg(feature = "cap-layout")]
         ck::OperationError::Coordinate2D(v) => {
             Some(crate::depict_errors::Coordinate2DError::from_rust(v.clone()).unchecked_into())
         }
@@ -459,7 +459,7 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
     #[cfg(feature = "cap-alignment")]
     Alignment=>ck::OperationError::Alignment(_),
     #[cfg(feature = "cap-fingerprints")]
-    AtomCode=>ck::OperationError::AtomCode(_),#[cfg(feature = "cap-depict")]
+    AtomCode=>ck::OperationError::AtomCode(_),#[cfg(feature = "cap-layout")]
     Coordinate2D=>ck::OperationError::Coordinate2D(_),
     #[cfg(feature = "cap-aromaticity")]
     Aromaticity => ck::OperationError::Aromaticity(_),
@@ -542,7 +542,7 @@ enum_error!(OperationError, OperationErrorKind, ck::OperationError, {
     #[wasm_bindgen(getter,js_name=bondCut)] pub fn bond_cut(&self)->Option<BondCutPayload>{match self.inner.as_ref(){ck::OperationError::BondCut(v)=>Some(crate::fragment_errors::BondCutError::from_rust(v.clone()).unchecked_into()),_=>None}}
     #[cfg(feature = "cap-fingerprints")]
     #[wasm_bindgen(getter, js_name = atomCode)] pub fn atom_code(&self) -> Option<AtomCodePayload> { match self.inner.as_ref() { ck::OperationError::AtomCode(value) => Some(crate::fingerprint_errors::AtomCodeError::from_rust(value.clone()).unchecked_into()), _ => None } }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     #[wasm_bindgen(getter, js_name = coordinate2D)] pub fn coordinate_2d(&self) -> Option<Coordinate2DPayload> { match self.inner.as_ref() { ck::OperationError::Coordinate2D(value) => Some(crate::depict_errors::Coordinate2DError::from_rust(value.clone()).unchecked_into()), _ => None } }
     #[cfg(feature = "cap-alignment")]
     #[wasm_bindgen(getter)] pub fn alignment(&self) -> Option<AlignmentPayload> { match self.inner.as_ref() { ck::OperationError::Alignment(value) => Some(crate::alignment_errors::AlignmentError::from_rust(value.clone()).unchecked_into()), _ => None } }
@@ -685,7 +685,7 @@ cosmolkit_tsify_macros::type_union! {
     "ScaffoldError";
     #[cfg(feature = "cap-fingerprints")]
     "AtomCodeError";
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     "Coordinate2DError";
     #[cfg(feature = "cap-alignment")]
     "AlignmentError";

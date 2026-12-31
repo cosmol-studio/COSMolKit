@@ -27,7 +27,7 @@ test-probes = ["bio", "cosmolkit-bio/test-probes"]
 
 [dependencies]
 cosmolkit-macros = { path = "../cosmolkit-macros", version = "0.6.7-rc.1" }
-cosmolkit-depict = { version = "0.6.7-rc.1", path = "../cosmolkit-depict", optional = true }
+cosmolkit-depict = { version = "0.6.7-rc.1", path = "../cosmolkit-depict", optional = true, default-features = false }
 cosmolkit-bio = { version = "0.6.7-rc.1", path = "../cosmolkit-bio", optional = true }
 cosmolkit-core = { version = "0.6.7-rc.1", path = "../cosmolkit-core", optional = true }
 cosmolkit-model = { version = "0.6.7-rc.1", path = "../cosmolkit-model" }

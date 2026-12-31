@@ -3437,7 +3437,7 @@ impl Molecule {
     feature = "cap-hashing",
     feature = "cap-smiles",
     feature = "cap-fingerprints",
-    feature = "cap-depict"
+    feature = "cap-layout"
 ))]
 mod original_binary_live_tests {
     use crate::Molecule;

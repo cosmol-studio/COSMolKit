@@ -95,9 +95,9 @@ pub(crate) static TRANSFORMS_FEATURE: FeatureSpec = FeatureSpec {
     docs: "RDKit-compatible detached coordinate transforms and atom-position replacement.",
 };
 
-#[cfg(feature = "cap-depict")]
-pub(crate) static DEPICT_FEATURE: FeatureSpec = FeatureSpec {
-    name: "cap-depict",
+#[cfg(feature = "cap-layout")]
+pub(crate) static LAYOUT_FEATURE: FeatureSpec = FeatureSpec {
+    name: "cap-layout",
     category: "coordinates",
     docs: "Source-backed 2D coordinate generation without changing existing 3D conformers; full parity remains open for an upstream-undefined partial-fragment sampling path.",
 };
@@ -1484,7 +1484,7 @@ molecule_ops! {
         inplace: false,
     }
 
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     op with_2d_coordinates(params: &crate::Coordinate2DParams) {
         method: with_2d_coordinates_with_params,
         impl_fn: crate::ops::depict::with_2d_coordinates_impl,
@@ -1503,7 +1503,7 @@ molecule_ops! {
         cip_state: preserve,
         semantic_preconditions: [],
         requires_mapping: none,
-        feature: crate::ops::runtime::registry::DEPICT_FEATURE,
+        feature: crate::ops::runtime::registry::LAYOUT_FEATURE,
         parity: required_when_supported,
         parity_profile: "compute_2d_coordinates_rdkit",
         io_roundtrip: true,

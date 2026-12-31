@@ -20,7 +20,7 @@ mod alignment;
 mod charge;
 #[cfg(feature = "cap-transforms")]
 mod coordinate_input;
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 mod depict;
 mod error;
 #[cfg(feature = "cap-transforms")]
@@ -139,7 +139,7 @@ pub(crate) use runtime::registry::LazyOutputProbeAccess;
 pub(crate) use runtime::registry::PotentialStereoAccess;
 #[cfg(feature = "cap-sanitize")]
 pub(crate) use runtime::registry::SanitizeAccess;
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 pub(crate) use runtime::registry::With2dCoordinatesAccess;
 #[cfg(feature = "cap-aromaticity")]
 pub(crate) use runtime::registry::WithAssignedAromaticityAccess;

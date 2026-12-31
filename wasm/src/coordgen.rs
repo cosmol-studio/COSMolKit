@@ -4,17 +4,17 @@ use crate::{Molecule, input};
 use cosmolkit as ck;
 use wasm_bindgen::prelude::*;
 
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 enum_value!(Coordinate2DBackend,"Coordinate2DBackend" {Rdkit="rdkit",CoordGen="coord_gen"});
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 ck::__ck_configuration_CoordGenParams!(crate::project_parameters, ck::CoordGenParams, {}, {
     CoordGenParams
 });
 
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 #[wasm_bindgen]
 pub struct CoordGenTemplate(pub(crate) ck::CoordGenTemplate);
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 crate::fields::value_field!(
     ck::CoordGenTemplate,
     CoordGenTemplate,
@@ -37,18 +37,18 @@ pub enum CoordGenTemplateSelectionKind {
 }
 #[wasm_bindgen]
 impl CoordGenTemplateSelection {
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     pub fn auto() -> Self {
         Self(ck::CoordGenTemplateSelection::Auto)
     }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     #[wasm_bindgen(js_name=twoD)]
     pub fn two_d(id: tsify::Ts<<usize as input::CheckedValue>::Wire>) -> Result<Self, JsValue> {
         Ok(Self(ck::CoordGenTemplateSelection::TwoD {
             id: input::read::<usize>(id)?,
         }))
     }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     #[wasm_bindgen(js_name=threeD)]
     pub fn three_d(id: tsify::Ts<<usize as input::CheckedValue>::Wire>) -> Result<Self, JsValue> {
         Ok(Self(ck::CoordGenTemplateSelection::ThreeD {
@@ -72,7 +72,7 @@ impl CoordGenTemplateSelection {
         }
     }
 }
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 #[wasm_bindgen]
 impl Molecule {
     #[wasm_bindgen(js_name=coordgenTemplate)]
@@ -94,7 +94,7 @@ impl Molecule {
     }
 }
 
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 #[wasm_bindgen]
 impl CoordGenTemplate {
     #[wasm_bindgen(js_name=fromQueryGraph)]

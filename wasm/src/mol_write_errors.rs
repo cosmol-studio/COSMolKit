@@ -7,7 +7,7 @@ extern "C" {}
 fn source(e: &ck::MolWriteError) -> Option<MolWriteCause> {
     use ck::MolWriteError as E;
     match e {
-        #[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
+        #[cfg(any(feature = "cap-layout", feature = "cap-fingerprints"))]
         E::Depict(v) => crate::depict_errors::cause(v).map(JsCast::unchecked_into),
         E::QueryGraph(v) => crate::query_model_errors::cause(v).map(JsCast::unchecked_into),
         E::QueryState(v) => crate::query_errors::cause(v).map(JsCast::unchecked_into),
@@ -34,7 +34,7 @@ fn source(e: &ck::MolWriteError) -> Option<MolWriteCause> {
     }
 }
 enum_error!(MolWriteError,MolWriteErrorKind,ck::MolWriteError,{
-    #[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
+    #[cfg(any(feature = "cap-layout", feature = "cap-fingerprints"))]
 Depict=>ck::MolWriteError::Depict(_),
     MissingCapability=>ck::MolWriteError::MissingCapability(_),UnsupportedSubset=>ck::MolWriteError::UnsupportedSubset(_),Value=>ck::MolWriteError::Value(_),
     AmbiguousCoordinates=>ck::MolWriteError::AmbiguousCoordinates{..},MissingCoordinate=>ck::MolWriteError::MissingCoordinate{..},CoordinateDimensionMismatch=>ck::MolWriteError::CoordinateDimensionMismatch,
@@ -52,7 +52,7 @@ QuerySmarts=>ck::MolWriteError::QuerySmarts(_),
     #[wasm_bindgen(getter)] pub fn dimension(&self)->Option<crate::enums::CoordinateDimension>{match self.inner.as_ref(){ck::MolWriteError::MissingCoordinate{dimension,..}=>Some((*dimension).into()),_=>None}}
     // The payload is distinct from cause for transparent native variants.
     #[wasm_bindgen(getter)] pub fn source(&self)->Option<MolWritePayload>{use ck::MolWriteError as E;Some(match self.inner.as_ref(){
-#[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
+#[cfg(any(feature = "cap-layout", feature = "cap-fingerprints"))]
         E::Depict(v)=>crate::depict_errors::Coordinate2DError::from_rust(v.clone()),
         E::QueryGraph(v)=>crate::query_model_errors::QueryGraphError::from_rust(v.clone()),
         E::QueryAtom(v)=>crate::query_model_errors::QueryAtomConversionError::from_rust(v.clone()),
@@ -77,7 +77,7 @@ cosmolkit_tsify_macros::type_union! {
     "NonNullable<QueryGraphError['cause'] | QueryStateError['cause'] | KekulizeError['cause'] | AtropisomerError['cause'] | WedgeError['cause'] | TopologyValidationError['cause'] | SdfWriteError['cause']> | ValenceError";
     #[cfg(feature = "cap-search")]
     "NonNullable<SmartsWriteError['cause']>";
-    #[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
+    #[cfg(any(feature = "cap-layout", feature = "cap-fingerprints"))]
     "NonNullable<Coordinate2DError['cause']>";
 }
 
@@ -86,6 +86,6 @@ cosmolkit_tsify_macros::type_union! {
     "QueryGraphError | QueryAtomConversionError | QueryStateError | ValenceError | KekulizeError | AtropisomerError | WedgeError | TopologyValidationError | CoordinateValidationError | PropertyValueError | PropertyUIntReadError | SdfWriteError";
     #[cfg(feature = "cap-search")]
     "SmartsWriteError";
-    #[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
+    #[cfg(any(feature = "cap-layout", feature = "cap-fingerprints"))]
     "Coordinate2DError";
 }

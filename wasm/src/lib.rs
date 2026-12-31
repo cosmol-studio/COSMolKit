@@ -21,7 +21,7 @@ mod alignment_values;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -47,7 +47,7 @@ mod atoms;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -115,7 +115,7 @@ mod callback;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -151,7 +151,7 @@ mod cip_labeler_errors;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -174,12 +174,12 @@ mod conformer_calls;
 #[cfg(any(feature = "cap-conformer", feature = "cap-stereoisomers"))]
 mod conformer_errors;
 mod construction_values;
-#[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
+#[cfg(any(feature = "cap-layout", feature = "cap-fingerprints"))]
 mod coordgen;
 #[cfg(feature = "cap-transforms")]
 mod coordinate_input;
 mod coordinates;
-#[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
+#[cfg(any(feature = "cap-layout", feature = "cap-fingerprints"))]
 mod depict_errors;
 #[cfg(feature = "cap-descriptors")]
 mod descriptor_calls;
@@ -189,7 +189,7 @@ mod detached_coordinates;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -234,7 +234,7 @@ mod fragment_descriptors;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -262,7 +262,7 @@ mod group_values;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -287,7 +287,7 @@ mod indexed_edits;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -316,7 +316,7 @@ mod iterator;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -337,7 +337,7 @@ mod kekulize_errors;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -364,7 +364,7 @@ mod maccs;
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict"
+    feature = "cap-layout"
 ))]
 mod match_error;
 #[cfg(any(
@@ -374,7 +374,7 @@ mod match_error;
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-fragmentation",
     feature = "cap-standardization"
 ))]
@@ -384,7 +384,7 @@ mod matrix_calls;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -449,7 +449,7 @@ mod parameters;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -470,7 +470,7 @@ mod parser_errors;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -499,7 +499,7 @@ mod pdb_read_errors;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -522,7 +522,7 @@ mod persistent_forcefields;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -557,7 +557,7 @@ mod query_calls;
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-standardization"
 ))]
 mod query_compile_error;
@@ -599,7 +599,7 @@ mod resonance;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -622,7 +622,7 @@ mod sanitize;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -643,7 +643,7 @@ mod sanitize_errors;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -664,7 +664,7 @@ mod sanitize_leaf_errors;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -703,7 +703,7 @@ mod smarts_errors;
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-standardization"
 ))]
 mod smarts_parse_errors;
@@ -738,7 +738,7 @@ mod standardization_errors;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -760,7 +760,7 @@ mod stereo_groups;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -801,7 +801,7 @@ mod torsion_reusable;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -825,7 +825,7 @@ mod valence_errors;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",

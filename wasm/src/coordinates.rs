@@ -7,7 +7,7 @@ extern "C" {
     #[wasm_bindgen(typescript_type = "ReadonlyArray<readonly [number, number]>")]
     pub type Coordinates2D;
 }
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 ck::__ck_configuration_Coordinate2DParams!(
     crate::project_parameters,
     ck::Coordinate2DParams,
@@ -32,7 +32,7 @@ impl Molecule {
             .map_err(OperationError::from_rust)
     }
 
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     #[wasm_bindgen(js_name=with2dCoordinates)]
     pub fn with_2d_coordinates(
         &self,
@@ -47,7 +47,7 @@ impl Molecule {
                 .map_err(OperationError::from_rust)
         })
     }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     #[wasm_bindgen(js_name=add2dCoordinates_)]
     pub fn add_2d_coordinates(
         &mut self,
@@ -83,7 +83,7 @@ impl Molecule {
             })
         })
     }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     #[wasm_bindgen(js_name=with2dCoordinatesWithParams)]
     pub fn with_2d_coordinates_with_params(
         &self,
@@ -91,7 +91,7 @@ impl Molecule {
     ) -> Result<Self, JsValue> {
         self.with_2d_coordinates(Some(params))
     }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     #[wasm_bindgen(js_name=add2dCoordinatesWithParams_)]
     pub fn add_2d_coordinates_with_params(
         &mut self,

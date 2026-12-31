@@ -30,11 +30,14 @@ pub use coordgen_values::{__configuration_CoordGenParams, extract_coordgen_templ
 pub use coordgen_values::{
     CoordGenParams, CoordGenTemplate, CoordGenTemplateSelection, Coordinate2DBackend,
 };
+#[cfg(feature = "render")]
 mod draw;
+#[cfg(feature = "render")]
 mod draw_prepare;
 mod embedded_frag;
 mod geometry;
 mod nontetrahedral;
+#[cfg(feature = "render")]
 mod raster;
 mod templates;
 
@@ -1277,10 +1280,14 @@ pub fn layout_2d(
     })
 }
 
+#[cfg(feature = "render")]
 pub use draw::DrawingError;
+#[cfg(feature = "render")]
 pub use usvg::Error as SvgParseError;
+#[cfg(feature = "render")]
 pub use usvg::roxmltree::{Error as XmlParseError, TextPos as XmlTextPos};
 
+#[cfg(feature = "render")]
 /// Borrowed input to detached drawing preparation. Stored 2D layouts take
 /// priority; missing 2D is generated without replacing stored 3D conformers.
 pub struct DrawingInput<'a> {
@@ -1291,6 +1298,7 @@ pub struct DrawingInput<'a> {
     pub rings: Option<&'a cosmolkit_core::RingInfo>,
 }
 
+#[cfg(feature = "render")]
 pub fn render_svg(
     input: DrawingInput<'_>,
     options: &DepictOptions,
@@ -1298,6 +1306,7 @@ pub fn render_svg(
     render_svg_with_identity(input, options, draw::SvgIdentity::PinnedSource)
 }
 
+#[cfg(feature = "render")]
 /// Render the public COSMolKit SVG product with its declared website namespace.
 /// Scene preparation, geometry and glyph emission use the same detached owner.
 pub fn render_cosmolkit_svg(
@@ -1307,6 +1316,7 @@ pub fn render_cosmolkit_svg(
     render_svg_with_identity(input, options, draw::SvgIdentity::Cosmolkit)
 }
 
+#[cfg(feature = "render")]
 fn render_svg_with_identity(
     input: DrawingInput<'_>,
     options: &DepictOptions,
@@ -1327,6 +1337,7 @@ fn render_svg_with_identity(
     )
 }
 
+#[cfg(feature = "render")]
 pub fn render_png(
     input: DrawingInput<'_>,
     options: &DepictOptions,

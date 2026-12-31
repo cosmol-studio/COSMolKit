@@ -72,8 +72,8 @@ fn expected_feature_names() -> Vec<&'static str> {
     if cfg!(feature = "cap-hydrogens") {
         expected.push("cap-hydrogens");
     }
-    if cfg!(feature = "cap-depict") {
-        expected.push("cap-depict");
+    if cfg!(feature = "cap-layout") {
+        expected.push("cap-layout");
     }
     expected
 }
@@ -303,7 +303,7 @@ fn default_configuration_exposes_empty_generated_metadata_and_exact_misses() {
             support.feature
         ));
     }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     {
         let operation = operation_spec("with_2d_coordinates_with_params").unwrap();
         let index = expected_methods

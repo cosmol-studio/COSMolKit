@@ -17,7 +17,7 @@ pub trait QueryGraphDepiction {
         bond: crate::BondId,
     ) -> Result<crate::PropertyText, crate::SmartsWriteError>;
     /// Generate a new 2D layout with explicit options, preserving predicates and 3D data.
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     fn with_2d_coordinates(
         &self,
         params: &crate::Coordinate2DParams,
@@ -47,7 +47,7 @@ impl QueryGraphDepiction for crate::QueryGraph {
         cosmolkit_search::QueryGraphOperator::new(self).bond_to_smarts(bond)
     }
     /// Generate a new query layout while preserving predicates and all 3D rows.
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     fn with_2d_coordinates(
         &self,
         params: &crate::Coordinate2DParams,

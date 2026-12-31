@@ -345,7 +345,7 @@ Feature selection follows two distinct layers:
 
 - User bundles have plain names: `core`, `bio`, `descriptors`, `tautomer`,
   `conformer`, `fingerprints`, `fragmentation`, `resonance`, `standardization`,
-  `search`, `reaction`, `depict`, `inchi`, `stereoisomers`, and `full`. User documentation
+  `search`, `reaction`, `layout`, `depict`, `inchi`, `stereoisomers`, and `full`. User documentation
   presents these names and included functionality, not internal capability gates.
 - Advanced capability selectors always start with `cap-`, such as
   `cap-smiles`, `cap-kekulize`, or `cap-conformer`. Each gates its own public
@@ -373,7 +373,9 @@ reaction and tautomer include public search. All molecular
 bundles include core. BIO remains independent. The IO owner separates ordinary
 molecular formats, query support, coordinate generation, native archives and
 BIO through internal features. The facade disables IO defaults. Query IO needs
-public search; coordinate generation needs public depict. Private algorithm
+public search. Coordinate generation needs `cap-layout`. The facade and IO
+disable the default `render` feature of `cosmolkit-depict`. Only `cap-depict`
+adds rendering to `cap-layout`. Private algorithm
 dependencies must not expose unrelated public domains. Shared IO entrypoints
 report an explicit capability error instead of dropping requested behavior.
 WASM projects this same feature tree. Existing persistent archive/pickle entrypoints

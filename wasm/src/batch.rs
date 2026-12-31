@@ -458,9 +458,9 @@ impl MoleculeBatch {
             })
         })
     }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     #[wasm_bindgen(js_name=with2dCoordinates)]
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     pub fn with_2d_coordinates(
         &self,
         options: Option<Coordinate2DParamsInput>,
@@ -531,9 +531,9 @@ impl MoleculeBatch {
     ) -> Result<Self, JsValue> {
         self.with_kekulized_bonds(Some(options), Some(params))
     }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     #[wasm_bindgen(js_name=with2dCoordinatesWithParams)]
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     pub fn with_2d_coordinates_with_params(
         &self,
         options: Coordinate2DParamsInput,

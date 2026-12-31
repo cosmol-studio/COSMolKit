@@ -1,8 +1,6 @@
-#![cfg(all(feature = "cap-depict", feature = "cap-smiles"))]
+#![cfg(all(feature = "cap-layout", feature = "cap-smiles"))]
 
-use cosmolkit::{
-    Conformer2D, Conformer3D, Coordinate2DParams, CoordinateBlock, DrawingWriteError, Molecule,
-};
+use cosmolkit::{Conformer2D, Conformer3D, Coordinate2DParams, CoordinateBlock, Molecule};
 
 #[cfg(all(feature = "cap-search", feature = "cap-stereo"))]
 #[test]
@@ -111,8 +109,10 @@ fn draw_complete_value_inplace_and_presence_preserve_peer_and_3d() {
     assert_eq!(stored_empty.coordinates_2d(), Some([].as_slice()));
 }
 
+#[cfg(feature = "cap-depict")]
 #[test]
 fn draw_complete_files_equal_serialization_and_render_error_preserves_destination() {
+    use cosmolkit::DrawingWriteError;
     let mol = Molecule::from_smiles("CCO").unwrap();
     let dir = std::env::temp_dir().join(format!(
         "cosmolkit-p5-drawing-{}-{}",

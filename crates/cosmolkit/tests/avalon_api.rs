@@ -42,7 +42,7 @@ fn avalon_adapter_preserves_native_bits_and_source_state() {
     assert!(source.coordinates_2d().is_none());
 }
 
-#[cfg(not(feature = "cap-depict"))]
+#[cfg(not(feature = "cap-layout"))]
 #[test]
 fn avalon_internal_coordinates_do_not_enable_public_mol_generation() {
     let source = Molecule::from_smiles("CCO").unwrap();

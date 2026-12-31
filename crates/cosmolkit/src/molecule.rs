@@ -2045,7 +2045,7 @@ mod ring_live_constructor_tests {
     feature = "cap-descriptors",
     feature = "cap-rings",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-kekulize"
 ))]
 mod ring_live_lifecycle_tests {

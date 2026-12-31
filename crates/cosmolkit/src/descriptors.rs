@@ -3825,7 +3825,7 @@ impl Molecule {
     test,
     feature = "cap-smiles",
     feature = "cap-sanitize",
-    feature = "cap-depict"
+    feature = "cap-layout"
 ))]
 mod descriptor_query_lifecycle_tests {
     use super::*;

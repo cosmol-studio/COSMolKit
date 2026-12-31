@@ -2,7 +2,7 @@
 //! Delivery proposal; original expectations and inputs retained for independent review.
 #![cfg(all(feature = "cap-batch", feature = "cap-smiles"))]
 
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 use cosmolkit::Coordinate2DParams;
 use cosmolkit::{BatchErrorMode, BatchParams, BatchRecord, MoleculeBatch, SmilesParseParams};
 fn kept(smiles: &[String]) -> MoleculeBatch {
@@ -207,7 +207,7 @@ fn batch_configuration_can_be_set_and_cleared() {
 }
 
 #[test]
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 fn batch_configuration_is_preserved_across_transforms() {
     let batch = kept(&["CC".to_string()])
         .with_parallel_jobs(Some(2))
@@ -236,7 +236,7 @@ fn batch_configuration_is_preserved_across_filter_valid() {
 }
 
 #[test]
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 fn transform_options_preserve_batch_configuration() {
     let batch = kept(&["CC".to_string()])
         .with_parallel_jobs(Some(4))
@@ -343,7 +343,7 @@ fn strict_aggregates_all_original_parse_errors_and_transform_retains_original_in
     feature = "cap-sanitize",
     feature = "cap-hydrogens",
     feature = "cap-kekulize",
-    feature = "cap-depict"
+    feature = "cap-layout"
 ))]
 fn every_authorized_transform_matches_its_scalar_owner_and_leaves_input_unchanged() {
     let batch = MoleculeBatch::from_smiles_list(&["CCO".into(), "c1ccccc1".into()]).unwrap();

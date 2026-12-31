@@ -5,6 +5,22 @@ use cosmolkit_macros::mol_op_body;
 use super::OperationError;
 use crate::{Coordinate2DParams, DerivedState, PreservationProof};
 
+impl crate::Molecule {
+    /// Capture one explicitly selected coordinate set and matching graph for CoordGen.
+    /// Auto requires exactly one set across both dimensions; a 3D template
+    /// supplies x/y as the upstream adapter's algorithm input.
+    pub fn coordgen_template(
+        &self,
+        selection: crate::CoordGenTemplateSelection,
+    ) -> Result<crate::CoordGenTemplate, crate::Coordinate2DError> {
+        cosmolkit_depict::extract_coordgen_template(
+            self.topology(),
+            self.coordinate_block_runtime(),
+            selection,
+        )
+    }
+}
+
 fn next_2d_conformer_id(
     coordinates: &crate::CoordinateBlock,
 ) -> Result<usize, crate::Coordinate2DError> {

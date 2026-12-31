@@ -4,7 +4,7 @@ use crate::storage::ReadonlyValue;
 use std::error::Error;
 use wasm_bindgen::{JsCast, prelude::*};
 
-#[cfg(any(feature = "cap-fingerprints", feature = "cap-depict"))]
+#[cfg(any(feature = "cap-fingerprints", feature = "cap-layout"))]
 error_projection!(AllocationError, std::collections::TryReserveError, {});
 
 #[wasm_bindgen]

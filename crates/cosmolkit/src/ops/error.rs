@@ -162,7 +162,7 @@ pub enum OperationError {
     Transform(cosmolkit_core::TransformError),
     #[cfg(feature = "cap-transforms")]
     CoordinateInput(cosmolkit_core::CoordinateInputError),
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     Coordinate2D(cosmolkit_depict::DepictError),
     #[cfg(feature = "cap-stereo")]
     Wedge(cosmolkit_core::WedgeError),
@@ -380,7 +380,7 @@ impl fmt::Display for OperationError {
             Self::Transform(error) => write!(formatter, "coordinate transform failed: {error}"),
             #[cfg(feature = "cap-stereo")]
             Self::Wedge(error) => write!(formatter, "bond wedging failed: {error}"),
-            #[cfg(feature = "cap-depict")]
+            #[cfg(feature = "cap-layout")]
             Self::Coordinate2D(error) => {
                 write!(formatter, "2D coordinate generation failed: {error}")
             }
@@ -498,7 +498,7 @@ impl std::error::Error for OperationError {
             Self::CoordinateInput(error) => Some(error),
             #[cfg(feature = "cap-transforms")]
             Self::Transform(error) => Some(error),
-            #[cfg(feature = "cap-depict")]
+            #[cfg(feature = "cap-layout")]
             Self::Coordinate2D(error) => Some(error),
             #[cfg(feature = "cap-stereo")]
             Self::Wedge(error) => Some(error),

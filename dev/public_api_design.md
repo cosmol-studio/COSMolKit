@@ -755,7 +755,8 @@ combined, and Cargo adds their selections together. `full` is the default.
 | `resonance` | `cap-resonance`, `core` |
 | `reaction` | `cap-reaction`, `search` |
 | `stereoisomers` | `cap-stereoisomers`, `core` |
-| `depict` | `cap-depict`, `core` |
+| `layout` | `cap-layout`, `core` |
+| `depict` | `cap-depict` (includes `cap-layout`), `core` |
 | `inchi` | `cap-inchi`, `core` |
 | `full` | All bundles above |
 
@@ -806,7 +807,8 @@ include search; every molecular bundle includes core. BIO remains independent.
 The public conformer bundle combines generation, alignment and forcefields,
 without changing their internal owners. Private search, stereo, forcefield or
 depiction helpers do not by themselves expose another public domain.
-Query IO requires search; automatic coordinate generation requires depict.
+Query IO requires search; automatic 2D coordinate generation requires `cap-layout`.
+Only `cap-depict` enables SVG and PNG rendering. Wedging remains in `cap-stereo`.
 Dedicated APIs are gated and shared entrypoints return explicit capability
 errors when the requested behavior is unavailable. Do not silently discard
 query semantics or stereochemistry to avoid a dependency.

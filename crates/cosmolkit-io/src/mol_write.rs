@@ -747,10 +747,10 @@ fn prepare_mol_for_writing<'a>(
         )
     {
         if !mol.allow_coordinate_generation {
-            return Err(MolWriteError::MissingCapability("depict"));
+            return Err(MolWriteError::MissingCapability("layout"));
         }
         #[cfg(not(feature = "depict"))]
-        return Err(MolWriteError::MissingCapability("depict"));
+        return Err(MolWriteError::MissingCapability("layout"));
         #[cfg(feature = "depict")]
         {
             let layout_params = cosmolkit_depict::Compute2DCoordinatesParams {
@@ -4352,10 +4352,10 @@ pub fn write_sdf_2d_with_params(
         return Ok(append_sdf_record_fields(block, &input));
     }
     if !allow_coordinate_generation {
-        return Err(MolWriteError::MissingCapability("depict"));
+        return Err(MolWriteError::MissingCapability("layout"));
     }
     #[cfg(not(feature = "depict"))]
-    return Err(MolWriteError::MissingCapability("depict"));
+    return Err(MolWriteError::MissingCapability("layout"));
     #[cfg(feature = "depict")]
     {
         let conformer =

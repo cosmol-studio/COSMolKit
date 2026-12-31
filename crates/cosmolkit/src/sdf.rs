@@ -200,7 +200,7 @@ impl SdfRecord {
                         properties: &self.properties,
                         source_coordinate_dim: self.source_coordinate_dim,
                         rings: self.query_rings.as_ref(),
-                        allow_coordinate_generation: cfg!(feature = "cap-depict"),
+                        allow_coordinate_generation: cfg!(feature = "cap-layout"),
                     },
                     params,
                 )
@@ -225,7 +225,7 @@ impl SdfRecord {
                         properties: &self.properties,
                         source_coordinate_dim: self.source_coordinate_dim,
                         rings: self.query_rings.as_ref(),
-                        allow_coordinate_generation: cfg!(feature = "cap-depict"),
+                        allow_coordinate_generation: cfg!(feature = "cap-layout"),
                     },
                     params,
                 )

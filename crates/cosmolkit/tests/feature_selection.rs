@@ -39,6 +39,7 @@ const BUNDLES: &[(&str, &[&str])] = &[
     ("search", &["cap-search"]),
     ("reaction", &["cap-reaction"]),
     ("stereoisomers", &["cap-stereoisomers"]),
+    ("layout", &["cap-layout"]),
     ("depict", &["cap-depict"]),
     ("inchi", &["cap-inchi"]),
 ];
@@ -52,6 +53,7 @@ const PREREQUISITES: &[(&str, &[&str])] = &[
         &["cap-forcefields", "cap-alignment", "cap-io"],
     ),
     ("cap-confseq", &["cap-conformer"]),
+    ("cap-depict", &["cap-layout"]),
     // Avalon converts through the molecular IO owner, without enabling depiction.
     ("cap-fingerprints", &["cap-io"]),
     ("cap-fragmentation", &["cap-transforms"]),
@@ -173,6 +175,7 @@ fn bundle_and_capability_declarations_have_exact_membership() {
     assert!(declared_caps(&manifest, false, &["core"]).contains("cap-batch"));
     for bundle in [
         "core",
+        "layout",
         "depict",
         "descriptors",
         "fingerprints",
@@ -231,6 +234,12 @@ fn optional_dependencies_and_io_branches_stay_independent() {
         Some(false)
     );
     let io: toml::Value = toml::from_str(include_str!("../../cosmolkit-io/Cargo.toml")).unwrap();
+    for manifest in [&manifest, &io] {
+        assert_eq!(
+            manifest["dependencies"]["cosmolkit-depict"]["default-features"].as_bool(),
+            Some(false)
+        );
+    }
     let molecule: BTreeSet<_> = io["features"]["molecule"]
         .as_array()
         .unwrap()
@@ -261,6 +270,7 @@ fn registry_rows_use_enabled_features_not_bundle_names() {
         ("cap-bio", cfg!(feature = "cap-bio")),
         ("cap-conformer", cfg!(feature = "cap-conformer")),
         ("cap-confseq", cfg!(feature = "cap-confseq")),
+        ("cap-layout", cfg!(feature = "cap-layout")),
         ("cap-depict", cfg!(feature = "cap-depict")),
         ("cap-fingerprints", cfg!(feature = "cap-fingerprints")),
         ("cap-forcefields", cfg!(feature = "cap-forcefields")),
@@ -355,7 +365,8 @@ fn selected_public_methods_are_available() {
     methods!("cap-stereo"; potential_stereo);
     methods!("cap-rings"; with_assigned_rings);
     methods!("cap-valence"; with_assigned_valence);
-    methods!("cap-depict"; with_2d_coordinates, to_svg, to_png);
+    methods!("cap-layout"; with_2d_coordinates, coordgen_template);
+    methods!("cap-depict"; to_svg, to_png);
     methods!("cap-forcefields";
         with_uff_optimized, with_uff_optimized_with_params,
         with_uff_optimized_conformers, with_uff_optimized_conformers_with_params,
@@ -442,18 +453,18 @@ fn core_includes_native_archives_and_ordered_batch_without_optional_domains() {
 
 #[cfg(all(feature = "core", not(target_arch = "wasm32")))]
 #[test]
-fn io_coordinate_generation_requires_depict_without_silent_stereo_loss() {
+fn io_coordinate_generation_requires_layout_without_silent_stereo_loss() {
     let molecule = cosmolkit::Molecule::from_smiles("N[C@@H](C)C(=O)O").unwrap();
     let before = molecule.to_binary().unwrap();
     let result = molecule.to_mol();
-    if cfg!(feature = "cap-depict") {
+    if cfg!(feature = "cap-layout") {
         let restored = cosmolkit::Molecule::from_mol(&result.unwrap()).unwrap();
         assert_eq!(restored.to_smiles().unwrap(), molecule.to_smiles().unwrap());
     } else {
         assert!(matches!(
             result,
             Err(cosmolkit::MolecularIoError::MolWrite(
-                cosmolkit::MolWriteError::MissingCapability("depict")
+                cosmolkit::MolWriteError::MissingCapability("layout")
             ))
         ));
         let params = cosmolkit::MolBlockWriteParams {

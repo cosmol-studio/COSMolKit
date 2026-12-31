@@ -11,13 +11,17 @@ edition.workspace = true
 readme = "../cosmolkit/README.md"
 documentation = "https://docs.rs/cosmolkit"
 
+[features]
+default = ["render"]
+render = ["dep:glam", "dep:tiny-skia", "dep:usvg", "dep:resvg"]
+
 [dependencies]
 cosmolkit-macros = { path = "../cosmolkit-macros", version = "0.6.7-rc.1" }
-glam = "=0.34.4"
-tiny-skia = "=0.12.0"
+glam = { version = "=0.34.4", optional = true }
+tiny-skia = { version = "=0.12.0", optional = true }
 # Rasterize generated SVG with embedded fonts; no system fonts or image inputs.
-usvg = { version = "=0.51.0", default-features = false, features = ["fontdb"] }
-resvg = { version = "=0.51.0", default-features = false, features = ["text"] }
+usvg = { optional = true, version = "=0.51.0", default-features = false, features = ["fontdb"] }
+resvg = { optional = true, version = "=0.51.0", default-features = false, features = ["text"] }
 thiserror = "2"
 cosmolkit-core = { version = "0.6.7-rc.1", path = "../cosmolkit-core" }
 cosmolkit-model = { version = "0.6.7-rc.1", path = "../cosmolkit-model" }
@@ -25,3 +29,19 @@ cosmolkit-search = { version = "0.6.7-rc.1", path = "../cosmolkit-search", defau
 
 [dev-dependencies]
 cosmolkit-model = { version = "0.6.7-rc.1", path = "../cosmolkit-model", features = ["runtime-invariants", "op-contracts"] }
+
+[[test]]
+name = "drawing_annotation_legacy"
+required-features = ["render"]
+
+[[test]]
+name = "drawing_annotation_source_default"
+required-features = ["render"]
+
+[[test]]
+name = "drawing_bond_style_legacy"
+required-features = ["render"]
+
+[[test]]
+name = "drawing_highlight_legacy"
+required-features = ["render"]

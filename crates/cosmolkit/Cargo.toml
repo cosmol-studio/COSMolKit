@@ -69,6 +69,7 @@ standardization = ["cap-standardization", "core"]
 search = ["cap-search", "core"]
 reaction = ["cap-reaction", "search"]
 stereoisomers = ["cap-stereoisomers", "core"]
+layout = ["cap-layout", "core"]
 depict = ["cap-depict", "core"]
 inchi = ["cap-inchi", "core"]
 
@@ -80,10 +81,11 @@ cap-bio = ["dep:cosmolkit-bio", "dep:cosmolkit-io", "cosmolkit-io/bio"]
 cap-conformer = ["dep:cosmolkit-smiles", "dep:cosmolkit-conformer", "cap-forcefields", "cap-alignment", "cap-io"]
 cap-hydrogens = ["dep:cosmolkit-core"]
 cap-confseq = ["dep:cosmolkit-conformer", "cap-conformer"]
-cap-depict = ["dep:cosmolkit-search", "dep:cosmolkit-depict", "dep:cosmolkit-core", "cosmolkit-io?/depict"]
+cap-depict = ["cap-layout", "cosmolkit-depict/render"]
+cap-layout = ["dep:cosmolkit-search", "dep:cosmolkit-depict", "dep:cosmolkit-core", "cosmolkit-io?/depict"]
 cap-descriptors = ["dep:cosmolkit-stereo", "dep:cosmolkit-search", "dep:cosmolkit-descriptors", "dep:cosmolkit-core", "dep:cosmolkit-fingerprints", "dep:cosmolkit-smiles"]
 # Avalon uses stereo MOL conversion, including writer-local coordinates.
-# This internal dependency does not select the public cap-depict APIs.
+# This internal dependency enables neither public layout APIs nor rendering.
 cap-fingerprints = ["dep:cosmolkit-stereo", "dep:cosmolkit-depict", "dep:cosmolkit-search", "dep:cosmolkit-smiles", "dep:cosmolkit-fingerprints", "dep:cosmolkit-core", "cap-io", "cosmolkit-io/depict"]
 cap-forcefields = ["dep:cosmolkit-search", "dep:cosmolkit-forcefields", "dep:cosmolkit-core"]
 cap-hashing = ["dep:cosmolkit-fingerprints", "dep:cosmolkit-core"]
@@ -119,7 +121,7 @@ cosmolkit-alignment = { version = "0.6.7-rc.1", path = "../cosmolkit-alignment",
 cosmolkit-batch = { version = "0.6.7-rc.1", path = "../cosmolkit-batch", optional = true }
 cosmolkit-bio = { version = "0.6.7-rc.1", path = "../cosmolkit-bio", optional = true }
 cosmolkit-conformer = { version = "0.6.7-rc.1", path = "../cosmolkit-conformer", optional = true }
-cosmolkit-depict = { version = "0.6.7-rc.1", path = "../cosmolkit-depict", optional = true }
+cosmolkit-depict = { version = "0.6.7-rc.1", path = "../cosmolkit-depict", optional = true, default-features = false }
 cosmolkit-fingerprints = { version = "0.6.7-rc.1", path = "../cosmolkit-fingerprints", optional = true }
 cosmolkit-forcefields = { version = "0.6.7-rc.1", path = "../cosmolkit-forcefields", optional = true }
 cosmolkit-inchi = { version = "0.6.7-rc.1", path = "../cosmolkit-inchi", optional = true }
@@ -287,7 +289,7 @@ required-features = ["cap-valence"]
 
 [[test]]
 name = "migration_draw_layout_api"
-required-features = ["cap-depict"]
+required-features = ["cap-layout"]
 
 [[test]]
 name = "migration_h_add_stereo_api"

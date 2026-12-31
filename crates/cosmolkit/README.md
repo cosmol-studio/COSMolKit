@@ -9,7 +9,7 @@ The current chemistry reference is RDKit **2026.09.3** (Python distribution
 
 Public feature relationships.
 Each edge means that enabling the parent also exposes the child's public APIs.
-Default: `full`.
+Default: `full` and `ctrl-c`.
 
 ```text
 full
@@ -20,7 +20,8 @@ full
 │   └── search
 │       └── core
 ├── depict
-│   └── core
+│   └── layout
+│       └── core
 ├── fragmentation
 │   └── core
 ├── resonance
@@ -60,7 +61,7 @@ Other `core` capabilities, including batch processing, remain available in WASM.
 
 Internal reuse of search or depiction helpers
 does not expose those domains. IO functionality requiring query/search support
-needs `search`; requesting coordinate generation needs `depict`. Dedicated APIs
+needs `search`; generating missing 2D coordinates needs `layout` or `depict`. Dedicated APIs
 are feature-gated; shared entrypoints return an explicit capability error when
 the selected input or option requires a disabled domain.
 
@@ -90,17 +91,24 @@ cosmolkit = { version = "0.6.7-rc.1", default-features = false, features = ["cor
 | `resonance` | Indexed resonance structures with fixed atom connectivity |
 | `standardization` | Representative fragment selection and removal of whole components by SMARTS |
 | `reaction` | SMIRKS, reaction templates and execution, including search and SMILES |
-| `depict` | 2D layout and depiction |
+| `layout` | 2D coordinates for molecules and queries using RDKit or CoordGen |
+| `depict` | All layout capabilities plus SVG and PNG rendering |
 | `inchi` | InChI and InChIKey conversion |
 | `stereoisomers` | Stereoisomer enumeration |
 | `full` | All features above |
 
 `core` includes molecular text/file parsing and writing; there is no separate
-`io` bundle. It does **not** include descriptors, search, depiction, tautomers or
-stereoisomer enumeration. Select `descriptors`, `search`, `depict`, `tautomer`, or
+`io` bundle. It does **not** include descriptors, search, layout, rendering, tautomers or
+stereoisomer enumeration. Select `descriptors`, `search`, `layout`, `depict`, `tautomer`, or
 `stereoisomers` explicitly when needed. Basic stereo assignment remains in
 `core`; enumeration is a separate capability. Bundle names select the
 documented public APIs; internal helper reuse does not expose another domain.
+
+For a custom renderer, use `default-features = false, features = ["layout"]`.
+This includes `with_2d_coordinates()`, CoordGen templates and the existing
+`core` stereo operation `with_wedged_bonds()`. The SVG, PNG and font dependencies
+are only needed when rendering is enabled. Cargo combines features across
+dependencies, so another dependency enabling `depict` can still pull them in.
 
 With defaults disabled, `features = ["bio", "core"]` does not pull in
 `cosmolkit-descriptors` or `cosmolkit-tautomer` through these selections.
@@ -115,7 +123,7 @@ use `PdbWriteParams.coordinate_selection` with `MolCoordinateSelection::TwoD`
 or `ThreeD` and its stored ID, or set `all_conformers: true`. All-set output
 writes 2D then 3D storage order as models, without generating coordinates;
 PDB cannot preserve CK coordinate dimensions or arbitrary conformer IDs.
-Query IO requires `search`; automatic coordinate generation requires `depict`.
+Query IO requires `search`; automatic 2D coordinate generation requires `layout` or `depict`.
 Ordinary molecular IO does not expose either domain. Another dependency's additive features
 can still enable these packages; inspect the resolved build graph, not just
 package entries in `Cargo.lock`.

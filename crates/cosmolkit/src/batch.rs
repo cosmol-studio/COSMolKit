@@ -475,14 +475,14 @@ impl MoleculeBatch {
             |molecule| molecule.with_kekulized_bonds_with_params(options),
         )
     }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     pub fn with_2d_coordinates(&self) -> Result<Self, BatchValidationError> {
         self.with_2d_coordinates_with_params(
             &crate::Coordinate2DParams::default(),
             &BatchParams::default(),
         )
     }
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     pub fn with_2d_coordinates_with_params(
         &self,
         options: &crate::Coordinate2DParams,

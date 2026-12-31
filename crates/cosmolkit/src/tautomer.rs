@@ -882,7 +882,7 @@ mod tests {
 
     use super::*;
     #[test]
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     fn tautomer_products_drop_source_coordinates_and_canonical_restores() {
         let source = Molecule::from_smiles("CC(C)=O")
             .unwrap()

@@ -1,3 +1,4 @@
+#[cfg(feature = "cap-smiles")]
 #[path = "fixtures/d2_prepared_property.rs"]
 mod prepared_property_fixture;
 
@@ -12,6 +13,7 @@ use cosmolkit::{
     operation_invariant, operation_parity, operation_spec, support_matrix,
 };
 
+#[cfg(feature = "cap-smiles")]
 #[test]
 fn d2_prepared_property_public_twelve_native_operations() {
     let mut calls = 0;
@@ -406,6 +408,7 @@ fn live_typed_error_chain_preserves_layout_category_and_source_object() {
     assert_eq!(source, before);
 }
 
+#[cfg(feature = "cap-smiles")]
 #[test]
 fn live_typed_error_chain_preserves_sampling_safety_boundary() {
     let params = Coordinate2DParams {
@@ -473,8 +476,8 @@ fn live_coordinate_failure_after_checkout_is_atomic_and_typed() {
 
 #[test]
 fn coordinate_layout_operation_contract_and_feature_isolation() {
-    let feature = feature_spec("cap-depict").unwrap();
-    assert_eq!(feature.name, "cap-depict");
+    let feature = feature_spec("cap-layout").unwrap();
+    assert_eq!(feature.name, "cap-layout");
 
     let spec = operation_spec("with_2d_coordinates_with_params").unwrap();
     assert_eq!(spec.domain, OperationDomain::Coordinate);
@@ -503,7 +506,7 @@ fn coordinate_layout_operation_contract_and_feature_isolation() {
     );
     let support = support_matrix()
         .iter()
-        .find(|row| row.feature.name == "cap-depict")
+        .find(|row| row.feature.name == "cap-layout")
         .unwrap();
     assert!(std::ptr::eq(support.operation.unwrap(), spec));
 

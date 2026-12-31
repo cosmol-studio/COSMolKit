@@ -15,7 +15,7 @@ Read and write molecular text
 -----------------------------
 
 MOL/SDF parsing and writing belong to ``core``. Automatic generation of missing
-2D coordinates additionally requires ``depict``; this example uses ``full``.
+2D coordinates requires ``layout`` or ``depict``. This example uses ``full``.
 For an existing coordinate-bearing MOL/SDF, parse the string with
 ``Molecule.fromMol(text)`` or ``Molecule.fromSdf(text)``.
 

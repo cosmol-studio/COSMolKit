@@ -2,7 +2,7 @@
 use crate::fields::Field;
 use crate::storage::NativeField;
 use crate::storage::ReadonlyValue;
-#[cfg(any(feature = "cap-depict", feature = "cap-stereo", feature = "cap-search"))]
+#[cfg(any(feature = "cap-layout", feature = "cap-stereo", feature = "cap-search"))]
 use ck::QueryGraphDepiction;
 use cosmolkit as ck;
 use wasm_bindgen::{JsCast, prelude::*};
@@ -204,7 +204,7 @@ impl QueryGraph {
             .map(crate::detached_coordinates::Conformer2D))
     }
     /// Generate a query layout in a new value, preserving predicates and 3D data.
-    #[cfg(feature = "cap-depict")]
+    #[cfg(feature = "cap-layout")]
     #[wasm_bindgen(js_name=with2dCoordinates)]
     pub fn with_2d_coordinates(
         &self,

@@ -47,8 +47,18 @@ fn fixed_width_writers_preserve_neighbors_at_rounding_boundaries() {
             builder.add_3d_conformer(vec![point]).unwrap();
             let pdb = builder.build().unwrap().to_pdb();
             if (-999.999..=9999.999).contains(&value) {
-                let restored = Molecule::from_pdb(&pdb.unwrap()).unwrap();
-                assert_eq!(restored.conformers_3d()[0].coordinates()[0], point);
+                let pdb = pdb.unwrap();
+                let row = pdb
+                    .lines()
+                    .find(|line| line.starts_with("HETATM") || line.starts_with("ATOM  "))
+                    .unwrap();
+                let [x, y, z] = point;
+                assert_eq!(&row[30..54], format!("{x:8.3}{y:8.3}{z:8.3}"));
+                #[cfg(feature = "cap-bio")]
+                {
+                    let restored = Molecule::from_pdb(&pdb).unwrap();
+                    assert_eq!(restored.conformers_3d()[0].coordinates()[0], point);
+                }
             } else {
                 assert!(matches!(
                     pdb,
@@ -84,7 +94,7 @@ fn mol_and_sdf_dimension_columns_preserve_flat_3d_conformers() {
             Molecule::from_mol(&mol).unwrap(),
             Molecule::from_sdf(&sdf).unwrap(),
         ] {
-            assert_eq!(restored.num_3d_conformers(), 1);
+            assert_eq!(restored.conformers_3d().len(), 1);
             assert!(restored.conformers_3d()[0].is_3d());
             assert_eq!(
                 restored.conformers_3d()[0].coordinates(),
@@ -801,6 +811,7 @@ fn molblock_writer_marks_rdkit_unspecified_double_bond_as_crossed() {
     assert!(v3000.contains("M  V30 2 2 2 3 CFG=2\n"));
 }
 
+#[cfg(feature = "cap-layout")]
 #[test]
 fn molblock_writer_marks_unspecified_exocyclic_imine_as_crossed_like_rdkit() {
     let molecule = Molecule::from_smiles("CN=c1ccn(C)cc1")
@@ -832,6 +843,7 @@ fn molblock_writer_marks_unspecified_exocyclic_imine_as_crossed_like_rdkit() {
     assert!(v3000.contains("M  V30 2 2 2 3 CFG=2\n"));
 }
 
+#[cfg(feature = "cap-layout")]
 #[test]
 fn molblock_writer_crosses_only_rdkit_eligible_unspecified_ring_double_bonds() {
     for (smiles, should_cross) in [("C1C=CCCCC1", false), ("C1C=CCCCCC1", true)] {

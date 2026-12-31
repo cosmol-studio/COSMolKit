@@ -62,9 +62,9 @@ pub use ops::{
 mod descriptors;
 #[cfg(feature = "cap-depict")]
 mod drawing;
-#[cfg(any(feature = "cap-depict", feature = "cap-stereo", feature = "cap-search"))]
+#[cfg(any(feature = "cap-layout", feature = "cap-stereo", feature = "cap-search"))]
 mod query_depiction;
-#[cfg(any(feature = "cap-depict", feature = "cap-stereo", feature = "cap-search"))]
+#[cfg(any(feature = "cap-layout", feature = "cap-stereo", feature = "cap-search"))]
 pub use query_depiction::QueryGraphDepiction;
 #[cfg(feature = "cap-descriptors")]
 mod estate;
@@ -77,16 +77,18 @@ pub use cosmolkit_core::{DoubleLexicalReadErrorKind, SourceNumericStreamState};
 pub use cosmolkit_core::{
     GasteigerCharge, GasteigerChargeError, GasteigerChargeParamError, GasteigerChargeParams,
 };
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 pub use cosmolkit_depict::{
     Compute2DCoordinatesParams as Coordinate2DParams, CoordGenParams, CoordGenTemplate,
-    Coordinate2DBackend, DrawingError, SvgParseError, XmlParseError, XmlTextPos,
+    Coordinate2DBackend,
 };
-#[cfg(any(feature = "cap-depict", feature = "cap-fingerprints"))]
+#[cfg(any(feature = "cap-layout", feature = "cap-fingerprints"))]
 pub use cosmolkit_depict::{
     CoordGenTemplateSelection, Coordinate2DLayoutError, Coordinate2DTemplateError,
     DepictError as Coordinate2DError,
 };
+#[cfg(feature = "cap-depict")]
+pub use cosmolkit_depict::{DrawingError, SvgParseError, XmlParseError, XmlTextPos};
 #[cfg(feature = "cap-descriptors")]
 #[doc(hidden)]
 pub use cosmolkit_descriptors::for_each_rdkit_fragment_descriptor;
@@ -123,7 +125,7 @@ mod matrices;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -300,7 +302,7 @@ mod strict;
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict"
+    feature = "cap-layout"
 ))]
 pub use cosmolkit_search::MatchError;
 #[cfg(any(
@@ -323,7 +325,7 @@ pub use cosmolkit_search::{
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-standardization"
 ))]
 pub use cosmolkit_search::{CxQueryLoweringError, QueryCompileError, SmartsParseError};
@@ -338,7 +340,7 @@ pub use cosmolkit_search::{ExtraAtomCheck, ExtraBondCheck, ExtraFinalCheck, Sear
     feature = "cap-fingerprints",
     feature = "cap-forcefields",
     feature = "cap-descriptors",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-standardization"
 ))]
 pub use cosmolkit_search::{QueryMatchContextError, SubstructMatchError};
@@ -425,7 +427,7 @@ mod rings;
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -562,7 +564,7 @@ pub(crate) use ops::PotentialStereoAccess;
 pub use ops::PotentialStereoResult;
 #[cfg(feature = "cap-sanitize")]
 pub(crate) use ops::SanitizeAccess;
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 pub(crate) use ops::With2dCoordinatesAccess;
 #[cfg(feature = "cap-aromaticity")]
 pub(crate) use ops::WithAssignedAromaticityAccess;
@@ -1041,10 +1043,10 @@ pub use cosmolkit_alignment::__ck_configuration_CoordinateRmsdParameters;
 #[cfg(feature = "cap-hydrogens")]
 #[doc(hidden)]
 pub use cosmolkit_core::__ck_configuration_AddHsParams;
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 #[doc(hidden)]
 pub use cosmolkit_depict::__ck_configuration_Compute2DCoordinatesParams as __ck_configuration_Coordinate2DParams;
-#[cfg(feature = "cap-depict")]
+#[cfg(feature = "cap-layout")]
 #[doc(hidden)]
 pub use cosmolkit_depict::{__ck_configuration_CoordGenParams, __configuration_CoordGenParams};
 #[cfg(feature = "cap-fingerprints")]
@@ -1237,7 +1239,7 @@ pub use cosmolkit_alignment::{AlignmentError, ThreadSelectionError};
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",

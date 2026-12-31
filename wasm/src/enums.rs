@@ -123,7 +123,7 @@ enum_value!(CoordinateZPolicy, "CoordinateZPolicy" { Ignore = "ignore", RequireZ
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -151,7 +151,7 @@ enum_value!(StereoGroupKind, "StereoGroupKind" { Absolute = "absolute", Or = "or
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -179,7 +179,7 @@ enum_value!(SanitizeStage, "SanitizeStage" {
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",

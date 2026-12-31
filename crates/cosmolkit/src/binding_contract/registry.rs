@@ -1,6 +1,6 @@
 //! Canonical cross-language naming registry.
 
-#[cfg(any(feature = "cap-depict", feature = "cap-stereo", feature = "cap-search"))]
+#[cfg(any(feature = "cap-layout", feature = "cap-stereo", feature = "cap-search"))]
 use crate::QueryGraphDepiction;
 use cosmolkit_macros::binding_contract;
 
@@ -663,8 +663,8 @@ binding_contract! {
         {semantic_id:"QueryBond.end",item:callable,owner:type_,rust:crate::QueryBond::end,python:"end",python_property:getter,javascript:"end",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:crate::AtomId,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryBond)->crate::AtomId,},
         {semantic_id:"QueryBond.order",item:callable,owner:type_,rust:crate::QueryBond::order,python:"order",python_property:getter,javascript:"order",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:crate::BondOrder,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryBond)->crate::BondOrder,},
         {semantic_id:"QueryBond.direction",item:callable,owner:type_,rust:crate::QueryBond::direction,python:"direction",python_property:getter,javascript:"direction",javascript_property:getter,feature:"metadata",status:experimental,kind:instance,parameters:[],output:crate::BondDirection,error:none,state:read_only,operation:none,signature:for<'a> fn(&'a crate::QueryBond)->crate::BondDirection,},
-        #[cfg(feature="cap-depict")]
-        {semantic_id:"QueryGraph.with_2d_coordinates",item:callable,owner:type_,rust:crate::QueryGraph::with_2d_coordinates,python:"with_2d_coordinates",javascript:"with2dCoordinates",feature:"cap-depict",status:experimental,kind:instance,parameters:[{name:params,type:&crate::Coordinate2DParams,default:required}],output:crate::QueryGraph,error:crate::Coordinate2DError,state:value_returning,operation:none,signature:for<'a,'b> fn(&'a crate::QueryGraph,&'b crate::Coordinate2DParams)->Result<crate::QueryGraph,crate::Coordinate2DError>,},
+        #[cfg(feature="cap-layout")]
+        {semantic_id:"QueryGraph.with_2d_coordinates",item:callable,owner:type_,rust:crate::QueryGraph::with_2d_coordinates,python:"with_2d_coordinates",javascript:"with2dCoordinates",feature:"cap-layout",status:experimental,kind:instance,parameters:[{name:params,type:&crate::Coordinate2DParams,default:required}],output:crate::QueryGraph,error:crate::Coordinate2DError,state:value_returning,operation:none,signature:for<'a,'b> fn(&'a crate::QueryGraph,&'b crate::Coordinate2DParams)->Result<crate::QueryGraph,crate::Coordinate2DError>,},
         #[cfg(feature="cap-stereo")]
         {semantic_id:"QueryGraph.with_wedged_bonds",item:callable,owner:type_,rust:crate::QueryGraph::with_wedged_bonds,python:"with_wedged_bonds",javascript:"withWedgedBonds",feature:"cap-stereo",status:experimental,kind:instance,parameters:[{name:conformer_id,type:Option<usize>,default:none}],output:crate::QueryGraph,error:crate::WedgeError,state:value_returning,operation:none,signature:for<'a> fn(&'a crate::QueryGraph,Option<usize>)->Result<crate::QueryGraph,crate::WedgeError>,},
         {
@@ -5842,14 +5842,14 @@ binding_contract! {
         // preserve independent 3D rows and source-object identity, with no
         // topology edit or mapping. The generated operation declaration owns
         // their shared function status as well as this execution contract.
-        #[cfg(feature = "cap-depict")]
-        { semantic_id: "types.Coordinate2DBackend", item: type, owner: type_, rust: crate::Coordinate2DBackend, python: "Coordinate2DBackend", javascript: "Coordinate2DBackend", feature: "cap-depict", status: experimental, role: parameter_selector, },
-        #[cfg(feature = "cap-depict")]
-        { semantic_id: "types.CoordGenTemplateSelection", item: type, owner: type_, rust: crate::CoordGenTemplateSelection, python: "CoordGenTemplateSelection", javascript: "CoordGenTemplateSelection", feature: "cap-depict", status: experimental, role: parameter_selector, },
-        #[cfg(feature = "cap-depict")]
-        { semantic_id: "types.CoordGenTemplate", item: type, owner: type_, rust: crate::CoordGenTemplate, python: "CoordGenTemplate", javascript: "CoordGenTemplate", feature: "cap-depict", status: experimental, role: value, },
-        #[cfg(feature = "cap-depict")]
-        { semantic_id: "types.CoordGenParams", item: type, owner: type_, rust: crate::CoordGenParams, python: "CoordGenParams", javascript: "CoordGenParams", feature: "cap-depict", status: experimental,
+        #[cfg(feature = "cap-layout")]
+        { semantic_id: "types.Coordinate2DBackend", item: type, owner: type_, rust: crate::Coordinate2DBackend, python: "Coordinate2DBackend", javascript: "Coordinate2DBackend", feature: "cap-layout", status: experimental, role: parameter_selector, },
+        #[cfg(feature = "cap-layout")]
+        { semantic_id: "types.CoordGenTemplateSelection", item: type, owner: type_, rust: crate::CoordGenTemplateSelection, python: "CoordGenTemplateSelection", javascript: "CoordGenTemplateSelection", feature: "cap-layout", status: experimental, role: parameter_selector, },
+        #[cfg(feature = "cap-layout")]
+        { semantic_id: "types.CoordGenTemplate", item: type, owner: type_, rust: crate::CoordGenTemplate, python: "CoordGenTemplate", javascript: "CoordGenTemplate", feature: "cap-layout", status: experimental, role: value, },
+        #[cfg(feature = "cap-layout")]
+        { semantic_id: "types.CoordGenParams", item: type, owner: type_, rust: crate::CoordGenParams, python: "CoordGenParams", javascript: "CoordGenParams", feature: "cap-layout", status: experimental,
           python_configuration: [
             {name:minimizer_precision,python_type:"builtins.float",default:"0.01"},
             {name:coordinate_scaling,python_type:"builtins.float",default:"50.0"},
@@ -5860,14 +5860,14 @@ binding_contract! {
             {name:legacy_macrocycle_search,python_type:"builtins.bool",default:"False"},
           ],role:parameter,
         },
-        #[cfg(feature = "cap-depict")]
-        { semantic_id:"CoordGenTemplate.from_query_graph",item:callable,owner:type_,rust:crate::CoordGenTemplate::from_query_graph,python:"from_query_graph",javascript:"fromQueryGraph",feature:"cap-depict",status:experimental,kind:static_,parameters:[{name:query,type:&'a crate::QueryGraph,default:required},{name:selection,type:crate::CoordGenTemplateSelection,default:CoordGenTemplateSelection::Auto}],output:crate::CoordGenTemplate,error:crate::Coordinate2DError,state:value_returning,operation:none,signature:for<'a> fn(&'a crate::QueryGraph,crate::CoordGenTemplateSelection)->Result<crate::CoordGenTemplate,crate::Coordinate2DError>,},
-        #[cfg(feature = "cap-depict")]
-        { semantic_id: "Molecule.coordgen_template", item: callable, owner: molecule, rust: crate::Molecule::coordgen_template, python: "coordgen_template", javascript: "coordgenTemplate", feature: "cap-depict", status: experimental, kind: instance, receiver: shared,
+        #[cfg(feature = "cap-layout")]
+        { semantic_id:"CoordGenTemplate.from_query_graph",item:callable,owner:type_,rust:crate::CoordGenTemplate::from_query_graph,python:"from_query_graph",javascript:"fromQueryGraph",feature:"cap-layout",status:experimental,kind:static_,parameters:[{name:query,type:&'a crate::QueryGraph,default:required},{name:selection,type:crate::CoordGenTemplateSelection,default:CoordGenTemplateSelection::Auto}],output:crate::CoordGenTemplate,error:crate::Coordinate2DError,state:value_returning,operation:none,signature:for<'a> fn(&'a crate::QueryGraph,crate::CoordGenTemplateSelection)->Result<crate::CoordGenTemplate,crate::Coordinate2DError>,},
+        #[cfg(feature = "cap-layout")]
+        { semantic_id: "Molecule.coordgen_template", item: callable, owner: molecule, rust: crate::Molecule::coordgen_template, python: "coordgen_template", javascript: "coordgenTemplate", feature: "cap-layout", status: experimental, kind: instance, receiver: shared,
           parameters:[{name:selection,type:crate::CoordGenTemplateSelection,default:CoordGenTemplateSelection::Auto}], output: crate::CoordGenTemplate, error: crate::Coordinate2DError, state: read_only, operation: none,
           signature: fn(&crate::Molecule,crate::CoordGenTemplateSelection)->Result<crate::CoordGenTemplate,crate::Coordinate2DError>,
         },
-        #[cfg(feature = "cap-depict")]
+        #[cfg(feature = "cap-layout")]
         {
             semantic_id: "types.Coordinate2DParams",
             item: type,
@@ -5875,7 +5875,7 @@ binding_contract! {
             rust: crate::Coordinate2DParams,
             python: "Coordinate2DParams",
             javascript: "Coordinate2DParams",
-            feature: "cap-depict", status: experimental,
+            feature: "cap-layout", status: experimental,
 
             python_configuration: [
                 { name: backend, python_type: "typing.Optional[Coordinate2DBackend]", default: "None" },
@@ -5892,7 +5892,7 @@ binding_contract! {
                 { name: use_path_angle_expansion, python_type: "builtins.bool", default: "True" },
             ], role: parameter,
         },
-        #[cfg(feature = "cap-depict")]
+        #[cfg(feature = "cap-layout")]
         {
             semantic_id: "types.Coordinate2DError",
             item: type,
@@ -5900,10 +5900,10 @@ binding_contract! {
             rust: crate::Coordinate2DError,
             python: "Coordinate2DError",
             javascript: "Coordinate2DError",
-            feature: "cap-depict", status: experimental,
+            feature: "cap-layout", status: experimental,
             role: error,
         },
-        #[cfg(feature = "cap-depict")]
+        #[cfg(feature = "cap-layout")]
         {
             semantic_id: "types.Coordinate2DTemplateError",
             item: type,
@@ -5911,10 +5911,10 @@ binding_contract! {
             rust: crate::Coordinate2DTemplateError,
             python: "Coordinate2DTemplateError",
             javascript: "Coordinate2DTemplateError",
-            feature: "cap-depict", status: experimental,
+            feature: "cap-layout", status: experimental,
             role: error,
         },
-        #[cfg(feature = "cap-depict")]
+        #[cfg(feature = "cap-layout")]
         {
             semantic_id: "types.Coordinate2DLayoutError",
             item: type,
@@ -5922,7 +5922,7 @@ binding_contract! {
             rust: crate::Coordinate2DLayoutError,
             python: "Coordinate2DLayoutError",
             javascript: "Coordinate2DLayoutError",
-            feature: "cap-depict", status: experimental,
+            feature: "cap-layout", status: experimental,
             role: error,
         },
         {
@@ -5941,7 +5941,7 @@ binding_contract! {
             operation: "with_wedged_bonds",
             signature: fn(&crate::Molecule, Option<usize>) -> Result<crate::Molecule, crate::OperationError>,
         },
-        #[cfg(feature = "cap-depict")]
+        #[cfg(feature = "cap-layout")]
         {
             semantic_id: "Molecule.with_2d_coordinates",
             item: callable,
@@ -5949,7 +5949,7 @@ binding_contract! {
             rust: crate::Molecule::with_2d_coordinates,
             python: "with_2d_coordinates",
             javascript: "with2dCoordinates",
-            feature: "cap-depict",
+            feature: "cap-layout",
             kind: instance,
             parameters: [],
             output: crate::Molecule,
@@ -5958,7 +5958,7 @@ binding_contract! {
             operation: "with_2d_coordinates",
             signature: fn(&crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
-        #[cfg(feature = "cap-depict")]
+        #[cfg(feature = "cap-layout")]
         {
             semantic_id: "Molecule.with_2d_coordinates_with_params",
             item: callable,
@@ -5966,7 +5966,7 @@ binding_contract! {
             rust: crate::Molecule::with_2d_coordinates_with_params,
             python: "with_2d_coordinates_with_params",
             javascript: "with2dCoordinatesWithParams",
-            feature: "cap-depict",
+            feature: "cap-layout",
             kind: instance,
             parameters: [
                 { name: params, type: &crate::Coordinate2DParams, default: required },
@@ -6016,20 +6016,20 @@ binding_contract! {
             state: read_only, operation: none,
             signature: fn(&crate::Molecule, u32, u32) -> Result<Vec<u8>, crate::DrawingError>,
         },
-        #[cfg(feature = "cap-depict")]
+        #[cfg(feature = "cap-layout")]
         {
             semantic_id: "Molecule.add_2d_coordinates_", item: callable, owner: molecule,
             rust: crate::Molecule::add_2d_coordinates_, python: "add_2d_coordinates_", javascript: "add2dCoordinates_",
-            feature: "cap-depict", kind:instance, receiver:owned,
+            feature: "cap-layout", kind:instance, receiver:owned,
             parameters: [], output: crate::Molecule, error: crate::OperationError,
             state: in_place, operation: "add_2d_coordinates_",
             signature: fn(crate::Molecule) -> Result<crate::Molecule, crate::OperationError>,
         },
-        #[cfg(feature = "cap-depict")]
+        #[cfg(feature = "cap-layout")]
         {
             semantic_id: "Molecule.add_2d_coordinates_with_params_", item: callable, owner: molecule,
             rust: crate::Molecule::add_2d_coordinates_with_params_, python: "add_2d_coordinates_with_params_", javascript: "add2dCoordinatesWithParams_",
-            feature: "cap-depict", kind:instance, receiver:owned,
+            feature: "cap-layout", kind:instance, receiver:owned,
             parameters: [{ name: params, type: &crate::Coordinate2DParams, default: required }], output: crate::Molecule, error: crate::OperationError,
             state: in_place, operation: "add_2d_coordinates_with_params_",
             signature: for<'a, 'b> fn(crate::Molecule, &'b crate::Coordinate2DParams) -> Result<crate::Molecule, crate::OperationError>,
@@ -14137,9 +14137,9 @@ binding_contract! {
 #[cfg(feature="cap-batch")]
 {semantic_id:"MoleculeBatch.with_kekulized_bonds_with_params",item:callable,owner:type_,rust:crate::MoleculeBatch::with_kekulized_bonds_with_params,python:"with_kekulized_bonds_with_params",javascript:"withKekulizedBondsWithParams",feature:"cap-batch",requires:["cap-kekulize"],status:native,kind:instance,receiver:shared,parameters:[{name:options,type:&crate::KekulizeParams,default:required},{name:params,type:&crate::BatchParams,default:required}],output:crate::MoleculeBatch,error:crate::BatchValidationError,state:value_returning,operation:none,signature:for<'a,'b,'c> fn(&'a crate::MoleculeBatch,&'b crate::KekulizeParams,&'c crate::BatchParams)->Result<crate::MoleculeBatch,crate::BatchValidationError>,},
 #[cfg(feature="cap-batch")]
-{semantic_id:"MoleculeBatch.with_2d_coordinates",item:callable,owner:type_,rust:crate::MoleculeBatch::with_2d_coordinates,python:"with_2d_coordinates",javascript:"with2dCoordinates",feature:"cap-batch",requires:["cap-depict"],status:native,kind:instance,receiver:shared,parameters:[],output:crate::MoleculeBatch,error:crate::BatchValidationError,state:value_returning,operation:none,signature:for<'a> fn(&'a crate::MoleculeBatch)->Result<crate::MoleculeBatch,crate::BatchValidationError>,},
+{semantic_id:"MoleculeBatch.with_2d_coordinates",item:callable,owner:type_,rust:crate::MoleculeBatch::with_2d_coordinates,python:"with_2d_coordinates",javascript:"with2dCoordinates",feature:"cap-batch",requires:["cap-layout"],status:native,kind:instance,receiver:shared,parameters:[],output:crate::MoleculeBatch,error:crate::BatchValidationError,state:value_returning,operation:none,signature:for<'a> fn(&'a crate::MoleculeBatch)->Result<crate::MoleculeBatch,crate::BatchValidationError>,},
 #[cfg(feature="cap-batch")]
-{semantic_id:"MoleculeBatch.with_2d_coordinates_with_params",item:callable,owner:type_,rust:crate::MoleculeBatch::with_2d_coordinates_with_params,python:"with_2d_coordinates_with_params",javascript:"with2dCoordinatesWithParams",feature:"cap-batch",requires:["cap-depict"],status:native,kind:instance,receiver:shared,parameters:[{name:options,type:&crate::Coordinate2DParams,default:required},{name:params,type:&crate::BatchParams,default:required}],output:crate::MoleculeBatch,error:crate::BatchValidationError,state:value_returning,operation:none,signature:for<'a,'b,'c> fn(&'a crate::MoleculeBatch,&'b crate::Coordinate2DParams,&'c crate::BatchParams)->Result<crate::MoleculeBatch,crate::BatchValidationError>,},
+{semantic_id:"MoleculeBatch.with_2d_coordinates_with_params",item:callable,owner:type_,rust:crate::MoleculeBatch::with_2d_coordinates_with_params,python:"with_2d_coordinates_with_params",javascript:"with2dCoordinatesWithParams",feature:"cap-batch",requires:["cap-layout"],status:native,kind:instance,receiver:shared,parameters:[{name:options,type:&crate::Coordinate2DParams,default:required},{name:params,type:&crate::BatchParams,default:required}],output:crate::MoleculeBatch,error:crate::BatchValidationError,state:value_returning,operation:none,signature:for<'a,'b,'c> fn(&'a crate::MoleculeBatch,&'b crate::Coordinate2DParams,&'c crate::BatchParams)->Result<crate::MoleculeBatch,crate::BatchValidationError>,},
 #[cfg(feature="cap-batch")]
 {semantic_id:"types.BatchQueryParams",item:type,owner:type_,rust:crate::BatchQueryParams,python:"BatchQueryParams",javascript:"BatchQueryParams",feature:"cap-batch",status:native,
             python_configuration: [

@@ -22,6 +22,7 @@ fn full_enables_all_architectural_capabilities() {
         feature = "cap-bio",
         feature = "cap-conformer",
         feature = "cap-confseq",
+        feature = "cap-layout",
         feature = "cap-depict",
         feature = "cap-fingerprints",
         feature = "cap-forcefields",

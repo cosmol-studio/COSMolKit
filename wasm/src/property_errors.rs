@@ -50,7 +50,7 @@ error_projection!(MissingPropertyError, ck::MissingPropertyError, {
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
@@ -217,7 +217,7 @@ mod conversions {
 #[cfg(any(
     feature = "cap-alignment",
     feature = "cap-hydrogens",
-    feature = "cap-depict",
+    feature = "cap-layout",
     feature = "cap-descriptors",
     feature = "cap-forcefields",
     feature = "cap-hashing",
