@@ -132,6 +132,42 @@ pub fn gasteiger_charges(
     valence: Option<&ValenceAssignment>,
     params: &GasteigerChargeParams,
 ) -> Result<Vec<GasteigerCharge>, GasteigerChargeError> {
+    Ok(charge_columns(topology, valence, params)?.into_rows())
+}
+
+/// Return only the graph-atom charges for descriptors that do not use hydrogen sums.
+pub fn gasteiger_atom_charges(
+    topology: &TopologyBlock,
+    valence: Option<&ValenceAssignment>,
+    params: &GasteigerChargeParams,
+) -> Result<Vec<f64>, GasteigerChargeError> {
+    Ok(charge_columns(topology, valence, params)?.atoms)
+}
+
+#[derive(Default)]
+struct ChargeColumns {
+    atoms: Vec<f64>,
+    attached_hydrogens: Vec<f64>,
+}
+
+impl ChargeColumns {
+    fn into_rows(self) -> Vec<GasteigerCharge> {
+        self.atoms
+            .into_iter()
+            .zip(self.attached_hydrogens)
+            .map(|(atom_charge, attached_hydrogen_charge)| GasteigerCharge {
+                atom_charge,
+                attached_hydrogen_charge,
+            })
+            .collect()
+    }
+}
+
+fn charge_columns(
+    topology: &TopologyBlock,
+    valence: Option<&ValenceAssignment>,
+    params: &GasteigerChargeParams,
+) -> Result<ChargeColumns, GasteigerChargeError> {
     // RDKit❗✔️: void computeGasteigerCharges(const ROMol &mol, std::vector<double> &charges,
     // RDKit❗✔️:                              int nIter, bool throwOnParamFailure) {
     // RDKit❗✔️:   PRECONDITION(charges.size() >= mol.getNumAtoms(), "bad array size");
@@ -155,7 +191,7 @@ pub fn gasteiger_charges(
     // RDKit❗✔️:     std::string mode;
     let atom_count = topology.atoms.len();
     if atom_count == 0 {
-        return Ok(Vec::new());
+        return Ok(ChargeColumns::default());
     }
 
     let mut charges = vec![0.0; atom_count];
@@ -199,18 +235,20 @@ pub fn gasteiger_charges(
     // RDKit❗✔️:   // graph (implicit hydrogens)
     // RDKit❗✔️:   DOUBLE_VECT hParams = params->getParams("H", "*", throwOnParamFailure);
     let hydrogen_parameters = resolve_parameters("H", "*", params.throw_on_param_failure)?;
-    let hydrogen_counts = if params.iterations > 0 {
-        topology
-            .atoms
-            .iter()
-            .map(|atom| {
-                total_hydrogen_count_from_cache(topology, valence, atom.id(), false)
-                    .map_err(|source| GasteigerChargeError::Valence { source })
-            })
-            .collect::<Result<Vec<_>, _>>()?
-    } else {
-        vec![0; atom_count]
-    };
+    if params.iterations == 0 {
+        return Ok(ChargeColumns {
+            atoms: charges,
+            attached_hydrogens: hydrogen_charges,
+        });
+    }
+    let hydrogen_counts = topology
+        .atoms
+        .iter()
+        .map(|atom| {
+            total_hydrogen_count_from_cache(topology, valence, atom.id(), false)
+                .map_err(|source| GasteigerChargeError::Valence { source })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
 
     let mut energies = vec![0.0; atom_count];
     // RDKit❗✔️:   double damp = DAMP;
@@ -309,14 +347,10 @@ pub fn gasteiger_charges(
     // RDKit❗✔️:     // set the implicit hydrogen charges
     // RDKit❗✔️:     atom->setProp(common_properties::_GasteigerHCharge, hChrg[aix], true);
     // RDKit❗✔️:   }
-    Ok(charges
-        .into_iter()
-        .zip(hydrogen_charges)
-        .map(|(atom_charge, attached_hydrogen_charge)| GasteigerCharge {
-            atom_charge,
-            attached_hydrogen_charge,
-        })
-        .collect())
+    Ok(ChargeColumns {
+        atoms: charges,
+        attached_hydrogens: hydrogen_charges,
+    })
 }
 
 fn atom_mode(topology: &TopologyBlock, atom_index: usize) -> &'static str {

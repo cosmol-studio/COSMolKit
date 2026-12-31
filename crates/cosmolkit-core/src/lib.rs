@@ -80,7 +80,7 @@ pub use fragments::{
 };
 pub use gasteiger::{
     GasteigerCharge, GasteigerChargeError, GasteigerChargeParamError, GasteigerChargeParams,
-    gasteiger_charges,
+    gasteiger_atom_charges, gasteiger_charges,
 };
 pub use scaffolds::{
     ScaffoldError, ScaffoldResult, murcko_decompose, murcko_scaffold, net_scaffold,

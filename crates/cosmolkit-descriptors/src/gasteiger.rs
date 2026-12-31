@@ -3,7 +3,7 @@
 //! MolSurf.cpp: Copyright (C) 2007-2023 Greg Landrum. See LICENSE for BSD terms.
 
 use cosmolkit_core::{
-    GasteigerChargeError, GasteigerChargeParams, ValenceAssignment, gasteiger_charges,
+    GasteigerChargeError, GasteigerChargeParams, ValenceAssignment, gasteiger_atom_charges,
 };
 use cosmolkit_model::TopologyBlock;
 
@@ -54,12 +54,11 @@ impl PartialChargeExtrema {
         // RDKit✔️✔️:   return charges;
         // RDKit✔️✔️:
         // RDKit✔️✔️: }
-        let rows = gasteiger_charges(topology, valence, &GasteigerChargeParams::default())
+        let charges = gasteiger_atom_charges(topology, valence, &GasteigerChargeParams::default())
             .map_err(gasteiger_error)?;
         let mut minimum = 500.0;
         let mut maximum = -500.0;
-        for row in &rows {
-            let charge = row.atom_charge();
+        for charge in charges {
             if charge.is_nan() {
                 minimum = charge;
                 maximum = charge;
@@ -147,10 +146,8 @@ pub fn peoe_vsa(
     // RDKit❗✔️:   return res;
     // RDKit❗✔️: }
     let areas = labute_atom_rows(topology, state, true, false)?;
-    let charges = gasteiger_charges(topology, valence, &GasteigerChargeParams::default())
+    let atom_charges = gasteiger_atom_charges(topology, valence, &GasteigerChargeParams::default())
         .map_err(gasteiger_error)?;
-
-    let atom_charges: Vec<_> = charges.into_iter().map(|row| row.atom_charge()).collect();
     crate::assign_contribs_to_bins(&areas.atom_contributions, &atom_charges, &PEOE_VSA_CUTOFFS)
 }
 

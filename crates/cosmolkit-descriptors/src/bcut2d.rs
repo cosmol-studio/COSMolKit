@@ -101,15 +101,14 @@ pub fn bcut2d(
     // RDKit❗✔️:
     let mut params = GasteigerChargeParams::default();
     params.set_throw_on_param_failure(true);
-    let charges =
-        cosmolkit_core::gasteiger_charges(topology, working.final_valence.as_ref(), &params)
+    let own_charges =
+        cosmolkit_core::gasteiger_atom_charges(topology, working.final_valence.as_ref(), &params)
             .map_err(|source| DescriptorError::GasteigerCharge { source })?;
     let masses: Vec<_> = topology
         .atoms
         .iter()
         .map(cosmolkit_core::atom_mass)
         .collect();
-    let own_charges: Vec<_> = charges.iter().map(|row| row.atom_charge()).collect();
 
     // RDKit❗✔️:   std::vector<double> slogp(numAtoms, 0.0);
     // RDKit❗✔️:   std::vector<double> cmr(numAtoms, 0.0);
