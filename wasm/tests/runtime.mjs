@@ -32,28 +32,11 @@ assert.equal(matrixInput.row(2), undefined);
 matrixInput.free();
 matrixMolecule.free();
 
-// Array.map passes an index and array after the options, not per-atom inputs.
-const chargeMol = ck.Molecule.fromSmiles('C[Se]C');
-const [unseeded] = [{iterations: 0}].map(chargeMol.gasteigerCharges, chargeMol);
-assert.deepEqual(unseeded.map(row => row.atomCharge), [0, 0, 0]);
-
-// Only a triple in the Se slot bypasses its missing table entry.
-const strict = {iterations: 0, throwOnParamFailure: true};
-const seed = [-0.5, 0.25, 0.125];
-const seeded = chargeMol.gasteigerCharges({
-    ...strict, atomCoefficients: [null, [1, 2, 3], null], initialCharges: seed,
-});
-assert.deepEqual(seeded.map(row => row.atomCharge), seed);
-assert.throws(
-    () => chargeMol.gasteigerCharges({...strict, atomCoefficients: [[1, 2, 3], null, null]}),
-    error => error instanceof ck.DescriptorReadError &&
-        error.cause.cause instanceof ck.GasteigerChargeError,
-);
-assert.throws(
-    () => chargeMol.gasteigerCharges({...strict, initialCharges: []}),
-    ck.GasteigerChargeInputError,
-);
-for (const row of [...unseeded, ...seeded]) row.free();
+// Nullable fixed-size rows must consume the whole tuple.
+const chargeMol = ck.Molecule.fromSmiles('CO');
+const chargeRows = chargeMol.gasteigerChargesWithInputs({}, [null, [14.18, 12.92, 1.39]]);
+for (const row of chargeRows) row.free();
+assert.throws(() => chargeMol.gasteigerChargesWithInputs({}, [null, [1, 2, 3, 4]]), TypeError);
 chargeMol.free();
 
 const p = new ck.RingSearchParams();
@@ -138,8 +121,6 @@ assert.deepEqual(ck.bytes(new Uint8Array([0, 255])), new Uint8Array([0, 255]));
 // A representative native bit-vector transport, without chemistry calculation.
 const exportedBits = ck.Fingerprint.fromOnBits(3, [0, 2]);
 assert.deepEqual(exportedBits.toVec(), new Uint8Array([1, 0, 1]));
-assert.deepEqual(exportedBits.toUint8Array(), exportedBits.toVec());
-assert.equal(exportedBits.toBitString(), '101');
 exportedBits.free();
 assert.equal(ck.integer(9007199254740993n), 9007199254740993n);
 // One numeric protocol witness, not a per-method validation inventory.

@@ -181,10 +181,10 @@ charge from the charge on its attached hydrogen:
    const ethanol = ck.Molecule.fromSmiles("CCO");
    let charges = [];
    try {
-     charges = ethanol.gasteigerCharges({
-       throwOnParamFailure: true,
-       atomCoefficients: [null, null, [14.18, 12.92, 1.39]],
-     });
+     charges = ethanol.gasteigerChargesWithInputs(
+       {throwOnParamFailure: true},
+       [null, null, [14.18, 12.92, 1.39]],
+     );
      const oxygen = charges[2];
      console.log(oxygen.atomCharge.toFixed(3));             // -0.397
      console.log(oxygen.attachedHydrogenCharge.toFixed(3)); // 0.210
@@ -194,11 +194,10 @@ charge from the charge on its attached hydrogen:
      ethanol.free();
    }
 
-The example supplies the built-in oxygen coefficients explicitly. To reuse
-settings across molecules, pass a ``GasteigerChargeParams`` instance to
-``gasteigerCharges()``. For per-atom inputs, use a plain options object as
-above. You can supply either array or both, with one entry per atom in graph
-order, including explicit hydrogens.
+Both methods accept a ``GasteigerChargeParams`` instance or plain settings.
+Use ``gasteigerChargesWithInputs(params, atomCoefficients, initialCharges)``
+for per-atom data. Each optional array follows graph order, including explicit
+hydrogens. Pass ``undefined`` for the second argument to supply only initial charges.
 
 * In ``atomCoefficients``, use ``null`` for the usual table lookup. A finite
   ``[a, b, c]`` triple replaces the table entry even in strict mode. At
@@ -209,10 +208,11 @@ order, including explicit hydrogens.
   COSMolKit uses the supplied finite values without rescaling them.
   Attached hydrogens without their own rows start at zero.
 
-The method throws ``GasteigerChargeInputError`` if an array has the wrong
-number of entries for the molecule or contains a non-finite value.
-If strict lookup fails for an atom without an override, the method throws
-``DescriptorReadError``.
+``gasteigerChargesWithInputs`` throws ``GasteigerChargeInputError`` for invalid
+counts, non-finite values and calculation failures. The ``Calculation``
+variant retains the original ``GasteigerChargeError`` as ``cause``.
+Ordinary ``gasteigerCharges`` calls still throw ``DescriptorReadError``
+on calculation failure.
 
 ``partialChargeExtrema()`` uses the default parameters and the graph atoms'
 own charges. It returns the signed ``minimum`` and ``maximum`` together with

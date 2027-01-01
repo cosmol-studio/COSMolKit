@@ -74,7 +74,7 @@ plain-name bundles such as `core`, `bio`, or `fingerprints`:
 
 <!-- rust-install-version:start -->
 ```toml
-cosmolkit = { version = "0.6.7-rc.2", default-features = false, features = ["core", "bio"] }
+cosmolkit = { version = "0.7.0-rc.1", default-features = false, features = ["core", "bio"] }
 ```
 <!-- rust-install-version:end -->
 

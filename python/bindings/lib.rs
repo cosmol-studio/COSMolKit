@@ -559,7 +559,7 @@ pub mod native {
         UffPreparedValenceField, UffTorsionBondQueryError, UffTorsionBondQueryErrorKind,
         UffTypingError, UffTypingErrorKind, UffTypingInput,
     };
-    use crate::parameters::{ConfigurationField, FieldInput, Scalar};
+    use crate::parameters::{ConfigurationField, ContainerInput, EnumField, FieldInput, Scalar};
 
     #[pymodule_export]
     use super::allocation_errors::{
@@ -2646,7 +2646,7 @@ pub mod native {
             &self,
             py: Python<'_>,
             params: crate::arguments::Argument<Option<PyRef<'_, Coordinate2DParams>>>,
-            backend: crate::arguments::Argument<Option<Coordinate2DBackend>>,
+            backend: crate::arguments::Argument<Option<ContainerInput<EnumField<Coordinate2DBackend>>>>,
             coordgen: crate::arguments::Argument<Option<PyRef<'_, CoordGenParams>>>,
             coordinate_map: crate::arguments::Argument<
                 Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
@@ -2710,7 +2710,7 @@ pub mod native {
         fn _with_2d_coordinates_keywords(
             &self,
             py: Python<'_>,
-            backend: Option<Coordinate2DBackend>,
+            backend: Option<ContainerInput<EnumField<Coordinate2DBackend>>>,
             coordgen: Option<&CoordGenParams>,
             coordinate_map: Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
             canonical_orientation: Option<bool>,
@@ -2724,7 +2724,7 @@ pub mod native {
             use_path_angle_expansion: Option<bool>,
         ) -> PyResult<Molecule> {
             let params = super::coordinate_calls::layout(
-                backend.map(Into::into),
+                backend.map(|backend| backend.0),
                 coordgen.map(|p| p.to_rust(py)).transpose()?,
                 coordinate_map,
                 canonical_orientation,
@@ -2754,7 +2754,7 @@ pub mod native {
             &mut self,
             py: Python<'_>,
             params: crate::arguments::Argument<Option<PyRef<'_, Coordinate2DParams>>>,
-            backend: crate::arguments::Argument<Option<Coordinate2DBackend>>,
+            backend: crate::arguments::Argument<Option<ContainerInput<EnumField<Coordinate2DBackend>>>>,
             coordgen: crate::arguments::Argument<Option<PyRef<'_, CoordGenParams>>>,
             coordinate_map: crate::arguments::Argument<
                 Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
@@ -2818,7 +2818,7 @@ pub mod native {
         fn _add_2d_coordinates_keywords(
             &mut self,
             py: Python<'_>,
-            backend: Option<Coordinate2DBackend>,
+            backend: Option<ContainerInput<EnumField<Coordinate2DBackend>>>,
             coordgen: Option<&CoordGenParams>,
             coordinate_map: Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
             canonical_orientation: Option<bool>,
@@ -2832,7 +2832,7 @@ pub mod native {
             use_path_angle_expansion: Option<bool>,
         ) -> PyResult<()> {
             let params = super::coordinate_calls::layout(
-                backend.map(Into::into),
+                backend.map(|backend| backend.0),
                 coordgen.map(|p| p.to_rust(py)).transpose()?,
                 coordinate_map,
                 canonical_orientation,
@@ -8344,50 +8344,13 @@ pub mod native {
                 .map(|inner| LabuteAsaContributions { inner })
                 .map_err(DescriptorReadError::from_rust)
         }
-        #[pyo3(signature = (params=crate::arguments::Argument::Missing, *, iterations=crate::arguments::Argument::Missing, throw_on_param_failure=crate::arguments::Argument::Missing, atom_coefficients=None, initial_charges=None))]
-        /// Calculate detached per-atom charges and attached-hydrogen sums.
-        ///
-        /// Parameters
-        /// ----------
-        /// params : GasteigerChargeParams, optional
-        ///     Supply either settings or the iteration and lookup keywords.
-        /// iterations : int, optional
-        ///     Number of iterations from 0 through 2147483647 (default 12).
-        /// throw_on_param_failure : bool, optional
-        ///     Raise for missing table parameters (default False).
-        /// atom_coefficients : sequence, optional
-        ///     One finite (a, b, c) triple or None per graph atom, in graph order.
-        ///     None retains table lookup; a triple replaces it even in strict mode.
-        ///     Hydrogen keeps its fixed ionization parameter.
-        /// initial_charges : sequence of float, optional
-        ///     One finite starting charge per graph atom, replacing the formal-charge
-        ///     split without rescaling. Non-vertex hydrogens start at zero.
-        ///
-        /// Returns
-        /// -------
-        /// list of GasteigerCharge
-        ///     Graph-atom charges and sums for attached non-vertex hydrogens.
-        ///     Degenerate coefficients can produce non-finite results.
-        ///
-        /// Raises
-        /// ------
-        /// TypeError
-        ///     If params is supplied together with a configuration keyword.
-        /// GasteigerChargeParamError
-        ///     If the iteration count is out of range.
-        /// DescriptorReadError
-        ///     If the calculation fails, including a missing table entry in strict mode.
-        /// ValueError
-        ///     If a supplied coefficient row has a length other than three.
-        /// GasteigerChargeInputError
-        ///     If either per-atom input has the wrong number of rows or a non-finite value.
+        #[pyo3(signature = (params=crate::arguments::Argument::Missing, *, iterations=crate::arguments::Argument::Missing, throw_on_param_failure=crate::arguments::Argument::Missing))]
+        /// Return detached per-atom charges and attached-hydrogen sums. Supply a settings object or keywords; defaults are 12 iterations and permissive parameter lookup.
         fn gasteiger_charges(
             &self,
             params: crate::arguments::Argument<Option<PyRef<'_, GasteigerChargeParams>>>,
             iterations: crate::arguments::Argument<i64>,
             throw_on_param_failure: crate::arguments::Argument<bool>,
-            atom_coefficients: Option<Vec<Option<[f64; 3]>>>,
-            initial_charges: Option<Vec<f64>>,
         ) -> PyResult<Vec<GasteigerCharge>> {
             let has_iterations = iterations.is_supplied();
             let keyword_form = has_iterations || throw_on_param_failure.is_supplied();
@@ -8398,44 +8361,56 @@ pub mod native {
                 } else {
                     i64::from(ck::GasteigerChargeParams::default().iterations())
                 };
-                self._gasteiger_charges_keywords(
-                    iterations,
-                    throw_on_param_failure,
-                    atom_coefficients,
-                    initial_charges,
-                )
+                self._gasteiger_charges_keywords(iterations, throw_on_param_failure)
             } else {
-                self._gasteiger_charges_params(
-                    params.as_deref(),
-                    atom_coefficients,
-                    initial_charges,
-                )
+                self._gasteiger_charges_params(params.as_deref())
             }
         }
         #[doc = r#"{"role":"overload","target":"Molecule.gasteiger_charges"}"#]
-        #[pyo3(signature = (*, iterations=i64::from(ck::GasteigerChargeParams::default().iterations()), throw_on_param_failure=ck::GasteigerChargeParams::default().throw_on_param_failure(), atom_coefficients=None, initial_charges=None))]
+        #[pyo3(signature = (*, iterations=i64::from(ck::GasteigerChargeParams::default().iterations()), throw_on_param_failure=ck::GasteigerChargeParams::default().throw_on_param_failure()))]
         fn _gasteiger_charges_keywords(
             &self,
             iterations: i64,
             throw_on_param_failure: bool,
-            atom_coefficients: Option<Vec<Option<[f64; 3]>>>,
-            initial_charges: Option<Vec<f64>>,
         ) -> PyResult<Vec<GasteigerCharge>> {
             let params = GasteigerChargeParams::new(iterations, throw_on_param_failure)?;
-            self._gasteiger_charges_params(Some(&params), atom_coefficients, initial_charges)
+            self._gasteiger_charges_params(Some(&params))
         }
         #[doc = r#"{"role":"overload","target":"Molecule.gasteiger_charges"}"#]
-        #[pyo3(signature = (params=None, *, atom_coefficients=None, initial_charges=None))]
+        #[pyo3(signature = (params=None))]
         fn _gasteiger_charges_params(
             &self,
             params: Option<&GasteigerChargeParams>,
+        ) -> PyResult<Vec<GasteigerCharge>> {
+            let mol = self.native()?;
+            match params {
+                Some(params) => mol.gasteiger_charges_with_params(&params.inner),
+                None => mol.gasteiger_charges(),
+            }
+            .map(|rows| {
+                rows.into_iter()
+                    .map(|inner| GasteigerCharge { inner })
+                    .collect()
+            })
+            .map_err(DescriptorReadError::from_rust)
+        }
+        /// Return detached per-atom Gasteiger charges using a checked settings object.
+        /// Calculate Gasteiger charges using per-atom inputs for this call only.
+        ///
+        /// Each sequence follows graph atom order. A finite (a, b, c) triple replaces
+        /// the atom's table entry, while None keeps table lookup. Initial charges
+        /// replace the formal-charge distribution without normalization.
+        /// GasteigerChargeInputError reports invalid inputs or a calculation failure.
+        #[pyo3(signature = (params, *, atom_coefficients=None, initial_charges=None))]
+        fn gasteiger_charges_with_inputs(
+            &self,
+            params: &GasteigerChargeParams,
             atom_coefficients: Option<Vec<Option<[f64; 3]>>>,
             initial_charges: Option<Vec<f64>>,
         ) -> PyResult<Vec<GasteigerCharge>> {
-            let params = params.map(|p| p.inner).unwrap_or_default();
             self.native()?
                 .gasteiger_charges_with_inputs(
-                    &params,
+                    &params.inner,
                     atom_coefficients.as_deref(),
                     initial_charges.as_deref(),
                 )
@@ -8444,12 +8419,7 @@ pub mod native {
                         .map(|inner| GasteigerCharge { inner })
                         .collect()
                 })
-                .map_err(|error| match error {
-                    ck::GasteigerChargeInputError::Calculation(source) => {
-                        DescriptorReadError::from_rust(source.into())
-                    }
-                    input => GasteigerChargeInputError::from_rust(input),
-                })
+                .map_err(GasteigerChargeInputError::from_rust)
         }
         /// Compute the four graph-atom charge extrema with a single Gasteiger calculation.
         ///

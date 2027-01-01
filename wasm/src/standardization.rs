@@ -46,8 +46,8 @@ pub struct FragmentRemoverOptions {
 impl Default for FragmentRemoverOptions {
     fn default() -> Self {
         Self {
-            leave_last: true,
-            skip_if_all_match: false,
+            leave_last: ck::FragmentRemover::DEFAULT_LEAVE_LAST,
+            skip_if_all_match: ck::FragmentRemover::DEFAULT_SKIP_IF_ALL_MATCH,
         }
     }
 }
@@ -69,7 +69,7 @@ impl Default for CustomFragmentRemoverOptions {
         Self {
             leave_last: options.leave_last,
             skip_if_all_match: options.skip_if_all_match,
-            prepare_ring_info: false,
+            prepare_ring_info: ck::FragmentRemover::DEFAULT_PREPARE_RING_INFO,
         }
     }
 }

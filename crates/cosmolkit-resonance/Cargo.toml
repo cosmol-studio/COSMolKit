@@ -15,12 +15,12 @@ documentation = "https://docs.rs/cosmolkit"
 workspace = true
 
 [dependencies]
-cosmolkit-core = { version = "0.6.7-rc.2", path = "../cosmolkit-core" }
-cosmolkit-model = { version = "0.6.7-rc.2", path = "../cosmolkit-model" }
-cosmolkit-macros = { version = "0.6.7-rc.2", path = "../cosmolkit-macros" }
+cosmolkit-core = { version = "0.7.0-rc.1", path = "../cosmolkit-core" }
+cosmolkit-model = { version = "0.7.0-rc.1", path = "../cosmolkit-model" }
+cosmolkit-macros = { version = "0.7.0-rc.1", path = "../cosmolkit-macros" }
 thiserror = "2"
 web-time = "1.1"
 
 [dev-dependencies]
-cosmolkit-model = { version = "0.6.7-rc.2", path = "../cosmolkit-model", features = ["runtime-invariants", "op-contracts"] }
-cosmolkit-smiles = { version = "0.6.7-rc.2", path = "../cosmolkit-smiles" }
+cosmolkit-model = { version = "0.7.0-rc.1", path = "../cosmolkit-model", features = ["runtime-invariants", "op-contracts"] }
+cosmolkit-smiles = { version = "0.7.0-rc.1", path = "../cosmolkit-smiles" }

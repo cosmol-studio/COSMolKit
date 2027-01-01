@@ -42,22 +42,13 @@ def test_search_configuration_forms_are_effective_and_mutually_exclusive():
     assert params.max_matches == 1
 
 
-def test_gasteiger_routes_graph_inputs_separately_from_settings():
-    molecule = ck.Molecule.from_smiles("[Na+]")
-    strict = ck.GasteigerChargeParams(iterations=0, throw_on_param_failure=True)
-
-    for coefficients in (None, [None]):
-        with pytest.raises(ck.DescriptorReadError) as error:
-            molecule.gasteiger_charges(strict, atom_coefficients=coefficients)
-        assert isinstance(error.value.__cause__, ck.DescriptorError)
-        assert isinstance(error.value.__cause__.__cause__, ck.GasteigerChargeError)
-
-    with pytest.raises(ck.GasteigerChargeInputError) as invalid:
-        molecule.gasteiger_charges(strict, initial_charges=[])
-    assert invalid.value.field == "initial_charges"
-
-    rows = molecule.gasteiger_charges(iterations=0, initial_charges=[0.25])
-    assert rows[0].atom_charge == 0.25
+def test_gasteiger_accepts_nullable_coefficient_triples():
+    molecule = ck.Molecule.from_smiles("CO")
+    params = ck.GasteigerChargeParams()
+    rows = molecule.gasteiger_charges_with_inputs(
+        params, atom_coefficients=[None, (14.18, 12.92, 1.39)]
+    )
+    assert isinstance(rows[0], ck.GasteigerCharge)
 
 
 def test_smiles_factories_writers_and_required_fragment_inputs():

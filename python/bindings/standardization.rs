@@ -74,7 +74,7 @@ crate::configuration::type_projection! { value(eq)
 impl FragmentRemover {
     /// Use the built-in MolStandardize salt and solvent rules.
     #[new]
-    #[pyo3(signature = (*, leave_last = true, skip_if_all_match = false))]
+    #[pyo3(signature = (*, leave_last = ck::FragmentRemover::DEFAULT_LEAVE_LAST, skip_if_all_match = ck::FragmentRemover::DEFAULT_SKIP_IF_ALL_MATCH))]
     fn new(py: Python<'_>, leave_last: bool, skip_if_all_match: bool) -> PyResult<Self> {
         py.detach(|| ck::FragmentRemover::new(leave_last, skip_if_all_match))
             .map(|inner| Self { inner })
@@ -106,7 +106,7 @@ impl FragmentRemover {
     ///     If a rule fails to parse or compile. Inspect index, name and source
     ///     to locate and diagnose it.
     #[staticmethod]
-    #[pyo3(signature = (rules, *, leave_last = true, skip_if_all_match = false, prepare_ring_info = false))]
+    #[pyo3(signature = (rules, *, leave_last = ck::FragmentRemover::DEFAULT_LEAVE_LAST, skip_if_all_match = ck::FragmentRemover::DEFAULT_SKIP_IF_ALL_MATCH, prepare_ring_info = ck::FragmentRemover::DEFAULT_PREPARE_RING_INFO))]
     fn from_rules(
         py: Python<'_>,
         rules: Vec<(String, String)>,

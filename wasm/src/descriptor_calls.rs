@@ -89,19 +89,13 @@ macro_rules! project_charge_params {
         $(#[$strict_doc:meta])* $strict:ident: $strict_ty:ty
     } methods {}) => {
         paste::paste! {
-            #[derive(tsify::Tsify)]
-            #[serde(rename_all = "camelCase")]
+            #[derive(serde::Deserialize, tsify::Tsify)]
+            #[serde(default, rename_all = "camelCase")]
             pub struct GasteigerChargeOptions {
                 #[tsify(optional)]
                 $count: i32,
                 #[tsify(optional, type = "boolean")]
                 $strict: $strict_ty,
-                /// Coefficient triples in graph order. Use null for table lookup.
-                #[tsify(optional)]
-                atom_coefficients: Option<GasteigerCoefficientRows>,
-                /// Initial charges in graph order, replacing the formal-charge split.
-                #[tsify(optional, type = "FloatArray")]
-                initial_charges: Option<Vec<f64>>,
             }
 
             impl Default for GasteigerChargeOptions {
@@ -111,8 +105,6 @@ macro_rules! project_charge_params {
                         // Native checked storage guarantees the signed-int range.
                         $count: params.$count() as i32,
                         $strict: params.$strict(),
-                        atom_coefficients: None,
-                        initial_charges: None,
                     }
                 }
             }
@@ -131,41 +123,31 @@ macro_rules! project_charge_params {
             }
 
             impl GasteigerChargeOptions {
-                fn params(&self) -> Result<cosmolkit::GasteigerChargeParams, JsValue> {
+                fn into_params(self) -> Result<cosmolkit::GasteigerChargeParams, JsValue> {
                     let iterations = i64::from(self.$count);
                     cosmolkit::GasteigerChargeParams::new(iterations, self.$strict)
                         .map_err(GasteigerChargeParamError::from_rust)
                 }
-
-                fn decode(raw: &JsValue) -> Result<Self, JsValue> {
-                    input::check_options(raw, &[
-                        "iterations", "throwOnParamFailure", "atomCoefficients", "initialCharges",
-                    ])?;
-                    let mut fields = Self::default();
-                    let iterations = js_sys::Reflect::get(raw, &"iterations".into())?;
-                    if !iterations.is_undefined() {
-                        fields.$count = i32::decode(&iterations)?;
-                    }
-                    let strict = js_sys::Reflect::get(raw, &"throwOnParamFailure".into())?;
-                    if !strict.is_undefined() {
-                        fields.$strict = bool::decode(&strict)?;
-                    }
-                    let coefficients = js_sys::Reflect::get(raw, &"atomCoefficients".into())?;
-                    if !coefficients.is_undefined() {
-                        fields.atom_coefficients = Some(input::decode(tsify::Ts::new_unchecked(coefficients))?);
-                    }
-                    let charges = js_sys::Reflect::get(raw, &"initialCharges".into())?;
-                    if !charges.is_undefined() {
-                        fields.initial_charges = Some(Vec::<f64>::decode(&charges)?);
-                    }
-                    Ok(fields)
-                }
             }
 
             impl GasteigerConfigInput {
-                fn instance_params(&self) -> Result<cosmolkit::GasteigerChargeParams, JsValue> {
+                fn params(&self) -> Result<cosmolkit::GasteigerChargeParams, JsValue> {
+                    let raw = self.as_ref();
+                    if input::is_plain_options(raw) {
+                        input::check_options(raw, &["iterations", "throwOnParamFailure"])?;
+                        let mut fields = GasteigerChargeOptions::default();
+                        let iterations = js_sys::Reflect::get(raw, &"iterations".into())?;
+                        if !iterations.is_undefined() {
+                            fields.$count = i32::decode(&iterations)?;
+                        }
+                        let strict = js_sys::Reflect::get(raw, &"throwOnParamFailure".into())?;
+                        if !strict.is_undefined() {
+                            fields.$strict = bool::decode(&strict)?;
+                        }
+                        return fields.into_params();
+                    }
                     input::with_instance(
-                        self.as_ref(),
+                        raw,
                         "GasteigerChargeParams",
                         |visit, receiver, args| borrow_charge_params(&mut |p| visit(p), receiver, args),
                         |p| Ok(p.0),
@@ -193,9 +175,8 @@ macro_rules! project_charge_params {
                             .map(input::read::<bool>)
                             .transpose()?
                             .unwrap_or(defaults.$strict),
-                        ..defaults
                     }
-                    .params()
+                    .into_params()
                     .map(Self)
                 }
 
@@ -296,54 +277,46 @@ pub struct GasteigerCoefficientRows(
 
 #[wasm_bindgen]
 impl Molecule {
-    /// Calculate per-atom charges using a settings object or plain options.
-    /// The defaults are 12 iterations and permissive lookup. To override coefficients
-    /// or initial charges, set atomCoefficients or initialCharges in the options. Each array
-    /// needs one entry per graph atom, in graph order. A finite `[a, b, c]` triple
-    /// sets electronegativity at charge `q` to `a + q * (b + c * q)`; `null` keeps
-    /// table lookup. Hydrogen retains its fixed ionization parameter. A zero
-    /// denominator can produce `NaN` even when all coefficients are finite.
-    /// Finite initial charges replace the formal-charge split without normalization.
-    /// Attached hydrogens outside the graph start at zero.
-    /// A wrong row count or non-finite input throws GasteigerChargeInputError.
-    /// Malformed triples throw TypeError. Calculation failures throw DescriptorReadError
-    /// with the underlying cause.
-    #[wasm_bindgen(js_name=gasteigerCharges)]
+    /// Use the default settings, a GasteigerChargeParams instance or plain options.
+    #[wasm_bindgen(js_name = gasteigerCharges)]
     pub fn gasteiger_charges(
         &self,
         options: Option<GasteigerConfigInput>,
     ) -> Result<Vec<GasteigerCharge>, JsValue> {
-        let (params, coefficients, initial_charges) = match options {
-            None => Default::default(),
-            Some(options) if input::is_plain_options(options.as_ref()) => {
-                let fields = GasteigerChargeOptions::decode(options.as_ref())?;
-                (
-                    fields.params()?,
-                    fields.atom_coefficients,
-                    fields.initial_charges,
-                )
-            }
-            Some(options) => (options.instance_params()?, None, None),
-        };
-        let coefficients = coefficients.map(|rows| {
-            rows.0
-                .into_iter()
-                .map(|row| row.map(|r| r.0))
-                .collect::<Vec<_>>()
-        });
+        let mol = self.native()?;
+        match options {
+            None => mol.gasteiger_charges(),
+            Some(options) => mol.gasteiger_charges_with_params(&options.params()?),
+        }
+        .map(|rows| rows.into_iter().map(GasteigerCharge).collect())
+        .map_err(DescriptorReadError::from_rust)
+    }
+
+    /// Supply per-atom inputs in graph order, separately from reusable settings.
+    /// Null rows keep table lookup. Initial charges replace the formal-charge split.
+    /// GasteigerChargeInputError retains the underlying cause of calculation failures.
+    #[wasm_bindgen(js_name = gasteigerChargesWithInputs)]
+    pub fn gasteiger_charges_with_inputs(
+        &self,
+        params: GasteigerConfigInput,
+        atom_coefficients: Option<tsify::Ts<GasteigerCoefficientRows>>,
+        initial_charges: Option<tsify::Ts<crate::fields::FloatArray>>,
+    ) -> Result<Vec<GasteigerCharge>, JsValue> {
+        let params = params.params()?;
+        let coefficients = atom_coefficients
+            .map(input::decode)
+            .transpose()?
+            .map(|rows| {
+                rows.0
+                    .into_iter()
+                    .map(|row| row.map(|r| r.0))
+                    .collect::<Vec<_>>()
+            });
+        let charges = initial_charges.map(Vec::<f64>::input).transpose()?;
         self.native()?
-            .gasteiger_charges_with_inputs(
-                &params,
-                coefficients.as_deref(),
-                initial_charges.as_deref(),
-            )
+            .gasteiger_charges_with_inputs(&params, coefficients.as_deref(), charges.as_deref())
             .map(|rows| rows.into_iter().map(GasteigerCharge).collect())
-            .map_err(|error| match error {
-                cosmolkit::GasteigerChargeInputError::Calculation(source) => {
-                    DescriptorReadError::from_rust(source.into())
-                }
-                input => GasteigerChargeInputError::from_rust(input),
-            })
+            .map_err(GasteigerChargeInputError::from_rust)
     }
 
     #[wasm_bindgen(js_name = partialChargeExtrema)]

@@ -4,6 +4,7 @@ use crate::coordgen::{CoordGenParams, Coordinate2DBackend};
 use crate::coordinates::{Conformer2D, Conformer3D};
 use crate::notation_params::SmartsParseParams;
 use crate::optional_configuration::Coordinate2DParams;
+use crate::parameters::{ContainerInput, EnumField};
 use crate::search_callbacks::QueryAtom;
 use crate::string_errors::QueryCompileError;
 use ck::QueryGraphDepiction;
@@ -246,7 +247,7 @@ impl QueryGraph {
         &self,
         py: Python<'_>,
         params: crate::arguments::Argument<Option<PyRef<'_, Coordinate2DParams>>>,
-        backend: crate::arguments::Argument<Option<Coordinate2DBackend>>,
+        backend: crate::arguments::Argument<Option<ContainerInput<EnumField<Coordinate2DBackend>>>>,
         coordgen: crate::arguments::Argument<Option<PyRef<'_, CoordGenParams>>>,
         coordinate_map: crate::arguments::Argument<
             Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
@@ -310,7 +311,7 @@ impl QueryGraph {
     fn _with_2d_coordinates_keywords(
         &self,
         py: Python<'_>,
-        backend: Option<Coordinate2DBackend>,
+        backend: Option<ContainerInput<EnumField<Coordinate2DBackend>>>,
         coordgen: Option<&CoordGenParams>,
         coordinate_map: Option<crate::parameters::ContainerInput<<std::collections::BTreeMap<ck::AtomId, [f64; 2]> as crate::configuration::FieldProjection>::Adapter>>,
         canonical_orientation: Option<bool>,
@@ -324,7 +325,7 @@ impl QueryGraph {
         use_path_angle_expansion: Option<bool>,
     ) -> PyResult<Self> {
         let params = super::coordinate_calls::layout(
-            backend.map(Into::into),
+            backend.map(|backend| backend.0),
             coordgen.map(|p| p.to_rust(py)).transpose()?,
             coordinate_map,
             canonical_orientation,

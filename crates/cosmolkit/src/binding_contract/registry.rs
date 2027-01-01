@@ -12,7 +12,7 @@ binding_contract! {
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"FragmentRemover.new", item:callable, owner:type_, rust:crate::FragmentRemover::new,
           python:"__new__", javascript:"new", feature:"cap-standardization", status:experimental, kind:constructor,
-          parameters:[{name:leave_last,type:bool,default:true},{name:skip_if_all_match,type:bool,default:false}], output:crate::FragmentRemover, error:crate::FragmentPolicyError,
+          parameters:[{name:leave_last,type:bool,default:crate::FragmentRemover::DEFAULT_LEAVE_LAST},{name:skip_if_all_match,type:bool,default:crate::FragmentRemover::DEFAULT_SKIP_IF_ALL_MATCH}], output:crate::FragmentRemover, error:crate::FragmentPolicyError,
           state:value_returning, operation:none, signature:fn(bool,bool)->Result<crate::FragmentRemover,crate::FragmentPolicyError>, },
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"FragmentRemover.leave_last", item:callable, owner:type_, rust:crate::FragmentRemover::leave_last,
@@ -228,7 +228,7 @@ binding_contract! {
         #[cfg(feature = "cap-standardization")]
         { semantic_id:"FragmentRemover.from_rules", item:callable, owner:type_, rust:crate::FragmentRemover::from_rules,
           python:"from_rules", javascript:"fromRules", feature:"cap-standardization", status:experimental, kind:static_,
-          parameters:[{name:rules,type:&[(String,String)],default:required},{name:leave_last,type:bool,default:true},{name:skip_if_all_match,type:bool,default:false},{name:prepare_ring_info,type:bool,default:false}],
+          parameters:[{name:rules,type:&[(String,String)],default:required},{name:leave_last,type:bool,default:crate::FragmentRemover::DEFAULT_LEAVE_LAST},{name:skip_if_all_match,type:bool,default:crate::FragmentRemover::DEFAULT_SKIP_IF_ALL_MATCH},{name:prepare_ring_info,type:bool,default:crate::FragmentRemover::DEFAULT_PREPARE_RING_INFO}],
           output:crate::FragmentRemover, error:crate::FragmentPolicyError, state:value_returning, operation:none,
           signature:fn(&[(String,String)],bool,bool,bool)->Result<crate::FragmentRemover,crate::FragmentPolicyError>, },
 #[cfg(feature="cap-transforms")]
@@ -11845,7 +11845,17 @@ binding_contract! {
             kind: instance, parameters: [], output: Vec<crate::GasteigerCharge>, error: crate::DescriptorReadError,
             state: read_only, operation: none,
             signature: fn(&crate::Molecule) -> Result<Vec<crate::GasteigerCharge>, crate::DescriptorReadError>,
-            python_keywords: { parameters: "GasteigerChargeParams.new", target: "Molecule.gasteiger_charges_with_inputs" },
+            python_keywords: { parameters: "GasteigerChargeParams.new", target: "Molecule.gasteiger_charges_with_params" },
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.gasteiger_charges_with_params", item: callable, owner: molecule,
+            rust: crate::Molecule::gasteiger_charges_with_params, python: "gasteiger_charges_with_params", javascript: "gasteigerChargesWithParams",
+            feature: "cap-descriptors", status: experimental,
+            kind: instance, parameters: [{ name: params, type: &crate::GasteigerChargeParams, default: required }],
+            output: Vec<crate::GasteigerCharge>, error: crate::DescriptorReadError,
+            state: read_only, operation: none,
+            signature: fn(&crate::Molecule, &crate::GasteigerChargeParams) -> Result<Vec<crate::GasteigerCharge>, crate::DescriptorReadError>,
         },
         #[cfg(feature = "cap-descriptors")]
         {

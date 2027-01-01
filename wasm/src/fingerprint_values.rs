@@ -40,10 +40,6 @@ impl Fingerprint {
             self.0.tanimoto(other).map_err(FingerprintError::from_rust)
         })
     }
-    #[wasm_bindgen(js_name=toUint8Array)]
-    pub fn to_uint8_array(&self) -> Result<Vec<u8>, JsValue> {
-        Ok(self.0.to_vec())
-    }
     /// Export one byte per bit, in increasing bit-index order.
     #[wasm_bindgen(js_name=toVec)]
     pub fn to_vec(&self) -> Vec<u8> {

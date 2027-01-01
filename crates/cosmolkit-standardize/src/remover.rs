@@ -31,11 +31,18 @@ pub struct FragmentRemover {
 }
 
 impl FragmentRemover {
+    /// Keep the remaining components when a rule would remove all of them.
+    pub const DEFAULT_LEAVE_LAST: bool = true;
+    /// Whether to keep the original molecule when all components match.
+    pub const DEFAULT_SKIP_IF_ALL_MATCH: bool = false;
+    /// Whether to prepare ring information before matching components.
+    pub const DEFAULT_PREPARE_RING_INFO: bool = false;
+
     /// Use the bundled catalog and keep the remaining components if a rule would remove them all.
     pub fn try_default() -> Result<Self, FragmentPolicyError> {
         // RDKit✔️✔️:   this->LEAVE_LAST = true;
         // RDKit✔️✔️:   this->SKIP_IF_ALL_MATCH = false;
-        Self::new(true, false)
+        Self::new(Self::DEFAULT_LEAVE_LAST, Self::DEFAULT_SKIP_IF_ALL_MATCH)
     }
 
     /// Use RDKit's bundled MolStandardize catalog (not its SaltRemover catalog).
@@ -51,7 +58,7 @@ impl FragmentRemover {
             rules,
             leave_last,
             skip_if_all_match,
-            prepare_ring_info: false,
+            prepare_ring_info: Self::DEFAULT_PREPARE_RING_INFO,
         })
     }
 

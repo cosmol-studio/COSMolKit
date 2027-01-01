@@ -125,7 +125,7 @@ separates the charge on the atom from the total charge on its attached
 hydrogens that are not graph vertices. Hydrogens already present as vertices
 have their own rows. The default is 12 iterations with permissive parameter
 lookup. Strict lookup raises ``DescriptorReadError`` if the table has no
-parameters for an atom and you have not supplied coefficients for it.
+parameters for an atom.
 
 .. code-block:: python
 
@@ -143,10 +143,12 @@ Reuse ``strict`` across molecules, or pass settings as keywords for one call:
 parameter object with ``iterations`` or ``throw_on_param_failure`` raises
 ``TypeError``.
 
-With either form of settings, you can pass one or both sequences below as
-keyword arguments. Each needs one entry per graph atom, including explicit
-hydrogens. A wrong entry count or a non-finite value raises
-``GasteigerChargeInputError``.
+For per-atom inputs, call ``gasteiger_charges_with_inputs(params, ...)``
+with a ``GasteigerChargeParams`` instance and one or both keyword arguments
+below. Each sequence needs one entry per graph atom, including explicit
+hydrogens. Invalid counts and non-finite values raise ``GasteigerChargeInputError``.
+Calculation failures raise the same exception with variant ``Calculation``
+and the original ``GasteigerChargeError`` as ``__cause__``.
 
 * ``atom_coefficients`` supplies a finite ``(a, b, c)`` triple or ``None``
   per atom. A triple replaces the table entry even in strict mode. The
@@ -162,7 +164,7 @@ the ethanol result unchanged:
 .. code-block:: python
 
    coefficients = [None, None, (14.18, 12.92, 1.39)]
-   rows = ethanol.gasteiger_charges(strict, atom_coefficients=coefficients)
+   rows = ethanol.gasteiger_charges_with_inputs(strict, atom_coefficients=coefficients)
    assert rows[2] == oxygen
 
 ``partial_charge_extrema()`` computes all four extrema in one call using
