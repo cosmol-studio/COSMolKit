@@ -73,6 +73,10 @@ export class FactoryOnly {
     private constructor() {}
     static create(): FactoryOnly { return new FactoryOnly(); }
 }
+export type InitInput = string;
+export type SyncInitInput = Uint8Array;
+export interface InitOutput { readonly __wbg_example: () => void; }
+export declare function initSync(module: SyncInitInput): InitOutput;
 export default function initialize(): void {}
 ''')
             (sources / "index.ts").write_text("export * from './sample.js';\n")
@@ -106,6 +110,8 @@ export default function initialize(): void {}
             tree = pickle.loads((root / "doctrees/index.doctree").read_bytes())
             signatures = [n.astext() for n in tree.findall(addnodes.desc_signature)]
             self.assertFalse(any("default(" in s or "initialize(" in s for s in signatures))
+            for name in ("InitInput", "InitOutput", "initSync", "__wbg_example"):
+                self.assertNotIn(name, tree.astext())
             self.assertTrue(any("options?:" in s and "null" in s for s in signatures), signatures)
             for name in ("choose", "query", "alias"):
                 signature = next(s for s in signatures if f"{name}(" in s)

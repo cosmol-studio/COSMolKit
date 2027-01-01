@@ -1,3 +1,5 @@
+![COSMolKit — Rust-native cheminformatics for Rust, Python and JavaScript](https://obj.cosmol.net/cosmol/readme/cosmolkit.png)
+
 # cosmolkit-ringdecomposer
 
 `cosmolkit-ringdecomposer` is a pure Rust port of the RingDecomposerLib graph

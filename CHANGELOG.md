@@ -1,12 +1,8 @@
-# Changelog
-
 <!-- release-header:start -->
-<p align="center">
-  <img src="https://raw.githubusercontent.com/cosmol-studio/COSMolKit/main/docs-web/assets/logo.svg" alt="COSMolKit Logo" width="110" height="110" />
-</p>
-<h1 align="center">COSMolKit</h1>
-<p align="center"><em>Rust-native cheminformatics for Rust, Python and JavaScript.</em></p>
+![COSMolKit — Rust-native cheminformatics for Rust, Python and JavaScript](https://obj.cosmol.net/cosmol/readme/cosmolkit.png)
 <!-- release-header:end -->
+
+# Changelog
 
 <!-- release-footer:start -->
 ---
@@ -32,6 +28,84 @@ commit. Creating a tag does not publish a GitHub Release. The manual workflow
 fails when that tag's changelog section is missing or empty.
 
 ## [Unreleased]
+
+## [0.7.0] - 2027-01-01
+
+### Breaking changes since 0.6.6
+
+- **Python and JavaScript:** Pass the Gasteiger parameter object to the
+  main method. Replace `mol.gasteiger_charges_with_params(params)` with
+  `mol.gasteiger_charges(params)` in Python and
+  `mol.gasteigerChargesWithParams(params)` with `mol.gasteigerCharges(params)`
+  in JavaScript. Rust keeps `gasteiger_charges_with_params(&params)`.
+- **JavaScript:** Replace `fp.toUint8Array()` with `fp.toVec()` for a single
+  fingerprint. Both return one byte per bit in a `Uint8Array`.
+  `FingerprintBatch.toUint8Array()` is unchanged.
+- **Rust:** Update exhaustive struct literals and patterns for
+  `CcdMoleculeParams` and `CoordGenParams`. The new fields default to
+  `stereo_source: CcdStereoSource::Coordinates` and
+  `legacy_macrocycle_search: false`. Use `..Default::default()` in literals
+  to accept the defaults. Exhaustive matches on `CcdConversionError` must
+  handle the new `Declared` variant.
+- **Rust builds with default features disabled:** `full` alone no longer
+  enables native SIGINT handling or the InChI browser clock. Add `ctrl-c`
+  for native signal handling and `browser-clock` for InChI timeouts in
+  browser Wasm builds. Freestanding Wasm hosts must enforce their own time
+  limits. Default Rust builds, Python and the npm InChI packages retain
+  their previous behavior.
+
+### Added
+
+- Enumerate resonance structures in Rust, Python and JavaScript. The supplier
+  supports indexed access and iteration over a snapshot of a sanitized
+  molecule. `RdkitCompatible` preserves RDKit supplier order by default.
+  `RdkitLike` and `RmgLike` offer alternative selection rules.
+- Supply per-atom coefficient triples and initial charges for a single
+  Gasteiger calculation with `gasteiger_charges_with_inputs`. Omit a
+  coefficient row to use the standard lookup for that atom.
+  `partial_charge_extrema` computes all four charge extrema in one pass.
+- Choose the source of CCD atom stereochemistry with `CcdStereoSource`.
+  `Coordinates` keeps the existing behavior. `CoordinatesChecked` also warns
+  when calculated and declared R/S labels disagree. `Declared` builds a
+  coordinate-free molecule from explicit R/S labels and reports unresolved
+  centers in the conversion result.
+- Rust applications with their own renderer can enable `layout` to generate
+  2D coordinates without the SVG and PNG rendering dependencies. The existing
+  `depict` feature includes both layout and rendering.
+- Native Rust and Python applications can call `disable_ctrl_c()` before
+  starting workers to keep their own SIGINT handler. Call `enable_ctrl_c()`
+  to restore COSMolKit's policy for future operations.
+
+### Changed
+
+- CoordGen now stops at the first perfect macrocycle fit. This can change
+  coordinates on constrained rings and avoids discarding a valid fit when
+  a later search fails. Set `legacy_macrocycle_search` to `true` to restore
+  the CoordGen 3.0.2 search behavior.
+- Python 2D layout methods on molecules and query graphs now accept the
+  same backend strings as `Coordinate2DParams`, including `"coord_gen"`.
+
+### Performance
+
+- Reuse ring decomposition across sanitization attempts when the filtered
+  graph is unchanged. Rebuild ring membership for each molecule.
+- Avoid constructing unused hydrogen charge rows when descriptors need
+  only the Gasteiger charges of graph atoms.
+
+### Acknowledgments
+
+Thanks to [@isty2e](https://github.com/isty2e) for contributing
+[resonance enumeration and ring reuse](https://github.com/cosmol-studio/COSMolKit/pull/35)
+and [Gasteiger inputs and charge extrema](https://github.com/cosmol-studio/COSMolKit/pull/37),
+and for raising the [SIGINT](https://github.com/cosmol-studio/COSMolKit/issues/33)
+and [CCD stereochemistry](https://github.com/cosmol-studio/COSMolKit/issues/36) issues.
+
+Thanks to [@Ameyanagi](https://github.com/Ameyanagi) for the ReShiki changes
+we adapted for [CoordGen macrocycles](https://github.com/Ameyanagi/COSMolKit/commit/c753835e5bef582bb737c7a19819633df32dff76),
+[standalone 2D layout](https://github.com/Ameyanagi/COSMolKit/commit/9e6e7f5467f617a8670961ad4782e741c9bdc5f7)
+and [InChI on freestanding Wasm](https://github.com/Ameyanagi/COSMolKit/commit/fdd3b8e68cc6b2fb0868ff94c5923c453bb1d93f).
+
+Full comparison: [v0.6.6...v0.7.0](https://github.com/cosmol-studio/COSMolKit/compare/v0.6.6...v0.7.0)
 
 ## [0.6.6] - 2026-12-20
 

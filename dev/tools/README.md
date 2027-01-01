@@ -38,6 +38,20 @@ Validate the updater without modifying release files:
 python3 -m unittest discover -s dev/tools -p test_bump_rust_version.py -v
 ```
 
+## COSMolKit banner
+
+Run `uv run --no-project dev/tools/banner/banner.py` from the repository root
+to write `target/banner/cosmolkit.svg` and `target/banner/cosmolkit.png`
+(3200 × 1040). The script uses the bundled 6E6W protein and docked ligand,
+COSMol Viewer for the flat ribbon and sticks, and Chromium for PNG export.
+
+On Linux, install Mesa EGL and DejaVu Sans Mono Bold. Set `CHROME_BIN` to a
+Chrome or Chromium executable, or install the matching Playwright browser:
+
+```sh
+uvx --from playwright==1.63.0 playwright install chromium --only-shell
+```
+
 ## Other tools
 
 - [`inchi/`](./inchi/): official InChI source inventories, call-graph audit,

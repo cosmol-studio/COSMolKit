@@ -1,4 +1,6 @@
-# COSMolKit 0.6 for Python
+![COSMolKit — Rust-native cheminformatics for Rust, Python and JavaScript](https://obj.cosmol.net/cosmol/readme/cosmolkit.png)
+
+# COSMolKit for Python
 
 COSMolKit provides Rust-backed molecular IO, fingerprints, ring queries,
 conformer generation and structural biology APIs, with Python type annotations

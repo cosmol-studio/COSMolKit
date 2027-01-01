@@ -73,7 +73,11 @@ def exercise_search(page, base_url, client=False):
     if client:
         assert page.evaluate("window.searchNavigationProbe") == 42, "expected client navigation"
     checked_pages = set()
-    for query, has_results in (("Molecule", True), ("fingerprint", True), ("from_smiles", True), ("cosmolkitmissingsearchtoken", False), ("<script>alert(1)</script>", False)):
+    for query, has_results in (
+        ("Molecule", True), ("fingerprint", True), ("from_smiles", True),
+        ("fromSmiles", True), ("InitOutput", False),
+        ("cosmolkitmissingsearchtoken", False), ("<script>cosmolkitmissingsearchtoken</script>", False),
+    ):
         page.locator('#docs-query').fill(query)
         page.wait_for_function("q => document.querySelector('#search-results')?.dataset.query === q", arg=query)
         count = page.locator("#search-results li").count()
@@ -102,7 +106,7 @@ def exercise_search(page, base_url, client=False):
     assert page.locator('#docs-query').input_value() == ''
     assert page.locator('#search-results li').count() == 0
     initial_requests = len(search_requests)
-    page.locator('header a[href="/python/api"]').click()
+    page.locator('header a[href="/python/api"]:visible').click()
     if client:
         page.wait_for_function("searchListeners.length >= 5 && searchListeners.every(item => !item.active)")
         print('PASS: leaving search releases form, results, and history listeners')
@@ -119,7 +123,7 @@ def exercise_search(page, base_url, client=False):
     page.go_back()
     page.wait_for_function("document.querySelector('#docs-query')?.value === 'Molecule'")
     assert page.locator('#search-results ul').count() == 1
-    page.locator('header a[href="/python/api"]').click()
+    page.locator('header a[href="/python/api"]:visible').click()
     page.wait_for_url('**/python/api')
     page.locator('header a[href^="/python/search"]').click()
     page.wait_for_selector('#docs-search-form[data-ready="true"]')
@@ -140,6 +144,10 @@ def exercise_search(page, base_url, client=False):
         page.goto(base_url + '/python/search?q=' + quote(query))
         page.wait_for_selector('#docs-search-form[data-ready="true"]')
         assert page.locator('#docs-query').input_value() == query
+        # "script", "alert" and "1" can match real documentation. The query
+        # must remain literal text regardless of how many matches exist.
+        assert query in page.locator('#docs-search-status').text_content()
+        assert page.locator('#docs-search-status script, #search-results script').count() == 0
         assert not errors, errors
     print('PASS: bookmarked queries preserve spaces, ampersands, Unicode, and markup as text')
 
@@ -272,9 +280,17 @@ def exercise_api_layout(page, base_url):
                                 'background-color', 'color', 'font-family', 'font-size', 'font-weight',
                                 'line-height'].map(key => [key, computed.getPropertyValue(key)]));
                         });
-                    const baseline = JSON.stringify(memberStyle(method));
+                    // docs.css groups overloads into one box. Only the first
+                    // signature's padding and top corners differ in this sample.
+                    const ordinary = memberStyle(method);
+                    const grouped = structuredClone(ordinary);
+                    grouped[1].padding = '12.8px 16px';
+                    grouped[1]['border-radius'] = '6px 6px 0px 0px';
+                    const baseline = JSON.stringify(ordinary);
+                    const overload = JSON.stringify(grouped);
                     for (const member of members)
-                        if (JSON.stringify(memberStyle(member)) !== baseline)
+                        if (JSON.stringify(memberStyle(member)) !==
+                                (member.querySelector(':scope > dt.sig + dt.sig') ? overload : baseline))
                             throw new Error(`Peer member styling differs: ${member.querySelector('dt').id}`);
                     const toc = document.querySelector('.docs-toc .docs-toc-tree');
                     const classLink = [...toc.querySelectorAll('a')].find(a => a.getAttribute('href')?.endsWith('.Molecule'));

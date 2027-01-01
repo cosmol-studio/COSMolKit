@@ -10,11 +10,11 @@ pub fn Python() -> Element {
     rsx! {
         Seo { title: "Python API Documentation | COSMolKit", description: "Explore COSMolKit Python guides for molecules, fingerprints, descriptors, conformers, structural biology, and file IO, with a complete API reference." }
         div { class: "min-h-screen uu-backdrop m-0 pt-[74px]",
-            main { role: "main", class: "mx-auto w-full max-w-6xl px-6 py-10 font-sans text-[#e8edf5] max-[640px]:px-3.5 max-[640px]:py-7",
+            main { role: "main", class: "mx-auto w-full max-w-6xl px-6 py-10 font-sans max-[640px]:px-3.5 max-[640px]:py-7",
                 div { class: "border-b border-white/10 pb-7",
-                    span { class: "text-xs font-bold tracking-[0.08em] text-[#4b96ff]", "PYTHON API" }
+                    span { class: "docs-kicker", "PYTHON API" }
                     h1 { class: "mb-3 mt-2 text-[28px] leading-[1.35] font-bold text-white", "Python documentation" }
-                    p { class: "m-0 max-w-[760px] text-[15px] leading-6 text-[#9caabd]", "Explore Python guides, examples, and the complete COSMolKit API reference." }
+                    p { class: "m-0 max-w-[760px] text-[15px] leading-6 docs-muted", "Explore Python guides, examples, and the complete COSMolKit API reference." }
                     Link { class: "docs-text-action", to: Route::SearchPage { q: String::new(), fragment: String::new() }, "Search documentation" }
                 }
                 section { class: "mt-8 grid grid-cols-2 gap-4 max-[760px]:grid-cols-1", aria_label: "Python documentation sections",
@@ -31,10 +31,10 @@ pub fn Python() -> Element {
 fn PythonCard(to: Route, title: &'static str, summary: &'static str) -> Element {
     rsx! {
         Link { to,
-            class: "group flex min-h-[148px] flex-col rounded-lg border border-[#28415f] bg-[#0b1727] p-5 no-underline transition-colors hover:border-[#438ee9] hover:bg-[#0d1b2d]",
+            class: "group flex min-h-[148px] flex-col rounded-lg border docs-panel p-5 no-underline transition-colors",
             h2 { class: "m-0 text-lg font-bold text-white", "{title}" }
-            p { class: "mt-3 text-[13px] leading-5 text-[#9caabd]", "{summary}" }
-            div { class: "mt-auto flex items-center justify-between border-t border-white/8 pt-4 text-xs font-semibold text-[#7ab5ff]",
+            p { class: "mt-3 text-[13px] leading-5 docs-muted", "{summary}" }
+            div { class: "mt-auto flex items-center justify-between border-t border-white/8 pt-4 text-xs font-semibold docs-link",
                 span { "Open section" }
                 span { class: "text-base transition-transform group-hover:translate-x-1", ">" }
             }

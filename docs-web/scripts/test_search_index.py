@@ -42,6 +42,17 @@ class SearchIndexTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "absent from routes.toml"):
             generate_index(self.root, self.output)
 
+    def test_native_landing_pages_do_not_index_unpublished_sphinx_text(self):
+        self.index["docnames"].append("index")
+        self.index["titles"].append("Sphinx landing")
+        self.index["alltitles"]["Hidden section"] = [[1, "hidden"]]
+        self.write_index()
+        generate_index(self.root, self.output)
+        links = [record["url"] for record in json.loads(self.output.read_text())]
+        self.assertIn("/python/api", links)
+        self.assertNotIn("/", links)
+        self.assertNotIn("/#hidden", links)
+
     def test_javascript_symbols_keep_their_own_binding_destination(self):
         self.index = {"docnames": ["javascript/api"], "titles": ["JavaScript API"],
                       "objects": {"wasm_wasm.d": [[0, 0, 0, "Molecule", "Molecule"]]},

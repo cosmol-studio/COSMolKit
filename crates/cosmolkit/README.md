@@ -1,4 +1,4 @@
-# COSMolKit
+# ![COSMolKit — Rust-native cheminformatics for Rust, Python and JavaScript](https://obj.cosmol.net/cosmol/readme/cosmolkit.png)
 
 `cosmolkit` is the public Rust API and runtime owner for COSMolKit, a Rust-native cheminformatics and structural biology toolkit. It is the sole supported Rust entrypoint for `Molecule`, operation contracts, and domain APIs. Dedicated workspace crates own detached model values and source-backed algorithms behind this facade.
 
@@ -74,7 +74,7 @@ plain-name bundles such as `core`, `bio`, or `fingerprints`:
 
 <!-- rust-install-version:start -->
 ```toml
-cosmolkit = { version = "0.7.0-rc.1", default-features = false, features = ["core", "bio"] }
+cosmolkit = { version = "0.7.0", default-features = false, features = ["core", "bio"] }
 ```
 <!-- rust-install-version:end -->
 

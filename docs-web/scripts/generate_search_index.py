@@ -39,6 +39,9 @@ def generate_index(sphinx, destination):
         if docname not in pages:
             raise ValueError(f"search document is absent from routes.toml: {docname}")
         page = pages[docname]
+        # Native landing pages replace these Sphinx articles in the published site.
+        if page.get("source") != "sphinx":
+            continue
         html = sphinx / f"{docname}.html"
         parser = ArticleText()
         parser.feed(html.read_text(encoding="utf-8"))

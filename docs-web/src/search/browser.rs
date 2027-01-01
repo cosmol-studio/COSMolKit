@@ -120,7 +120,7 @@ impl SearchUi {
         *self.results.borrow_mut() = self.index.search(query);
         let count = self.results.borrow().len();
         let message = if query.is_empty() {
-            "Enter a topic, class, or method name to search the Python documentation.".to_string()
+            "Enter a topic, class, or method name to search the Python and JavaScript documentation.".to_string()
         } else if count == 0 {
             format!("No results for “{query}”. Try Molecule, fingerprint, or from_smiles.")
         } else {

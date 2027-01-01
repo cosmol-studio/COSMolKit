@@ -10,7 +10,7 @@ pub fn Seo(title: String, description: String) -> Element {
         "index, follow"
     };
     let image = crate::route::SOCIAL_IMAGE_URL;
-    let image_alt = "COSMolKit documentation — Python guides and API reference";
+    let image_alt = "COSMolKit documentation — Rust, Python and JavaScript";
     rsx! {
         document::Title { "{title}" }
         document::Meta { name: "description", content: "{description}" }

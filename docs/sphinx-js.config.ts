@@ -1,10 +1,21 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ReflectionKind } from "typedoc";
+import { Converter, ReflectionKind } from "typedoc";
 
 // sphinx-js 5 skips Enum/EnumMember (convertTopLevel.ts). Keep TypeDoc as
 // the parser and add only the missing rendering, without rewriting declarations.
 export const config = {
+  async preConvert(app) {
+    // The npm entry initializes Wasm on import. Omit wasm-bindgen's bootstrap
+    // types before sphinx-js builds the API, member index and search records.
+    app.converter.on(Converter.EVENT_RESOLVE_BEGIN, ({ project }) => {
+      const bootstrap = new Set(["InitInput", "SyncInitInput", "InitOutput", "initSync"]);
+      for (const entry of [...(project.children ?? [])]) {
+        if (bootstrap.has(entry.name)) project.removeReflection(entry);
+      }
+    });
+  },
+
   postConvert(_app, project, typedocToIRMap) {
     // sphinx-js treats `const alias: typeof Class.factory` as an attribute.
     // Display the resolved callable's actual signature, keeping the alias's

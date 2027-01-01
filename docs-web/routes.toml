@@ -1,6 +1,6 @@
 # Documentation route contract. Generated Rust and deployment files are build outputs.
 base_url = "https://kit.cosmol.org/"
-social_image_source = "https://pub-0588ab5197fd48f28b5c91f067adf8f4.r2.dev/cosmol/social-card.png"
+social_image_source = "https://obj.cosmol.net/cosmol/readme/social-card.png"
 
 [[pages]]
 component = "Home"

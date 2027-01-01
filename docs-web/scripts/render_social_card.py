@@ -15,8 +15,8 @@ def main():
     output = docs_web / "target/social-card.png"
     output.parent.mkdir(parents=True, exist_ok=True)
     svg = (docs_web / "assets/social-card.svg").read_text(encoding="utf-8")
-    logo = base64.b64encode((docs_web / "assets/logo.svg").read_bytes()).decode("ascii")
-    svg = svg.replace('href="logo.svg"', f'href="data:image/svg+xml;base64,{logo}"')
+    structure = base64.b64encode((docs_web / "assets/6e6w.webp").read_bytes()).decode("ascii")
+    svg = svg.replace('href="6e6w.webp"', f'href="data:image/webp;base64,{structure}"')
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=args.channel)
         page = browser.new_page(viewport={"width": 1200, "height": 630}, device_scale_factor=1)

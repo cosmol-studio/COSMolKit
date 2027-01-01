@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 use route::Route;
 
 #[cfg_attr(all(target_arch = "wasm32", feature = "ssg"), allow(dead_code))]
-const FAVICON: Asset = asset!("/assets/logo.svg");
+const LOGO: Asset = asset!("/assets/logo.svg");
 
 #[cfg(all(feature = "ssg", not(target_arch = "wasm32")))]
 fn main() {
@@ -40,7 +40,7 @@ fn App() -> Element {
     rsx! {
         span { id: "wasm-ready", hidden: true }
         InitialLoader {}
-        document::Link { rel: "icon", href: FAVICON }
+        document::Link { rel: "icon", href: LOGO }
         document::Link { rel: "stylesheet", href: asset!("/assets/main.css") }
         document::Link { rel: "stylesheet", href: asset!("/assets/tailwind.css") }
         document::Link { rel: "stylesheet", href: asset!("/assets/docs.css") }

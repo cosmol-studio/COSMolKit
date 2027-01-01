@@ -1,4 +1,6 @@
-# COSMolKit 0.6 for JavaScript and TypeScript
+![COSMolKit — Rust-native cheminformatics for Rust, Python and JavaScript](https://obj.cosmol.net/cosmol/readme/cosmolkit.png)
+
+# COSMolKit for JavaScript and TypeScript
 
 WebAssembly bindings to the public Rust API, with generated TypeScript declarations.
 

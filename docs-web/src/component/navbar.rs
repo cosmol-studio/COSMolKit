@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 use crate::{
-    component::{MDI_OPEN_IN_NEW, MdiIcon, VersionSwitch},
+    component::{MDI_OPEN_IN_NEW, MDI_SEARCH, MdiIcon, VersionSwitch},
     route::Route,
 };
 
@@ -9,6 +9,19 @@ use crate::{
 pub fn Navbar() -> Element {
     let current = use_route::<Route>();
     let is_javascript = current.metadata().binding == "javascript";
+
+    let links = rsx! {
+        Link { to: if is_javascript { Route::JavaScript { fragment: String::new() } } else { Route::Python {} }, "Guides" }
+        Link { to: if is_javascript { Route::JavaScriptApi { fragment: String::new() } } else { Route::Api { fragment: String::new() } }, "API reference" }
+        Link { to: Route::Validation {}, "Validation" }
+        a {
+            href: "https://github.com/cosmol-studio/COSMolKit",
+            target: "_blank",
+            rel: "noreferrer",
+            "GitHub"
+            MdiIcon { size: 13, path: MDI_OPEN_IN_NEW }
+        }
+    };
 
     rsx! {
         header {
@@ -19,11 +32,12 @@ pub fn Navbar() -> Element {
                 Link {
                     class: "docs-brand",
                     to: Route::Home {},
+                    img { class: "docs-brand-ring", src: crate::LOGO, width: 26, height: 26, alt: "" }
                     "COSMolKit"
                     span { class: "docs-brand-badge", "DOCS" }
                 }
-                div { class: "docs-language-switch", role: "group", aria_label: "Documentation language",
-                    for (binding, label) in [("python", "Python"), ("javascript", "JavaScript")] {
+                div { class: "docs-language-switch", role: "group", aria_label: "Programming language",
+                    for (binding, label, short) in [("python", "Python", "Py"), ("javascript", "JavaScript", "JS")] {
                         {
                             let counterpart = current.counterpart(binding);
                             let missing_topic = counterpart.is_none();
@@ -33,40 +47,45 @@ pub fn Navbar() -> Element {
                                 href: target.path(),
                                 aria_current: if current.metadata().binding == binding { Some("page") } else { None },
                                 title: if missing_topic { Some("Open this language's documentation overview; this topic is not yet available") } else { None },
-                                "{label}"
+                                aria_label: label,
+                                span { "{label}" }
+                                span { class: "docs-language-short", "{short}" }
                             } }
                         }
                     }
                 }
                 VersionSwitch {}
-                div {
-                    class: "docs-top-links",
-                    Link { to: Route::SearchPage { q: String::new(), fragment: String::new() }, "Search" }
-                    Link { to: if is_javascript { Route::JavaScript { fragment: String::new() } } else { Route::Python {} }, "Guides" }
-                    Link { to: if is_javascript { Route::JavaScriptApi { fragment: String::new() } } else { Route::Api { fragment: String::new() } }, "API reference" }
-                    Link { class: "docs-top-secondary", to: Route::Validation {}, "Validation" }
-                    a {
-                        class: "docs-top-secondary",
-                        href: "https://github.com/cosmol-studio/COSMolKit",
-                        target: "_blank",
-                        rel: "noreferrer",
-                        "GitHub"
-                        MdiIcon { size: 13, path: MDI_OPEN_IN_NEW }
+                Link { class: "docs-search-link", aria_label: "Search documentation",
+                    to: Route::SearchPage { q: String::new(), fragment: String::new() },
+                    MdiIcon { path: MDI_SEARCH, size: 20 }
+                    span { "Search" }
+                }
+                div { class: "docs-top-links", {links.clone()} }
+                details { class: "docs-menu", "name": "docs-header",
+                    summary { aria_label: "Navigation menu",
+                        svg { view_box: "0 0 24 24", width: 22, height: 22, fill: "none",
+                            stroke: "currentColor", stroke_width: "2", stroke_linecap: "round",
+                            path { d: "M3 5h18M3 12h18M3 19h18" }
+                        }
+                    }
+                    div { class: "docs-menu-panel",
+                        {links}
+                        a { href: "https://docs.rs/cosmolkit/latest/cosmolkit/", "Rust API ↗" }
                     }
                 }
             }
         }
         SuspenseBoundary {
             fallback: |_| rsx! {
-                main { class: "grid min-h-[calc(100vh-74px)] place-items-center bg-[#071426] px-6 pt-[74px] font-sans text-[#e8edf5]", span { class: "text-sm font-semibold text-[#91a1b5]", "Loading documentation" } }
+                main { class: "grid min-h-[calc(100vh-74px)] place-items-center uu-backdrop px-6 pt-[74px] font-sans", span { class: "text-sm font-semibold docs-muted", "Loading documentation" } }
             },
             Outlet::<Route> {}
         }
         footer {
-            class: "border-t border-white/8 bg-[#081321] px-6 py-5 font-sans text-xs text-[#718299] max-[640px]:px-3.5",
+            class: "docs-footer border-t px-6 py-5 font-sans text-xs max-[640px]:px-3.5",
             div {
                 class: "mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-5 gap-y-2",
-                span { class: "font-semibold text-[#9caabd]", "COSMolKit documentation" }
+                span { class: "font-semibold docs-muted", "COSMolKit documentation" }
                 nav { class: "cosmolkit-project-links flex flex-wrap gap-x-5 gap-y-2", aria_label: "Project and Rust crates",
                     for (label, href) in [
                         ("GitHub", "https://github.com/cosmol-studio/COSMolKit"),
@@ -80,7 +99,7 @@ pub fn Navbar() -> Element {
                         ("Web tools", "https://tools.cosmol.org/"),
                         ("Platform", "https://platform.cosmol.net/"),
                     ] {
-                        a { class: "text-[#7ab5ff] no-underline hover:text-white", href, target: "_blank", rel: "noreferrer", "{label}" }
+                        a { class: "no-underline", href, target: "_blank", rel: "noreferrer", "{label}" }
                     }
                 }
             }

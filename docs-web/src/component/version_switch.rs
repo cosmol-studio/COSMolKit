@@ -9,7 +9,7 @@ pub(crate) fn VersionSwitch() -> Element {
     let versions = catalog["versions"].as_array().expect("docs versions");
     let loader = include_str!("../../assets/version-switch.js");
     rsx! {
-        details { id: "docs-version-switch", class: "docs-version-switch",
+        details { "name": "docs-header", id: "docs-version-switch", class: "docs-version-switch",
             summary { aria_label: "Documentation version", span { id: "docs-version-current", "latest" } }
             nav { id: "docs-version-options", aria_label: "Documentation versions",
                 for entry in versions {

@@ -1,22 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <title>COSMolKit documentation — Rust, Python and JavaScript</title>
   <defs>
-    <linearGradient id="background" x2="1" y2="1">
-      <stop stop-color="#142b50"/>
-      <stop offset="1" stop-color="#050d1b"/>
+    <linearGradient id="kit" gradientUnits="userSpaceOnUse" x1="523" y1="99" x2="704" y2="0">
+      <stop stop-color="#c78aff" />
+      <stop offset="1" stop-color="#8396ff" />
     </linearGradient>
-    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
-      <path d="M60 0H0V60" fill="none" stroke="#7ab5ff" stroke-opacity="0.07"/>
-    </pattern>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="553" x2="646">
+      <stop stop-color="black"/>
+      <stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <mask id="ribbon">
+      <rect width="1200" height="630" fill="url(#fade)"/>
+    </mask>
   </defs>
-  <rect width="1200" height="630" fill="url(#background)"/>
-  <rect width="1200" height="630" fill="url(#grid)"/>
-  <rect x="64" y="68" width="8" height="494" rx="4" fill="#4b96ff"/>
-  <image href="logo.svg" x="106" y="76" width="90" height="90"/>
-  <g font-family="Arial, sans-serif">
-    <text x="218" y="136" fill="#e8edf5" font-size="42" font-weight="700">COSMolKit</text>
-    <text x="106" y="289" fill="#ffffff" font-size="78" font-weight="700">Documentation</text>
-    <text x="110" y="357" fill="#b9cce5" font-size="32">Python guides and API reference</text>
-    <text x="110" y="417" fill="#91a8c7" font-size="25">Rust-native cheminformatics for molecular workflows</text>
-    <text x="110" y="535" fill="#7ab5ff" font-size="26">kit.cosmol.org</text>
+  <rect width="1200" height="630" fill="#111532"/>
+  <image href="6e6w.webp" x="456" y="0" width="800" height="630" mask="url(#ribbon)"/>
+  <g transform="translate(68 0)">
+    <path d="M0 108H50" stroke="#ff8261" stroke-width="5"/>
+    <text x="69" y="115" font-family="DejaVu Sans Mono,monospace" font-size="21" font-weight="bold" letter-spacing="4" fill="#bebbf5">COSMOL STUDIO</text>
+    <g transform="translate(0 189) scale(.78 .865)" fill="#fffcfa" fill-rule="evenodd">
+      <path d="M94 35H69Q65 22 50 22C34 22 26 34 26 50S34 78 50 78Q65 78 70 64H95C91 87 74 100 50 100C20 100 0 79 0 50S20 0 50 0C74 0 91 14 94 35Z" />
+      <path d="M150 0a50 50 0 1 0 0 100a50 50 0 1 0 0 -100M150 22C134 22 125 34 125 50S134 78 150 78S175 66 175 50S166 22 150 22" />
+      <path d="M285 31H261Q260 20 245 20C236 20 232 23 232 28C232 34 238 36 255 40C278 45 287 54 287 69C287 89 270 100 247 100C220 100 205 87 204 67H229C230 76 236 80 248 80C257 80 262 77 262 72C262 66 257 64 241 60C219 55 207 48 207 30C207 11 223 0 246 0C269 0 284 12 285 31Z" />
+      <path d="M296 98V2H321L345 46L369 2H394V98H370V44L349 81H341L320 44V98Z" />
+      <path d="M486 2H509V98H486Z" />
+      <g transform="translate(440 63) scale(.57 .545)">
+        <path d="M0 -58L51 -29V29L0 58L-51 29V-29Z" fill="none" stroke="#fffcfa" stroke-width="19" />
+        <circle cx="0" cy="-58" r="14" />
+        <circle cx="51" cy="-29" r="14" fill="#ff8152" />
+        <circle cx="51" cy="29" r="14" />
+        <circle cx="0" cy="58" r="14" />
+        <circle cx="-51" cy="29" r="14" />
+        <circle cx="-51" cy="-29" r="14" />
+      </g>
+      <g fill="url(#kit)">
+        <path d="M523 2H547V42L582 2H611L574 44L613 98H583L557 61L547 72V98H523Z" />
+        <path d="M620 29H643V98H620Z" />
+        <circle cx="631.5" cy="10.5" r="12" />
+        <path d="M662 10H685V29H704V47H685V72Q685 81 695 81H704V98Q698 100 689 100Q662 100 662 75V47H651V29H662Z" />
+      </g>
+    </g>
+    <text x="0" y="357" font-family="DejaVu Sans,sans-serif" font-size="58" font-weight="bold" letter-spacing="-2.5" fill="#fffcfa">Documentation</text>
+    <path d="M0 406H549" stroke="#54597e" stroke-width="2"/>
+    <path d="M0 406H92" stroke="#ad99ff" stroke-width="5"/>
+    <g font-family="DejaVu Sans Mono,monospace" font-size="23" font-weight="bold" letter-spacing="4" fill="#e6e5ff">
+      <text x="0" y="462">RUST</text>
+      <text x="164" y="462">PYTHON</text>
+      <text x="374" y="462">JAVASCRIPT</text>
+    </g>
+    <g fill="#ff8261">
+      <circle cx="116" cy="454" r="4"/>
+      <circle cx="320" cy="454" r="4"/>
+    </g>
+    <text x="0" y="552" font-family="DejaVu Sans Mono,monospace" font-size="22" fill="#a5add5">kit.cosmol.org</text>
   </g>
 </svg>

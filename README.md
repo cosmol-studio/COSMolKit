@@ -1,4 +1,4 @@
-# COSMolKit — Rust-native cheminformatics toolkit
+# ![COSMolKit — Rust-native cheminformatics for Rust, Python and JavaScript](https://obj.cosmol.net/cosmol/readme/cosmolkit.png)
 
 <p align="center">
   <a href="https://github.com/cosmol-studio/COSMolKit/actions/workflows/coverage.yml">
