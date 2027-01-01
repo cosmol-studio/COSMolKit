@@ -124,7 +124,8 @@ Gasteiger Partial Charges
 separates the charge on the atom from the total charge on its attached
 hydrogens that are not graph vertices. Hydrogens already present as vertices
 have their own rows. The default is 12 iterations with permissive parameter
-lookup; strict lookup raises an error for an unsupported element and mode.
+lookup. Strict lookup raises ``DescriptorReadError`` if the table has no
+parameters for an atom and you have not supplied coefficients for it.
 
 .. code-block:: python
 
@@ -138,14 +139,42 @@ lookup; strict lookup raises an error for an unsupported element and mode.
    assert len(ethanol.peoe_vsa()) == 14
 
 Reuse ``strict`` across molecules, or pass settings as keywords for one call:
-``ethanol.gasteiger_charges(throw_on_param_failure=True)``. Passing both a
-parameter object and keywords raises ``TypeError``.
+``ethanol.gasteiger_charges(throw_on_param_failure=True)``. Combining a
+parameter object with ``iterations`` or ``throw_on_param_failure`` raises
+``TypeError``.
+
+With either form of settings, you can pass one or both sequences below as
+keyword arguments. Each needs one entry per graph atom, including explicit
+hydrogens. A wrong entry count or a non-finite value raises
+``GasteigerChargeInputError``.
+
+* ``atom_coefficients`` supplies a finite ``(a, b, c)`` triple or ``None``
+  per atom. A triple replaces the table entry even in strict mode. The
+  electronegativity at charge ``q`` is ``a + q * (b + c * q)``. Use
+  ``None`` to keep the usual lookup.
+* ``initial_charges`` replaces the default distribution of formal charges.
+  COSMolKit uses these finite charges without rescaling them. Attached
+  hydrogens that have no row start at zero.
+
+For example, supplying the built-in oxygen coefficients explicitly leaves
+the ethanol result unchanged:
+
+.. code-block:: python
+
+   coefficients = [None, None, (14.18, 12.92, 1.39)]
+   rows = ethanol.gasteiger_charges(strict, atom_coefficients=coefficients)
+   assert rows[2] == oxygen
+
+``partial_charge_extrema()`` computes all four extrema in one call using
+the default parameters and only the graph atoms' own charges. Its
+``minimum_absolute`` and ``maximum_absolute`` are the smaller and larger
+magnitudes of the two signed extrema, ``minimum`` and ``maximum``.
+For example, ``minimum_absolute`` gives the same result as
+``min_abs_partial_charge()``.
 
 ``peoe_vsa()`` groups Labute atom surface areas by atom charge. An earlier
 call that explicitly recalculated the Labute areas without hydrogen
-contributions changes those areas. The four charge extrema use only the
-graph atoms' own charges; ``min_abs_partial_charge()`` is the smaller absolute
-value of the signed minimum and maximum.
+contributions changes those areas.
 
 Connectivity And Shape
 ----------------------

@@ -143,6 +143,14 @@ impl std::error::Error for DescriptorReadError {
     }
 }
 
+impl From<crate::GasteigerChargeError> for DescriptorReadError {
+    fn from(source: crate::GasteigerChargeError) -> Self {
+        Self::Algorithm {
+            source: cosmolkit_descriptors::DescriptorError::GasteigerCharge { source },
+        }
+    }
+}
+
 /// Failure preparing or evaluating Morgan fingerprint density.
 #[derive(Debug)]
 pub enum MorganDensityReadError {
@@ -3314,9 +3322,44 @@ impl Molecule {
             self.derived_cache_runtime().valence_assignment(),
             params,
         )
-        .map_err(|source| DescriptorReadError::Algorithm {
-            source: cosmolkit_descriptors::DescriptorError::GasteigerCharge { source },
-        })
+        .map_err(DescriptorReadError::from)
+    }
+
+    /// Supply graph-specific data for one Gasteiger calculation.
+    ///
+    /// Each supplied slice has one entry per graph atom, including explicit H.
+    /// A finite `[a, b, c]` row sets the coefficients of `a + q(b + cq)` and bypasses
+    /// parameter lookup for that atom. Absent rows use the usual lookup policy.
+    /// Hydrogen retains its fixed ionization parameter. Finite initial charges
+    /// replace the conjugated formal-charge split without normalization; charges
+    /// on non-vertex H start at zero. As with the default table, degenerate
+    /// coefficients can produce non-finite results.
+    pub fn gasteiger_charges_with_inputs(
+        &self,
+        params: &crate::GasteigerChargeParams,
+        atom_coefficients: Option<&[Option<[f64; 3]>]>,
+        initial_charges: Option<&[f64]>,
+    ) -> Result<Vec<crate::GasteigerCharge>, crate::GasteigerChargeInputError> {
+        cosmolkit_core::gasteiger_charges_with_inputs(
+            self.topology(),
+            self.derived_cache_runtime().valence_assignment(),
+            params,
+            atom_coefficients,
+            initial_charges,
+        )
+    }
+
+    /// Compute all four extrema of the default graph-atom charges in one calculation.
+    /// Any NaN charge gives four NaNs. An empty graph gives minimum 500,
+    /// maximum -500 and both magnitudes 500.
+    pub fn partial_charge_extrema(
+        &self,
+    ) -> Result<crate::PartialChargeExtrema, DescriptorReadError> {
+        cosmolkit_descriptors::partial_charge_extrema(
+            self.topology(),
+            self.derived_cache_runtime().valence_assignment(),
+        )
+        .map_err(|source| DescriptorReadError::Algorithm { source })
     }
 
     /// Maximum graph-atom partial charge using source default parameters.

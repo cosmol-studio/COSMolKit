@@ -3,7 +3,7 @@
 //! MolSurf.cpp: Copyright (C) 2007-2023 Greg Landrum. See LICENSE for BSD terms.
 
 use cosmolkit_core::{
-    GasteigerChargeError, GasteigerChargeParams, ValenceAssignment, gasteiger_charges,
+    GasteigerChargeError, GasteigerChargeParams, ValenceAssignment, gasteiger_atom_charges,
 };
 use cosmolkit_model::TopologyBlock;
 
@@ -14,8 +14,9 @@ const PEOE_VSA_CUTOFFS: [f64; 13] = [
     -0.30, -0.25, -0.20, -0.15, -0.10, -0.05, 0.0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30,
 ];
 
-#[derive(Clone, Copy)]
-struct PartialChargeExtrema {
+/// The two signed Gasteiger charge extrema and the extrema of their magnitudes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PartialChargeExtrema {
     minimum: f64,
     maximum: f64,
     minimum_absolute: f64,
@@ -23,6 +24,30 @@ struct PartialChargeExtrema {
 }
 
 impl PartialChargeExtrema {
+    /// Smallest signed graph-atom charge.
+    #[must_use]
+    pub fn minimum(&self) -> f64 {
+        self.minimum
+    }
+
+    /// Largest signed graph-atom charge.
+    #[must_use]
+    pub fn maximum(&self) -> f64 {
+        self.maximum
+    }
+
+    /// Smaller magnitude of the signed minimum and maximum.
+    #[must_use]
+    pub fn minimum_absolute(&self) -> f64 {
+        self.minimum_absolute
+    }
+
+    /// Larger magnitude of the signed minimum and maximum.
+    #[must_use]
+    pub fn maximum_absolute(&self) -> f64 {
+        self.maximum_absolute
+    }
+
     fn calculate(
         topology: &TopologyBlock,
         valence: Option<&ValenceAssignment>,
@@ -54,12 +79,11 @@ impl PartialChargeExtrema {
         // RDKit✔️✔️:   return charges;
         // RDKit✔️✔️:
         // RDKit✔️✔️: }
-        let rows = gasteiger_charges(topology, valence, &GasteigerChargeParams::default())
+        let charges = gasteiger_atom_charges(topology, valence, &GasteigerChargeParams::default())
             .map_err(gasteiger_error)?;
         let mut minimum = 500.0;
         let mut maximum = -500.0;
-        for row in &rows {
-            let charge = row.atom_charge();
+        for charge in charges {
             if charge.is_nan() {
                 minimum = charge;
                 maximum = charge;
@@ -78,6 +102,14 @@ impl PartialChargeExtrema {
             maximum_absolute: source_maximum(minimum_magnitude, maximum_magnitude),
         })
     }
+}
+
+/// Calculate all four extrema together using the default permissive parameters.
+pub fn partial_charge_extrema(
+    topology: &TopologyBlock,
+    valence: Option<&ValenceAssignment>,
+) -> DescriptorResult<PartialChargeExtrema> {
+    PartialChargeExtrema::calculate(topology, valence)
 }
 
 /// Return the maximum graph-atom charge from the default permissive calculation.
@@ -147,10 +179,8 @@ pub fn peoe_vsa(
     // RDKit❗✔️:   return res;
     // RDKit❗✔️: }
     let areas = labute_atom_rows(topology, state, true, false)?;
-    let charges = gasteiger_charges(topology, valence, &GasteigerChargeParams::default())
+    let atom_charges = gasteiger_atom_charges(topology, valence, &GasteigerChargeParams::default())
         .map_err(gasteiger_error)?;
-
-    let atom_charges: Vec<_> = charges.into_iter().map(|row| row.atom_charge()).collect();
     crate::assign_contribs_to_bins(&areas.atom_contributions, &atom_charges, &PEOE_VSA_CUTOFFS)
 }
 

@@ -181,7 +181,10 @@ charge from the charge on its attached hydrogen:
    const ethanol = ck.Molecule.fromSmiles("CCO");
    let charges = [];
    try {
-     charges = ethanol.gasteigerCharges({throwOnParamFailure: true});
+     charges = ethanol.gasteigerCharges({
+       throwOnParamFailure: true,
+       atomCoefficients: [null, null, [14.18, 12.92, 1.39]],
+     });
      const oxygen = charges[2];
      console.log(oxygen.atomCharge.toFixed(3));             // -0.397
      console.log(oxygen.attachedHydrogenCharge.toFixed(3)); // 0.210
@@ -190,6 +193,34 @@ charge from the charge on its attached hydrogen:
      for (const row of charges) row.free();
      ethanol.free();
    }
+
+The example supplies the built-in oxygen coefficients explicitly. To reuse
+settings across molecules, pass a ``GasteigerChargeParams`` instance to
+``gasteigerCharges()``. For per-atom inputs, use a plain options object as
+above. You can supply either array or both, with one entry per atom in graph
+order, including explicit hydrogens.
+
+* In ``atomCoefficients``, use ``null`` for the usual table lookup. A finite
+  ``[a, b, c]`` triple replaces the table entry even in strict mode. At
+  charge ``q``, the atom's electronegativity is ``a + q * (b + c * q)``.
+  Hydrogen keeps its fixed ionization parameter. Even finite coefficients
+  can produce ``NaN`` if a charge transfer involves division by zero.
+* ``initialCharges`` replaces the default distribution of formal charges.
+  COSMolKit uses the supplied finite values without rescaling them.
+  Attached hydrogens without their own rows start at zero.
+
+The method throws ``GasteigerChargeInputError`` if an array has the wrong
+number of entries for the molecule or contains a non-finite value.
+If strict lookup fails for an atom without an override, the method throws
+``DescriptorReadError``.
+
+``partialChargeExtrema()`` uses the default parameters and the graph atoms'
+own charges. It returns the signed ``minimum`` and ``maximum`` together with
+the smaller and larger of their magnitudes, ``minimumAbsolute`` and
+``maximumAbsolute``. For acetic acid (``CC(=O)O``), the signed extrema round
+to -0.481 and 0.300. This gives a ``minimumAbsolute`` of about 0.300, even
+though the charge closest to zero has a magnitude of just 0.034. Call
+``free()`` on the result when you finish reading it.
 
 ``bcut2d()`` returns eight numbers: the high and low eigenvalues for atomic
 mass, Gasteiger charge, Crippen logP and molar refractivity, in that order.

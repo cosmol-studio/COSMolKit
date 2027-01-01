@@ -35,6 +35,9 @@ extern "C" {
     #[wasm_bindgen(typescript_type = "ValenceError")]
     #[derive(Clone)]
     pub type GasteigerChargeSource;
+    #[wasm_bindgen(typescript_type = "GasteigerChargeError")]
+    #[derive(Clone)]
+    pub type GasteigerChargeInputSource;
     #[wasm_bindgen(typescript_type = "DescriptorError")]
     #[derive(Clone)]
     pub type DescriptorReadSource;
@@ -96,6 +99,56 @@ enum_error!(GasteigerChargeError,GasteigerChargeErrorKind,ck::GasteigerChargeErr
     #[wasm_bindgen(getter,js_name=atomicNumber)] pub fn atomic_number(&self)->Option<u8>{match self.inner.as_ref(){ck::GasteigerChargeError::ElementSymbol{atomic_number,..}=>Some(*atomic_number),_=>None}}
     #[wasm_bindgen(getter)] pub fn source(&self)->Option<GasteigerChargeSource>{gasteiger_source(&self.inner)}
 },source=GasteigerChargeSource,cause=gasteiger_source);
+
+fn charge_input_source(
+    owner: &ReadonlyValue<ck::GasteigerChargeInputError>,
+) -> Option<GasteigerChargeInputSource> {
+    use ck::GasteigerChargeInputError as E;
+    match owner.as_ref() {
+        E::Calculation(_) => Some(child!(owner, E::Calculation, GasteigerChargeError)),
+        _ => None,
+    }
+}
+
+enum_error!(GasteigerChargeInputError, GasteigerChargeInputErrorKind, ck::GasteigerChargeInputError, {
+    Length => ck::GasteigerChargeInputError::Length { .. },
+    NonFinite => ck::GasteigerChargeInputError::NonFinite { .. },
+    Calculation => ck::GasteigerChargeInputError::Calculation(_),
+}, {
+    #[wasm_bindgen(getter)]
+    pub fn field(&self) -> Option<String> {
+        use ck::GasteigerChargeInputError as E;
+        match self.inner.as_ref() {
+            E::Length { field, .. } | E::NonFinite { field, .. } => Some((*field).to_owned()),
+            _ => None,
+        }
+    }
+    #[wasm_bindgen(getter)]
+    pub fn expected(&self) -> Option<usize> {
+        match self.inner.as_ref() {
+            ck::GasteigerChargeInputError::Length { expected, .. } => Some(*expected),
+            _ => None,
+        }
+    }
+    #[wasm_bindgen(getter)]
+    pub fn actual(&self) -> Option<usize> {
+        match self.inner.as_ref() {
+            ck::GasteigerChargeInputError::Length { actual, .. } => Some(*actual),
+            _ => None,
+        }
+    }
+    #[wasm_bindgen(getter)]
+    pub fn atom(&self) -> Option<usize> {
+        match self.inner.as_ref() {
+            ck::GasteigerChargeInputError::NonFinite { atom, .. } => Some(atom.index()),
+            _ => None,
+        }
+    }
+    #[wasm_bindgen(getter)]
+    pub fn source(&self) -> Option<GasteigerChargeInputSource> {
+        charge_input_source(&self.inner)
+    }
+}, source = GasteigerChargeInputSource, cause = charge_input_source);
 
 fn spacial_score_source(
     owner: &ReadonlyValue<ck::SpacialScoreError>,

@@ -32,6 +32,30 @@ assert.equal(matrixInput.row(2), undefined);
 matrixInput.free();
 matrixMolecule.free();
 
+// Array.map passes an index and array after the options, not per-atom inputs.
+const chargeMol = ck.Molecule.fromSmiles('C[Se]C');
+const [unseeded] = [{iterations: 0}].map(chargeMol.gasteigerCharges, chargeMol);
+assert.deepEqual(unseeded.map(row => row.atomCharge), [0, 0, 0]);
+
+// Only a triple in the Se slot bypasses its missing table entry.
+const strict = {iterations: 0, throwOnParamFailure: true};
+const seed = [-0.5, 0.25, 0.125];
+const seeded = chargeMol.gasteigerCharges({
+    ...strict, atomCoefficients: [null, [1, 2, 3], null], initialCharges: seed,
+});
+assert.deepEqual(seeded.map(row => row.atomCharge), seed);
+assert.throws(
+    () => chargeMol.gasteigerCharges({...strict, atomCoefficients: [[1, 2, 3], null, null]}),
+    error => error instanceof ck.DescriptorReadError &&
+        error.cause.cause instanceof ck.GasteigerChargeError,
+);
+assert.throws(
+    () => chargeMol.gasteigerCharges({...strict, initialCharges: []}),
+    ck.GasteigerChargeInputError,
+);
+for (const row of [...unseeded, ...seeded]) row.free();
+chargeMol.free();
+
 const p = new ck.RingSearchParams();
 const m = new ck.Molecule('C1CC1');
 assert.throws(() => { p.includeDativeBonds = 'false'; }, TypeError);

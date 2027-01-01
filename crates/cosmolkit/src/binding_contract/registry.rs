@@ -11714,6 +11714,39 @@ binding_contract! {
         },
         #[cfg(feature = "cap-descriptors")]
         {
+            semantic_id: "types.PartialChargeExtrema", item: type, owner: type_, rust: crate::PartialChargeExtrema,
+            python: "PartialChargeExtrema", javascript: "PartialChargeExtrema", feature: "cap-descriptors", status: experimental, role: result,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "PartialChargeExtrema.minimum", javascript_property: getter, item: callable, owner: type_,
+            rust: crate::PartialChargeExtrema::minimum, python: "minimum", python_property: getter, javascript: "minimum",
+            feature: "cap-descriptors", status: experimental, kind: instance, parameters: [], output: f64, error: none,
+            state: read_only, operation: none, signature: fn(&crate::PartialChargeExtrema) -> f64,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "PartialChargeExtrema.maximum", javascript_property: getter, item: callable, owner: type_,
+            rust: crate::PartialChargeExtrema::maximum, python: "maximum", python_property: getter, javascript: "maximum",
+            feature: "cap-descriptors", status: experimental, kind: instance, parameters: [], output: f64, error: none,
+            state: read_only, operation: none, signature: fn(&crate::PartialChargeExtrema) -> f64,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "PartialChargeExtrema.minimum_absolute", javascript_property: getter, item: callable, owner: type_,
+            rust: crate::PartialChargeExtrema::minimum_absolute, python: "minimum_absolute", python_property: getter, javascript: "minimumAbsolute",
+            feature: "cap-descriptors", status: experimental, kind: instance, parameters: [], output: f64, error: none,
+            state: read_only, operation: none, signature: fn(&crate::PartialChargeExtrema) -> f64,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "PartialChargeExtrema.maximum_absolute", javascript_property: getter, item: callable, owner: type_,
+            rust: crate::PartialChargeExtrema::maximum_absolute, python: "maximum_absolute", python_property: getter, javascript: "maximumAbsolute",
+            feature: "cap-descriptors", status: experimental, kind: instance, parameters: [], output: f64, error: none,
+            state: read_only, operation: none, signature: fn(&crate::PartialChargeExtrema) -> f64,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
             semantic_id: "types.GasteigerChargeParams", item: type, owner: type_, rust: crate::GasteigerChargeParams,
             python: "GasteigerChargeParams", javascript: "GasteigerChargeParams", feature: "cap-descriptors", status: experimental,
             python_configuration: [
@@ -11723,8 +11756,26 @@ binding_contract! {
         },
         #[cfg(feature = "cap-descriptors")]
         {
+            semantic_id: "GasteigerChargeParams.new", item: callable, owner: type_,
+            rust: crate::GasteigerChargeParams::new, python: "__new__", javascript: "new",
+            feature: "cap-descriptors", status: experimental, kind: constructor,
+            parameters: [
+                { name: iterations, type: i64, default: 12 },
+                { name: throw_on_param_failure, type: bool, default: false },
+            ],
+            output: crate::GasteigerChargeParams, error: crate::GasteigerChargeParamError,
+            state: value_returning, operation: none,
+            signature: fn(i64, bool) -> Result<crate::GasteigerChargeParams, crate::GasteigerChargeParamError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
             semantic_id: "types.GasteigerChargeError", item: type, owner: type_, rust: crate::GasteigerChargeError,
             python: "GasteigerChargeError", javascript: "GasteigerChargeError", feature: "cap-descriptors", status: experimental, role: error,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "types.GasteigerChargeInputError", item: type, owner: type_, rust: crate::GasteigerChargeInputError,
+            python: "GasteigerChargeInputError", javascript: "GasteigerChargeInputError", feature: "cap-descriptors", status: experimental, role: error,
         },
         #[cfg(feature = "cap-descriptors")]
         {
@@ -11794,16 +11845,27 @@ binding_contract! {
             kind: instance, parameters: [], output: Vec<crate::GasteigerCharge>, error: crate::DescriptorReadError,
             state: read_only, operation: none,
             signature: fn(&crate::Molecule) -> Result<Vec<crate::GasteigerCharge>, crate::DescriptorReadError>,
+            python_keywords: { parameters: "GasteigerChargeParams.new", target: "Molecule.gasteiger_charges_with_inputs" },
         },
         #[cfg(feature = "cap-descriptors")]
         {
-            semantic_id: "Molecule.gasteiger_charges_with_params", item: callable, owner: molecule,
-            rust: crate::Molecule::gasteiger_charges_with_params, python: "gasteiger_charges_with_params", javascript: "gasteigerChargesWithParams",
-            feature: "cap-descriptors", status: experimental,
-            kind: instance, parameters: [{ name: params, type: &crate::GasteigerChargeParams, default: required }],
-            output: Vec<crate::GasteigerCharge>, error: crate::DescriptorReadError,
-            state: read_only, operation: none,
-            signature: fn(&crate::Molecule, &crate::GasteigerChargeParams) -> Result<Vec<crate::GasteigerCharge>, crate::DescriptorReadError>,
+            semantic_id: "Molecule.gasteiger_charges_with_inputs", item: callable, owner: molecule,
+            rust: crate::Molecule::gasteiger_charges_with_inputs, python: "gasteiger_charges_with_inputs", javascript: "gasteigerChargesWithInputs",
+            feature: "cap-descriptors", status: experimental, kind: instance,
+            parameters: [
+                { name: params, type: &crate::GasteigerChargeParams, default: required },
+                { name: atom_coefficients, type: Option<&[Option<[f64; 3]>]>, default: none },
+                { name: initial_charges, type: Option<&[f64]>, default: none },
+            ],
+            output: Vec<crate::GasteigerCharge>, error: crate::GasteigerChargeInputError, state: read_only, operation: none,
+            signature: fn(&crate::Molecule, &crate::GasteigerChargeParams, Option<&[Option<[f64; 3]>]>, Option<&[f64]>) -> Result<Vec<crate::GasteigerCharge>, crate::GasteigerChargeInputError>,
+        },
+        #[cfg(feature = "cap-descriptors")]
+        {
+            semantic_id: "Molecule.partial_charge_extrema", item: callable, owner: molecule,
+            rust: crate::Molecule::partial_charge_extrema, python: "partial_charge_extrema", javascript: "partialChargeExtrema",
+            feature: "cap-descriptors", status: experimental, kind: instance, parameters: [], output: crate::PartialChargeExtrema, error: crate::DescriptorReadError,
+            state: read_only, operation: none, signature: fn(&crate::Molecule) -> Result<crate::PartialChargeExtrema, crate::DescriptorReadError>,
         },
         #[cfg(feature = "cap-descriptors")]
         {

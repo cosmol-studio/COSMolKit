@@ -105,6 +105,25 @@ error_projection!(GasteigerChargeError, GasteigerChargeErrorKind, ck::GasteigerC
     ck::GasteigerChargeError::MissingParameters { .. } => None,
 }, source = Option<crate::error_framework::ErrorObject<ValenceError>>);
 
+error_projection!(GasteigerChargeInputError, GasteigerChargeInputErrorKind, ck::GasteigerChargeInputError, "descriptors", {
+    Length { field, expected: usize, actual: usize },
+    NonFinite { field, atom: usize => |v: &ck::AtomId| v.index() },
+    Calculation(_),
+}, cause = |inner: &ck::GasteigerChargeInputError| match inner {
+    ck::GasteigerChargeInputError::Calculation(error) => Some(GasteigerChargeError::from_rust(error.clone())),
+    _ => None,
+}, source = Option<crate::error_framework::ErrorObject<GasteigerChargeError>>, methods = {
+    #[getter]
+    /// Name of the invalid per-atom input, when applicable.
+    fn field(&self) -> Option<&'static str> {
+        match self.inner {
+            ck::GasteigerChargeInputError::Length { field, .. } |
+            ck::GasteigerChargeInputError::NonFinite { field, .. } => Some(field),
+            _ => None,
+        }
+    }
+});
+
 error_projection!(DescriptorError, DescriptorErrorKind, ck::DescriptorError, "descriptors", {
     EmptyEStateIndices,
     TopologyEdit { function, source },
