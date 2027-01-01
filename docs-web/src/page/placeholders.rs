@@ -4,18 +4,29 @@ use crate::{component::Seo, route::Route};
 
 #[component]
 pub fn Benchmarks() -> Element {
-    rsx! { Placeholder { eyebrow: "BENCHMARKS", title: "Benchmark reports are reserved", body: "Reproducible benchmark reports will be published here as browser and native measurements are promoted into the maintained documentation surface." } }
+    const DESCRIPTION: &str = "Reproducible benchmark reports will be published here as browser and native measurements are promoted into the maintained documentation surface.";
+    rsx! {
+        Seo { title: "Benchmark reports are reserved | COSMolKit", description: DESCRIPTION }
+        div { class: "min-h-screen docs-backdrop m-0 pt-[74px]",
+            main { role: "main", class: "mx-auto w-full max-w-4xl px-6 py-10 font-sans max-[640px]:px-3.5 max-[640px]:py-7",
+                Link { class: "text-[13px] font-semibold docs-link no-underline", to: Route::Home {}, "Back to documentation" }
+                span { class: "mt-8 docs-kicker", "BENCHMARKS" }
+                h1 { class: "mb-4 mt-3 text-[28px] leading-[1.35] font-bold text-white", "Benchmark reports are reserved" }
+                p { class: "max-w-[680px] leading-7 docs-body", "{DESCRIPTION}" }
+            }
+        }
+    }
 }
 
 #[component]
 pub fn Validation() -> Element {
     rsx! {
         Seo { title: "COSMolKit Validation | ChEMBL 37 and RDKit parity", description: "COSMolKit validation scope, exact parity comparisons, ChEMBL 37 corpus coverage, and reproducible evidence." }
-        div { class: "min-h-screen uu-backdrop m-0 pt-[74px]",
+        div { class: "min-h-screen docs-backdrop m-0 pt-[74px]",
             main { role: "main", class: "mx-auto w-full max-w-4xl px-6 py-10 font-sans max-[640px]:px-3.5 max-[640px]:py-7",
                 span { class: "docs-kicker", "VALIDATION" }
                 h1 { class: "mb-4 mt-3 text-[28px] leading-[1.35] font-bold text-white", "Source-backed parity evidence" }
-                p { class: "max-w-[760px] text-[16px] leading-7 docs-body", "The maintained validation record covers exact source comparisons across chemistry, molecular state, fingerprints, descriptors, stereochemistry, coordinates, file IO, batch execution, and concurrency." }
+                p { class: "max-w-[760px] leading-7 docs-body", "The maintained validation record covers exact source comparisons across chemistry, molecular state, fingerprints, descriptors, stereochemistry, coordinates, file IO, batch execution, and concurrency." }
                 div { class: "mt-8 grid grid-cols-3 gap-4 max-[760px]:grid-cols-1",
                     Stat { value: "ChEMBL 37", label: "Primary corpus" }
                     Stat { value: "RDKit 2026.09.3", label: "Pinned reference" }
@@ -23,24 +34,9 @@ pub fn Validation() -> Element {
                 }
                 section { class: "mt-10 border-t border-white/10 pt-8",
                     h2 { class: "text-xl font-bold text-white", "Read the maintained record" }
-                    p { class: "mt-3 text-[14px] leading-6 docs-muted", "The full validation scope, evidence tables, source boundaries, and reproduction commands are maintained in the repository's VALIDATION.md and dev/gap_reports documents." }
+                    p { class: "mt-3 leading-6 docs-muted", "The full validation scope, evidence tables, source boundaries, and reproduction commands are maintained in the repository's VALIDATION.md and dev/gap_reports documents." }
                     a { class: "mt-5 inline-flex rounded-md docs-button px-4 py-2.5 text-sm font-bold no-underline", href: "https://github.com/cosmol-studio/COSMolKit/blob/main/VALIDATION.md", target: "_blank", rel: "noreferrer", "Open VALIDATION.md" }
                 }
-            }
-        }
-    }
-}
-
-#[component]
-fn Placeholder(eyebrow: &'static str, title: &'static str, body: &'static str) -> Element {
-    rsx! {
-        Seo { title: "{title} | COSMolKit", description: "{body}" }
-        div { class: "min-h-screen uu-backdrop m-0 pt-[74px]",
-            main { role: "main", class: "mx-auto w-full max-w-4xl px-6 py-10 font-sans max-[640px]:px-3.5 max-[640px]:py-7",
-                Link { class: "text-[13px] font-semibold docs-link no-underline", to: Route::Home {}, "Back to documentation" }
-                span { class: "mt-8 docs-kicker", "{eyebrow}" }
-                h1 { class: "mb-4 mt-3 text-[28px] leading-[1.35] font-bold text-white", "{title}" }
-                p { class: "max-w-[680px] text-[16px] leading-7 docs-body", "{body}" }
             }
         }
     }

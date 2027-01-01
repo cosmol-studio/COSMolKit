@@ -35,28 +35,27 @@ def generate_index(sphinx, destination):
     index = json.loads(raw[len("Search.setIndex("):-1])
     pages = {p["docname"]: p for p in PAGES if "docname" in p}
     records = {}
-    for docname in index["docnames"]:
+    routes = {}
+    for doc_id, docname in enumerate(index["docnames"]):
         if docname not in pages:
             raise ValueError(f"search document is absent from routes.toml: {docname}")
         page = pages[docname]
         # Native landing pages replace these Sphinx articles in the published site.
         if page.get("source") != "sphinx":
             continue
+        routes[doc_id] = page["path"]
         html = sphinx / f"{docname}.html"
         parser = ArticleText()
         parser.feed(html.read_text(encoding="utf-8"))
         metadata = read_metadata(html)
         summary = metadata.descriptions[0] if metadata.descriptions else ""
-        title = index["titles"][index["docnames"].index(docname)]
+        title = index["titles"][doc_id]
         records[page["path"]] = dict(title=title, url=page["path"], summary=summary, text=" ".join(parser.chunks))
 
     def add(doc_id, title, anchor, summary):
-        docname = index["docnames"][doc_id]
-        route = pages[docname]["path"]
-        # The Sphinx introduction is represented by a native landing page.
-        if pages[docname].get("source") != "sphinx":
+        if doc_id not in routes:
             return
-        url = route + ("#" + anchor if anchor else "")
+        url = routes[doc_id] + ("#" + anchor if anchor else "")
         if url not in records:
             records[url] = dict(title=title, url=url, summary=summary, text=title + " " + summary)
 

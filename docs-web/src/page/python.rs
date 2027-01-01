@@ -9,7 +9,7 @@ include!(concat!(env!("OUT_DIR"), "/search_asset.rs"));
 pub fn Python() -> Element {
     rsx! {
         Seo { title: "Python API Documentation | COSMolKit", description: "Explore COSMolKit Python guides for molecules, fingerprints, descriptors, conformers, structural biology, and file IO, with a complete API reference." }
-        div { class: "min-h-screen uu-backdrop m-0 pt-[74px]",
+        div { class: "min-h-screen docs-backdrop m-0 pt-[74px]",
             main { role: "main", class: "mx-auto w-full max-w-6xl px-6 py-10 font-sans max-[640px]:px-3.5 max-[640px]:py-7",
                 div { class: "border-b border-white/10 pb-7",
                     span { class: "docs-kicker", "PYTHON API" }
@@ -31,7 +31,7 @@ pub fn Python() -> Element {
 fn PythonCard(to: Route, title: &'static str, summary: &'static str) -> Element {
     rsx! {
         Link { to,
-            class: "group flex min-h-[148px] flex-col rounded-lg border docs-panel p-5 no-underline transition-colors",
+            class: "group flex flex-col rounded-lg border docs-panel p-5 no-underline transition-colors",
             h2 { class: "m-0 text-lg font-bold text-white", "{title}" }
             p { class: "mt-3 text-[13px] leading-5 docs-muted", "{summary}" }
             div { class: "mt-auto flex items-center justify-between border-t border-white/8 pt-4 text-xs font-semibold docs-link",
@@ -43,17 +43,12 @@ fn PythonCard(to: Route, title: &'static str, summary: &'static str) -> Element 
 }
 
 #[component]
-fn DocumentationNavigation(current: &'static str, binding: &'static str) -> Element {
-    let pages = Route::navigation(binding);
-    let javascript = binding == "javascript";
-    let landing = if javascript {
-        Route::JavaScript {
-            fragment: String::new(),
-        }
-    } else {
-        Route::Python {}
-    };
-    let language = if javascript { "JavaScript" } else { "Python" };
+fn DocumentationNavigation(
+    current: &'static str,
+    language: &'static str,
+    landing: Route,
+) -> Element {
+    let pages = Route::navigation(landing.metadata().binding);
     rsx! {
         nav { class: "docs-navigation", aria_label: "{language} documentation",
             Link { class: "docs-sidebar-brand", to: landing,
@@ -82,18 +77,20 @@ macro_rules! sphinx_page {
             let description = sphinx_metadata($source);
             let language = if $binding == "javascript" { "JavaScript" } else { "Python" };
             let landing = if $binding == "javascript" { Route::JavaScript { fragment: String::new() } } else { Route::Python {} };
+            let navigation = rsx! {
+                DocumentationNavigation { current: $source, language, landing: landing.clone() }
+            };
             rsx! {
-                document::Style { "{STYLESHEET}" }
-                Seo { title: $title.to_string(), description,  }
-                div { class: "min-h-screen uu-backdrop m-0 pt-[74px]",
+                Seo { title: $title.to_string(), description, }
+                div { class: "min-h-screen docs-backdrop m-0 pt-[74px]",
                     div { class: "docs-layout",
                         a { class: "docs-skip-link", href: "#docs-article", "Skip to content" }
                         aside { class: "docs-sidebar",
-                            DocumentationNavigation { current: $source, binding: $binding }
+                            {navigation.clone()}
                         }
                         details { class: "docs-mobile-navigation",
                             summary { "Browse {language} documentation" }
-                            DocumentationNavigation { current: $source, binding: $binding }
+                            {navigation}
                         }
                         main { role: "main", class: "docs-main", id: "docs-article", tabindex: "-1",
                             div { class: "docs-article-toolbar",

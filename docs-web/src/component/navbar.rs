@@ -77,7 +77,7 @@ pub fn Navbar() -> Element {
         }
         SuspenseBoundary {
             fallback: |_| rsx! {
-                main { class: "grid min-h-[calc(100vh-74px)] place-items-center uu-backdrop px-6 pt-[74px] font-sans", span { class: "text-sm font-semibold docs-muted", "Loading documentation" } }
+                main { class: "grid min-h-[calc(100vh-74px)] place-items-center docs-backdrop px-6 pt-[74px] font-sans", span { class: "text-sm font-semibold docs-muted", "Loading documentation" } }
             },
             Outlet::<Route> {}
         }

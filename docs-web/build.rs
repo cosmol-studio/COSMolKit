@@ -168,18 +168,6 @@ fn generate_document_module(output: &Path) -> String {
     toc.push_str("        _ => \"\",\n    }\n}\n");
     module.push_str(&toc);
 
-    let mut stylesheet = String::new();
-    for relative in ["_static/pygments.css", "_static/cosmolkit.css"] {
-        let path = output.join(relative);
-        if let Ok(css) = fs::read_to_string(&path) {
-            stylesheet.push_str(&css);
-            stylesheet.push('\n');
-        }
-    }
-    module.push_str(&format!(
-        "pub const STYLESHEET: &str = {};\n",
-        rust_literal(&stylesheet)
-    ));
     module
 }
 

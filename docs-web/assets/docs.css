@@ -86,7 +86,6 @@
 .docs-article-toolbar a:hover { color: #fff; }
 
 .docs-layout .docs-article {
-    max-width: none;
     border: 1px solid var(--docs-line);
     border-radius: 8px;
     background: var(--docs-panel);
@@ -163,35 +162,10 @@
     cursor: pointer;
 }
 
-/* Map Sphinx theme roles to the same palette as the surrounding site. */
 .sphinx-content {
-    --color-foreground-primary: var(--docs-heading);
-    --color-foreground-secondary: var(--docs-text);
-    --color-foreground-muted: var(--docs-muted);
-    --color-foreground-border: var(--docs-line);
-    --color-background-primary: var(--docs-panel);
-    --color-background-secondary: var(--docs-raised);
-    --color-background-hover: var(--docs-raised);
-    --color-background-border: var(--docs-line);
-    --color-link: var(--docs-link);
-    --color-link--hover: #ffffff;
-    --color-brand-content: var(--docs-link);
-    color: var(--docs-text);
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-size: 15px;
     line-height: 1.6;
     overflow-wrap: anywhere;
-    width: 100%;
-    max-width: 72rem;
-    margin-left: 0;
-    margin-right: 0;
-    padding: 1.75rem;
-}
-
-@media (max-width: 640px) {
-    .sphinx-content {
-        padding: 1.25rem;
-    }
 }
 
 .sphinx-content h1,
@@ -226,37 +200,13 @@
     font-size: 1rem;
 }
 
-/* Sphinx autodoc emits definition lists for the Python API. Keep each
-   signature visually distinct from its description without importing the
-   documentation theme's global layout rules into the Dioxus shell. */
-.sphinx-content dl[class]:not(.field-list):not(.option-list):not(.simple) {
+/* Both bindings use the same definition lists and grouped overloads. */
+.sphinx-content dl[class]:not(.field-list):not(.option-list):not(.simple),
+.sphinx-content dt {
     margin: 0;
 }
 
-.sphinx-content dl.py.class {
-    margin-top: 0 !important;
-    margin-bottom: 0 !important;
-}
-
-.sphinx-content dl.py.method,
-.sphinx-content dl:is(.class, .interface) > dd > dl[class]:not(.field-list):not(.option-list):not(.simple) {
-    margin-bottom: 0 !important;
-}
-
-.sphinx-content dl.py.exception {
-    margin-bottom: 0 !important;
-}
-
-.sphinx-content dt {
-    margin-top: 0 !important;
-}
-
-.sphinx-content dl {
-    margin-top: 0 !important;
-}
-
 .sphinx-content dl[class]:not(.field-list):not(.option-list):not(.simple) > dt.sig {
-    margin: 1.25rem 0 0;
     border: 1px solid var(--docs-line);
     border-left: 3px solid var(--docs-accent);
     border-radius: 0.25rem;
@@ -324,12 +274,10 @@
 /* Every API member uses the same block styling, regardless of its kind.
    Extend the final member guide line through the class description's bottom padding
    so it meets the next top-level signature without changing the content gap. */
-.sphinx-content dl.py.class > dd > dl.py.method:last-child,
 .sphinx-content :is(dl:is(.class, .interface) > dd, .api-member-list) > dl[class]:not(.field-list):not(.option-list):not(.simple):last-child {
     position: relative;
 }
 
-.sphinx-content dl.py.class > dd > dl.py.method:last-child::after,
 .sphinx-content :is(dl:is(.class, .interface) > dd, .api-member-list) > dl[class]:not(.field-list):not(.option-list):not(.simple):last-child::after {
     position: absolute;
     top: 100%;
@@ -427,99 +375,34 @@
     padding: 0.1em 0.25em;
 }
 
-.sphinx-content pre,
-.sphinx-content .highlight {
-    background: var(--docs-inset);
-    border-color: var(--docs-line);
-}
-
 .sphinx-content pre {
     margin: 1rem 0;
     overflow-x: auto;
     padding: 0.75rem 1rem;
-}
-
-/* The embedded Sphinx pygments sheet has a light default theme. Keep code
-   examples readable inside the documentation shell's dark surface. */
-.sphinx-content .highlight,
-.sphinx-content .highlight pre {
     background: var(--docs-inset);
     color: #e0e0ee;
+    line-height: 1.25;
 }
 
-.sphinx-content .highlight .c,
-.sphinx-content .highlight .ch,
-.sphinx-content .highlight .cm,
-.sphinx-content .highlight .cp,
-.sphinx-content .highlight .cpf,
-.sphinx-content .highlight .c1,
-.sphinx-content .highlight .cs {
+.sphinx-content .highlight :is(.c, .ch, .cm, .cp, .cpf, .c1, .cs) {
     color: var(--docs-muted);
     font-style: italic;
 }
 
-.sphinx-content .highlight .k,
-.sphinx-content .highlight .kc,
-.sphinx-content .highlight .kd,
-.sphinx-content .highlight .kn,
-.sphinx-content .highlight .kp,
-.sphinx-content .highlight .kr,
-.sphinx-content .highlight .ow {
+.sphinx-content .highlight :is(.k, .kc, .kd, .kn, .kp, .kr, .ow) {
     color: #78d6ed;
     font-weight: 600;
 }
 
-.sphinx-content .highlight .l,
-.sphinx-content .highlight .m,
-.sphinx-content .highlight .mb,
-.sphinx-content .highlight .mf,
-.sphinx-content .highlight .mh,
-.sphinx-content .highlight .mi,
-.sphinx-content .highlight .mo,
-.sphinx-content .highlight .s,
-.sphinx-content .highlight .sa,
-.sphinx-content .highlight .sb,
-.sphinx-content .highlight .sc,
-.sphinx-content .highlight .dl,
-.sphinx-content .highlight .sd,
-.sphinx-content .highlight .s2,
-.sphinx-content .highlight .se,
-.sphinx-content .highlight .sh,
-.sphinx-content .highlight .si,
-.sphinx-content .highlight .sx,
-.sphinx-content .highlight .sr,
-.sphinx-content .highlight .s1,
-.sphinx-content .highlight .ss {
+.sphinx-content .highlight :is(.l, .m, .mb, .mf, .mh, .mi, .mo, .s, .sa, .sb, .sc, .dl, .sd, .s2, .se, .sh, .si, .sx, .sr, .s1, .ss) {
     color: #ffad88;
 }
 
-.sphinx-content .highlight .n,
-.sphinx-content .highlight .p,
-.sphinx-content .highlight .o,
-.sphinx-content .highlight .x,
-.sphinx-content .highlight .w,
-.sphinx-content .highlight .nx,
-.sphinx-content .highlight .pm {
-    color: #e0e0ee;
-}
-
-.sphinx-content .highlight .nb,
-.sphinx-content .highlight .bp,
-.sphinx-content .highlight .nc,
-.sphinx-content .highlight .nf,
-.sphinx-content .highlight .fm,
-.sphinx-content .highlight .nn {
+.sphinx-content .highlight :is(.ne, .nb, .bp, .nc, .nf, .fm, .nn) {
     color: var(--docs-accent);
 }
 
-.sphinx-content .highlight .na,
-.sphinx-content .highlight .nd,
-.sphinx-content .highlight .nt,
-.sphinx-content .highlight .nv,
-.sphinx-content .highlight .vc,
-.sphinx-content .highlight .vg,
-.sphinx-content .highlight .vi,
-.sphinx-content .highlight .vm {
+.sphinx-content .highlight :is(.na, .nd, .nt, .nv, .vc, .vg, .vi, .vm) {
     color: #8ed1c2;
 }
 
@@ -643,12 +526,4 @@
 
 .docs-search-more[hidden] {
     display: none;
-}
-
-/* Adapt sphinx-js markup to the established Python API spacing above.
-   These selectors cannot affect Python pages. */
-.sphinx-content dl.js.class,
-.sphinx-content dl.js.interface {
-    margin-top: 0 !important;
-    margin-bottom: 0 !important;
 }
