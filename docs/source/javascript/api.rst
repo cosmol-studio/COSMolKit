@@ -2,7 +2,7 @@ JavaScript / TypeScript API
 ===========================
 
 .. meta::
-   :description: COSMolKit JavaScript and TypeScript API reference generated from the actual WebAssembly type declarations, including classes, methods, options, and return types.
+   :description: Look up JavaScript classes, methods, options, errors and return types from the TypeScript declarations shipped with the npm package.
 
 .. js:automodule:: cosmolkit_wasm.d
 

@@ -2,7 +2,7 @@ Fingerprints
 ============
 
 .. meta::
-   :description: COSMolKit molecular fingerprint APIs for source-backed Morgan, Pattern, AtomPair, Topological Torsion, MACCS, RDKFingerprint, Avalon, and Layered bit and count vectors with explicit RDKit parity boundaries.
+   :description: Generate molecular fingerprints, compare molecules with Tanimoto similarity and export bit vectors to NumPy.
 
 COSMolKit exposes fixed-length bit vectors and sparse bit/count forms.
 ``fp.on_bits`` returns set-bit indexes; ``fp.to_numpy()`` returns a dense

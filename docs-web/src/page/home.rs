@@ -5,22 +5,13 @@ use crate::{
     route::Route,
 };
 
-const WEBSITE_JSON_LD: &str = r#"{
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  "name": "COSMolKit",
-  "alternateName": "COSMolKit Documentation",
-  "url": "https://kit.cosmol.org/"
-}"#;
-
 #[component]
 pub fn Home() -> Element {
     rsx! {
         Seo {
-            title: "COSMolKit documentation — Guides and API reference",
-            description: "Learn COSMolKit with installation instructions, Python and JavaScript guides, API references, and source-backed validation evidence.",
+            title: "COSMolKit Documentation | Rust, Python and JavaScript Cheminformatics",
+            description: "Build molecular workflows with COSMolKit. Find Python and JavaScript examples, the Rust API and validation results against RDKit.",
         }
-        document::Script { r#type: "application/ld+json", "{WEBSITE_JSON_LD}" }
         main { role: "main", class: "docs-home",
             section { class: "docs-intro", aria_label: "Documentation overview",
                 img { class: "docs-structure", src: asset!("/assets/6e6w.webp"), alt: "", width: 1320, height: 1040 }
@@ -75,6 +66,19 @@ pub fn Home() -> Element {
                     Link { to: Route::Genindex { fragment: String::new() }, "Python index" }
                     Link { to: Route::JavaScriptGenindex { fragment: String::new() }, "JavaScript index" }
                     Link { to: Route::Validation {}, "Validation" }
+                }
+            }
+            section { class: "docs-related", aria_labelledby: "projects-using-cosmolkit",
+                h2 { id: "projects-using-cosmolkit", "Projects using COSMolKit" }
+                div { class: "docs-related-grid docs-projects",
+                    a { href: "https://github.com/Ameyanagi/ReShiki", target: "_blank", rel: "noopener",
+                        h3 { "ReShiki ↗" }
+                        p { "ReShiki generates 3D conformers with ETKDGv3 and optimizes their geometry with MMFF or UFF." }
+                    }
+                    a { href: "https://github.com/SergeiNikolenko/Burette", target: "_blank", rel: "noopener",
+                        h3 { "Burette ↗" }
+                        p { "Burette’s Molecular Frame editor exports SMILES and assigns CIP labels to atoms and bonds." }
+                    }
                 }
             }
             section { class: "docs-related", aria_label: "Related COSMolKit websites",

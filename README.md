@@ -19,6 +19,9 @@
   <a href="https://www.npmjs.com/package/@cosmol-studio/cosmolkit">
     <img src="https://img.shields.io/npm/v/@cosmol-studio/cosmolkit.svg" alt="npm badge"/>
   </a>
+  <a href="https://deepwiki.com/cosmol-studio/COSMolKit">
+    <img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"/>
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license badge"/>
   </a>
@@ -63,6 +66,11 @@ Each public API is one logical entry with three projections:
 
 Learn once, then move between Python notebooks, native Rust applications, and
 browser-based JavaScript without relearning the chemistry API.
+
+## Projects using COSMolKit
+
+- [ReShiki](https://github.com/Ameyanagi/ReShiki) generates 3D conformers with ETKDGv3 and optimizes their geometry with MMFF or UFF.
+- [Burette](https://github.com/SergeiNikolenko/Burette) uses COSMolKit in its Molecular Frame editor to export SMILES and assign CIP labels to atoms and bonds.
 
 ## Documentation
 

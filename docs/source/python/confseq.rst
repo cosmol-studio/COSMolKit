@@ -2,7 +2,7 @@ ConfSeq
 =======
 
 .. meta::
-   :description: ConfSeq availability and the supported Python 3D conformer workflow in COSMolKit.
+   :description: Check ConfSeq support in the Python package and find the available APIs for generating and optimizing 3D conformers.
 
 The Python module does not expose ConfSeq record decoding.
 For 3D conformer generation, use ``Molecule.with_3d_conformer()`` or

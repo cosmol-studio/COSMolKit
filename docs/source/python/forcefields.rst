@@ -2,7 +2,7 @@ Force Fields
 ============
 
 .. meta::
-   :description: Evaluate molecular energies and gradients, optimize coordinates, and use MMFF and UFF force-field APIs in COSMolKit.
+   :description: Prepare 3D coordinates, evaluate molecular energies and gradients, and optimize conformers with MMFF or UFF in Python.
 
 Use one-shot evaluation and optimization or a persistent
 ``MolecularForceField`` handle. Both MMFF and UFF use coordinates in angstroms,
@@ -17,6 +17,10 @@ Prepare a molecule with 3D coordinates
 Force-field evaluation and optimization require an existing 3D conformer.
 They do not generate coordinates or add hydrogens automatically. Supply
 coordinates in atom order, with explicit hydrogens when appropriate.
+
+Starting from SMILES? Use the
+`3D conformer generator <https://tools.cosmol.org/conformer-generator>`__
+to preview a structure, or follow the :ref:`Python conformer example <quickstart-conformers>`.
 
 The following small, self-contained water example supplies coordinates
 directly; it is not a conformer-generation algorithm:

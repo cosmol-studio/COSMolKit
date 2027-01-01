@@ -2,7 +2,10 @@ File IO and Arrays
 ==================
 
 .. meta::
-   :description: Read and write molecular files with COSMolKit using SDF, MolBlock, MOL2, PDB, XYZ, streaming datasets, bounded-memory batches, and NumPy coordinate arrays.
+   :description: Read and write molecular structures, stream large SDF files, look up CCD entries and exchange coordinates with NumPy.
+
+For a single file, use the `molecular format converter <https://tools.cosmol.org/format-converter>`__
+to preview the output before processing a collection in Python.
 
 Chemical Component Dictionary
 -----------------------------
@@ -63,6 +66,11 @@ SDF Files
 
 COSMolKit exposes multiple SDF reading styles because small files, large
 seekable files, and stream inputs have different memory and access patterns.
+
+To inspect a record before writing a batch script, try the
+`SDF to SMILES converter <https://tools.cosmol.org/sdf-to-smiles>`__.
+For the reverse direction, the `SMILES to SDF converter <https://tools.cosmol.org/smiles-to-sdf>`__
+shows how to write a record with 2D coordinates.
 
 Use ``Molecule.read_sdf()`` when you only need the first record:
 

@@ -8,7 +8,7 @@ include!(concat!(env!("OUT_DIR"), "/search_asset.rs"));
 #[component]
 pub fn Python() -> Element {
     rsx! {
-        Seo { title: "Python API Documentation | COSMolKit", description: "Explore COSMolKit Python guides for molecules, fingerprints, descriptors, conformers, structural biology, and file IO, with a complete API reference." }
+        Seo { title: "Python Cheminformatics Guides and Examples | COSMolKit", description: "Learn to read SMILES and SDF, search molecules, compute descriptors and work with protein structures using the COSMolKit Python package." }
         div { class: "min-h-screen docs-backdrop m-0 pt-[74px]",
             main { role: "main", class: "mx-auto w-full max-w-6xl px-6 py-10 font-sans max-[640px]:px-3.5 max-[640px]:py-7",
                 div { class: "border-b border-white/10 pb-7",

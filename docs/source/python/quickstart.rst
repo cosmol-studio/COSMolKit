@@ -2,7 +2,7 @@ Quick Start
 ===========
 
 .. meta::
-   :description: Install COSMolKit, parse molecules, draw structures, calculate fingerprints and descriptors, and process batches.
+   :description: Install COSMolKit, parse SMILES, draw molecules, calculate fingerprints and generate 3D conformers in Python.
 
 Installation
 ------------
@@ -113,9 +113,14 @@ in merged-query atom order. Screening does not sanitize or add hydrogens, and
 a matching failure raises ``PainsError`` with the failed rule and actual cause.
 A matching rule is an alert, not a medicinal quality score.
 
+Use the `PAINS checker <https://tools.cosmol.org/check-pains>`__ to inspect
+matches for a single SMILES string in your browser.
+
 See :doc:`molecule` for stereochemistry and search callbacks,
 :doc:`fingerprints` for fingerprint families, and :doc:`descriptors` for
 molecular properties.
+
+.. _quickstart-conformers:
 
 Conformers and force fields
 ---------------------------

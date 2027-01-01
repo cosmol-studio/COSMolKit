@@ -2,7 +2,7 @@ Molecular Descriptors
 =====================
 
 .. meta::
-   :description: Calculate molecular properties, Gasteiger charges, surface-area and EState descriptors, BCUT2D eigenvalues, and graph information content with COSMolKit.
+   :description: Calculate molecular weight, TPSA, QED and Gasteiger partial charges. Explore BCUT2D, EState and graph information descriptors.
 
 Call descriptor methods on :class:`cosmolkit.Molecule`. They leave atoms,
 bonds and coordinates unchanged. Some surface-area methods reuse previously
@@ -12,6 +12,10 @@ list the RDKit references and test corpora.
 
 Basic Descriptors
 -----------------
+
+Paste the phenol SMILES ``c1ccccc1O`` into the
+`molecular properties calculator <https://tools.cosmol.org/molecular-properties>`__
+to check the formula and masses in the example below.
 
 .. code-block:: python
 

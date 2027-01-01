@@ -2,12 +2,15 @@ Protein Structures
 ==================
 
 .. meta::
-   :description: Read PDB and mmCIF protein structures with COSMolKit and traverse models, chains, residues, atoms, residue metadata, and modified amino-acid identities.
+   :description: Load PDB and mmCIF files, inspect chains and residues, expand biological assemblies and extract protein coordinates.
 
 Use ``BioStructure`` when a workflow must retain the complete modeled PDB or
 mmCIF hierarchy, including nucleic acids, ligands, waters, and entities. Use
 ``Protein`` when the workflow intentionally needs only amino-acid chains,
 residues, and atoms.
+
+Open the structure in the `protein viewer <https://tools.cosmol.org/protein-viewer>`__
+to locate the chains and residues you want to inspect in Python.
 
 Complete Structures
 -------------------

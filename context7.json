@@ -1,0 +1,23 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "folders": [
+    "crates/cosmolkit",
+    "docs/source/python",
+    "docs/source/javascript",
+    "python",
+    "wasm"
+  ],
+  "excludeFolders": [
+    "crates/cosmolkit/tests",
+    "python/tests",
+    "wasm/tests",
+    "wasm/macros"
+  ],
+  "excludeFiles": [
+    "AGENTS.md",
+    "BINDING_CONTRACT.md",
+    "dev.md",
+    "CHANGELOG.md",
+    "VALIDATION.md"
+  ]
+}

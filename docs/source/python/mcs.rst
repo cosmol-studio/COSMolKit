@@ -2,7 +2,7 @@ Maximum common substructure
 ===========================
 
 .. meta::
-   :description: Find maximum common molecular substructures and inspect query graphs with COSMolKit.
+   :description: Find a maximum common substructure across molecules, configure atom and bond matching, and inspect the resulting SMARTS query.
 
 This experimental search finds a common **query graph**, not a concrete
 molecule. It requires at least two molecules and never changes its inputs.

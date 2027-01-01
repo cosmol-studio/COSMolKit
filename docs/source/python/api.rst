@@ -2,7 +2,7 @@ API Reference
 =============
 
 .. meta::
-   :description: COSMolKit Python API reference generated from the installed checkout: molecules, query graphs, fingerprints, descriptors, conformers, force fields, reactions, InChI, structural biology, IO, and batch processing.
+   :description: Look up Python classes, methods, parameters and return types for molecules, reactions, fingerprints, conformers and protein structures.
 
 .. automodule:: cosmolkit
    :members:

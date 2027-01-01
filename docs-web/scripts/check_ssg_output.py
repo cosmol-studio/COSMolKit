@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
@@ -64,11 +65,35 @@ def check_page_metadata(page, path: Path, route: str) -> tuple[str, str]:
     if page.robots != expected_robots:
         raise ValueError(f"{path.name}: expected robots {sorted(expected_robots)}")
 
-    if route == "":
-        if len(page.json_ld) != 1 or json.loads(page.json_ld[0]) != WEBSITE_JSON_LD:
-            raise ValueError("homepage must contain one correct WebSite JSON-LD block")
-    elif page.json_ld:
-        raise ValueError(f"{path.name}: WebSite JSON-LD is homepage-only")
+    if route in EXCLUDED_ROUTES:
+        if page.json_ld:
+            raise ValueError(f"{path.name}: unexpected JSON-LD on a non-indexable page")
+    else:
+        data = json.loads(require_one(page.json_ld, f"{path.name} JSON-LD"))
+        software = BASE_URL + "#softwareapplication"
+        if not route:
+            if (not WEBSITE_JSON_LD.items() <= data.items()
+                    or data.get("about", {}).get("@id") != software
+                    or data.get("publisher", {}).get("@type") != "Organization"):
+                raise ValueError("homepage must identify the WebSite, publisher and software in JSON-LD")
+        else:
+            graph = {node["@type"]: node for node in data.get("@graph", [])}
+            kind = ("APIReference" if route.endswith("/api") else
+                    "CollectionPage" if route == "python" else "TechArticle")
+            article = graph.get(kind, {})
+            if (data.get("@context") != "https://schema.org" or article.get("url") != BASE_URL + route
+                    or article.get("name") != title or article.get("description") != description
+                    or article.get("about", {}).get("@id") != software):
+                raise ValueError(f"{path.name}: inconsistent {kind} JSON-LD")
+            items = graph.get("BreadcrumbList", {}).get("itemListElement", [])
+            expected = [BASE_URL]
+            if "/" in route:
+                expected.append(BASE_URL + route.split("/")[0])
+            expected.append(BASE_URL + route)
+            if ([item.get("item") for item in items] != expected
+                    or any(item.get("@type") != "ListItem" or item.get("position") != i or not item.get("name")
+                           for i, item in enumerate(items, 1))):
+                raise ValueError(f"{path.name}: invalid BreadcrumbList JSON-LD")
 
     expected_meta = {
         "og:type": "website",
@@ -242,6 +267,10 @@ def check_output(public: Path) -> int:
     urls = [node.text for node in root.findall(f"{{{SITEMAP_NAMESPACE}}}url/{{{SITEMAP_NAMESPACE}}}loc")]
     if set(urls) != expected_urls or len(urls) != len(expected_urls):
         raise ValueError("sitemap must contain exactly the indexable clean canonical URLs")
+    llms = (public / "llms.txt").read_text(encoding="utf-8")
+    docs = [url for url in re.findall(r"\]\((https://[^)]+)\)", llms) if url.startswith(BASE_URL)]
+    if set(docs) != expected_urls or len(docs) != len(expected_urls):
+        raise ValueError("llms.txt must link to each indexable documentation page once")
     allowed_html = {"index.html", "404.html", *(f"{route}.html" for route in ROUTES)}
     for path in public.rglob("*.html"):
         relative = path.relative_to(public).as_posix()

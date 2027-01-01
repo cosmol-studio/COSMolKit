@@ -8,7 +8,7 @@ from html_metadata import read_metadata
 
 # Sphinx-generated utility pages have no author-written description.
 UTILITY_DESCRIPTIONS = {
-    "search": "Search COSMolKit Python guides and API reference for molecules, descriptors, fingerprints, and molecular workflows.",
+    "search": "Search the COSMolKit Python and JavaScript guides and API references by topic, class or method name.",
     "python/genindex": "Browse the alphabetical index of COSMolKit Python classes, methods, and documentation topics.",
     "javascript/genindex": "Browse the alphabetical index of COSMolKit JavaScript classes, methods, and documentation topics.",
 }

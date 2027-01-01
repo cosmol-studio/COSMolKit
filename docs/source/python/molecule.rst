@@ -2,7 +2,7 @@ Molecule Values
 ===============
 
 .. meta::
-   :description: COSMolKit molecular graph APIs for value semantics, SMILES and SMARTS, stereochemistry, coordinates, conformers, substructure search, editing, InChI, and binary serialization.
+   :description: Read and edit atoms and bonds, write canonical SMILES, match SMARTS queries and work with stereochemistry and coordinates.
 
 ``Molecule`` objects behave as value-style molecule values. Transformation
 methods return new molecule objects and leave the original object unchanged.
@@ -280,6 +280,9 @@ gives the products with no further disconnections. An uncut root has no leaves.
 
 SMILES Output
 -------------
+
+To compare your input with a canonical representation, try the
+`SMILES canonicalizer <https://tools.cosmol.org/smiles-canonicalizer>`__.
 
 ``to_smiles()`` returns a SMILES string:
 

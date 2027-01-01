@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 from flatten_html_routes import flatten_html_routes
 from strip_client_runtime import strip_client_runtime
 from generate_sitemap import write_sitemap
-from route_contract import PAGES, SOCIAL_IMAGE_SOURCE, redirect_rules
+from route_contract import BASE_URL, PAGES, SOCIAL_IMAGE_SOURCE, redirect_rules
 from version_catalog import write_version_assets
 
 
@@ -37,6 +37,24 @@ def download_social_image(public):
 
 def write_route_assets(public):
     write_version_assets(public)
+    lines = [
+        "# COSMolKit",
+        "",
+        "> Rust-native cheminformatics and structural biology with Python and JavaScript bindings.",
+        "",
+        f"- [Documentation]({BASE_URL})",
+        "- [Rust API](https://docs.rs/cosmolkit/latest/cosmolkit/)",
+        "- [Source code](https://github.com/cosmol-studio/COSMolKit)",
+    ]
+    for binding, section in (("python", "Python"), ("javascript", "JavaScript and TypeScript"),
+                             ("common", "Validation")):
+        lines.extend(["", f"## {section}", ""])
+        for page in sorted(PAGES, key=lambda p: p.get("order", -1)):
+            if page["binding"] != binding or not page["indexable"] or page["path"] == "/":
+                continue
+            url = urljoin(BASE_URL, page["path"])
+            lines.append(f'- [{page["label"]}]({url}): {page["summary"]}')
+    (public / "llms.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     rules = redirect_rules(PAGES)
     (public / "_redirects").write_text(
         "# Generated from routes.toml; do not edit.\n" + "".join(

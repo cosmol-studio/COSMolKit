@@ -52,8 +52,20 @@ class DeploymentTests(unittest.TestCase):
             attribute = "property" if key.startswith("og:") else "name"
             html += f'<meta {attribute}="{key}" content="{value}">'
         html += '<link rel="stylesheet" href="/style.css">' * 3
-        if route == "":
-            html += f'<script type="application/ld+json">{json.dumps(WEBSITE_JSON_LD)}</script>'
+        if route not in EXCLUDED_ROUTES:
+            about = {"@id": BASE_URL + "#softwareapplication"}
+            data = {**WEBSITE_JSON_LD, "about": about, "publisher": {"@type": "Organization"}}
+            if route:
+                kind = ("APIReference" if route.endswith("/api") else
+                        "CollectionPage" if route == "python" else "TechArticle")
+                paths = ["", route.split("/")[0], route] if "/" in route else ["", route]
+                items = [{"@type": "ListItem", "name": path or "Home", "item": BASE_URL + path, "position": i}
+                         for i, path in enumerate(paths, 1)]
+                data = {"@context": "https://schema.org", "@graph": [
+                    {"@type": kind, "name": title, "description": description, "url": BASE_URL + route, "about": about},
+                    {"@type": "BreadcrumbList", "itemListElement": items},
+                ]}
+            html += f'<script type="application/ld+json">{json.dumps(data)}</script>'
         html += '</head><body><main role="main"><h1>Documentation</h1></main>'
         html += '<nav class="cosmolkit-project-links">'
         html += ''.join(f'<a href="{link}">Project</a>' for link in sorted(PROJECT_LINKS))
@@ -355,6 +367,19 @@ class DeploymentTests(unittest.TestCase):
         path = self.page("python/quickstart.html", "python/quickstart")
         path.write_text(path.read_text().replace("index, follow", "noindex, follow"), encoding="utf-8")
         self.assertEqual(write_sitemap(self.public), 1)
+
+    def test_output_checks_breadcrumbs_and_llms_links(self):
+        self.prepare()
+        guide = self.public / "python/quickstart.html"
+        original = guide.read_text()
+        guide.write_text(original.replace('"position": 2', '"position": 3'))
+        with self.assertRaisesRegex(ValueError, "BreadcrumbList"):
+            check_output(self.public)
+        guide.write_text(original)
+        catalog = self.public / "llms.txt"
+        catalog.write_text(catalog.read_text().replace("/python/quickstart", "/python/search"))
+        with self.assertRaisesRegex(ValueError, "llms.txt"):
+            check_output(self.public)
 
     def test_output_requires_homepage_structured_data(self):
         self.prepare()

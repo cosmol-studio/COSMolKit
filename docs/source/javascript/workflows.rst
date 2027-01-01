@@ -2,7 +2,7 @@ JavaScript Workflows
 ====================
 
 .. meta::
-   :description: Use COSMolKit from JavaScript to read and write molecules, search structures, generate fingerprints and coordinates, and run molecular workflows.
+   :description: Read molecular files, match substructures, calculate fingerprints, draw SVGs and generate 3D conformers using JavaScript and WebAssembly.
 
 The examples below use the full package, which initializes automatically on
 import; see :doc:`index` for installation and feature combinations.
@@ -244,6 +244,9 @@ the same Rust algorithm:
 Draw SVG and retain 2D coordinates
 ----------------------------------
 
+Preview a molecule in the `SMILES to SVG tool <https://tools.cosmol.org/smiles-to-svg>`__
+before embedding its drawing in your application.
+
 Requires ``depict``. ``toSvg()`` returns markup without storing drawing
 coordinates back into the original molecule. Use ``with2dCoordinates()`` if
 you also need a molecule containing those coordinates.
@@ -269,6 +272,9 @@ This can be very slow on large rings.
 
 3D conformers, forcefields and RMSD
 -----------------------------------
+
+Try the `ETKDG conformer generator <https://tools.cosmol.org/conformer-generator>`__
+to see a 3D structure before running the JavaScript example.
 
 Requires ``conformer``; install ``core-3d`` or ``full``. Add explicit hydrogens,
 generate a conformer, then optimize it. MMFF requires its own parameterization;

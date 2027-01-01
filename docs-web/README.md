@@ -177,6 +177,11 @@ only its `public/` directory, not the native executable.
   robots policy in this directory.
 - `scripts/extract_sphinx_metadata.py` carries each guide's authored description
   into Dioxus. Utility and placeholder pages have `noindex, follow` metadata.
+- `src/component/seo.rs` describes the site and software on the homepage.
+  Other indexable pages include their page type and breadcrumb trail as JSON-LD.
+- `scripts/prepare_deployment.py` generates `/llms.txt` from the indexable
+  routes in `routes.toml`. Update labels and summaries there. The static site
+  check compares the documentation links against the sitemap.
 - `routes.toml` declares the HTTPS `social_image_source` in Cloudflare object storage.
   During CI, `prepare_deployment.py` downloads the complete PNG into the artifact
   as `/social-card.png`. Open Graph and Twitter reference this site-local image.

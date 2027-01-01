@@ -1,0 +1,110 @@
+{
+  "repo_notes": [
+    {
+      "content": "Write for contributors tracing COSMolKit from a public call to its Rust implementation. Use representative execution paths, diagrams and links to the current checkout. Link to https://kit.cosmol.org/ for user guides and API reference."
+    },
+    {
+      "content": "Read current manifests, source and tests for implemented behavior, versions and feature gates. Use dev/crate_architecture.md and dev/public_api_design.md for design intent. Identify any differences between the documented design and the implementation."
+    },
+    {
+      "content": "Treat dev/gap_reports/, dev/archive/ and past release notes as historical evidence. Check the current source before describing a limitation or a workflow. Distinguish intentional upstream differences, unresolved gaps and tested parity. Keep validation claims scoped to the recorded version, corpus, options and comparison policy."
+    }
+  ],
+  "pages": [
+    {
+      "title": "COSMolKit Overview",
+      "purpose": "Introduce the toolkit's cheminformatics and structural biology capabilities. Show how Rust, Python and JavaScript callers reach the same chemistry engines and where to find public documentation."
+    },
+    {
+      "title": "Getting Started and Public APIs",
+      "parent": "COSMolKit Overview",
+      "purpose": "Use README.md, crates/cosmolkit/README.md and docs/source/ to show installation and one equivalent molecule workflow in each language. Check imports, property access, error handling and ownership against the current bindings."
+    },
+    {
+      "title": "Workspace Architecture and Cargo Features",
+      "parent": "COSMolKit Overview",
+      "purpose": "Map dependency directions and crate responsibilities from Cargo.toml and the workspace manifests. Explain default features, bundles, individual capabilities and how the language packages select them."
+    },
+    {
+      "title": "Core Architecture",
+      "purpose": "Trace a read and an edit through the cosmolkit public facade, private operation runtime, detached data and domain algorithms. Show which layer owns each decision and how results reach callers."
+    },
+    {
+      "title": "Molecular Data Model and Copy-on-Write",
+      "parent": "Core Architecture",
+      "purpose": "Follow block ownership in crates/cosmolkit/src/molecule.rs and crates/cosmolkit-model/. Explain atom and bond identity, topology, conformers, properties and when shared data is borrowed, detached or consumed."
+    },
+    {
+      "title": "Operation System and State Transitions",
+      "parent": "Core Architecture",
+      "purpose": "Trace a registered operation from crates/cosmolkit/src/ops/registry.rs through generated wrappers and crates/cosmolkit/src/ops/context.rs. Explain access, strong and weak edits, mappings, state effects, invariant checks and failure behavior. Compare the implementation with dev/operation_system_standard.md."
+    },
+    {
+      "title": "Derived State and Caching",
+      "parent": "Core Architecture",
+      "purpose": "Trace how a topology edit affects cached ring, valence and stereochemical information. Explain lazy computation, invalidation, preservation and synchronization using the actual state owners."
+    },
+    {
+      "title": "Structural Biology Data Model",
+      "parent": "Core Architecture",
+      "purpose": "Use dev/bio_architecture.md and crates/cosmolkit-bio/ to explain BioStructure and Protein, hierarchy and selections, ownership, assemblies, coordinate transforms and conversion boundaries with Molecule."
+    },
+    {
+      "title": "Chemistry Engines",
+      "purpose": "Map the domain crates and their inputs, outputs and prerequisites. Show how molecular state flows between algorithms and how the facade exposes their results. Include the current workspace's capabilities within the relevant topics below."
+    },
+    {
+      "title": "Molecular Perception and Stereochemistry",
+      "parent": "Chemistry Engines",
+      "purpose": "Explain sanitization order, valence, ring perception, aromaticity, Kekulization, stereo perception and CIP assignment. Distinguish resonance enumeration from stereoisomer enumeration and explain their input requirements."
+    },
+    {
+      "title": "Molecular Representations and File IO",
+      "parent": "Chemistry Engines",
+      "purpose": "Trace parsing, writing and conversion for molecular notation, structure files and binary archives. Cover InChI, PDB and mmCIF, CCD records and stereo sources, plus streaming and batch IO with per-record errors."
+    },
+    {
+      "title": "Search, Transformations and Reactions",
+      "parent": "Chemistry Engines",
+      "purpose": "Follow query compilation and matching through SMARTS, substructure search, MCS and filters. Explain how graph edits, fragments, standardization, tautomers and reactions handle atom correspondence and products."
+    },
+    {
+      "title": "Fingerprints and Molecular Descriptors",
+      "parent": "Chemistry Engines",
+      "purpose": "Trace representative fingerprint and descriptor calculations through parameter selection, molecular prerequisites, intermediate values and output formats. Cover similarity, partial charges and batch execution."
+    },
+    {
+      "title": "Coordinates, Conformers and Force Fields",
+      "parent": "Chemistry Engines",
+      "purpose": "Separate 2D layout, wedging and rendering. Explain 3D embedding, conformer selection, force-field optimization, alignment and RMSD. Identify the scope of timeouts and any selectable compatibility modes."
+    },
+    {
+      "title": "Language Bindings",
+      "purpose": "Trace a public operation and its errors from crates/cosmolkit/src/binding_contract/registry.rs into Python and JavaScript. Explain shared configuration, type and error projections, generated declarations and registry checks."
+    },
+    {
+      "title": "Python Bindings",
+      "parent": "Language Bindings",
+      "purpose": "Use python/dev.md, python/BINDING_CONTRACT.md and python/bindings/ to explain PyO3 conversions, NumPy, parameter forms, exception chains and receiver lifetimes. Show how python/build_stubs.py produces the package and declarations."
+    },
+    {
+      "title": "JavaScript and WebAssembly Bindings",
+      "parent": "Language Bindings",
+      "purpose": "Use wasm/dev.md, wasm/BINDING_CONTRACT.md, wasm/js/ and wasm/src/ to explain npm initialization, feature presets, wasm-bindgen, Tsify, typed arrays, errors and resource lifetimes. Distinguish the public package from its generated Wasm ABI."
+    },
+    {
+      "title": "Development and Validation",
+      "purpose": "Use dev/README.md and .github/workflows/ to map the contribution, review, documentation and release workflows. Show how a change moves through existing checks and how contributors can reproduce them locally."
+    },
+    {
+      "title": "Source Reproduction",
+      "parent": "Development and Validation",
+      "purpose": "Follow dev/source_reproduction_protocol.md through an example port. Explain source pinning, provenance, upstream diffs, branch coverage and how to document an intentional departure from upstream behavior."
+    },
+    {
+      "title": "Testing and Parity Validation",
+      "parent": "Development and Validation",
+      "purpose": "Use dev/test_boundaries.md and parity-tests/README.md to distinguish algorithm, facade, runtime and binding tests. Trace corpus and special regressions through prepare and compare. Use VALIDATION.md to explain reported matches, errors, differences and incomplete coverage."
+    }
+  ]
+}

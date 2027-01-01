@@ -2,7 +2,7 @@ JavaScript / TypeScript
 =======================
 
 .. meta::
-   :description: Choose a COSMolKit WebAssembly feature package, then parse, search, draw, fingerprint, optimize, and react molecules from JavaScript or TypeScript.
+   :description: Install the COSMolKit npm package, choose a WebAssembly feature bundle and create your first molecule from SMILES in JavaScript.
 
 Choose a package and version
 ----------------------------
