@@ -30,7 +30,9 @@ error_projection!(AtomicSymbolLookupError, ck::AtomicSymbolLookupError, {
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(typescript_type = "CcdMoleculeError | CipLabelerError | OperationError")]
+    #[wasm_bindgen(
+        typescript_type = "CcdMoleculeError | CipLabelerError | OperationError | LegacyStereoError"
+    )]
     #[derive(Clone)]
     pub type CcdConversionCause;
     #[wasm_bindgen(
@@ -242,6 +244,11 @@ fn conversion_cause(owner: &ReadonlyValue<Conversion>) -> Option<CcdConversionCa
         Conversion::Reader(_) => child!(owner, Conversion::Reader, CcdMoleculeError),
         Conversion::Stereo(_) => child!(owner, Conversion::Stereo, CipLabelerError),
         Conversion::Construction(_) => child!(owner, Conversion::Construction, OperationError),
+        Conversion::Declared(_) => child!(
+            owner,
+            Conversion::Declared,
+            legacy_stereo_errors::LegacyStereoError
+        ),
     })
 }
 
@@ -249,4 +256,5 @@ enum_error!(CcdConversionError, CcdConversionErrorKind, Conversion, {
     Reader => Conversion::Reader(_),
     Stereo => Conversion::Stereo(_),
     Construction => Conversion::Construction(_),
+    Declared => Conversion::Declared(_),
 }, {}, source = CcdConversionCause, cause = conversion_cause);

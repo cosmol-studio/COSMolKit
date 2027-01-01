@@ -387,7 +387,7 @@ pub use bio::{
 #[doc(hidden)]
 pub use ccd_molecule::__configuration_CcdMoleculeParams;
 #[cfg(all(feature = "cap-bio", feature = "cap-io", feature = "cap-stereo"))]
-pub use ccd_molecule::{CcdConversionError, CcdMoleculeParams, CcdMoleculeResult};
+pub use ccd_molecule::{CcdConversionError, CcdMoleculeParams, CcdMoleculeResult, CcdStereoSource};
 #[cfg(feature = "cap-bio")]
 #[doc(hidden)]
 pub use cosmolkit_bio::__ck_configuration_BioCrystalCell;

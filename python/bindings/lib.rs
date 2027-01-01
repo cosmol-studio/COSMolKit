@@ -906,7 +906,7 @@ pub mod native {
     use super::ccd::{
         CcdComponent, CcdComponentAtom, CcdComponentBond, CcdComponentBondType, CcdComponentParams,
         CcdDate, CcdDescriptor, CcdDictionary, CcdEntry, CcdMoleculeParams, CcdMoleculeResult,
-        CcdProperties, CcdReleaseStatus,
+        CcdProperties, CcdReleaseStatus, CcdStereoSource,
     };
     #[pymodule_export]
     use super::ccd_errors::{

@@ -718,8 +718,14 @@ even when the resulting molecule passes sanitization.
 
 ``entry.column(tag)`` returns ``undefined`` for an absent column and
 ``null`` for individual CIF nulls. For a structural view with one coordinate
-set, use ``entry.componentAtoms()``. Molecular conversion retains both
-coordinate sets and accepts ``{sanitize: false}``.
+set, use ``entry.componentAtoms()``. By default, conversion retains both
+conformers and uses Ideal before Model without checking declared R/S labels.
+Use ``entry.toMolecule({stereoSource: ck.CcdStereoSource.CoordinatesChecked})``
+to report opposite R/S labels in ``warnings`` while retaining the coordinates.
+Use ``entry.toMolecule({stereoSource: ck.CcdStereoSource.Declared})`` for a
+coordinate-free graph based on atom R/S declarations only. Check
+``result.errors`` for unresolved centers. In all modes,
+``{sanitize: false}`` skips stereo assignment and checking.
 
 Ownership and API reference
 ---------------------------

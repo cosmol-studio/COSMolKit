@@ -147,6 +147,10 @@ name = "binding_contract_manifest"
 path = "examples/binding_contract_manifest.rs"
 
 [[example]]
+name = "ccd_stereo"
+required-features = ["cap-bio", "cap-io", "cap-stereo", "cap-smiles"]
+
+[[example]]
 name = "ciplabeler"
 required-features = ["cap-smiles", "cap-stereo"]
 

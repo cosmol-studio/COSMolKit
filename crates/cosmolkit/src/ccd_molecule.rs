@@ -14,6 +14,7 @@ pub enum CcdConversionError {
     Reader(ccd::CcdMoleculeError),
     Stereo(crate::CipLabelerError),
     Construction(crate::OperationError),
+    Declared(crate::LegacyStereoError),
 }
 
 impl CcdConversionError {
@@ -22,6 +23,7 @@ impl CcdConversionError {
             Self::Reader(error) => error,
             Self::Stereo(error) => error,
             Self::Construction(error) => error,
+            Self::Declared(error) => error,
         }
     }
 }
@@ -38,18 +40,35 @@ impl std::error::Error for CcdConversionError {
     }
 }
 
+/// Source of atom stereochemistry during CCD molecule conversion.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CcdStereoSource {
+    /// Follow CCDUtils: retain both conformers and use Ideal, then Model.
+    #[default]
+    Coordinates,
+    /// Use the same conformer and warn on opposite declared and calculated R/S labels.
+    CoordinatesChecked,
+    /// Build a coordinate-free graph from explicit atom R/S declarations.
+    Declared,
+}
+
 /// Options for converting one CCD entry to a molecular graph.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, cosmolkit_macros::Configuration)]
 #[configuration(scalar)]
 pub struct CcdMoleculeParams {
     /// Attempt sanitization and stereo assignment. Defaults to true.
     pub sanitize: bool,
+    /// Coordinates by default. Declared omits conformers even when present.
+    pub stereo_source: CcdStereoSource,
 }
 
 impl CcdMoleculeParams {
     /// Choose whether to run sanitization and stereo assignment.
     pub const fn new(sanitize: bool) -> Self {
-        Self { sanitize }
+        Self {
+            sanitize,
+            stereo_source: CcdStereoSource::Coordinates,
+        }
     }
 }
 
@@ -142,8 +161,10 @@ impl CcdEntry {
     }
 
     /// Build a fresh molecular graph directly from the original CIF block.
-    /// Both named coordinate sets and all atoms are retained. The entry
-    /// remains available for inspecting rows omitted during conversion.
+    /// Both coordinate modes retain both conformers. CoordinatesChecked adds
+    /// warnings for R/S conflicts. Declared ignores coordinates and
+    /// uses only atom R/S declarations. Inspect errors for unresolved centers.
+    /// Disabling sanitization skips stereo assignment in either mode.
     pub fn to_molecule_with_params(
         &self,
         params: &CcdMoleculeParams,
@@ -171,9 +192,11 @@ impl CcdEntry {
         // IO reads the block independently of the structural projection. The
         // helper carries the same private parts through each chemical stage.
         let block = self.block();
-        let parts = ccd::ccd_molecule_parts(block).map_err(CcdConversionError::Reader)?;
+        let coordinates = params.stereo_source != CcdStereoSource::Declared;
+        let parts = ccd::ccd_molecule_parts_with_coordinates(block, coordinates)
+            .map_err(CcdConversionError::Reader)?;
         let (parts, sanitized, rings) = if params.sanitize {
-            let (parts, state) = sanitize_component(parts)?;
+            let (parts, state) = sanitize_component(parts, self, params.stereo_source)?;
             (parts, state.sanitized, state.rings)
         } else {
             (parts, false, None)
@@ -267,14 +290,28 @@ impl CcdEntry {
 
 fn sanitize_component(
     parts: CcdMoleculeParts,
+    entry: &CcdEntry,
+    source: CcdStereoSource,
 ) -> Result<(CcdMoleculeParts, ccd::CcdSanitization), CcdConversionError> {
     // CCDUtils✔️✔️:     if sanitize:
     // CCDUtils✔️✔️:         sanitized_result = mol_tools.sanitize(mol)
     // CCDUtils✔️✔️:         mol, sanitized, sanitization_error = sanitized_result.mol, sanitized_result.status, sanitized_result.errors
     // CCDUtils✔️✔️:         errors.extend(sanitization_error)
-    let (parts, mut state) = ccd::ccd_sanitize(parts).map_err(CcdConversionError::Reader)?;
-    let (mut parts, assign_cip) =
-        ccd::ccd_assign_stereochemistry(parts, &mut state).map_err(CcdConversionError::Reader)?;
+    let (mut parts, mut state) = ccd::ccd_sanitize(parts).map_err(CcdConversionError::Reader)?;
+    let mut targets = Vec::new();
+    let assign_cip = match source {
+        CcdStereoSource::Coordinates | CcdStereoSource::CoordinatesChecked => {
+            let (assigned, label) = ccd::ccd_assign_stereochemistry(parts, &mut state)
+                .map_err(CcdConversionError::Reader)?;
+            parts = assigned;
+            label
+        }
+        CcdStereoSource::Declared => {
+            targets = ccd::assign_declared_centers(&mut parts, &mut state, entry.block())
+                .map_err(CcdConversionError::Declared)?;
+            !targets.is_empty()
+        }
+    };
     // CCDUtils✔️✔️:         if conformer_id != -1:
     // CCDUtils✔️✔️:             rdkit.Chem.rdmolops.AssignStereochemistryFrom3D(mol_copy, conformer_id)
     // CCDUtils✔️✔️:             # new CIP labeler can exceed its digraph size limit on highly
@@ -293,6 +330,19 @@ fn sanitize_component(
         )
         .map_err(CcdConversionError::Stereo)?;
         (parts.topology, parts.properties) = assignment.into_parts();
+        if source == CcdStereoSource::CoordinatesChecked {
+            ccd::check_declared_centers(entry.block(), &mut parts);
+        }
+        for (id, target) in targets {
+            let atom = &parts.topology.atoms[id.index()];
+            if atom.cip_descriptor() != Ok(Some(target)) {
+                parts.errors.push(format!(
+                    "CCD atom {}: could not verify declared {} configuration",
+                    id.index(),
+                    target.as_str()
+                ));
+            }
+        }
         if let Some(message) = diagnostic {
             parts.errors.push(format!("CIPLabelerException: {message}"));
         }
@@ -358,7 +408,7 @@ FX C H SING N
     fn ccd_unsanitized_read_retains_source_and_both_coordinate_sets() {
         let input = entry(CHIRAL);
         let result = input
-            .to_molecule_with_params(&CcdMoleculeParams { sanitize: false })
+            .to_molecule_with_params(&CcdMoleculeParams::new(false))
             .unwrap();
         assert_eq!(result.properties().id, "FX");
         assert_eq!(result.properties().modified_date.to_string(), "1970-01-01");
@@ -375,6 +425,135 @@ FX C H SING N
         assert_eq!(mol.conformers_3d()[0].coordinates()[1], [1., 1., 1.]);
         assert_eq!(mol.conformers_3d()[1].coordinates()[1], [-1., 1., 1.]);
         assert!(mol.property("_CIPComputed").is_none());
+    }
+
+    fn declared_fixture(label: &str) -> String {
+        CHIRAL
+            .replace(
+                "_chem_comp_atom.comp_id",
+                "_chem_comp_atom.pdbx_stereo_config\n_chem_comp_atom.comp_id",
+            )
+            .replacen("\nFX ", "\nN FX ", 5)
+            .replace("N FX C C C", &format!("{label} FX C C C"))
+    }
+
+    fn declared(text: &str) -> CcdMoleculeResult {
+        entry(text)
+            .to_molecule_with_params(&CcdMoleculeParams {
+                stereo_source: CcdStereoSource::Declared,
+                ..Default::default()
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn declared_stereo_uses_the_graph_without_coordinates_or_fixed_neighbor_order() {
+        use cosmolkit_model::{ChiralTag, CipDescriptor};
+        for (label, expected) in [("R", CipDescriptor::R), ("S", CipDescriptor::S)] {
+            let text = declared_fixture(label);
+            let source = entry(&text);
+            let original = source.to_molecule().unwrap();
+            assert_eq!(
+                original.molecule().topology().atoms[0]
+                    .cip_descriptor()
+                    .unwrap(),
+                Some(CipDescriptor::S)
+            );
+            let graph_only = text
+                .lines()
+                .filter(|l| !l.contains("Cartn_"))
+                .map(|line| {
+                    if line.contains(" FX ") {
+                        line.split_whitespace()
+                            .take(7)
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    } else {
+                        line.to_owned()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            let swapped = graph_only.replace(
+                "FX C F SING N\nFX C L SING N",
+                "FX C L SING N\nFX C F SING N",
+            );
+            let mut tags = Vec::new();
+            for cif in [&text, &graph_only, &swapped] {
+                let result = declared(cif);
+                assert!(result.errors().is_empty(), "{:?}", result.errors());
+                assert!(result.sanitized());
+                assert!(result.molecule().conformers_3d().is_empty());
+                let center = &result.molecule().topology().atoms[0];
+                assert_eq!(center.cip_descriptor().unwrap(), Some(expected));
+                assert!(center.cip_neighbor_order().unwrap().is_some());
+                assert_ne!(center.chiral_tag(), ChiralTag::Unspecified);
+                tags.push(center.chiral_tag());
+            }
+            assert_eq!(tags[0], tags[1]);
+            assert_ne!(tags[1], tags[2]);
+        }
+    }
+
+    #[test]
+    fn declared_stereo_never_invents_a_label_or_falls_back_to_coordinates() {
+        for label in ["N", ".", "?"] {
+            let result = declared(&declared_fixture(label));
+            assert!(result.errors().is_empty());
+            assert_eq!(
+                result.molecule().topology().atoms[0]
+                    .cip_descriptor()
+                    .unwrap(),
+                None
+            );
+        }
+        let duplicate = declared_fixture("R").replace("FX L L CL", "FX L L F");
+        for text in [CHIRAL, &duplicate, &declared_fixture("X")] {
+            let result = declared(text);
+            assert!(!result.errors().is_empty());
+            let center = &result.molecule().topology().atoms[0];
+            assert_eq!(center.cip_descriptor().unwrap(), None);
+            assert_eq!(center.chiral_tag(), cosmolkit_model::ChiralTag::Unspecified);
+        }
+    }
+
+    #[test]
+    fn checked_coordinates_only_warn_on_opposite_rs_labels() {
+        let params = CcdMoleculeParams {
+            stereo_source: CcdStereoSource::CoordinatesChecked,
+            ..Default::default()
+        };
+        for (label, fallback, mismatch) in [
+            (
+                "R",
+                false,
+                Some("CCD atom C: declared R, coordinate-derived S"),
+            ),
+            (
+                "S",
+                true,
+                Some("CCD atom C: declared S, coordinate-derived R"),
+            ),
+            ("S", false, None),
+            ("R", true, None),
+            ("N", false, None),
+            ("?", false, None),
+            (".", false, None),
+        ] {
+            let mut text = declared_fixture(label);
+            if fallback {
+                text = text.replace("-1 1 1 1 1 1", "-1 1 1 0 0 0");
+            }
+            let entry = entry(&text);
+            let original = entry.to_molecule().unwrap();
+            let checked = entry.to_molecule_with_params(&params).unwrap();
+            assert_eq!(checked.molecule(), original.molecule());
+            assert_eq!(checked.sanitized(), original.sanitized());
+            assert_eq!(checked.errors(), original.errors());
+            let mut warnings = original.warnings().to_vec();
+            warnings.extend(mismatch.map(str::to_owned));
+            assert_eq!(checked.warnings(), warnings);
+        }
     }
 
     #[test]

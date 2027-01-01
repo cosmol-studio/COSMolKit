@@ -15,6 +15,10 @@ ck::__ck_configuration_CcdMoleculeParams!(crate::project_parameters, ck::CcdMole
     CcdMoleculeParams
 });
 
+crate::enums::enum_value!(CcdStereoSource, "CcdStereoSource" {
+    Coordinates = "coordinates", CoordinatesChecked = "coordinates_checked", Declared = "declared"
+});
+
 crate::enums::enum_value!(CcdReleaseStatus, "CcdReleaseStatus" {
     NotSet = "not_set", Del = "del", Hold = "hold", Hpub = "hpub",
     Obs = "obs", RefOnly = "ref_only", Rel = "rel"

@@ -21,7 +21,7 @@ pub struct CcdSanitization {
     pub rings: Option<RingInfo>,
 }
 
-/// Prepare a detached graph for the CCD reader's optional 3D stereo pass.
+/// Prepare a detached graph for the CCD reader's optional stereo assignment.
 #[doc(hidden)]
 pub fn ccd_sanitize(
     mut parts: CcdMoleculeParts,
@@ -389,6 +389,166 @@ fn is_degenerate(conformer: &Conformer3D, atom_count: usize) -> bool {
         }
     }
     false
+}
+
+// Adapted from OpenFF Toolkit 74c1f0863d19fc59e7e3d819ac372065f3329c9b (MIT).
+// Copyright (c) 2016-2019 Open Force Field Initiative.
+type Center = (cosmolkit_model::AtomId, cosmolkit_model::CipDescriptor);
+
+/// Read declarations in the same CIF loop and row order as parse_atoms.
+fn visit_declared_centers(
+    block: &crate::cif::CifBlock,
+    graph: &TopologyBlock,
+    mut errors: Option<&mut Vec<String>>,
+    mut visit: impl FnMut(&cosmolkit_model::Atom, cosmolkit_model::CipDescriptor),
+) {
+    use cosmolkit_model::CipDescriptor::{R, S};
+    // utilities/make_substructure_dict/_cif_to_substructure_dict.py:222
+    // OpenFF❗✔️:         stereochemistry = [None if x == "N" else x for x in cif_entry_data["_chem_comp_atom.pdbx_stereo_config"]]
+    // CK additionally treats CIF nulls as absent and diagnoses invalid values.
+    // Selecting both tags together prevents pairing a separate, equally long
+    // loop with the atom rows by accident.
+    let table = match block.find("_chem_comp_atom.", &["atom_id", "pdbx_stereo_config"]) {
+        Ok(table) if table.is_present() && table.len() == graph.atoms.len() => table,
+        Ok(_) => {
+            if let Some(errors) = errors {
+                errors.push("Missing or misaligned _chem_comp_atom.pdbx_stereo_config".into());
+            }
+            return;
+        }
+        Err(error) => {
+            if let Some(errors) = errors {
+                errors.push(error.to_string());
+            }
+            return;
+        }
+    };
+    for (atom, row) in graph.atoms.iter().zip(table.iter()) {
+        let Some(value) = row.get(1) else {
+            continue;
+        };
+        if value.is_null() {
+            continue;
+        }
+        let target = match value.decoded().to_ascii_uppercase().as_str() {
+            "R" => R,
+            "S" => S,
+            "N" => continue,
+            other => {
+                if let Some(errors) = errors.as_deref_mut() {
+                    errors.push(format!(
+                        "CCD atom {}: invalid pdbx_stereo_config {other:?}",
+                        atom.id().index()
+                    ));
+                }
+                continue;
+            }
+        };
+        visit(atom, target);
+    }
+}
+
+/// Compare only explicit, comparable R/S pairs after coordinate perception.
+/// No inference, fallback or edits to the molecule are performed here.
+#[doc(hidden)]
+pub fn check_declared_centers(block: &crate::cif::CifBlock, parts: &mut CcdMoleculeParts) {
+    use cosmolkit_model::CipDescriptor::{R, S};
+    visit_declared_centers(block, &parts.topology, None, |atom, declared| {
+        let Ok(Some(actual @ (R | S))) = atom.cip_descriptor() else {
+            return;
+        };
+        if actual != declared {
+            let name = atom
+                .prop("name")
+                .and_then(|v| v.as_string().ok())
+                .and_then(|s| s.as_str().ok())
+                .unwrap_or("?");
+            parts.warnings.push(format!(
+                "CCD atom {name}: declared {}, coordinate-derived {}",
+                declared.as_str(),
+                actual.as_str()
+            ));
+        }
+    });
+}
+
+/// Recover local tetrahedral tags without deriving stereo from coordinates.
+#[doc(hidden)]
+pub fn assign_declared_centers(
+    parts: &mut CcdMoleculeParts,
+    state: &mut CcdSanitization,
+    block: &crate::cif::CifBlock,
+) -> Result<Vec<Center>, cosmolkit_core::LegacyStereoError> {
+    use cosmolkit_model::{
+        ChiralTag::{TetrahedralCcw as CCW, TetrahedralCw as CW, Unspecified},
+        CipDescriptor,
+    };
+    let mut targets = Vec::new();
+    visit_declared_centers(
+        block,
+        &parts.topology,
+        Some(&mut parts.errors),
+        |atom, target| targets.push((atom.id(), target)),
+    );
+    if targets.is_empty() {
+        return Ok(targets);
+    }
+    let graph = &mut parts.topology;
+    let valence = cosmolkit_core::ValenceAssignment::from_source_atoms(&graph.atoms);
+    let rings = match &mut state.rings {
+        Some(rings) => rings,
+        None => state.rings.insert(cosmolkit_core::fast_find_rings(graph)?),
+    };
+    // openff/toolkit/utils/rdkit_wrapper.py:2377-2380,2424-2447.
+    // OpenFF❗✔️:             if atom.stereochemistry == "S":
+    // OpenFF❗✔️:                 rdatom.SetChiralTag(Chem.CHI_TETRAHEDRAL_CW)
+    // OpenFF❗✔️:             elif atom.stereochemistry == "R":
+    // OpenFF❗✔️:                 rdatom.SetChiralTag(Chem.CHI_TETRAHEDRAL_CCW)
+    // Seed all centers before the first perception pass, including dependent ligands.
+    for &(id, target) in &targets {
+        graph.atoms[id.index()].set_chiral_tag(if target == CipDescriptor::S { CW } else { CCW });
+    }
+    // OpenFF❗✔️:             rdatom.SetChiralTag(Chem.CHI_TETRAHEDRAL_CW)
+    // OpenFF❗✔️:             Chem.AssignStereochemistry(rdmol, force=True, cleanIt=True)
+    // OpenFF❗✔️:             if rdatom.HasProp("_CIPCode") and rdatom.GetProp("_CIPCode") == atom.stereochemistry:
+    // OpenFF❗✔️:                 continue
+    // OpenFF❗✔️:             rdatom.SetChiralTag(Chem.CHI_TETRAHEDRAL_CCW)
+    // OpenFF❗✔️:             Chem.AssignStereochemistry(rdmol, force=True, cleanIt=True)
+    // OpenFF❗✔️:             if rdatom.HasProp("_CIPCode") and rdatom.GetProp("_CIPCode") == atom.stereochemistry:
+    // OpenFF❗✔️:                 continue
+    // At most two forced legacy assignments per center, on the same owned graph.
+    let mut updates = Vec::new();
+    for &(id, target) in &targets {
+        for tag in [CW, CCW] {
+            graph.atoms[id.index()].set_chiral_tag(tag);
+            let mut replacement = None;
+            updates.clear();
+            cosmolkit_core::assign_legacy_stereochemistry_source(
+                graph,
+                &valence,
+                rings,
+                None,
+                true,
+                false,
+                &mut replacement,
+                &mut updates,
+            )?;
+            if let Some(update) = replacement {
+                *rings = update;
+            }
+            let atom = &mut graph.atoms[id.index()];
+            if atom.cip_descriptor() == Ok(Some(target)) {
+                break;
+            }
+            atom.set_chiral_tag(Unspecified);
+        }
+    }
+    // Unlike OpenFF's undefined-stereo fallback, never force _CIPCode. Require
+    // independent labels from the final modern CIP pass on the assembled graph.
+    for atom in &mut graph.atoms {
+        atom.clear_prop("_CIPCode")?;
+    }
+    Ok(targets)
 }
 
 #[cfg(test)]

@@ -18,7 +18,10 @@ pub use metadata::*;
 pub use molecule::*;
 #[cfg(feature = "molecule")]
 #[doc(hidden)]
-pub use sanitize::{CcdSanitization, ccd_assign_stereochemistry, ccd_sanitize};
+pub use sanitize::{
+    CcdSanitization, assign_declared_centers, ccd_assign_stereochemistry, ccd_sanitize,
+    check_declared_centers,
+};
 pub use structural::*;
 
 /// A validated dictionary. Public handles share this allocation and store

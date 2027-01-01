@@ -2470,11 +2470,18 @@ binding_contract! {
         // Chemical conversion requires the IO molecule reader and stereo owner.
         #[cfg(feature = "cap-io")]
         {
+            semantic_id: "types.CcdStereoSource", item: type, owner: type_,
+            rust: crate::CcdStereoSource, python: "CcdStereoSource", javascript: "CcdStereoSource",
+            feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, role: parameter_selector,
+        },
+        #[cfg(feature = "cap-io")]
+        {
             semantic_id: "types.CcdMoleculeParams", item: type, owner: type_,
             rust: crate::CcdMoleculeParams, python: "CcdMoleculeParams", javascript: "CcdMoleculeParams",
             feature: "cap-io", requires: ["cap-bio", "cap-stereo"], status: experimental, role: parameter,
             python_configuration: [
                 { name: sanitize, python_type: "builtins.bool", default: "True" },
+                { name: stereo_source, python_type: "CcdStereoSource | builtins.str", default: "CcdStereoSource.Coordinates" },
             ],
         },
         #[cfg(feature = "cap-io")]

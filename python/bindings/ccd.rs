@@ -5,6 +5,7 @@ use crate::ccd_errors::{CcdComponentError, CcdConversionError};
 use crate::chemical_values::enum_value;
 use crate::configuration::type_projection;
 use crate::native::Molecule;
+use crate::parameters::{ContainerInput, EnumField};
 use cosmolkit as ck;
 use numpy::IntoPyArray;
 use pyo3::prelude::*;
@@ -14,6 +15,7 @@ ck::project_configuration!(ck::CcdMoleculeParams);
 enum_value!(CcdComponentBondType, {
     Single, Double, Triple, Quadruple, AromaticSingle, AromaticDouble, AromaticTriple, Aromatic
 });
+enum_value!(CcdStereoSource, { Coordinates, CoordinatesChecked, Declared });
 enum_value!(CcdReleaseStatus, { NotSet, Del, Hold, Hpub, Obs, RefOnly, Rel });
 
 type_projection! {
@@ -151,18 +153,22 @@ impl CcdEntry {
     }
 
     /// Convert the original block to a molecule and ordered reader diagnostics.
-    /// Supply a CcdMoleculeParams object or the sanitize keyword.
-    #[pyo3(signature=(params=Argument::Missing, *, sanitize=Argument::Missing))]
+    /// By default, stereo comes from Ideal then Model coordinates without checking
+    /// declared R/S labels. CoordinatesChecked warns on R/S conflicts without
+    /// changing the molecule. CcdStereoSource.Declared builds a coordinate-free
+    /// graph using atom R/S declarations. Check errors for unresolved centers.
+    #[pyo3(signature=(params=Argument::Missing, *, sanitize=Argument::Missing, stereo_source=Argument::Missing))]
     fn to_molecule(
         &self,
         py: Python<'_>,
         params: Argument<Option<PyRef<'_, CcdMoleculeParams>>>,
         sanitize: Argument<Option<bool>>,
+        stereo_source: Argument<Option<ContainerInput<EnumField<CcdStereoSource>>>>,
     ) -> PyResult<CcdMoleculeResult> {
-        let keywords = sanitize.is_supplied();
-        configuration_arguments!(params; sanitize);
+        let keywords = sanitize.is_supplied() || stereo_source.is_supplied();
+        configuration_arguments!(params; sanitize, stereo_source);
         if keywords {
-            self._to_molecule_keywords(py, sanitize)
+            self._to_molecule_keywords(py, sanitize, stereo_source)
         } else {
             self._to_molecule_params(py, params.as_deref())
         }
@@ -183,15 +189,20 @@ impl CcdEntry {
     }
 
     #[doc = r#"{"role":"overload","target":"CcdEntry.to_molecule"}"#]
-    #[pyo3(signature=(*,sanitize=None))]
+    #[pyo3(signature=(*,sanitize=None,stereo_source=None))]
     fn _to_molecule_keywords(
         &self,
         py: Python<'_>,
         sanitize: Option<bool>,
+        stereo_source: Option<ContainerInput<EnumField<CcdStereoSource>>>,
     ) -> PyResult<CcdMoleculeResult> {
+        let defaults = ck::CcdMoleculeParams::default();
         self.convert_molecule(
             py,
-            sanitize.map(ck::CcdMoleculeParams::new).unwrap_or_default(),
+            ck::CcdMoleculeParams {
+                sanitize: sanitize.unwrap_or(defaults.sanitize),
+                stereo_source: stereo_source.map_or(defaults.stereo_source, |source| source.0),
+            },
         )
     }
 }

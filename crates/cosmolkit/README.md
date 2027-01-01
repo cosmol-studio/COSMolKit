@@ -398,6 +398,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Dictionary access and `component_atoms()` require `cap-bio`. The
 `to_molecule()` conversion also needs `cap-io` and `cap-stereo`.
+By default stereo comes from Ideal then Model coordinates without checking
+the CCD declaration. Select `CcdStereoSource::CoordinatesChecked` to retain the
+same molecule and report opposite R/S assignments in `result.warnings()`.
+For a coordinate-free graph, use
+`entry.to_molecule_with_params(&CcdMoleculeParams { stereo_source: CcdStereoSource::Declared, ..Default::default() })`.
+This uses atom R/S declarations only. Check `result.errors()` for unresolved
+centers even if sanitization succeeded.
+
+Run the built-in examples to compare conflicting coordinates and declarations
+and recover stereo from coordinate-free alanine, or supply a CIF file and component ID.
+
+```sh
+cargo run -p cosmolkit --example ccd_stereo
+cargo run -p cosmolkit --example ccd_stereo -- ATP.cif ATP
+```
 
 ## Protein Structures
 

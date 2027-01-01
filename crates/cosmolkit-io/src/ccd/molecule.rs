@@ -90,6 +90,15 @@ use CcdMoleculeError as Error;
 
 /// Read the original CIF categories independently of the structural projection.
 pub fn ccd_molecule_parts(block: &CifBlock) -> Result<CcdMoleculeParts, Error> {
+    ccd_molecule_parts_with_coordinates(block, true)
+}
+
+/// The declaration-driven projection builds only the connection table.
+#[doc(hidden)]
+pub fn ccd_molecule_parts_with_coordinates(
+    block: &CifBlock,
+    include_coordinates: bool,
+) -> Result<CcdMoleculeParts, Error> {
     // CCDUtils core/ccd_reader.py 146,159-172
     // CCDUtils✔️✔️: def _parse_pdb_mmcif(cif_block, sanitize=True):
     // CCDUtils✔️✔️:     warnings = []
@@ -112,7 +121,11 @@ pub fn ccd_molecule_parts(block: &CifBlock) -> Result<CcdMoleculeParts, Error> {
     let categories = block.mmcif_category_names();
     let warnings = validate_categories(&categories)?;
     let mut atoms = parse_atoms(block)?;
-    let coordinates = parse_conformers(block, atoms.len())?;
+    let coordinates = if include_coordinates {
+        parse_conformers(block, atoms.len())?
+    } else {
+        CoordinateBlock::default()
+    };
     let mut errors = Vec::new();
     let mut neighbors = vec![Vec::new(); atoms.len()];
     let bonds = if categories.iter().any(|name| name == "_chem_comp_bond.") {

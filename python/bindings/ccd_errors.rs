@@ -203,15 +203,19 @@ error_projection!(retained CcdMoleculeError,CcdMoleculeErrorKind,ck::CcdMolecule
 
 type ConversionSource = Source<
     ErrorObject<CcdMoleculeError>,
-    Source<ErrorObject<CipLabelerError>, ErrorObject<OperationError>>,
+    Source<
+        ErrorObject<CipLabelerError>,
+        Source<ErrorObject<OperationError>, ErrorObject<LegacyStereoError>>,
+    >,
 >;
 error_projection!(retained CcdConversionError,CcdConversionErrorKind,ck::CcdConversionError,"ccd",{
-    Reader(_),Stereo(_),Construction(_),
+    Reader(_),Stereo(_),Construction(_),Declared(_),
 },cause=|inner:&RetainedError<ck::CcdConversionError>| {
     let node=inner.node().source()?;
     Some(match inner.as_ref() {
         ck::CcdConversionError::Reader(_)=>CcdMoleculeError::from_ref(node),
         ck::CcdConversionError::Stereo(v)=>CipLabelerError::from_rust(v.clone()),
         ck::CcdConversionError::Construction(_)=>OperationError::from_ref(node),
+        ck::CcdConversionError::Declared(v)=>LegacyStereoError::from_rust(v.clone()),
     })
 },source=Option<ConversionSource>);

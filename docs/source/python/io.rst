@@ -30,10 +30,33 @@ Both return ``None`` for an absent column.
 float32 coordinates in atom order. Pass ``use_ideal_coord=False`` to prefer
 Model coordinates. A fallback replaces the entire coordinate set.
 
-``entry.to_molecule()`` follows PDBe CCDUtils and keeps both Ideal and Model
-conformers. Inspect ``errors`` even when ``sanitized`` is true. For example,
-the reader reports and omits an unsupported bond order such as ``AROM``.
-Pass ``sanitize=False`` to skip sanitization and stereo assignment.
+``entry.to_molecule()`` follows PDBe CCDUtils. It keeps both conformers and
+assigns stereo from the first usable one, Ideal before Model. It does not
+check the result against ``_chem_comp_atom.pdbx_stereo_config``.
+
+Use ``CoordinatesChecked`` to keep the same molecule and report opposite
+R/S assignments in ``warnings``. Only pairs with an explicit R or S on
+both sides are compared. A missing label or unassigned center is skipped.
+
+.. code-block:: python
+
+   checked = entry.to_molecule(stereo_source=ck.CcdStereoSource.CoordinatesChecked)
+   print(checked.warnings)  # e.g. CCD atom C: declared R, coordinate-derived S
+
+To use the declared atom configurations instead, request a coordinate-free
+graph. This also works when the six coordinate columns are absent.
+
+.. code-block:: python
+
+   labels = entry.raw_column("_chem_comp_atom.pdbx_stereo_config")
+   result = entry.to_molecule(stereo_source=ck.CcdStereoSource.Declared)
+   print(result.sanitized, result.errors)
+
+``Declared`` uses atom R/S declarations only. N and CIF nulls leave the
+atom unspecified. It neither infers stereo from coordinates nor assigns
+double-bond E/Z declarations. Inspect ``errors`` for missing or invalid
+declarations, unverified centers and omitted bonds even when ``sanitized``
+is true. In all modes, ``sanitize=False`` skips stereo assignment and checking.
 
 SDF Files
 ---------
