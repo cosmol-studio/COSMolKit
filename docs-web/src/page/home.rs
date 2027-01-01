@@ -68,21 +68,8 @@ pub fn Home() -> Element {
                     Link { to: Route::Validation {}, "Validation" }
                 }
             }
-            section { class: "docs-related", aria_labelledby: "projects-using-cosmolkit",
-                h2 { id: "projects-using-cosmolkit", "Projects using COSMolKit" }
-                div { class: "docs-related-grid docs-projects",
-                    a { href: "https://github.com/Ameyanagi/ReShiki", target: "_blank", rel: "noopener",
-                        h3 { "ReShiki ↗" }
-                        p { "ReShiki generates 3D conformers with ETKDGv3 and optimizes their geometry with MMFF or UFF." }
-                    }
-                    a { href: "https://github.com/SergeiNikolenko/Burette", target: "_blank", rel: "noopener",
-                        h3 { "Burette ↗" }
-                        p { "Burette’s Molecular Frame editor exports SMILES and assigns CIP labels to atoms and bonds." }
-                    }
-                }
-            }
             section { class: "docs-related", aria_label: "Related COSMolKit websites",
-                h2 { "Explore COSMol" }
+                h2 { "Explore COSMol Ecosystem" }
                 div { class: "docs-related-grid",
                     a { href: "https://tools.cosmol.org/tools", target: "_blank", rel: "noreferrer",
                         h3 { "Web tools ↗" }
@@ -95,6 +82,19 @@ pub fn Home() -> Element {
                     a { href: "https://tools.cosmol.org/blog", target: "_blank", rel: "noreferrer",
                         h3 { "Blog ↗" }
                         p { "Read about chemistry algorithms and how COSMolKit implements them." }
+                    }
+                }
+            }
+            section { class: "docs-related", aria_labelledby: "projects-using-cosmolkit",
+                h2 { id: "projects-using-cosmolkit", "Projects using COSMolKit" }
+                div { class: "docs-related-grid docs-projects",
+                    a { href: "https://github.com/Ameyanagi/ReShiki", target: "_blank", rel: "noopener",
+                        h3 { "ReShiki ↗" }
+                        p { "ReShiki generates 3D conformers with ETKDGv3 and optimizes their geometry with MMFF or UFF." }
+                    }
+                    a { href: "https://github.com/SergeiNikolenko/Burette", target: "_blank", rel: "noopener",
+                        h3 { "Burette ↗" }
+                        p { "Burette’s Molecular Frame editor exports SMILES and assigns CIP labels to atoms and bonds." }
                     }
                 }
             }
